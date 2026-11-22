@@ -1,0 +1,328 @@
+{% extends "base.html" %}
+{% block title %}Installments — AlphaAssets{% endblock %}
+{% block page_title %}Installments{% endblock %}
+
+{% block top_right %}
+  <button class="btn btn-primary btn-sm" onclick="openModal('instModal')">+ Add Installment</button>
+{% endblock %}
+
+{% block content %}
+<div id="instList"></div>
+<div class="empty" id="instEmpty" style="display:none">No installments yet. Tap + Add Installment to create one.</div>
+
+<!-- Add Installment Modal -->
+<div class="modal-overlay" id="instModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('instModal')">✕</button>
+    <div class="modal-title">Add Installment</div>
+    <div class="form-group">
+      <label>Product / Description</label>
+      <input type="text" id="instProduct" placeholder="e.g. iPhone 15">
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>Total Amount (EGP)</label>
+        <input type="number" id="instTotal" placeholder="0.00" step="0.01" min="0" oninput="calcMonthly()">
+      </div>
+      <div class="form-group">
+        <label>Months</label>
+        <input type="number" id="instMonths" placeholder="12" min="1" max="120" oninput="calcMonthly()">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Plan Type</label>
+      <select id="instPlan" onchange="toggleFees()">
+        <option value="triple_zero">Triple Zero (no interest)</option>
+        <option value="with_fees">With Interest / Fees</option>
+      </select>
+    </div>
+    <div class="form-group" id="feeRow" style="display:none">
+      <label>Total Fees (EGP)</label>
+      <input type="number" id="instFees" placeholder="0.00" step="0.01" min="0" oninput="calcMonthly()">
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label>Start Date</label>
+        <input type="date" id="instStart">
+      </div>
+      <div class="form-group">
+        <label>Payment Day</label>
+        <input type="number" id="instPayDay" placeholder="1" min="1" max="28" value="1">
+      </div>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label id="instAdvLabel">Months Paid Advance</label>
+        <input type="number" id="instAdvMonths" placeholder="0" min="0" value="0" oninput="calcMonthly()">
+      </div>
+      <div class="form-group">
+        <label>Charged to Card?</label>
+        <select id="instCard" onchange="onCardChange()">
+          <option value="">No</option>
+        </select>
+      </div>
+    </div>
+    <div class="small muted" id="instCardHint" style="margin:-4px 0 8px;line-height:1.5" hidden>
+      Use the purchase date as the start date. The bank posts the whole amount on the card that day,
+      so update the card's available balance from your bank app. It bills month 1 on the statement the
+      purchase is on, then one month per statement. Only the billed months are due; the rest is held on
+      your limit. Set "months already billed" only for months you've already paid.
+    </div>
+    <div class="card" style="margin:8px 0">
+      <div class="card-title">Monthly Payment</div>
+      <div class="card-value" id="instMonthlyCalc">EGP —</div>
+      <div class="small muted" id="instLastCalc" hidden></div>
+    </div>
+    <button class="btn btn-primary btn-full" id="submitInst">Save Installment</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const todayISO = new Date().toISOString().slice(0, 10);
+const THIS_MONTH = todayISO.slice(0, 7);
+let installmentRows = [];
+document.getElementById("instStart").value = todayISO;
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+const shortDate = (iso) => iso
+  ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+  : "";
+
+const monthLabel = (period) => period
+  ? new Date(`${period}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" })
+  : "";
+
+// Card installments work like the bank: the whole amount is on the card from the
+// purchase day, each statement bills one month, and the months not billed yet are
+// held on the limit. They bill themselves on the statement day and are paid with
+// "Pay" on the card, so the page only shows where the plan stands.
+function cardStatus(item, settled) {
+  const next = settled || !item.next_month_no ? ""
+    : ` · month ${item.next_month_no} bills ${shortDate(item.next_billing_date)}`;
+  if (item.billing_stage === "billed")
+    return `<span class="pill pill-yellow" style="font-size:10px">${monthLabel(item.last_paid_month)} billed · due with that statement</span>`;
+  if (item.billing_stage === "paid")
+    return `<span class="pill pill-green" style="font-size:10px">✓ ${monthLabel(item.last_paid_month)} paid${item.statement_paid_on ? " " + shortDate(item.statement_paid_on) : ""}${next}</span>`;
+  return `<span class="pill pill-blue" style="font-size:10px">Month 1 bills ${shortDate(item.next_billing_date)}</span>`;
+}
+
+function cardPlanDetails(item, settled) {
+  const pct = Math.round(item.billed_count / item.months * 100);
+  const lastNote = item.final_amount !== item.monthly_amount
+    ? ` · last month ${egp(item.final_amount)}` : "";
+  return `
+    <div class="small muted" style="margin-top:6px">
+      ${item.billed_count} of ${item.months} months billed${lastNote}
+      ${settled ? "" : ` · <span style="color:var(--yellow)">${egp(item.held_balance)} held on the card</span>`}
+    </div>
+    <div class="progress-wrap" style="margin-top:4px"><div class="progress-bar${pct >= 100 ? " complete" : ""}" style="width:${pct}%"></div></div>`;
+}
+
+async function loadInstallments() {
+  const rows = await api("/api/installments");
+  installmentRows = rows;
+  const list = document.getElementById("instList");
+  const empty = document.getElementById("instEmpty");
+  if (!rows.length) {
+    list.innerHTML = "";
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
+
+  list.innerHTML = rows.map(item => {
+    const isCC = !!item.is_cc_installment;
+    const settled = item.status !== "active";
+    const paidThisMonth = item.last_paid_month >= THIS_MONTH;
+    const doneWord = isCC ? "Billed" : "Paid";
+    // Undo is for a mistake: a card month the bank didn't bill (not once it's paid with
+    // a statement), or a direct payment ticked by error. A plan closed with
+    // "Mark Settled" still has months left and can't be undone.
+    const canUndo = !!item.last_paid_month && !(settled && item.remaining_months > 0)
+      && (!isCC || item.billing_stage === "billed");
+    const ccTag = isCC ? `<span class="pill pill-blue" style="font-size:10px;margin-left:4px">${escapeHtml(item.card_name)}</span>` : "";
+    let payAction = "";
+    if (isCC) {
+      payAction = (!settled || item.billing_stage === "billed") ? cardStatus(item, settled) : "";
+    } else if (!settled) {
+      payAction = paidThisMonth
+        ? `<span class="pill pill-green" style="font-size:10px">✓ Paid ${item.last_paid_month}</span>`
+        : `<button class="btn btn-success btn-sm" data-pay="${item.id}" style="font-size:11px">Pay Month</button>`;
+    }
+    return `
+      <div class="card" style="margin-bottom:10px;padding:12px 14px;${settled ? 'opacity:0.55' : ''}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+          <div style="flex:1;min-width:0">
+            <div style="font-weight:600;font-size:.95rem">${escapeHtml(item.product)} ${ccTag}</div>
+            <div class="small muted" style="margin-top:2px">
+              ${item.plan_type === "triple_zero" ? "0% interest" : "With fees"} ·
+              ${settled ? '<span style="color:var(--green)">Settled</span>' : `<span style="color:var(--red)">${item.remaining_months} mo left</span>`} ·
+              ${isCC ? `last statement ${monthLabel(item.last_statement_period)}` : `ends ${item.end_date}`}
+            </div>
+            ${isCC ? cardPlanDetails(item, settled) : ""}
+            ${item.last_paid_month ? `<div class="small muted" style="margin-top:4px">Last ${doneWord.toLowerCase()}: ${isCC ? monthLabel(item.last_paid_month) + " statement" : item.last_paid_month}${canUndo ? ` · <button class="btn btn-secondary btn-sm" data-unpay="${item.id}" style="font-size:10px;padding:1px 6px">Undo</button>` : ""}</div>` : ""}
+            ${item.note ? `<div class="small" style="margin-top:6px;white-space:pre-wrap">${escapeHtml(item.note)}</div>` : ""}
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-weight:700;font-size:1.05rem">${egp(item.monthly_amount)}<span class="small muted">/mo</span></div>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
+          <button class="btn btn-secondary btn-sm" data-note="${item.id}" style="font-size:11px">${item.note ? "Edit Note" : "Add Note"}</button>
+          ${payAction}
+          ${!settled ? `<button class="btn btn-secondary btn-sm" data-settle="${item.id}" style="font-size:11px">Mark Settled</button>` : ""}
+          <button class="btn btn-danger btn-sm" data-del-inst="${item.id}" style="font-size:11px;margin-left:auto">✕ Delete</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+document.getElementById("instList").addEventListener("click", async (event) => {
+  const noteButton = event.target.closest("[data-note]");
+  if (noteButton) {
+    const item = installmentRows.find(row => row.id === Number(noteButton.dataset.note));
+    if (!item) {
+      toast("Installment not found.", true);
+      return;
+    }
+    const note = prompt(`Add a note for ${item.product}:`, item.note || "");
+    if (note === null) return;
+    if (note.length > 2000) {
+      toast("Note must be 2000 characters or fewer.", true);
+      return;
+    }
+    await api(`/api/installments/${item.id}/note`, "POST", { note });
+    toast(note.trim() ? "Note saved." : "Note removed.");
+    loadInstallments();
+    return;
+  }
+
+  const pay = event.target.closest("[data-pay]");
+  if (pay) {
+    const result = await api(`/api/installments/${pay.dataset.pay}/pay-month`, "POST");
+    toast(result.recorded ? `Marked paid for ${result.period}.` : `Already paid for ${result.period}.`, !result.recorded);
+    loadInstallments();
+    return;
+  }
+
+  const unpay = event.target.closest("[data-unpay]");
+  if (unpay) {
+    const item = installmentRows.find(row => row.id === Number(unpay.dataset.unpay));
+    if (!item) {
+      toast("Installment not found.", true);
+      return;
+    }
+    if (!await confirmAction(`Undo ${item.product} for ${item.last_paid_month}?`)) return;
+    const result = await call(`/api/installments/${item.id}/unpay-month`, "POST");
+    if (result) {
+      toast(`Undid ${result.period}.${result.is_cc ? " It's back on hold and won't be auto-billed this month." : ""}`);
+    }
+    loadInstallments();
+    return;
+  }
+
+  const settle = event.target.closest("[data-settle]");
+  if (settle) {
+    if (!await confirmAction("Mark this installment as fully settled?")) return;
+    await api(`/api/installments/${settle.dataset.settle}/settle`, "POST");
+    toast("Marked as settled.");
+    loadInstallments();
+    return;
+  }
+
+  const remove = event.target.closest("[data-del-inst]");
+  if (remove && await confirmAction("Delete this installment?")) {
+    await api(`/api/installments/${remove.dataset.delInst}`, "DELETE");
+    toast("Deleted.");
+    loadInstallments();
+  }
+});
+
+function calcMonthly() {
+  const total = parseFloat(document.getElementById("instTotal").value) || 0;
+  const months = parseInt(document.getElementById("instMonths").value) || 0;
+  const fees = parseFloat(document.getElementById("instFees").value) || 0;
+  const onCard = !!document.getElementById("instCard").value;
+  const lastEl = document.getElementById("instLastCalc");
+  lastEl.hidden = true;
+  if (months <= 0) {
+    document.getElementById("instMonthlyCalc").textContent = "EGP —";
+    return;
+  }
+  if (!onCard) {
+    document.getElementById("instMonthlyCalc").textContent = egp((total + fees) / months);
+    return;
+  }
+  // The bank rounds the monthly amount down to the piaster; the last month takes the rest.
+  const cents = Math.round((total + fees) * 100);
+  const monthly = Math.floor(cents / months) / 100;
+  const last = (cents - Math.floor(cents / months) * (months - 1)) / 100;
+  document.getElementById("instMonthlyCalc").textContent = egp(monthly);
+  if (Math.abs(last - monthly) > 0.001) {
+    lastEl.textContent = `Last month: ${egp(last)}`;
+    lastEl.hidden = false;
+  }
+}
+
+function onCardChange() {
+  const onCard = !!document.getElementById("instCard").value;
+  document.getElementById("instCardHint").hidden = !onCard;
+  document.getElementById("instAdvLabel").textContent = onCard ? "Months already billed & paid" : "Months Paid Advance";
+  calcMonthly();
+}
+
+function toggleFees() {
+  document.getElementById("feeRow").style.display =
+    document.getElementById("instPlan").value === "with_fees" ? "" : "none";
+}
+
+document.getElementById("submitInst").addEventListener("click", async () => {
+  const product = document.getElementById("instProduct").value.trim();
+  const total = parseFloat(document.getElementById("instTotal").value);
+  const months = parseInt(document.getElementById("instMonths").value);
+  if (!product || !total || !months) {
+    toast("Fill required fields", true);
+    return;
+  }
+  const fees = parseFloat(document.getElementById("instFees").value) || 0;
+  const advanceMonths = parseInt(document.getElementById("instAdvMonths").value) || 0;
+  const startDate = document.getElementById("instStart").value;
+  const cardId = document.getElementById("instCard").value;
+  await api("/api/installments", "POST", {
+    product,
+    total_amount: total,
+    months,
+    plan_type: document.getElementById("instPlan").value,
+    fee_amount: fees,
+    start_date: startDate,
+    payment_day: parseInt(document.getElementById("instPayDay").value) || 1,
+    months_paid_advance: advanceMonths,
+    amount_paid_advance: 0,
+    is_cc: !!cardId,
+    card_id: cardId
+  });
+  toast("Installment saved");
+  closeModal("instModal");
+  loadInstallments();
+});
+
+async function loadCardOptions() {
+  const { cards } = await api("/api/accounts");
+  document.getElementById("instCard").insertAdjacentHTML("beforeend",
+    cards.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join(""));
+}
+
+loadCardOptions().then(loadInstallments);
+</script>
+{% endblock %}

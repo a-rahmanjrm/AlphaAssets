@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Default "Neon" theme from themes.py, used until the page reports its own -->
+    <color name="brand_bg">#0A0A0A</color>
+    <color name="brand_accent">#FF2D95</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_muted">#A0A0A0</color>
+    <color name="field_bg">#1A1A1A</color>
+</resources>

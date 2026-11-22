@@ -1,0 +1,417 @@
+{% extends "base.html" %}
+{% block title %}Account — AlphaAssets{% endblock %}
+{% block page_title %}Account{% endblock %}
+{% block top_right %}
+<form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
+{% endblock %}
+
+{% block content %}
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Signed in as</div>
+  <div class="card-value" style="font-size:1.2rem">{{ current_user.username }}
+    {% if current_user.is_admin %}<span class="ws-tag">admin</span>{% endif %}
+  </div>
+  {% if not current_workspace %}
+  <p class="small muted" style="margin-top:8px">You don't have an active database yet. Create one below, or ask someone to share theirs with you.</p>
+  {% endif %}
+</div>
+
+<!-- Workspaces -->
+<div class="section-title">My databases</div>
+<div id="wsList"><div class="empty">Loading…</div></div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Start fresh database</div>
+  <p class="small muted" style="margin:6px 0 10px">Creates a new, empty database and switches to it. Your current data is kept, and you can switch back any time.</p>
+  <div class="form-group">
+    <label for="newWsName">Name</label>
+    <input type="text" id="newWsName" placeholder="e.g. 2027 Budget">
+  </div>
+  <button class="btn btn-primary btn-full" onclick="createWorkspace()">+ Start fresh database</button>
+</div>
+
+<!-- Theme -->
+<div class="section-title">Theme</div>
+<div id="themeGrid" class="theme-grid"><div class="empty">Loading…</div></div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Add theme</div>
+  <p class="small muted" style="margin:6px 0 10px">Three hex colors: background, card tint and accent.</p>
+  <div class="form-group">
+    <label for="newThemeName">Name</label>
+    <input type="text" id="newThemeName" maxlength="40" placeholder="e.g. Ocean">
+  </div>
+  {% for label, default in [("Background", "#101820"), ("Card tint", "#2a6f97"), ("Accent", "#f2aa4c")] %}
+  <div class="form-group color-row">
+    <span class="color-row-label">{{ label }}</span>
+    <input type="color" class="theme-color-pick" value="{{ default }}" aria-label="{{ label }} color">
+    <input type="text" class="theme-color-hex" value="{{ default }}" maxlength="7" autocapitalize="off" spellcheck="false" aria-label="{{ label }} hex">
+  </div>
+  {% endfor %}
+  <div class="theme-swatch" id="newThemePreview" style="margin-bottom:12px"><span></span><span></span><span></span></div>
+  <button class="btn btn-primary btn-full" id="saveThemeBtn" onclick="saveTheme()">+ Save &amp; apply theme</button>
+</div>
+
+<!-- Bottom bar -->
+<div class="section-title" id="bottom-bar">Bottom bar (phone)</div>
+<div class="card" style="margin-bottom:16px">
+  <p class="small muted" style="margin-bottom:10px">Pick 3–5 pages to pin. Everything else stays under <strong>More</strong>.</p>
+  <div class="pin-list">
+    {% for key, href, label, icon in nav_items %}
+    <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <div class="small muted" id="pinCount" style="margin-bottom:10px"></div>
+  <button class="btn btn-secondary btn-full" id="savePinsBtn" onclick="savePins()">Save bottom bar</button>
+</div>
+
+<!-- Life plan: opt-in per person, off by default -->
+<div class="section-title" id="life-plan">Life plan</div>
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <label for="lifePlanToggle" style="font-weight:700;cursor:pointer">Set aside a backup fund and savings from each paycheck</label>
+    <label class="toggle">
+      <input type="checkbox" id="lifePlanToggle" {% if life_plan %}checked{% endif %}
+             onchange="saveLifePlan(this)" aria-describedby="lifePlanNote">
+      <div class="toggle-track"></div>
+      <div class="toggle-thumb"></div>
+    </label>
+  </div>
+  <p class="small muted" id="lifePlanNote" style="margin-top:8px">
+    On: after the donation, a share of each paycheck goes to a backup fund, then savings, and the Life page shows the plan.
+    Off: a paycheck goes to donation, then your expenses, and nothing is set aside.
+    Switching never moves or deletes money.
+  </p>
+</div>
+
+<!-- Password -->
+<div class="section-title">Change password</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="form-group">
+    <label for="pwCurrent">Current password</label>
+    <input type="password" id="pwCurrent" autocomplete="current-password">
+  </div>
+  <div class="form-group">
+    <label for="pwNew">New password</label>
+    <input type="password" id="pwNew" autocomplete="new-password">
+  </div>
+  <button class="btn btn-secondary btn-full" onclick="changePassword()">Update password</button>
+</div>
+
+{% if current_user.is_admin %}
+<!-- Users (admin) -->
+<div class="section-title">Users</div>
+<div class="card" style="margin-bottom:16px">
+  <div id="userList"><div class="empty">Loading…</div></div>
+</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Add user</div>
+  <div class="form-group" style="margin-top:8px">
+    <label for="newUserName">Username</label>
+    <input type="text" id="newUserName" autocapitalize="off">
+  </div>
+  <div class="form-group">
+    <label for="newUserPw">Password</label>
+    <input type="password" id="newUserPw" autocomplete="new-password">
+  </div>
+  <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+    <input type="checkbox" id="newUserWs" checked> Create an empty database for this user
+  </label>
+  <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+    <input type="checkbox" id="newUserAdmin"> Admin (can manage users)
+  </label>
+  <button class="btn btn-primary btn-full" onclick="addUser()">+ Add user</button>
+</div>
+{% endif %}
+
+<!-- Share modal -->
+<div class="modal-overlay" id="shareModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('shareModal')">✕</button>
+    <div class="modal-title">Share <span id="shareWsName"></span></div>
+    <p class="small muted" style="margin-bottom:12px">Shared users can view and edit everything in this database.</p>
+    <div id="shareMembers" style="margin-bottom:12px"></div>
+    <div class="form-group">
+      <label for="shareUsername">Username to share with</label>
+      <input type="text" id="shareUsername" autocapitalize="off">
+    </div>
+    <button class="btn btn-primary btn-full" onclick="shareWorkspace()">Share</button>
+  </div>
+</div>
+
+<!-- Confirm modal (window.confirm is not used elsewhere in the app) -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal">
+    <div class="modal-title" id="confirmTitle"></div>
+    <p class="small muted" id="confirmText" style="margin-bottom:16px"></p>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-secondary" style="flex:1" onclick="closeModal('confirmModal')">Cancel</button>
+      <button class="btn btn-danger" style="flex:1" id="confirmBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ME = {{ current_user.id }};
+const IS_ADMIN = {{ 'true' if current_user.is_admin else 'false' }};
+let workspaces = [];
+let shareWsId = null;
+
+function askConfirm(title, text, onYes) {
+  document.getElementById("confirmTitle").textContent = title;
+  document.getElementById("confirmText").textContent = text;
+  document.getElementById("confirmBtn").onclick = () => { closeModal("confirmModal"); onYes(); };
+  openModal("confirmModal");
+}
+
+async function loadWorkspaces() {
+  workspaces = await call("/api/workspaces") || [];
+  const el = document.getElementById("wsList");
+  if (!workspaces.length) {
+    el.innerHTML = `<div class="card" style="margin-bottom:16px"><div class="empty">No databases yet.</div></div>`;
+    return;
+  }
+  el.innerHTML = workspaces.map(ws => `
+    <div class="card" style="margin-bottom:12px">
+      <div class="list-item-title" style="font-size:1rem;font-weight:700">
+        ${esc(ws.name)}
+        ${ws.active ? '<span class="ws-tag active">active</span>' : ""}
+        ${ws.is_owner ? "" : `<span class="ws-tag">shared by ${esc(ws.owner_name)}</span>`}
+      </div>
+      <div class="list-item-sub">Created ${esc(ws.created_at.slice(0, 10))} · ${ws.member_count} ${ws.member_count === 1 ? "user" : "users"}</div>
+      <div class="ws-actions">
+        ${ws.active ? "" : `<button class="btn btn-primary btn-sm" onclick="switchWs(${ws.id})">Open</button>`}
+        ${ws.is_owner ? `
+          <button class="btn btn-secondary btn-sm" onclick="renameWs(${ws.id})">Rename</button>
+          <button class="btn btn-secondary btn-sm" onclick="openShare(${ws.id})">Share</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteWs(${ws.id})">Delete</button>
+        ` : `<button class="btn btn-secondary btn-sm" onclick="leaveWs(${ws.id})">Leave</button>`}
+      </div>
+      <div id="rename-${ws.id}" hidden>
+        <div style="margin-top:10px;display:flex;gap:6px">
+          <input type="text" value="${esc(ws.name)}" id="renameInput-${ws.id}">
+          <button class="btn btn-primary btn-sm" onclick="saveRename(${ws.id})">Save</button>
+        </div>
+      </div>
+    </div>`).join("");
+}
+
+async function switchWs(id) {
+  if (await call(`/api/workspaces/${id}/switch`, "POST")) location.href = "/dashboard";
+}
+
+async function createWorkspace() {
+  const name = document.getElementById("newWsName").value.trim();
+  if (await call("/api/workspaces", "POST", { name })) location.href = "/dashboard";
+}
+
+function renameWs(id) {
+  const box = document.getElementById(`rename-${id}`);
+  box.hidden = !box.hidden;
+}
+
+async function saveRename(id) {
+  const name = document.getElementById(`renameInput-${id}`).value.trim();
+  if (await call(`/api/workspaces/${id}`, "PUT", { name })) { toast("Renamed"); location.reload(); }
+}
+
+function deleteWs(id) {
+  const ws = workspaces.find(w => w.id === id);
+  askConfirm(`Delete “${ws.name}”?`,
+    "It will be removed for everyone it is shared with. The file is moved to the workspaces/_deleted folder as a backup.",
+    async () => { if (await call(`/api/workspaces/${id}`, "DELETE")) location.reload(); });
+}
+
+function leaveWs(id) {
+  const ws = workspaces.find(w => w.id === id);
+  askConfirm(`Leave “${ws.name}”?`, "You will lose access until the owner shares it again.",
+    async () => { if (await call(`/api/workspaces/${id}/members/${ME}`, "DELETE")) location.reload(); });
+}
+
+function renderMembers(ws) {
+  document.getElementById("shareMembers").innerHTML = ws.members.map(m => `
+    <div class="member-row">
+      <span>${esc(m.username)} <span class="ws-tag">${m.role}</span></span>
+      ${m.role === "member" ? `<button class="btn btn-secondary btn-sm" onclick="unshare(${ws.id}, ${m.id})">Remove</button>` : ""}
+    </div>`).join("");
+}
+
+function openShare(id) {
+  shareWsId = id;
+  const ws = workspaces.find(w => w.id === id);
+  document.getElementById("shareWsName").textContent = `“${ws.name}”`;
+  document.getElementById("shareUsername").value = "";
+  renderMembers(ws);
+  openModal("shareModal");
+}
+
+async function refreshShare() {
+  await loadWorkspaces();
+  const ws = workspaces.find(w => w.id === shareWsId);
+  if (ws) renderMembers(ws);
+}
+
+async function shareWorkspace() {
+  const username = document.getElementById("shareUsername").value.trim();
+  if (!username) return;
+  if (await call(`/api/workspaces/${shareWsId}/members`, "POST", { username })) {
+    toast(`Shared with ${username}`);
+    document.getElementById("shareUsername").value = "";
+    refreshShare();
+  }
+}
+
+async function unshare(wsId, userId) {
+  if (await call(`/api/workspaces/${wsId}/members/${userId}`, "DELETE")) refreshShare();
+}
+
+async function changePassword() {
+  const current = document.getElementById("pwCurrent").value;
+  const next = document.getElementById("pwNew").value;
+  if (await call("/api/account/password", "POST", { current, new: next })) {
+    toast("Password updated");
+    document.getElementById("pwCurrent").value = "";
+    document.getElementById("pwNew").value = "";
+  }
+}
+
+let users = [];
+
+async function loadUsers() {
+  users = await call("/api/users") || [];
+  document.getElementById("userList").innerHTML = users.map(u => `
+    <div class="member-row">
+      <span>${esc(u.username)} ${u.is_admin ? '<span class="ws-tag">admin</span>' : ""}</span>
+      ${u.id === ME ? '<span class="small muted">you</span>'
+        : `<button class="btn btn-secondary btn-sm" onclick="deleteUser(${u.id})">Delete</button>`}
+    </div>`).join("");
+}
+
+async function addUser() {
+  const body = {
+    username: document.getElementById("newUserName").value.trim(),
+    password: document.getElementById("newUserPw").value,
+    with_workspace: document.getElementById("newUserWs").checked,
+    is_admin: document.getElementById("newUserAdmin").checked,
+  };
+  if (await call("/api/users", "POST", body)) {
+    toast(`User ${body.username} created`);
+    document.getElementById("newUserName").value = "";
+    document.getElementById("newUserPw").value = "";
+    loadUsers();
+  }
+}
+
+function deleteUser(id) {
+  const name = users.find(u => u.id === id).username;
+  askConfirm(`Delete user “${name}”?`,
+    "Databases they own are moved to workspaces/_deleted. Databases shared with them are not affected.",
+    async () => { if (await call(`/api/users/${id}`, "DELETE")) loadUsers(); });
+}
+
+/* ── Theme ─────────────────────────────────────────────────────────────── */
+const HEX = /^#[0-9a-f]{6}$/i;
+let themeData = null;
+
+function swatch(t) {
+  return `<span style="background:${t.c1}"></span><span style="background:${t.c2}"></span><span style="background:${t.c3}"></span>`;
+}
+
+async function loadThemes() {
+  themeData = await call("/api/account/themes");
+  if (!themeData) return;
+  const all = [...themeData.presets, ...themeData.custom];
+  document.getElementById("themeGrid").innerHTML = all.map(t => `
+    <button type="button" class="theme-card ${t.ref === themeData.current.ref ? "active" : ""}" onclick="pickTheme('${t.ref}')">
+      <span class="theme-swatch">${swatch(t)}</span>
+      ${esc(t.name)}
+      ${t.ref.startsWith("custom:") ? `<span class="theme-card-del" role="button" aria-label="Delete theme" onclick="event.stopPropagation();deleteTheme(${t.id})">✕</span>` : ""}
+    </button>`).join("");
+}
+
+async function pickTheme(ref) {
+  const res = await call("/api/account/theme", "POST", { theme: ref });
+  if (!res) return;
+  applyTheme(res.theme.c1, res.theme.c2, res.theme.c3);
+  loadThemes();
+}
+
+function deleteTheme(id) {
+  const t = themeData.custom.find(x => x.id === id);
+  askConfirm(`Delete theme “${t.name}”?`, "If it is your current theme, you'll switch back to Neon.", async () => {
+    if (!await call(`/api/account/themes/${id}`, "DELETE")) return;
+    if (themeData.current.ref === t.ref) location.reload(); else loadThemes();
+  });
+}
+
+function newThemeColors() {
+  return [...document.querySelectorAll(".theme-color-hex")].map(i => i.value.trim().toLowerCase());
+}
+
+function refreshThemeForm() {
+  const colors = newThemeColors();
+  document.querySelectorAll(".theme-color-hex").forEach((input, i) => input.classList.toggle("invalid", !HEX.test(colors[i])));
+  const [c1, c2, c3] = colors.map(c => HEX.test(c) ? c : "transparent");
+  document.getElementById("newThemePreview").innerHTML = swatch({ c1, c2, c3 });
+  document.getElementById("saveThemeBtn").disabled = !colors.every(c => HEX.test(c));
+}
+
+document.querySelectorAll(".color-row").forEach(row => {
+  const pick = row.querySelector(".theme-color-pick");
+  const hex = row.querySelector(".theme-color-hex");
+  pick.addEventListener("input", () => { hex.value = pick.value; refreshThemeForm(); });
+  hex.addEventListener("input", () => {
+    let v = hex.value.trim();
+    if (v && !v.startsWith("#")) { v = "#" + v; hex.value = v; }
+    if (HEX.test(v)) pick.value = v.toLowerCase();
+    refreshThemeForm();
+  });
+});
+
+async function saveTheme() {
+  const name = document.getElementById("newThemeName").value.trim();
+  if (!name) { toast("Give the theme a name", true); return; }
+  const res = await call("/api/account/themes", "POST", { name, colors: newThemeColors() });
+  if (!res) return;
+  applyTheme(res.theme.c1, res.theme.c2, res.theme.c3);
+  document.getElementById("newThemeName").value = "";
+  toast(`Theme “${name}” applied`);
+  loadThemes();
+}
+
+/* ── Bottom bar ────────────────────────────────────────────────────────── */
+const PIN_MIN = 3, PIN_MAX = 5;
+
+function refreshPins() {
+  const boxes = [...document.querySelectorAll(".nav-pin")];
+  const n = boxes.filter(b => b.checked).length;
+  boxes.forEach(b => { b.disabled = !b.checked && n >= PIN_MAX; });
+  document.getElementById("pinCount").textContent = `${n} pinned (${PIN_MIN}–${PIN_MAX})`;
+  document.getElementById("savePinsBtn").disabled = n < PIN_MIN;
+}
+
+document.querySelectorAll(".nav-pin").forEach(b => b.addEventListener("change", refreshPins));
+
+async function savePins() {
+  const pins = [...document.querySelectorAll(".nav-pin:checked")].map(b => b.value);
+  if (await call("/api/account/nav", "POST", { pins })) location.reload();
+}
+
+// Reload on success: the bottom bar label (Life / Savings) follows the switch.
+async function saveLifePlan(box) {
+  box.disabled = true;
+  if (await call("/api/account/life-plan", "POST", { enabled: box.checked })) {
+    location.reload();
+  } else {
+    box.checked = !box.checked;
+    box.disabled = false;
+  }
+}
+
+loadWorkspaces();
+if (IS_ADMIN) loadUsers();
+loadThemes();
+refreshThemeForm();
+refreshPins();
+</script>
+{% endblock %}

@@ -1,0 +1,437 @@
+{% extends "base.html" %}
+{# With the person's Life plan off (Account page) this page keeps savings,
+   paychecks and assets only: no waterfall, no backup fund. #}
+{% block title %}{{ "Life" if life_plan else "Savings" }} — AlphaAssets{% endblock %}
+{% block page_title %}{{ "Life" if life_plan else "Savings" }}{% endblock %}
+
+{% block top_right %}
+  <a href="/api/export/savings" class="btn btn-secondary btn-sm export-btn" download title="Download savings and assets CSV" aria-label="Download savings and assets CSV">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+  </a>
+{% endblock %}
+
+{% block content %}
+
+{% if life_plan %}
+<div class="card life-banner" id="investBanner" hidden>
+  Savings passed your invest-big target. Time to start investing.
+</div>
+
+<!-- The waterfall: each paycheck fills the first bucket that isn't full -->
+<div class="section-title">Your waterfall</div>
+<div class="card">
+  <p class="small muted" id="flowNote" style="margin-bottom:4px"></p>
+  <div id="buckets"></div>
+</div>
+
+<!-- Backup fund: off record -->
+<div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+  <span>Backup fund</span>
+  <span class="pill pill-blue">Off record · not in DISC</span>
+</div>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div>
+      <div class="card-title">Balance</div>
+      <div class="card-value" id="backupVal">—</div>
+    </div>
+    <button class="btn btn-secondary btn-sm" onclick="openBackupModal()">Update balance</button>
+  </div>
+  <p class="small muted mt8">Each paycheck adds its Life share here automatically. Update the balance yourself only to correct it, or after an emergency withdrawal.</p>
+  <div id="backupHistory" class="mt8"></div>
+</div>
+{% endif %}
+
+<!-- Savings -->
+<div class="section-title">Savings</div>
+<div class="card">
+  <div class="card-title">Balance</div>
+  <div class="card-value green" id="savingsVal">—</div>
+  <div style="display:flex;gap:8px;margin-top:10px">
+    <input type="number" id="savingsInput" placeholder="New balance (EGP)" step="0.01" min="0" style="flex:1" aria-label="New savings balance">
+    <button class="btn btn-success" id="saveSavings">Save</button>
+  </div>
+  <div id="savingsHistory" class="mt8"></div>
+</div>
+
+<!-- Paycheck history: DISC right before and right after each paycheck -->
+<div class="section-title">Paychecks</div>
+<p class="small muted" style="margin:-4px 0 10px">For each paycheck: DISC right before it landed and after the split. A month's first paycheck shows what was left of last month.</p>
+<div id="runs"></div>
+<div class="empty" id="runsEmpty" hidden>No paychecks yet. On the dashboard, tap your Payroll balance and choose Add paycheck.</div>
+
+<!-- Assets inventory (moved from Savings & Assets) -->
+<div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+  <span>Assets · <span id="assetsTotal">—</span></span>
+  <button class="btn btn-primary btn-sm" onclick="openModal('addAssetModal')">+ Asset</button>
+</div>
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Name</th><th>Qty</th><th>Unit</th><th class="right">Value (EGP)</th><th>Date</th><th></th>
+    </tr></thead>
+    <tbody id="assetsBody"></tbody>
+  </table>
+</div>
+<div class="empty" id="assetsEmpty" hidden>No assets recorded.</div>
+
+<!-- Settings -->
+<!-- One two-column grid; the Life-only fields drop out when the plan is off -->
+<details class="card life-settings mt16">
+  <summary>{{ "Plan settings" if life_plan else "Paycheck settings" }}</summary>
+  <div class="row-2">
+    <div class="form-group">
+      <label for="setDonation">Donation (% of paycheck)</label>
+      <input type="number" id="setDonation" step="0.1" min="0" max="100">
+    </div>
+    {% if life_plan %}
+    <div class="form-group">
+      <label for="setLife">Life (% of the rest)</label>
+      <input type="number" id="setLife" step="0.1" min="0" max="100">
+    </div>
+    <div class="form-group">
+      <label for="setMin">Backup minimum (× paycheck)</label>
+      <input type="number" id="setMin" step="0.5" min="0.5">
+    </div>
+    <div class="form-group">
+      <label for="setMax">Backup full (× paycheck)</label>
+      <input type="number" id="setMax" step="0.5" min="0.5">
+    </div>
+    <div class="form-group">
+      <label for="setInvest">Invest-big target (EGP)</label>
+      <input type="number" id="setInvest" step="1000" min="0" placeholder="0 = not set">
+    </div>
+    {% endif %}
+    <div class="form-group">
+      <label for="setFresh">Pre-check freshness (days)</label>
+      <input type="number" id="setFresh" step="1" min="0" max="31">
+    </div>
+  </div>
+  <div class="form-group">
+    <label for="setPayDay">Pay day (day of the month)</label>
+    <input type="number" id="setPayDay" step="1" min="1" max="31">
+    <div class="small muted" style="margin-top:4px">After a card statement, the next bill's installments count from your first paycheck or this day, whichever comes first. A pay day from the 15th on pays for the next month.</div>
+  </div>
+  <button class="btn btn-primary btn-full" id="saveSettings">Save settings</button>
+</details>
+
+{% if life_plan %}
+<!-- Backup balance modal -->
+<div class="modal-overlay" id="backupModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('backupModal')">✕</button>
+    <div class="modal-title">Update Backup Fund</div>
+    <div class="form-group">
+      <label for="backupAmt">Balance (EGP)</label>
+      <input type="number" id="backupAmt" step="0.01" min="0">
+    </div>
+    <button class="btn btn-primary btn-full" id="saveBackup">Save</button>
+  </div>
+</div>
+{% endif %}
+
+<!-- Add Asset Modal -->
+<div class="modal-overlay" id="addAssetModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('addAssetModal')">✕</button>
+    <div class="modal-title">Add Asset</div>
+    <div class="form-group">
+      <label for="assetName">Asset Name</label>
+      <select id="assetName">
+        <option value="">— Select —</option>
+        <option>Gold</option>
+        <option>Silver</option>
+        <option>USD Cash</option>
+        <option>EUR Cash</option>
+        <option>Real Estate</option>
+        <option>Car</option>
+        <option>Electronics</option>
+        <option>Other</option>
+      </select>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="assetQty">Quantity</label>
+        <input type="number" id="assetQty" placeholder="1" step="any" min="0">
+      </div>
+      <div class="form-group">
+        <label for="assetUnit">Unit</label>
+        <select id="assetUnit">
+          <option>pieces</option>
+          <option>grams</option>
+          <option>oz</option>
+          <option>kg</option>
+          <option>USD</option>
+          <option>EUR</option>
+          <option>sqm</option>
+          <option>units</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="assetValue">Estimated Value (EGP)</label>
+      <input type="number" id="assetValue" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <div class="form-group">
+      <label for="assetDate">Date Added</label>
+      <input type="date" id="assetDate">
+    </div>
+    <button class="btn btn-primary btn-full" id="submitAsset">Add Asset</button>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{% include "_paycheck_split.html" %}
+<script>
+let _life = null;
+document.getElementById("assetDate").value = new Date().toISOString().slice(0, 10);
+
+const shortDay = (iso) => iso
+  ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+  : "";
+const pct = (part, whole) => whole > 0 ? Math.max(0, Math.min(100, (part / whole) * 100)) : 0;
+
+// ─── Waterfall ───────────────────────────────────────────────────────────────
+function bucketHtml(name, filled, target, active, note) {
+  const full = target > 0 && filled >= target;
+  const amount = target > 0 ? `${fmtAmount(Math.min(filled, target))} of ${fmtAmount(target)}` : "No target yet";
+  return `
+    <div class="bucket${active ? " active" : ""}${full ? " full" : ""}">
+      <div class="bucket-head">
+        <span class="bucket-name">${name}</span>
+        <span class="bucket-amount">${amount}</span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar${full ? " complete" : ""}" style="width:${pct(filled, target)}%"></div></div>
+      ${note ? `<div class="bucket-note">${note}</div>` : ""}
+    </div>`;
+}
+
+function renderWaterfall(p, s) {
+  document.getElementById("flowNote").textContent =
+    `Each paycheck: ${s.paycheck_donation_percent}% goes to donation, then ${s.paycheck_life_percent}% of the rest ` +
+    "flows into the first bucket that isn't full. What's left is for monthly expenses. " + lifeStageText(p);
+  const secondTarget = Math.max(p.backup_max - p.backup_min, 0);
+  const secondFilled = Math.max(p.backup - p.backup_min, 0);
+  document.getElementById("buckets").innerHTML = [
+    bucketHtml(`1 · Backup to ${p.min_multiple}× paycheck`, p.backup, p.backup_min,
+               p.stage === "backup_min", "Your safety floor."),
+    bucketHtml(`2 · Backup to ${p.max_multiple}× paycheck`, secondFilled, secondTarget,
+               p.stage === "backup_max", `Backup is full at ${fmtAmount(p.backup_max)}.`),
+    bucketHtml("3 · Savings to invest big", p.savings, p.invest_target,
+               p.stage === "savings" && !p.ready_to_invest,
+               p.invest_target > 0 ? "" : "Set your invest-big target in Plan settings below."),
+  ].join("");
+  document.getElementById("investBanner").hidden = !p.ready_to_invest;
+}
+
+function historyList(rows) {
+  if (!rows.length) return `<p class="small muted">No history yet.</p>`;
+  return rows.slice(-6).reverse().map(r =>
+    `<div class="life-row"><span>${shortDay(r.record_date)}</span><strong>${fmtAmount(r.amount)}</strong></div>`).join("");
+}
+
+// ─── Paycheck runs ───────────────────────────────────────────────────────────
+const RUN_STATUS = {
+  pending: ["pill-yellow", "Not split yet"],
+  applied: ["pill-green", "Split"],
+  skipped: ["pill-blue", "Skipped"],
+  undone:  ["pill-red", "Undone"],
+};
+
+function compareRow(label, before, after) {
+  const cell = (v) => v === undefined || v === null ? "—" : fmtAmount(v);
+  return `<tr><td>${label}</td><td class="right">${cell(before)}</td><td class="right">${cell(after)}</td></tr>`;
+}
+
+function runHtml(run, isLatest) {
+  const [pillCls, pillText] = RUN_STATUS[run.status] || ["pill-blue", run.status];
+  const b = run.before || {}, a = run.after || {}, s = run.split || {};
+  const applied = run.status === "applied";
+  const afterDisc = applied ? fmtAmount(run.disc_after) : "—";
+  const bt = b.to_pay || {}, at = a.to_pay || {};
+  const later = Boolean(s.cycle && s.cycle.additional);
+  const cycleNote = applied && s.cycle
+    ? (later ? `Paycheck ${s.cycle.number} of the ${s.cycle.period} cycle` : `Opened the ${s.cycle.period} cycle`)
+    : "";
+  // Backup and Savings lines only for runs that had a Life share (Life plan on).
+  const hadLife = (s.life || 0) > 0;
+  const lines = applied ? `
+    <div class="life-row"><span>Donation (${later ? "added to this month" : "new month"})</span><strong>${fmtAmount(s.donation)}</strong></div>
+    ${hadLife ? `
+    <div class="life-row"><span>To Backup</span><strong>${fmtAmount(s.to_backup)}</strong></div>
+    <div class="life-row"><span>To Savings</span><strong>${fmtAmount(s.to_savings)}</strong></div>` : ""}
+    <div class="life-row"><span>Expenses budget</span><strong>${fmtAmount(s.expenses)}</strong></div>` : "";
+  const actions = [];
+  if (run.id === _life.undo_run_id) actions.push(`<button class="btn btn-secondary btn-sm" data-undo="${run.id}">Undo split</button>`);
+  if (!applied && isLatest) actions.push(`<button class="btn btn-primary btn-sm" data-apply="${run.id}">Split it now</button>`);
+  if (run.status === "pending") actions.push(`<button class="btn btn-secondary btn-sm" data-skip="${run.id}">Skip</button>`);
+  return `
+    <details class="run">
+      <summary>
+        <div>
+          <div class="run-title">${shortDay(run.created_at)} · ${fmtAmount(run.paycheck_amount)}</div>
+          <div class="run-sub">${later
+            ? `DISC ${fmtAmount(run.disc_before)} → ${afterDisc}`
+            : `Left from last month ${fmtAmount(run.disc_before)} → starts with ${afterDisc}`}</div>
+          ${cycleNote ? `<div class="run-sub">${esc(cycleNote)}</div>` : ""}
+        </div>
+        <span class="pill ${pillCls}">${pillText}</span>
+      </summary>
+      ${lines}
+      <table class="run-compare">
+        <thead><tr><th></th><th class="right">Before</th><th class="right">After</th></tr></thead>
+        <tbody>
+          ${compareRow("You have", b.have?.total, applied ? a.have?.total : null)}
+          ${compareRow("Budget still to pay", bt.budget_total, applied ? at.budget_total : null)}
+          ${compareRow("Installments", bt.installments_total, applied ? at.installments_total : null)}
+          ${compareRow("Donation still to give", bt.donation, applied ? at.donation : null)}
+          ${compareRow("Card statement", bt.card_owed, applied ? at.card_owed : null)}
+          ${compareRow("<strong>DISC</strong>", run.disc_before, applied ? run.disc_after : null)}
+        </tbody>
+      </table>
+      ${run.status === "undone" ? `<p class="small muted">Undone: ${hadLife ? "the Life share went back to the paycheck account" : "the donation month was restored"}. Budget items stayed unchecked.</p>` : ""}
+      ${actions.length ? `<div class="run-actions">${actions.join("")}</div>` : ""}
+    </details>`;
+}
+
+function renderRuns(runs) {
+  document.getElementById("runsEmpty").hidden = runs.length > 0;
+  document.getElementById("runs").innerHTML = runs.map((run, i) => runHtml(run, i === 0)).join("");
+}
+
+document.getElementById("runs").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.undo) {
+    const run = _life.runs.find(r => r.id === Number(btn.dataset.undo));
+    const hadLife = ((run && run.split && run.split.life) || 0) > 0;
+    if (!await confirmAction("Undo this paycheck split?\n" +
+        (hadLife ? "The Life share goes back to the paycheck account and the donation month is restored."
+                 : "The donation month is restored.") + " Budget items stay unchecked.")) return;
+    if (await call(`/api/paycheck/${btn.dataset.undo}/undo`, "POST")) { toast("Paycheck split undone"); loadLife(); }
+  } else if (btn.dataset.apply) {
+    const run = _life.runs.find(r => r.id === Number(btn.dataset.apply));
+    openPaycheckSplit(run.id, run.paycheck_amount, null, loadLife);
+  } else if (btn.dataset.skip) {
+    if (await call(`/api/paycheck/${btn.dataset.skip}/skip`, "POST")) { toast("Paycheck skipped"); loadLife(); }
+  }
+});
+
+// ─── Assets ──────────────────────────────────────────────────────────────────
+function renderAssets(assets, total) {
+  document.getElementById("assetsTotal").textContent = egp(total);
+  document.getElementById("assetsEmpty").hidden = assets.length > 0;
+  document.getElementById("assetsBody").innerHTML = assets.map(a => `
+    <tr>
+      <td>${esc(a.asset_name)}</td>
+      <td>${esc(a.quantity)}</td>
+      <td>${esc(a.unit)}</td>
+      <td class="right">${fmtAmount(a.estimated_value_egp)}</td>
+      <td>${esc(a.date_added)}</td>
+      <td><button class="btn btn-danger btn-sm" data-id="${a.id}" aria-label="Delete ${esc(a.asset_name)}">✕</button></td>
+    </tr>`).join("");
+}
+
+document.getElementById("assetsBody").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-id]");
+  if (!btn) return;
+  if (!await confirmAction("Delete this asset?")) return;
+  await api(`/api/assets/${btn.dataset.id}`, "DELETE");
+  toast("Asset deleted"); loadLife();
+});
+
+document.getElementById("submitAsset").addEventListener("click", async () => {
+  const name  = document.getElementById("assetName").value;
+  const qty   = parseFloat(document.getElementById("assetQty").value);
+  const value = parseFloat(document.getElementById("assetValue").value);
+  if (!name || isNaN(qty) || isNaN(value)) { toast("Fill all fields", true); return; }
+  await api("/api/assets", "POST", {
+    asset_name: name,
+    quantity: qty,
+    unit: document.getElementById("assetUnit").value,
+    value,
+    date_added: document.getElementById("assetDate").value,
+  });
+  toast("Asset added"); closeModal("addAssetModal"); loadLife();
+});
+
+// ─── Balances ────────────────────────────────────────────────────────────────
+// The backup fund exists on this page only while the Life plan is on.
+function openBackupModal() {
+  document.getElementById("backupAmt").value = _life ? _life.position.backup : "";
+  openModal("backupModal");
+}
+
+if (LIFE_PLAN) document.getElementById("saveBackup").addEventListener("click", async () => {
+  const amount = parseFloat(document.getElementById("backupAmt").value);
+  if (isNaN(amount) || amount < 0) { toast("Enter a valid amount", true); return; }
+  if (await call("/api/life/backup", "POST", { amount })) {
+    toast("Backup fund updated"); closeModal("backupModal"); loadLife();
+  }
+});
+
+document.getElementById("saveSavings").addEventListener("click", async () => {
+  const amount = parseFloat(document.getElementById("savingsInput").value);
+  if (isNaN(amount) || amount < 0) { toast("Enter a valid amount", true); return; }
+  await api("/api/savings", "POST", { amount });
+  document.getElementById("savingsInput").value = "";
+  toast("Savings updated"); loadLife();
+});
+
+// ─── Settings ────────────────────────────────────────────────────────────────
+// With the Life plan off its fields aren't on the page; the server keeps their
+// stored values for any key not sent.
+const SETTING_INPUTS = Object.fromEntries(Object.entries({
+  paycheck_donation_percent: "setDonation",
+  paycheck_life_percent:     "setLife",
+  life_backup_min_multiple:  "setMin",
+  life_backup_max_multiple:  "setMax",
+  life_invest_target:        "setInvest",
+  paycheck_fresh_days:       "setFresh",
+  pay_day:                   "setPayDay",
+}).filter(([, id]) => document.getElementById(id)));
+
+function fillSettings(s) {
+  Object.entries(SETTING_INPUTS).forEach(([key, id]) => {
+    document.getElementById(id).value = s[key];
+  });
+}
+
+document.getElementById("saveSettings").addEventListener("click", async () => {
+  const body = {};
+  for (const [key, id] of Object.entries(SETTING_INPUTS)) {
+    const value = parseFloat(document.getElementById(id).value);
+    if (isNaN(value)) { toast("Fill in every setting", true); return; }
+    body[key] = value;
+  }
+  if (await call("/api/life/settings", "POST", body)) {
+    toast(LIFE_PLAN ? "Plan settings saved" : "Paycheck settings saved"); loadLife();
+  }
+});
+
+// ─── Load ────────────────────────────────────────────────────────────────────
+async function loadLife() {
+  try {
+    _life = await api("/api/life");
+  } catch (e) {
+    toast(LIFE_PLAN ? "Failed to load the Life plan" : "Failed to load savings", true);
+    return;
+  }
+  const p = _life.position;
+  if (LIFE_PLAN) {
+    renderWaterfall(p, _life.settings);
+    document.getElementById("backupVal").textContent = egp(p.backup);
+    document.getElementById("backupHistory").innerHTML = historyList(_life.backup_history);
+  }
+  document.getElementById("savingsVal").textContent = egp(p.savings);
+  document.getElementById("savingsHistory").innerHTML = historyList(_life.savings_history);
+  renderRuns(_life.runs);
+  renderAssets(_life.assets, _life.total_assets);
+  fillSettings(_life.settings);
+}
+
+loadLife();
+</script>
+{% endblock %}

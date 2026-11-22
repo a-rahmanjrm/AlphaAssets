@@ -1,0 +1,171 @@
+# AlphaAssets WFA
+
+A self-hosted personal finance web app. It answers one question at a glance: **how much can I actually spend right now?** It runs on your own PC with Flask and SQLite. Phones reach it through a small Android app or as a PWA, ideally over [Tailscale](https://tailscale.com). Amounts are shown in Egyptian pounds (EGP).
+
+WFA can share its main database (`finance.db`) with the older AlphaAssets desktop app.
+
+## Features
+
+- **Discretionary balance (DISC):** one number for what is free to spend. It is your banks, cash and money owed to you, minus card statements, money you owe, and unpaid budget items, installments and donations. Every change is logged with before and after values.
+- **Paycheck flow:** type the paycheck and your real balance after it. The month's first paycheck runs a quick check that every balance is up to date, starts a new budget month and opens a donation month. More than one paycheck per month is supported, and any split can be undone.
+- **Donations:** a monthly target, either a fixed amount or a percentage of the paycheck, with history.
+- **Life plan (optional, off by default):** each person can switch it on from the Account page. When on, a share of each paycheck (after the donation) fills a backup fund up to 3× your paycheck, then 6×, then savings. When off, a paycheck goes to the donation and then your expenses.
+- **Credit cards:** several cards, each with its own limit and statement day. Card installments are billed automatically on the statement day.
+- **Budget** checklist with partial payments, plus a **Next month** plan that shows the paycheck you'll need.
+- **Debts by person** (who owes you and whom you owe), **installment plans**, a **bucket list**, a **marriage planner**, savings and an assets inventory.
+- Activity logs, drafts and notes, and CSV exports.
+- Several users, several databases per user, sharing, custom colour themes and a bottom bar you can customise.
+- Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included.
+
+## Requirements
+
+- Python 3.10 or later (developed on 3.14)
+- pip
+
+The only Python dependency is Flask.
+
+## Setup and run
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # macOS / Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open **http://localhost:5050**. The server listens on port `5050` on all network interfaces, with debug mode off.
+
+### First sign-in
+
+On a brand-new install the app creates one admin account:
+
+- Username: the `WFA_ADMIN_USER` environment variable, or `admin`.
+- Password: the `WFA_ADMIN_PASSWORD` environment variable. If it isn't set, the app generates a random password and **prints it once in the console**.
+
+Sign in and change the password on the **Account** page. Both variables are only read when no users exist yet.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `WFA_SECRET_KEY` | Session signing key. If unset, a key is generated and saved to `../.wfa_secret_key`. |
+| `WFA_ADMIN_USER`, `WFA_ADMIN_PASSWORD` | First admin account (first run only). |
+
+## Data files
+
+The app keeps its data in the **parent** folder of this one (for example `AlphaAssets/` when the code is in `AlphaAssets/WFA/`), so the code folder never holds personal data:
+
+| File | Contents |
+| --- | --- |
+| `finance.db` | The **Main** database (shared with the desktop app) |
+| `auth.db` | Users, databases, sharing and themes |
+| `workspaces/*.db` | Other databases, created with **Start fresh database** or for new users |
+| `workspaces/_deleted/` | Deleted databases (moved here, never erased) |
+| `.wfa_secret_key` | Session signing key, unless `WFA_SECRET_KEY` is set |
+
+Each database is created and migrated automatically the first time it is opened. Back up `finance.db` regularly. If you also use the desktop app, avoid writing from both apps at the same time.
+
+## Users and databases
+
+Every page requires a login. Each database ("workspace") is a separate SQLite file. On the **Account** page you can:
+
+- **Start fresh database:** create an empty database and switch to it. Older ones are kept.
+- **Open:** switch the database the whole app works on.
+- **Share:** give another user full access to one of your databases. They can leave it later, or you can remove them.
+- **Rename / Delete:** owner only. The Main database can't be deleted.
+- **Life plan:** turn the backup and savings waterfall on or off for yourself.
+- **Theme** and **bottom bar:** choose colours and the 3 to 5 pages pinned on phones.
+- **Users** (admins only): add users, optionally each with an empty database of their own, or delete them.
+
+## Pages
+
+| Page | URL | Purpose |
+| --- | --- | --- |
+| Dashboard | `/dashboard` | DISC, balances, cards, budget/donation/next-month rings, goals; add a paycheck |
+| Credit Cards | `/credit-card` | Card balance, expected statement, pay statement, transactions |
+| Accounts | `/accounts` | Add, edit or archive bank accounts and cards |
+| Budget | `/budget` | Monthly checklist with partial payments and cycle settings |
+| Next Month | `/next-month` | Plan next month and see the paycheck you'll need |
+| Debts | `/debts` | People, what they owe you and what you owe them |
+| Installments | `/installments` | Installment plans, card billing and payments |
+| Donations | `/donations` | Monthly donation target and history |
+| Bucket List | `/bucket-list` | Things you want, with costs |
+| Life / Savings | `/life` | Paycheck history, savings and assets; with the Life plan on, also the waterfall and backup fund |
+| Marriage | `/marriage` | Marriage planner: purchases, contributions, monthly savings |
+| Log | `/disc-log` | DISC change log and per-area histories |
+| Drafts | `/drafts` | Quick notes of transactions to enter later |
+| Account | `/account` | Databases, sharing, Life plan, theme, password, users |
+
+`/` redirects to the dashboard.
+
+## API overview
+
+The pages are thin. Each one loads JSON from `/api/...`:
+
+- `/api/dashboard...`: dashboard data; set bank, card and cash balances; add a paycheck
+- `/api/paycheck/...`: pre-check, split preview, apply, skip, undo
+- `/api/life...`, `/api/savings`, `/api/assets...`: Life plan, savings and assets
+- `/api/cc/...`, `/api/accounts...`: cards, transactions, statements, accounts
+- `/api/budget...`, `/api/next-month...`: budget checklist and next-month plan
+- `/api/persons...`, `/api/debt-transaction...`: people and the debt ledger
+- `/api/installments...`, `/api/donations...`, `/api/bucketlist...`, `/api/marriage...`
+- `/api/disc-log`, `/api/log/...`, `/api/export/...`: history and CSV exports
+- `/api/drafts...`: drafts and notes
+- `/api/account/...`, `/api/users...`, `/api/workspaces...`: password, theme, bottom bar, Life plan, users, databases, sharing
+
+Finance endpoints act on the signed-in user's active database. Without a session they return `401`. Validation errors return `{"error": "..."}` with status 400 or 422.
+
+## Android app
+
+`android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
+
+### Reaching the server from anywhere (Tailscale)
+
+1. Install [Tailscale](https://tailscale.com/download) on the PC and the phone, and sign in to the same account on both.
+2. Note the PC's Tailscale name (for example `my-pc`) or its `100.x.y.z` address.
+3. Run `python app.py` on the PC. If Windows Firewall asks, allow Python on **private** networks (Tailscale counts as private).
+4. On the phone's browser, check that `http://my-pc:5050` opens the login page.
+
+The tunnel is encrypted by Tailscale, and the server is never exposed to the public internet.
+
+### Build and install
+
+Requirements: JDK 17 and the Android SDK (Android Studio installs it; the build finds it through `android/local.properties` or `ANDROID_HOME`).
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Or open `android/` in Android Studio and press **Run**.
+
+### Using the app
+
+- On first launch, enter the server address, for example `my-pc:5050` or `100.64.0.5`. Port `5050` is added if you leave it out.
+- To change the server later, long-press the app icon and choose **Server settings**, or tap **Change server** on the "Can't reach AlphaAssets" screen.
+- Sessions last 31 days. Pull down to refresh. CSV exports go to **Downloads**. The status bar follows your theme.
+
+The web app also installs as a PWA: in Chrome on the phone, choose **⋮ → Add to Home screen**.
+
+## Project layout
+
+```text
+WFA/
+├── app.py                 # Flask pages, JSON API, paycheck flow, CSV exports
+├── db_manager.py          # SQLite schema, migrations and data operations (one DB per workspace)
+├── auth_store.py          # Users, databases (workspaces), sharing, themes
+├── themes.py              # Theme presets and bottom-bar pages
+├── marriage_template.py   # Starter checklist for the marriage planner
+├── requirements.txt
+├── templates/             # One Jinja page per screen (each with its own script), partials start with _
+├── static/                # app.js (shared helpers), style.css, PWA manifest and icons
+└── android/               # Android WebView app
+```
+
+## Security notes
+
+- Passwords are hashed (Werkzeug), and sessions use a signed cookie over **plain HTTP**. The server binds to all interfaces, so run it only on a trusted network or over Tailscale. Never expose it directly to the internet.
+- Personal data lives only in the SQLite files in the parent folder. `*.db` files are git-ignored.
+
+## License
+
+[MIT](LICENSE) © 2026 AbdelRahman Maged

@@ -1,0 +1,547 @@
+{% extends "base.html" %}
+{% block title %}Marriage Planner — AlphaAssets{% endblock %}
+{% block page_title %}Marriage Planner{% endblock %}
+
+{% block top_right %}
+  <button class="btn btn-primary btn-sm" id="addItemBtn" type="button">+ Add item</button>
+{% endblock %}
+
+{% block content %}
+<div id="marriageRoot">
+  <div class="tab-bar" id="marriageTabs">
+    <button class="tab-btn active" data-tab="planner" type="button">Planner</button>
+    <button class="tab-btn" data-tab="checklist" type="button">Checklist</button>
+    <button class="tab-btn" data-tab="schedule" type="button">Schedule</button>
+  </div>
+
+  <section id="tab-planner">
+    <div id="plannerAlerts"></div>
+    <div class="metric-grid" id="plannerMetrics"></div>
+
+    <div class="card">
+      <div class="planner-progress-heading"><span>Budget used by plan</span><span id="budgetLabel"></span></div>
+      <div class="progress-wrap"><div class="progress-bar" id="budgetBar" style="width:0%"></div></div>
+      <div class="planner-progress-heading mp-gap"><span>Items bought</span><span id="boughtLabel"></span></div>
+      <div class="progress-wrap"><div class="progress-bar" id="boughtBar" style="width:0%"></div></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title mp-title">Plan details</div>
+      <div class="row-2">
+        <div class="form-group">
+          <label for="settingTarget">Wedding month</label>
+          <input type="month" id="settingTarget">
+        </div>
+        <div class="form-group">
+          <label for="settingBudget">Total budget</label>
+          <input type="number" id="settingBudget" step="0.01" min="0" placeholder="0.00">
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="form-group">
+          <label for="settingFund">Own savings set aside</label>
+          <input type="number" id="settingFund" step="0.01" min="0" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label for="settingMonthly">Saving per month</label>
+          <input type="number" id="settingMonthly" step="0.01" min="0" placeholder="0.00">
+        </div>
+      </div>
+      <div class="list-item-sub mp-hint" id="savingsReference"></div>
+      <button class="btn btn-primary btn-full" id="saveSettingsBtn" type="button">Save plan details</button>
+    </div>
+
+    <div class="card">
+      <div class="mp-heading">
+        <div class="section-title mp-title">Family &amp; friends contributions</div>
+        <button class="btn btn-secondary btn-sm" id="addGiftBtn" type="button">+ Add</button>
+      </div>
+      <div id="giftList"></div>
+      <div class="empty" id="giftEmpty" style="display:none">No contributions added yet.</div>
+    </div>
+  </section>
+
+  <section id="tab-checklist" style="display:none">
+    <div class="tab-bar" id="checklistFilter">
+      <button class="tab-btn active" data-filter="all" type="button">All</button>
+      <button class="tab-btn" data-filter="todo" type="button">To buy</button>
+      <button class="tab-btn" data-filter="bought" type="button">Bought</button>
+    </div>
+    <div id="checklistGroups"></div>
+    <div class="empty" id="checklistEmpty" style="display:none">Nothing here.</div>
+  </section>
+
+  <section id="tab-schedule" style="display:none">
+    <div id="scheduleUnscheduled"></div>
+    <div id="scheduleMonths"></div>
+  </section>
+</div>
+
+<div class="modal-overlay" id="itemModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('itemModal')">✕</button>
+    <div class="modal-title" id="itemModalTitle">Add item</div>
+    <input type="hidden" id="itemId">
+    <div class="form-group">
+      <label for="itemName">Item</label>
+      <input type="text" id="itemName" placeholder="e.g. Fridge">
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="itemCategory">Category</label>
+        <input type="text" id="itemCategory" list="categoryOptions" placeholder="e.g. Furniture">
+        <datalist id="categoryOptions"></datalist>
+      </div>
+      <div class="form-group">
+        <label for="itemRoom">Room (optional)</label>
+        <input type="text" id="itemRoom" list="roomOptions" placeholder="e.g. Kitchen">
+        <datalist id="roomOptions"></datalist>
+      </div>
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="itemEstimate">Estimated price</label>
+        <input type="number" id="itemEstimate" step="0.01" min="0" placeholder="0.00">
+      </div>
+      <div class="form-group">
+        <label for="itemMonth">Buy in</label>
+        <select id="itemMonth"></select>
+      </div>
+    </div>
+    <div class="form-group" id="itemActualGroup" style="display:none">
+      <label for="itemActual">Actual price paid</label>
+      <input type="number" id="itemActual" step="0.01" min="0" placeholder="0.00">
+    </div>
+    <button class="btn btn-primary btn-full" id="saveItemBtn" type="button">Save</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="buyModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('buyModal')">✕</button>
+    <div class="modal-title" id="buyModalTitle">Mark as bought</div>
+    <input type="hidden" id="buyId">
+    <div class="form-group">
+      <label for="buyActual">Actual price paid</label>
+      <input type="number" id="buyActual" step="0.01" min="0" placeholder="0.00">
+    </div>
+    <button class="btn btn-primary btn-full" id="saveBuyBtn" type="button">Mark as bought</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="giftModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('giftModal')">✕</button>
+    <div class="modal-title" id="giftModalTitle">Add contribution</div>
+    <input type="hidden" id="giftId">
+    <div class="form-group">
+      <label for="giftName">From</label>
+      <input type="text" id="giftName" placeholder="e.g. Parents">
+    </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="giftAmount">Amount</label>
+        <input type="number" id="giftAmount" step="0.01" min="0" placeholder="0.00">
+      </div>
+      <div class="form-group">
+        <label for="giftMonth">Expected in</label>
+        <input type="month" id="giftMonth">
+      </div>
+    </div>
+    <button class="btn btn-primary btn-full" id="saveGiftBtn" type="button">Save</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const marriage = { plan: null, filter: "all", openGroups: new Set() };
+
+function formatMonth(value) {
+  const [year, month] = String(value || "").split("-");
+  if (!year || !month) return "Not scheduled";
+  return new Date(Number(year), Number(month) - 1, 1)
+    .toLocaleString("en-US", { month: "short", year: "numeric" });
+}
+
+function monthOptions(selected) {
+  const months = marriage.plan.months.map((m) => m.month);
+  if (selected && !months.includes(selected)) months.unshift(selected);
+  return [`<option value="">Not scheduled</option>`]
+    .concat(months.map((m) => `<option value="${m}" ${m === selected ? "selected" : ""}>${formatMonth(m)}</option>`))
+    .join("");
+}
+
+function percent(part, whole) {
+  return whole > 0 ? Math.min(100, Math.round((part / whole) * 100)) : 0;
+}
+
+function itemCost(item) {
+  return item.is_purchased && item.actual !== null ? item.actual : item.estimate;
+}
+
+async function loadMarriage() {
+  marriage.plan = await api("/api/marriage");
+  renderPlanner();
+  renderChecklist();
+  renderSchedule();
+}
+
+/* ── Planner ─────────────────────────────────────────────────────────────── */
+function metric(title, value, colour) {
+  return `<div class="card"><div class="card-title">${title}</div><div class="card-value ${colour}">${egp(value)}</div></div>`;
+}
+
+function renderPlanner() {
+  const { summary: s, settings, contributions } = marriage.plan;
+
+  const alerts = [];
+  if (!settings.target) {
+    alerts.push(["Set your wedding month", "The schedule shows the next 12 months until you do."]);
+  }
+  if (s.shortfall_months.length) {
+    alerts.push(["Shortfall ahead", `Money runs out in ${s.shortfall_months.map(formatMonth).join(", ")}.`]);
+  }
+  if (s.funding_gap > 0) {
+    alerts.push(["Funding gap", `You are ${egp(s.funding_gap)} short of what is left to buy.`]);
+  }
+  if (s.unscheduled_count) {
+    alerts.push(["Not scheduled yet", `${s.unscheduled_count} items (${egp(s.unscheduled_total)}) have no month, so the forecast leaves them out.`]);
+  }
+  if (s.items_unpriced) {
+    alerts.push(["Missing prices", `${s.items_unpriced} items have no estimate yet, so totals are lower than the real cost.`]);
+  }
+  document.getElementById("plannerAlerts").innerHTML = alerts
+    .map(([title, text]) => `<div class="planner-note"><strong>${title}</strong>${text}</div>`).join("");
+
+  document.getElementById("plannerMetrics").innerHTML = [
+    metric("Total budget", s.budget, "blue"),
+    metric("Planned cost", s.total_planned, "yellow"),
+    metric("Budget remaining", s.budget_remaining, s.budget_remaining < 0 ? "red" : "green"),
+    metric("Wedding fund now", s.current_fund, s.current_fund < 0 ? "red" : "green"),
+    metric("Spent so far", s.spent, "yellow"),
+    metric("Left to buy", s.left_to_buy, "yellow"),
+    metric("Expected contributions", s.expected_total, "blue"),
+    metric("Projected funds", s.projected_funds, "blue"),
+  ].join("");
+
+  const budgetBar = document.getElementById("budgetBar");
+  budgetBar.style.width = percent(s.total_planned, s.budget) + "%";
+  budgetBar.classList.toggle("over", s.total_planned > s.budget);
+  document.getElementById("budgetLabel").textContent = `${egp(s.total_planned)} of ${egp(s.budget)}`;
+  document.getElementById("boughtBar").style.width = percent(s.items_bought, s.items_total) + "%";
+  document.getElementById("boughtLabel").textContent = `${s.items_bought} of ${s.items_total}`;
+
+  document.getElementById("settingTarget").value = settings.target;
+  document.getElementById("settingBudget").value = settings.budget || "";
+  document.getElementById("settingFund").value = settings.fund_balance || "";
+  document.getElementById("settingMonthly").value = settings.monthly_saving || "";
+  document.getElementById("savingsReference").textContent =
+    `Your Savings account holds ${egp(s.savings_account)}. It is shown for reference and is not used in this plan.`;
+
+  document.getElementById("giftEmpty").style.display = contributions.length ? "none" : "block";
+  document.getElementById("giftList").innerHTML = contributions.map((gift) => `
+    <div class="list-item">
+      <input class="mp-check" type="checkbox" data-gift-toggle="${gift.id}" ${gift.is_received ? "checked" : ""} aria-label="Received from ${esc(gift.name)}">
+      <div class="list-item-body">
+        <div class="list-item-title">${esc(gift.name)}</div>
+        <div class="list-item-sub">${egp(gift.amount)} • ${gift.is_received ? "Received" : `Expected ${formatMonth(gift.expected_month)}`}</div>
+      </div>
+      ${gift.overdue ? `<span class="pill pill-red">Overdue</span>` : ""}
+      <button class="btn btn-secondary btn-sm" data-gift-edit="${gift.id}" type="button" aria-label="Edit">✏️</button>
+      <button class="btn btn-danger btn-sm" data-gift-delete="${gift.id}" type="button" aria-label="Delete">✕</button>
+    </div>
+  `).join("");
+}
+
+/* ── Checklist ───────────────────────────────────────────────────────────── */
+function itemRow(item) {
+  const status = item.is_purchased
+    ? `<span class="pill pill-green">Paid ${egp(itemCost(item))}</span>`
+    : item.estimate
+      ? egp(item.estimate)
+      : `<span class="pill pill-yellow">No price</span>`;
+  return `
+    <div class="list-item mp-item">
+      <input class="mp-check" type="checkbox" data-buy="${item.id}" ${item.is_purchased ? "checked" : ""} aria-label="Bought ${esc(item.name)}">
+      <div class="list-item-body">
+        <div class="list-item-title ${item.is_purchased ? "mp-done" : ""}">${esc(item.name)}</div>
+        <div class="list-item-sub">${status}${item.overdue ? ` <span class="pill pill-red">Overdue</span>` : ""}</div>
+      </div>
+      <select class="mp-month" data-item-month="${item.id}" aria-label="Month to buy ${esc(item.name)}">${monthOptions(item.planned_month)}</select>
+      <button class="btn btn-secondary btn-sm" data-item-edit="${item.id}" type="button" aria-label="Edit">✏️</button>
+      <button class="btn btn-danger btn-sm" data-item-delete="${item.id}" type="button" aria-label="Delete">✕</button>
+    </div>`;
+}
+
+function renderChecklist() {
+  const groups = new Map();
+  for (const item of marriage.plan.purchases) {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  }
+
+  const visible = (item) => marriage.filter === "all"
+    || (marriage.filter === "bought") === Boolean(item.is_purchased);
+
+  const html = [...groups].filter(([, items]) => items.some(visible)).map(([category, items]) => {
+    const bought = items.filter((item) => item.is_purchased).length;
+    const cost = items.reduce((sum, item) => sum + itemCost(item), 0);
+    const rooms = new Map();
+    for (const item of items.filter(visible)) {
+      if (!rooms.has(item.room)) rooms.set(item.room, []);
+      rooms.get(item.room).push(item);
+    }
+    return `
+      <details class="card mp-group" data-group="${esc(category)}" ${marriage.openGroups.has(category) ? "open" : ""}>
+        <summary>
+          <strong>${esc(category)}</strong>
+          <span class="list-item-sub">${bought} of ${items.length} • ${egp(cost)}</span>
+        </summary>
+        ${[...rooms].map(([room, roomItems]) => `
+          ${room ? `<div class="mp-room">${esc(room)}</div>` : ""}
+          ${roomItems.map(itemRow).join("")}
+        `).join("")}
+      </details>`;
+  }).join("");
+
+  document.getElementById("checklistGroups").innerHTML = html;
+  document.getElementById("checklistEmpty").style.display = html ? "none" : "block";
+
+  const unique = (key) => [...new Set(marriage.plan.purchases.map((item) => item[key]).filter(Boolean))];
+  document.getElementById("categoryOptions").innerHTML = unique("category").map((v) => `<option value="${esc(v)}"></option>`).join("");
+  document.getElementById("roomOptions").innerHTML = unique("room").map((v) => `<option value="${esc(v)}"></option>`).join("");
+}
+
+/* ── Schedule ────────────────────────────────────────────────────────────── */
+function renderSchedule() {
+  const { months, purchases, summary: s } = marriage.plan;
+  const unscheduled = purchases.filter((item) => !item.is_purchased && !item.planned_month);
+
+  document.getElementById("scheduleUnscheduled").innerHTML = unscheduled.length ? `
+    <details class="card mp-group" data-group="__unscheduled" ${marriage.openGroups.has("__unscheduled") ? "open" : ""}>
+      <summary>
+        <strong>Not scheduled</strong>
+        <span class="list-item-sub">${unscheduled.length} items • ${egp(s.unscheduled_total)}</span>
+      </summary>
+      ${unscheduled.map(itemRow).join("")}
+    </details>` : "";
+
+  document.getElementById("scheduleMonths").innerHTML = months.map((m) => `
+    <div class="card ${m.shortfall ? "mp-shortfall" : ""}">
+      <div class="mp-heading">
+        <strong>${formatMonth(m.month)}</strong>
+        ${m.shortfall ? `<span class="pill pill-red">Shortfall</span>` : ""}
+      </div>
+      <div class="mp-line"><span>Opening balance</span><span>${egp(m.opening)}</span></div>
+      <div class="mp-line">
+        <label for="saved-${m.month}">Saved${m.saved_custom ? " (this month only)" : ""}</label>
+        <input class="mp-saved" id="saved-${m.month}" type="number" step="0.01" min="0"
+               value="${m.saved}" placeholder="${marriage.plan.settings.monthly_saving}" data-month-saved="${m.month}">
+      </div>
+      ${m.contributions.map((gift) => `
+        <div class="mp-line"><span>+ ${esc(gift.name)}${gift.overdue ? " (overdue)" : ""}</span><span>${egp(gift.amount)}</span></div>
+      `).join("")}
+      ${m.purchases.map(itemRow).join("")}
+      <div class="mp-line mp-total"><span>Closing balance</span><span>${egp(m.closing)}</span></div>
+    </div>
+  `).join("");
+}
+
+/* ── Actions ─────────────────────────────────────────────────────────────── */
+function findItem(id) {
+  return marriage.plan.purchases.find((item) => String(item.id) === String(id));
+}
+
+function findGift(id) {
+  return marriage.plan.contributions.find((gift) => String(gift.id) === String(id));
+}
+
+function openItemModal(item = null) {
+  document.getElementById("itemId").value = item ? item.id : "";
+  document.getElementById("itemModalTitle").textContent = item ? "Edit item" : "Add item";
+  document.getElementById("itemName").value = item ? item.name : "";
+  document.getElementById("itemCategory").value = item ? item.category : "";
+  document.getElementById("itemRoom").value = item ? item.room : "";
+  document.getElementById("itemEstimate").value = item && item.estimate ? item.estimate : "";
+  document.getElementById("itemMonth").innerHTML = monthOptions(item ? item.planned_month : "");
+  const bought = Boolean(item && item.is_purchased);
+  document.getElementById("itemActualGroup").style.display = bought ? "block" : "none";
+  document.getElementById("itemActual").value = bought ? item.actual ?? "" : "";
+  openModal("itemModal");
+}
+
+async function saveItem() {
+  const id = document.getElementById("itemId").value;
+  const payload = {
+    name: document.getElementById("itemName").value,
+    category: document.getElementById("itemCategory").value,
+    room: document.getElementById("itemRoom").value,
+    estimate: document.getElementById("itemEstimate").value,
+    planned_month: document.getElementById("itemMonth").value,
+  };
+  if (id && findItem(id)?.is_purchased) {
+    const actual = document.getElementById("itemActual").value;
+    if (actual === "") return toast("Enter the price paid", true);
+    payload.actual = actual;
+  }
+  const done = id
+    ? await call(`/api/marriage/purchases/${id}`, "PUT", payload)
+    : await call("/api/marriage/purchases", "POST", payload);
+  if (!done) return;
+  closeModal("itemModal");
+  marriage.openGroups.add(payload.category.trim());
+  toast("Item saved");
+  loadMarriage();
+}
+
+async function toggleBought(id) {
+  const item = findItem(id);
+  if (!item) return;
+  if (item.is_purchased) {
+    if (!await confirmAction(`Mark ${item.name} as not bought? Its paid price will be cleared.`)) return;
+    if (await call(`/api/marriage/purchases/${id}/unpurchase`, "POST")) loadMarriage();
+    return;
+  }
+  document.getElementById("buyId").value = id;
+  document.getElementById("buyModalTitle").textContent = `Bought: ${item.name}`;
+  document.getElementById("buyActual").value = item.estimate || "";
+  openModal("buyModal");
+}
+
+async function saveBought() {
+  const id = document.getElementById("buyId").value;
+  const actual = document.getElementById("buyActual").value;
+  if (actual === "") return toast("Enter the price paid", true);
+  if (!await call(`/api/marriage/purchases/${id}/purchase`, "POST", { actual })) return;
+  closeModal("buyModal");
+  toast("Marked as bought");
+  loadMarriage();
+}
+
+async function saveSettings() {
+  const done = await call("/api/marriage/settings", "POST", {
+    target: document.getElementById("settingTarget").value,
+    budget: document.getElementById("settingBudget").value,
+    fund_balance: document.getElementById("settingFund").value,
+    monthly_saving: document.getElementById("settingMonthly").value,
+  });
+  if (!done) return;
+  toast("Plan details saved");
+  loadMarriage();
+}
+
+function openGiftModal(gift = null) {
+  document.getElementById("giftId").value = gift ? gift.id : "";
+  document.getElementById("giftModalTitle").textContent = gift ? "Edit contribution" : "Add contribution";
+  document.getElementById("giftName").value = gift ? gift.name : "";
+  document.getElementById("giftAmount").value = gift ? gift.amount : "";
+  document.getElementById("giftMonth").value = gift ? gift.expected_month : marriage.plan.settings.target;
+  openModal("giftModal");
+}
+
+async function saveGift() {
+  const id = document.getElementById("giftId").value;
+  const payload = {
+    name: document.getElementById("giftName").value,
+    amount: document.getElementById("giftAmount").value,
+    expected_month: document.getElementById("giftMonth").value,
+  };
+  const done = id
+    ? await call(`/api/marriage/contributions/${id}`, "PUT", payload)
+    : await call("/api/marriage/contributions", "POST", payload);
+  if (!done) return;
+  closeModal("giftModal");
+  toast("Contribution saved");
+  loadMarriage();
+}
+
+/* ── Events ──────────────────────────────────────────────────────────────── */
+document.getElementById("marriageTabs").addEventListener("click", (event) => {
+  const btn = event.target.closest(".tab-btn");
+  if (!btn) return;
+  document.querySelectorAll("#marriageTabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  for (const name of ["planner", "checklist", "schedule"]) {
+    document.getElementById(`tab-${name}`).style.display = name === btn.dataset.tab ? "" : "none";
+  }
+});
+
+document.getElementById("checklistFilter").addEventListener("click", (event) => {
+  const btn = event.target.closest(".tab-btn");
+  if (!btn) return;
+  marriage.filter = btn.dataset.filter;
+  document.querySelectorAll("#checklistFilter .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  renderChecklist();
+});
+
+const root = document.getElementById("marriageRoot");
+
+// toggle doesn't bubble, so listen on the way down
+root.addEventListener("toggle", (event) => {
+  const group = event.target.dataset?.group;
+  if (!group) return;
+  if (event.target.open) marriage.openGroups.add(group);
+  else marriage.openGroups.delete(group);
+}, true);
+
+root.addEventListener("click", async (event) => {
+  const buy = event.target.closest("[data-buy]");
+  if (buy) {
+    // the box changes only once the purchase is saved and the page redraws
+    event.preventDefault();
+    toggleBought(buy.dataset.buy);
+    return;
+  }
+
+  const editItem = event.target.closest("[data-item-edit]");
+  if (editItem) return openItemModal(findItem(editItem.dataset.itemEdit));
+
+  const deleteItem = event.target.closest("[data-item-delete]");
+  if (deleteItem) {
+    if (!await confirmAction(`Delete ${findItem(deleteItem.dataset.itemDelete)?.name}?`)) return;
+    if (await call(`/api/marriage/purchases/${deleteItem.dataset.itemDelete}`, "DELETE")) loadMarriage();
+    return;
+  }
+
+  const editGift = event.target.closest("[data-gift-edit]");
+  if (editGift) return openGiftModal(findGift(editGift.dataset.giftEdit));
+
+  const deleteGift = event.target.closest("[data-gift-delete]");
+  if (deleteGift) {
+    if (!await confirmAction("Delete this contribution?")) return;
+    if (await call(`/api/marriage/contributions/${deleteGift.dataset.giftDelete}`, "DELETE")) loadMarriage();
+  }
+});
+
+root.addEventListener("change", async (event) => {
+  const month = event.target.closest("[data-item-month]");
+  if (month) {
+    await call(`/api/marriage/purchases/${month.dataset.itemMonth}`, "PUT", { planned_month: month.value });
+    loadMarriage();
+    return;
+  }
+
+  const saved = event.target.closest("[data-month-saved]");
+  if (saved) {
+    await call(`/api/marriage/savings/${saved.dataset.monthSaved}`, "PUT", { amount: saved.value });
+    loadMarriage();
+    return;
+  }
+
+  const gift = event.target.closest("[data-gift-toggle]");
+  if (gift) {
+    await call(`/api/marriage/contributions/${gift.dataset.giftToggle}/toggle`, "POST");
+    loadMarriage();
+  }
+});
+
+document.getElementById("addItemBtn").addEventListener("click", () => openItemModal());
+document.getElementById("saveItemBtn").addEventListener("click", saveItem);
+document.getElementById("saveBuyBtn").addEventListener("click", saveBought);
+document.getElementById("saveSettingsBtn").addEventListener("click", saveSettings);
+document.getElementById("addGiftBtn").addEventListener("click", () => openGiftModal());
+document.getElementById("saveGiftBtn").addEventListener("click", saveGift);
+
+loadMarriage();
+</script>
+{% endblock %}

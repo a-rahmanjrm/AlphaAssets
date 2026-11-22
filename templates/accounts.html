@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Accounts — AlphaAssets{% endblock %}
+{% block page_title %}Accounts{% endblock %}
+
+{% block content %}
+
+<div class="section-title">Bank accounts</div>
+<div id="bankList"></div>
+<button class="btn btn-secondary btn-full" onclick="openAccountModal('bank')">+ Add bank account</button>
+
+<div class="section-title">Credit cards</div>
+<div id="cardList"></div>
+<button class="btn btn-secondary btn-full" onclick="openAccountModal('card')">+ Add credit card</button>
+
+<!-- Add / edit modal -->
+<div class="modal-overlay" id="accountModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('accountModal')">✕</button>
+    <div class="modal-title" id="accountModalTitle"></div>
+    <div class="form-group">
+      <label for="accName">Name</label>
+      <input type="text" id="accName" maxlength="40" placeholder="e.g. CIB Visa">
+    </div>
+    <div class="form-group" id="accBalanceRow">
+      <label for="accBalance">Current Balance (EGP)</label>
+      <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <div id="accCardFields">
+      <div class="form-group">
+        <label for="accLimit">Credit Limit (EGP)</label>
+        <input type="number" id="accLimit" placeholder="e.g. 50000" step="0.01" min="0">
+      </div>
+      <div class="form-group">
+        <label for="accCutoff">Statement Day</label>
+        <select id="accCutoff"></select>
+      </div>
+      <p class="small muted" style="margin-bottom:12px">Purchases up to and including this day go on that month's statement. In shorter months, the cutoff moves to the last day.</p>
+    </div>
+    <button class="btn btn-primary btn-full" id="saveAccount">Save</button>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let accounts = { banks: [], cards: [] };
+let editing = null;   // account being edited, or null when adding
+let addingKind = "bank";
+
+const cutoffSelect = document.getElementById("accCutoff");
+cutoffSelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
+  Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${cutoffLabel(i + 1)}</option>`).join("");
+
+async function loadAccounts() {
+  accounts = await call("/api/accounts") || accounts;
+  document.getElementById("bankList").innerHTML = accounts.banks.map(a => `
+    <div class="card" style="margin-bottom:10px">
+      <div class="list-item-title" style="font-weight:700">${esc(a.name)}</div>
+      <div class="list-item-sub">${egp(a.balance)}</div>
+      ${accountActions(a)}
+    </div>`).join("");
+  document.getElementById("cardList").innerHTML = accounts.cards.map(c => `
+    <div class="card" style="margin-bottom:10px">
+      <div class="list-item-title" style="font-weight:700">${esc(c.name)}</div>
+      <div class="list-item-sub">${egp(c.available)} available of ${egp(c.credit_limit)}</div>
+      <div class="list-item-sub">Statement day: ${cutoffLabel(c.cutoff_day)} · next ${cutoffDue(c)} · est. ${egp(c.statement_estimate)}</div>
+      ${c.warning ? `<div class="small" style="color:var(--yellow);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
+      ${accountActions(c)}
+    </div>`).join("");
+}
+
+function accountActions(a) {
+  return `<div class="ws-actions">
+    ${a.kind === "card" ? `<a class="btn btn-secondary btn-sm" href="/credit-card?card=${a.id}">Transactions</a>` : ""}
+    <button class="btn btn-secondary btn-sm" onclick="openAccountModal('${a.kind}', ${a.id})">Edit</button>
+    ${a.is_primary ? "" : `<button class="btn btn-danger btn-sm" onclick="removeAccount(${a.id})">Remove</button>`}
+  </div>`;
+}
+
+function findAccount(id) {
+  return [...accounts.banks, ...accounts.cards].find(a => a.id === id);
+}
+
+function openAccountModal(kind, id = null) {
+  editing = id ? findAccount(id) : null;
+  addingKind = kind;
+  const isCard = kind === "card";
+  const noun = isCard ? "Credit Card" : "Bank Account";
+  document.getElementById("accountModalTitle").textContent = `${editing ? "Edit" : "Add"} ${noun}`;
+  document.getElementById("accName").value = editing ? editing.name : "";
+  document.getElementById("accBalance").value = "";
+  document.getElementById("accLimit").value = editing && isCard ? editing.credit_limit : "";
+  cutoffSelect.value = editing && isCard ? editing.cutoff_day : "0";
+  document.getElementById("accCardFields").hidden = !isCard;
+  document.getElementById("accBalanceRow").hidden = isCard || !!editing;   // balances change from the dashboard
+  openModal("accountModal");
+}
+
+document.getElementById("saveAccount").addEventListener("click", async () => {
+  const name = document.getElementById("accName").value.trim();
+  if (!name) { toast("Enter a name", true); return; }
+  const body = {
+    name,
+    credit_limit: parseFloat(document.getElementById("accLimit").value) || 0,
+    cutoff_day: parseInt(cutoffSelect.value),
+  };
+  const saved = editing
+    ? await call(`/api/accounts/${editing.id}`, "PUT", body)
+    : await call("/api/accounts", "POST", {
+        ...body, kind: addingKind,
+        balance: parseFloat(document.getElementById("accBalance").value) || 0,
+      });
+  if (!saved) return;
+  toast("Saved");
+  closeModal("accountModal");
+  loadAccounts();
+});
+
+async function removeAccount(id) {
+  const account = findAccount(id);
+  if (!await confirmAction(`Remove ${account.name}? Its transaction history is kept.`)) return;
+  if (await call(`/api/accounts/${id}`, "DELETE")) {
+    toast("Removed");
+    loadAccounts();
+  }
+}
+
+loadAccounts();
+</script>
+{% endblock %}

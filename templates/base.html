@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="{{ theme.mode }}" style="--t1:{{ theme.c1 }};--t2:{{ theme.c2 }};--t3:{{ theme.c3 }};--t3-ink:{{ theme.ink }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="{{ theme.c1 }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>{% block title %}AlphaAssets{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=20261122-moneymap">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+
+  <header class="top-bar {% block top_bar_class %}{% endblock %}">
+    <h1>{% block page_title %}AlphaAssets{% endblock %}
+      {% if current_workspace %}<br><a class="ws-chip" href="/account" title="Switch database"><span class="dot"></span>{{ current_workspace.name }}</a>{% endif %}
+    </h1>
+    {% block top_right %}<span></span>{% endblock %}
+  </header>
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Bottom navigation: on phones only pinned items + "More" are shown -->
+  <nav class="bottom-nav">
+    {% for key, href, label, icon in nav_items %}
+    <a href="{{ href }}" class="nav-item{% if key in nav_pins %} pinned{% endif %}" data-nav="{{ key }}">
+      <svg viewBox="0 0 24 24">{{ icon|safe }}</svg>
+      {{ label }}
+    </a>
+    {% endfor %}
+    <button type="button" class="nav-item nav-more" onclick="openModal('navMoreSheet')">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>
+      More
+    </button>
+  </nav>
+
+  <div class="modal-overlay" id="navMoreSheet">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal('navMoreSheet')">✕</button>
+      <div class="modal-title">All pages</div>
+      <div class="nav-sheet-grid">
+        {% for key, href, label, icon in nav_items %}
+        <a href="{{ href }}" class="nav-sheet-item" data-nav="{{ key }}">
+          <svg viewBox="0 0 24 24">{{ icon|safe }}</svg>
+          {{ label }}
+        </a>
+        {% endfor %}
+      </div>
+      <a href="/account#bottom-bar" class="small muted nav-sheet-edit">Customize bottom bar</a>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
+  <script src="/static/app.js?v=20261107-flyout"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

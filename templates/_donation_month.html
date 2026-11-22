@@ -1,0 +1,102 @@
+<!-- ── START NEW DONATION MONTH (shared: dashboard paycheck + donations page) ── -->
+<div class="modal-overlay" id="donationMonthModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('donationMonthModal')">✕</button>
+    <div class="modal-title">Start New Donation Month</div>
+    <p class="small muted" style="margin-bottom:16px;" id="dmHint"></p>
+
+    <div class="form-group">
+      <label>New target based on</label>
+      <label class="radio-row"><input type="radio" name="dmMode" value="fixed" checked> Fixed amount</label>
+      <label class="radio-row"><input type="radio" name="dmMode" value="percent"> Percentage of income</label>
+    </div>
+
+    <div id="dmFixedFields">
+      <div class="form-group">
+        <label>Amount (EGP)</label>
+        <input type="number" id="dmAmount" placeholder="e.g. 2000" step="0.01" min="0">
+      </div>
+    </div>
+
+    <div id="dmPercentFields" style="display:none">
+      <div class="form-group">
+        <label>Percentage (%)</label>
+        <input type="number" id="dmPercent" placeholder="e.g. 2.5" step="0.01" min="0" max="100">
+      </div>
+      <div class="form-group">
+        <label>Of income / paycheck (EGP)</label>
+        <input type="number" id="dmIncome" placeholder="e.g. 40000" step="0.01" min="0">
+      </div>
+    </div>
+
+    <p class="small" style="margin-bottom:16px;" id="dmPreview"></p>
+
+    <button class="btn btn-primary btn-full" id="dmStart">Start Month</button>
+    <button class="btn btn-secondary btn-full mt8" onclick="closeModal('donationMonthModal')">Skip</button>
+  </div>
+</div>
+
+<script>
+// Opens the modal. `defaults` comes from GET /api/donations/start-month (or the
+// paycheck cycle response); `onDone` runs after the month is started.
+let _dmState = { rollover: 0, onDone: null };
+
+function _dmMode() {
+  return document.querySelector('input[name="dmMode"]:checked').value;
+}
+
+function _dmBase() {
+  if (_dmMode() === "percent") {
+    const pct = parseFloat(document.getElementById("dmPercent").value);
+    const income = parseFloat(document.getElementById("dmIncome").value);
+    return isNaN(pct) || isNaN(income) ? NaN : Math.round(income * pct) / 100;
+  }
+  return parseFloat(document.getElementById("dmAmount").value);
+}
+
+function _dmRefresh() {
+  const percent = _dmMode() === "percent";
+  document.getElementById("dmFixedFields").style.display = percent ? "none" : "";
+  document.getElementById("dmPercentFields").style.display = percent ? "" : "none";
+  const base = _dmBase();
+  document.getElementById("dmPreview").textContent = isNaN(base) ? "" :
+    `New target: ${egp(base)} + ${egp(_dmState.rollover)} leftover = ${egp(base + _dmState.rollover)}`;
+}
+
+async function openDonationMonth(defaults = null, onDone = null) {
+  const d = defaults || await api("/api/donations/start-month");
+  _dmState = { rollover: d.rollover || 0, onDone };
+  document.querySelector(`input[name="dmMode"][value="${d.mode === "percent" ? "percent" : "fixed"}"]`).checked = true;
+  document.getElementById("dmAmount").value  = d.base_target > 0 ? d.base_target : "";
+  document.getElementById("dmPercent").value = d.percent > 0 ? d.percent : "";
+  document.getElementById("dmIncome").value  = d.income > 0 ? d.income : "";
+  document.getElementById("dmHint").textContent = d.rollover > 0
+    ? `${egp(d.rollover)} left over from the previous month will be added to the new target.`
+    : "Nothing left over from the previous month.";
+  _dmRefresh();
+  openModal("donationMonthModal");
+}
+
+document.querySelectorAll('input[name="dmMode"]').forEach(r => r.addEventListener("change", _dmRefresh));
+["dmAmount", "dmPercent", "dmIncome"].forEach(id =>
+  document.getElementById(id).addEventListener("input", _dmRefresh));
+
+document.getElementById("dmStart").addEventListener("click", async () => {
+  const mode = _dmMode();
+  const body = { mode };
+  if (mode === "percent") {
+    body.percent = parseFloat(document.getElementById("dmPercent").value);
+    body.income  = parseFloat(document.getElementById("dmIncome").value);
+    if (isNaN(body.percent) || body.percent < 0 || body.percent > 100) { toast("Enter a percentage between 0 and 100", true); return; }
+    if (isNaN(body.income) || body.income < 0) { toast("Enter a valid income amount", true); return; }
+  } else {
+    body.target = parseFloat(document.getElementById("dmAmount").value);
+    if (isNaN(body.target) || body.target < 0) { toast("Enter a valid amount", true); return; }
+  }
+  const r = await call("/api/donations/start-month", "POST", body);
+  if (!r) return;
+  toast(`Donation month started — target ${egp(r.compounded_target)}`);
+  closeModal("donationMonthModal");
+  if (_dmState.onDone) _dmState.onDone(r);
+});
+</script>

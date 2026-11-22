@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+
+# Local databases and scratch data (live DBs live outside this folder)
+*.db
+*.db-journal
+*.db.bak*
+
+# KIBI screenshots show real balances and names: keep them local only
+docs/kibi/screenshots/

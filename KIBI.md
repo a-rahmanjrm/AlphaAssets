@@ -1,0 +1,282 @@
+# KIBI: AlphaAssets WFA
+> Know It, Build It. Read this first; open only what the Code Map points to.
+
+**Last updated:** 2026-11-22   **Last synced commit:** the single root commit on `origin/main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
+
+## 1. Purpose
+WFA ("Web Finance App") is a personal-finance web app for one main user (the admin), with optional extra users. Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
+
+Core flows:
+- **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
+- **Credit cards**: the app stores each card's available credit and statement day. Card installments are billed automatically on the statement day. The next bill's installment months are held until pay day or a recorded paycheck.
+- **Paycheck → budget cycle → Life waterfall**: the user types the paycheck and the real balance after it. The first paycheck of a cycle runs a DISC pre-check, unchecks the budget and opens a donation month. The split runs donation % → Life % (backup up to 3×, then 6× the paycheck, then savings) → expenses. Paychecks can be undone.
+- **Life plan is opt-in per user** (Account page switch, `users.life_plan`, off by default). Off: the split is donation → expenses, the backup fund is hidden, and the Life page shows as "Savings" (savings, paychecks, assets, paycheck settings).
+- Budget checklist, next-month plan, debts by person, installments, donations, bucket list, marriage planner, logs, drafts, CSV exports.
+- Several workspaces (separate SQLite files) per user, with sharing, custom themes and a pinnable bottom nav.
+
+**Current priorities** (from the user): paycheck and budget cycle correctness; card and installment accuracy; code cleanup (leftover files, splitting the large files, `.gitignore`).
+
+## 2. Tech Stack
+| Layer | Tech | Version | Notes |
+|---|---|---|---|
+| Frontend | Jinja templates + vanilla JS, one CSS file | n/a | Each page template carries its own `<script>`; shared helpers are in `static/app.js` |
+| Backend | Flask | 3.1.x (`flask>=3.0`) | Runs locally on Python 3.14 (README says 3.10+). One process, threaded dev server, port 5050 |
+| Database | SQLite (stdlib `sqlite3`) | n/a | One shared connection per DB file, guarded by a lock; schema is created and migrated in code |
+| Auth | Werkzeug password hashes + Flask signed cookie session | n/a | `auth.db`; sessions last 31 days |
+| Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
+| Fonts | Google Fonts (Manrope) | n/a | Linked in `base.html` |
+| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI, no tests, no deploy step. Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
+
+## 3. Architecture
+```
+Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0.0.0.0)
+                                            │ before_request: session → user → active workspace
+                                            │                  → _auto_bill_cards() (once a day per workspace)
+                                            ├─ auth_store.AuthStore ──► ../auth.db (users, workspaces, members, themes)
+                                            └─ db (LocalProxy) → DatabaseManager(workspace.db_file)
+                                                   ├─► ../finance.db       (Main workspace, shared with ../main.py)
+                                                   └─► ../workspaces/*.db  (other workspaces)
+```
+- Pages are thin: a route renders a template, and the template's JS fetches `/api/...` JSON through `api()` or `call()` in `static/app.js`.
+- Every finance endpoint acts on `g.workspace` (the user's active database). Without a session the API returns `401`. With no workspace it returns `409`, which redirects to `/account`.
+- `DatabaseManager` instances are cached per DB file in `_db_managers`. A new file is created and migrated the first time it is opened.
+- **Data directory** = the parent of `WFA/` (`DATA_DIR` in `app.py`). `auth.db` stores **absolute** paths to workspace files.
+- Config: env var `WFA_SECRET_KEY` (otherwise `../.wfa_secret_key` is created). `WFA_ADMIN_USER` / `WFA_ADMIN_PASSWORD` are read only on a brand-new install (empty `users` table) to create the first admin; without a password a random one is printed to the console. There are no other env vars. Port and host are hard-coded in `app.py` (`app.run(host="0.0.0.0", port=5050, debug=False)`).
+- Settings live as key/value rows in `app_settings`, one set per workspace. Keys include `pay_day`, `cash_denominations`, `cash_verified_at`, `debts_verified_at`, `monthly_donation_target`, `donation_*`, `last_paycheck_amount`, `budget_cycle_period`, `budget_last_paycheck_date`, `budget_auto_reset_day`, `cc_limit` (primary card, used by the desktop app), `cc_autobill_ran_on`, `cc_hold_state`, `marriage_*`, `next_month_expected_income`, and the Life plan keys in `LIFE_DEFAULTS`. The Life plan on/off switch is **not** a workspace setting: it is per user in `auth.db` (`users.life_plan`).
+
+## 4. Code Map (where to look)
+`app.py` and `db_manager.py` are large (about 3.2k and 2.6k lines). Jump to the section banner or function name; don't read them whole.
+
+| If the task involves… | Open these | Notes |
+|---|---|---|
+| Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", "auth hooks", `load_user_and_workspace()` | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
+| Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
+| **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
+| Dashboard (money map, balance edits, add paycheck sheet) | `templates/dashboard.html`, `templates/_paycheck_split.html`; `app.py` "JSON API – DASHBOARD" | |
+| Bank balances, cash | `app.py` `_set_bank_balance()`, `api_update_payroll()` (balance mode), `api_update_cash()`; `db_manager` "ACCOUNTS": `set_account_balance()`, `mark_account_verified()` | Cash = denomination counts stored as JSON in the `cash_denominations` setting |
+| **Paycheck flow** | `app.py` `api_update_payroll()` (paycheck mode); "PAYCHECK → LIFE PLAN" section: `_paycheck_split()`, `_paycheck_readiness()`, `_apply_precheck()`, `api_paycheck_apply/skip/undo()`; "BUDGET" section: `_paycheck_cycle_period()`, `_cycle_paychecks()`, `_start_budget_cycle()`; `db_manager` `*paycheck_run*` methods | Constants: `PAYCHECK_NEXT_MONTH_DAY`, `PAYCHECK_RESTORE_KEYS`, `LIFE_DEFAULTS` |
+| Budget checklist and cycle | `app.py` "JSON API – BUDGET"; `db_manager` "BUDGET ITEMS"; `templates/budget.html` | Partial payments use `paid_amount`; auto-reset by day |
+| Next month plan | `app.py` "JSON API – NEXT MONTH PLAN" (`_next_month_plan()`); `db_manager` "NEXT MONTH PLAN"; `templates/next_month.html` | Kept apart from `budget_items` so it never moves DISC |
+| **Credit cards** | `db_manager` module-level `cc_*` helpers, `get_card_state()`, `_next_bill_hold()`, "TRANSACTIONS"; `app.py` "JSON API – CREDIT CARD", `_set_card_available()`, `_reverse_card_txn()`; `templates/credit_card.html` | Stored balance = **available** credit; `card_id NULL` = primary card |
+| Card auto-billing and holds | `app.py` `_auto_bill_cards()`, `_sync_card_hold_log()`, `_rerun_auto_billing()`; `db_manager` `bill_due_cc_installments()`, `undo_early_cc_bills()` | Bump `AUTOBILL_VERSION` to rerun billing today after a logic change |
+| **Installments** | `app.py` "JSON API – INSTALLMENTS", `installments_to_list()`, `_cc_billing_status()`; `db_manager` installments block: `apply_statement_payment()`, `undo_statement_payment()`, `get_cc_installments_for_statement()`, `get_cc_billed_unpaid_months()`; `templates/installments.html` | Statement payments: `statement_payments` + `statement_payment_covers` tables |
+| Accounts (add, edit or archive banks and cards) | `app.py` "JSON API – ACCOUNTS"; `db_manager` "ACCOUNTS"; `templates/accounts.html` | Primary `Payroll` / `Credit Card` accounts can't be removed |
+| Debts by person | `app.py` "JSON API – DEBTS / PERSONS"; `db_manager` "PERSONS", "DEBT TRANSACTIONS"; `templates/debts.html` | `Gave` = they owe me, `Got` = I owe them; legacy `debts` table is unused |
+| Donations | `app.py` "JSON API – DONATIONS" (`_start_donation_month()`, `_donation_month_defaults()`); `db_manager` "DONATIONS"; `templates/donations.html`, `templates/_donation_month.html` | |
+| Life, savings, backup, assets | `app.py` "PAYCHECK → LIFE PLAN", "SAVINGS & ASSETS"; `db_manager` "SAVINGS AND BACKUP BALANCES", "ASSETS"; `templates/life.html` | The backup fund (`Life_Backup`) is off record: never in DISC |
+| Life plan on/off switch | `app.py` `_life_plan_on()`, `_life_percent()`, `_nav_items_for_life_plan()` (next to `inject_account()`), `/api/account/life-plan`; `auth_store.set_life_plan()`; `templates/account.html` ("Life plan" section); `base.html` sets the JS const `LIFE_PLAN`; Jinja templates get `life_plan` | Off = Life share 0, Life tile and backup fund hidden, nav label "Savings" |
+| Marriage planner | `app.py` "JSON API – MARRIAGE PLANNER"; `db_manager` `get_marriage_plan()` and the `*marriage*` methods; `marriage_template.py`; `templates/marriage.html` | Standalone: never feeds DISC; seeded once per DB |
+| Bucket list | `app.py` "JSON API – BUCKET LIST"; `db_manager` "BUCKET LIST"; `templates/bucket_list.html` | |
+| Logs, history, CSV exports | `app.py` "DISC LOG", "LOG ENDPOINTS", `/api/export/*` (`generate_csv_response()`); `templates/disc_log.html` | Tables: `disc_log`, `event_log`, `budget_history` |
+| Drafts and notes | `app.py` `/drafts`, `/api/drafts*`; `db_manager` "DRAFT TRANSACTIONS"; `templates/drafts.html` | |
+| Themes, bottom nav | `themes.py` (presets, `NAV_ITEMS`, pin rules); `templates/base.html`; `static/app.js` `applyTheme()`; `/api/account/theme(s)`, `/api/account/nav` | `app.js` mirrors the luminance math in `themes.py` |
+| Shared JS helpers | `static/app.js`: `api()`, `call()`, `toast()`, `egp()`, `esc()`, modals, ⋯ flyout menus | |
+| Styling | `static/style.css` | Bump the `?v=` query in `base.html` after CSS or JS changes |
+| PWA | `static/manifest.webmanifest`, `static/icons/` | |
+| Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge, downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
+| DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
+| Tests | none; see the sandbox recipe in §10 | |
+
+**Folder overview**
+- `templates/`: one Jinja page per screen, plus partials prefixed `_`.
+- `static/`: `app.js` (shared), `style.css`, PWA manifest and icons.
+- `android/`: the Kotlin WebView wrapper (Gradle project).
+- `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
+- `__pycache__/`: should be git-ignored (see §11).
+- **Leftovers, not used by the app:** `templates/index.html`, `templates/submissions.html`, `static/script.js`, `static/submissions.js`, `QUICKSTART.md` (all from the old contact-form app), `append_methods.py`, `append_routes.py` (one-off patch scripts), `test_draft.db`.
+
+## 5. Data Model
+All finance tables are created and migrated in `db_manager._initialize_schema()`. Auth tables are in `auth_store._initialize_schema()`.
+
+**Finance DB (per workspace)**
+- `accounts`: banks and cards (`kind`, `name`, `balance_key` unique, `credit_limit`, `cutoff_day` 0 = standard rule of 20/21, `last_verified`, `is_archived`).
+- `balances`: daily snapshots per `balance_type`: an account's `balance_key`, `Savings_Account` or `Life_Backup`. `set_account_balance()` overwrites the latest row.
+- `transactions`: card Debit/Credit rows; `card_id` NULL = primary card.
+- `installments`: plans (`total_amount`, `fee_amount`, `months`, `monthly_amount`, `remaining_months`, `is_cc_installment`, `card_id`, `last_paid_month`, `statement_paid_through`, `auto_bill_skip_period`, `status`).
+- `statement_payments` (keyed by card txn id) and `statement_payment_covers` (per-installment `prev_paid_through` and `prebilled`, so a payment can be undone exactly).
+- `budget_items` (`is_checked`, `paid_amount`, `billing_day`, `last_auto_deducted`) and `budget_history`.
+- `next_month_items` (`is_included`).
+- `paycheck_runs` (`status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
+- `persons` (3-letter `uid`, `is_archived`) and `debt_transactions` (`Gave`/`Got`); `debts` is legacy.
+- `donations`, `bucketlist`, `assets`, `draft_transactions`.
+- `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
+- `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
+
+**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`.
+
+## 6. API
+All JSON lives in `app.py` under the section banner named below. Errors look like `{"error": "..."}` with 400 or 422.
+
+| Method | Path | Purpose | Section in `app.py` |
+|---|---|---|---|
+| GET | `/`, `/dashboard`, `/credit-card`, `/accounts`, `/budget`, `/next-month`, `/debts`, `/installments`, `/donations`, `/bucket-list`, `/life`, `/marriage`, `/disc-log`, `/drafts`, `/account` | Render pages (`/savings-assets` and `/net-worth` redirect to `/life`) | PAGE ROUTES |
+| GET/POST | `/api/dashboard`, `/api/dashboard/cc-balance`, `/api/dashboard/payroll`, `/api/dashboard/cash` | Dashboard data; set a bank, card or cash balance; add a paycheck | DASHBOARD |
+| GET/POST | `/api/paycheck/readiness`, `/api/paycheck/split`, `/api/paycheck/apply`, `/api/paycheck/<id>/skip`, `/api/paycheck/<id>/undo` | Paycheck pre-check, split preview, apply, skip, undo | PAYCHECK → LIFE PLAN |
+| GET/POST | `/api/life`, `/api/life/backup`, `/api/life/settings` | Life waterfall, backup fund, plan settings | PAYCHECK → LIFE PLAN |
+| GET/POST/DELETE | `/api/cc/transactions`, `/api/cc/balance`, `/api/cc/transaction`, `/api/cc/pay-statement`, `/api/cc/transaction/<id>` | Card transactions, pay a statement, undo | CREDIT CARD |
+| GET/POST/PUT/DELETE | `/api/accounts[/<id>]` | Bank and card accounts | ACCOUNTS |
+| GET/POST/PUT/DELETE | `/api/budget[/<id>]`, `/<id>/check`, `/<id>/pay`, `/api/budget/donation/pay`, `/reset`, `/start-cycle`, `/settings`, `/auto-reset-day`, `/check-auto-reset` | Budget checklist and cycle | BUDGET |
+| GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected` | Next-month plan | NEXT MONTH PLAN |
+| GET/POST/DELETE | `/api/persons[/<uid>]`, `/transactions`, `/archive`, `/pay`, `/settle`; `/api/debt-transaction[/<id>]` | People and debt ledger | DEBTS / PERSONS |
+| GET/POST/DELETE | `/api/installments[/<id>]`, `/note`, `/settle`, `/pay-month`, `/unpay-month` | Installment plans | INSTALLMENTS |
+| GET/POST/DELETE | `/api/donations[/<id>]`, `/start-month`, `/target` | Donations and monthly target | DONATIONS |
+| GET/POST/DELETE | `/api/bucketlist[/<id>]`, `/toggle` | Bucket list | BUCKET LIST |
+| GET/POST/PUT/DELETE | `/api/marriage`, `/settings`, `/purchases[/<id>]`, `/purchase`, `/unpurchase`, `/contributions[/<id>]`, `/toggle`, `/savings/<month>` | Marriage planner | MARRIAGE PLANNER |
+| GET/POST/DELETE | `/api/savings`, `/api/assets[/<id>]` | Savings balance and assets | SAVINGS & ASSETS |
+| GET | `/api/disc-log`, `/api/log/{disc,cc,budget,debts,donations,savings,events}` | History feeds | DISC LOG / LOG ENDPOINTS |
+| GET | `/api/export/{dashboard,cc,budget,debts,donations,bucketlist,savings,disclog}` | CSV downloads | LOG ENDPOINTS |
+| GET/POST/PUT/DELETE | `/api/drafts[/<id>]` | Drafts and notes | (after exports) |
+| GET/POST | `/login`, `/logout` | Session | end of file |
+| GET/POST/DELETE | `/api/account/password`, `/api/account/theme(s)[/<id>]`, `/api/account/nav`, `/api/account/life-plan` | Password, themes, bottom-nav pins, Life plan switch (`{"enabled": bool}`) | end of file |
+| GET/POST/PUT/DELETE | `/api/users[/<id>]` (admin), `/api/workspaces[/<id>]`, `/<id>/switch`, `/<id>/members[/<user_id>]` | Users, databases, sharing | end of file |
+
+**External APIs:** none. The only outside requests are the Google Fonts CSS and font files loaded by `base.html`.
+
+## 7. UI
+Screens were captured on 2026-11-22 at phone size (412 px wide) from a sandbox copy of the real data. The images are git-ignored (real data, public repo), so they only render locally, not on GitHub. In full-page shots the fixed bottom nav shows mid-page.
+
+### Login
+![Login](docs/kibi/screenshots/login.png)
+Username and password sign-in; rendered by `templates/login.html`.
+
+### Dashboard ("Money map")
+![Dashboard](docs/kibi/screenshots/dashboard.png)
+DISC hero with the on-hand vs going-out bars and the DISC equation; tap-to-edit bank and cash tiles; card tiles; cycle rings (budget, donations, next month); installments, goals, people, and links to accounts, log and drafts. Also hosts the "Add paycheck" sheet. Rendered by `templates/dashboard.html` and `_paycheck_split.html`.
+
+### Credit Cards
+![Credit Cards](docs/kibi/screenshots/credit-card.png)
+One card at a time: available balance, expected statement (purchases + installment months), Pay statement, outstanding, and transaction history with undo. Rendered by `templates/credit_card.html`.
+
+### Accounts
+![Accounts](docs/kibi/screenshots/accounts.png)
+Add, edit or archive bank accounts and cards (limit, statement day). Rendered by `templates/accounts.html`.
+
+### Budget
+![Budget](docs/kibi/screenshots/budget.png)
+Monthly checklist by category, with partial payments, cycle info and reset settings. Rendered by `templates/budget.html`.
+
+### Next Month
+![Next Month](docs/kibi/screenshots/next-month.png)
+Planning copy of the budget: include or skip items, upcoming installments, and the paycheck needed versus expected income. Rendered by `templates/next_month.html`.
+
+### Debts
+![Debts](docs/kibi/screenshots/debts.png)
+People with net balances, Gave/Got transactions, pay or settle, archive. Rendered by `templates/debts.html`.
+
+### Installments
+![Installments](docs/kibi/screenshots/installments.png)
+Plans with progress, card billing stage, pay or unpay month, notes, settle. Rendered by `templates/installments.html`.
+
+### Donations
+![Donations](docs/kibi/screenshots/donations.png)
+Monthly target (fixed or % of paycheck), start-month flow, history. Rendered by `templates/donations.html` and `_donation_month.html`.
+
+### Bucket List
+![Bucket List](docs/kibi/screenshots/bucket-list.png)
+Goals with cost and acquired toggle. Rendered by `templates/bucket_list.html`.
+
+### Life
+![Life](docs/kibi/screenshots/life.png)
+Paycheck waterfall (backup 3× → 6× → savings target), off-record backup fund, savings balance and history, paycheck runs, assets, plan settings. With the user's Life plan off (the default) it is titled "Savings" and shows only savings, paycheck runs, assets and "Paycheck settings" (donation %, freshness, pay day); the screenshot shows the Life plan on. Rendered by `templates/life.html`.
+
+### Marriage Planner
+![Marriage](docs/kibi/screenshots/marriage.png)
+Purchase checklist by category and room, contributions, monthly savings, projection to the target month. Rendered by `templates/marriage.html`.
+
+### Log & History
+![Log](docs/kibi/screenshots/disc-log.png)
+DISC change log and per-area histories; this shot is cropped to screen height. Rendered by `templates/disc_log.html`.
+
+### Drafts / Notes
+![Drafts](docs/kibi/screenshots/drafts.png)
+Quick notes of transactions to enter later. Rendered by `templates/drafts.html`.
+
+### Account
+![Account](docs/kibi/screenshots/account.png)
+Databases (open, start fresh, share, rename, delete), password, themes, bottom-bar pins, the Life plan switch, and users (admins only). Rendered by `templates/account.html`.
+
+## 8. Conventions
+- **Domain rules (important):**
+  - DISC has one formula, `get_discretionary_balance()`. Never compute it elsewhere, and keep `get_disc_breakdown()` adding up to it.
+  - Any action that moves DISC logs it: take `old_disc`, make the change, then call `log_disc_event(entity, old, new, note)`. Use `log_event(...)` for the general audit trail.
+  - **The user enters real amounts.** Never derive money from balance differences (for example, paycheck = new balance − old). Ask for the figure and show calculations only as suggestions. Support several paychecks per cycle. Time rules follow the `pay_day` setting, not fixed calendar days.
+  - Card installment months are counted once, in their card's statement, never in Active Expenses.
+  - The Life backup fund is off record and must stay out of DISC and all totals.
+  - The Life plan is opt-in per user. Paycheck math must use `_life_percent(settings)` (0 while off), never `settings["paycheck_life_percent"]` directly; keep the stored Life % untouched so turning it back on restores it. UI that mentions Life, backup or the waterfall checks `life_plan` (Jinja) / `LIFE_PLAN` (JS) or the API's `life_plan` flag. Old paycheck runs carry their own split, so show their Backup/Savings lines when `split.life > 0`.
+- **API style:** `@app.route` + `jsonify`. Validation errors return `{"error": msg}` with **400 or 422, never 409**: `api()` in `app.js` redirects every 409 to `/account`. Front-end code uses `call()` when it should show the server's error message.
+- **Money:** round to 2 dp with `round(x, 2)`; check input with `math.isfinite`; show amounts with `fmt()` in Python and `egp()` / `fmtAmount()` in JS.
+- **Months** are `YYYY-MM` strings (`MONTH_RE`, `next_period()`, `prev_period()`); dates are ISO `YYYY-MM-DD`.
+- **Schema changes** go in `_initialize_schema()` as idempotent migrations (`PRAGMA table_info` check, then `ALTER TABLE`). Keep the desktop app's columns and keys working (`Payroll`, `Credit Card`, `cc_limit`).
+- **Code style:** section banners (`# ═══ JSON API – X ═══` in `app.py`, `# === X ===` in `db_manager.py`); type hints; docstrings that explain the *why*; user-facing text in plain, friendly English.
+- **Front end:** each page's JS lives inline in its template; shared helpers go in `static/app.js`. Bump the `?v=` cache-buster in `base.html` when `style.css` or `app.js` changes (the Android WebView caches them).
+- **Commit messages:** a short imperative summary line, then a short body explaining why.
+
+## 9. Working Preferences (from the user)
+- **Plan vs auto:** always show a plan and wait for approval before changing code.
+- **Questions vs assumptions:** ask when anything is unclear.
+- **Explanations:** brief summary of what changed.
+- **Commits:** commit after each task with a clear message, KIBI.md update included.
+- **Branching:** work on the current branch (`main`).
+- **Tests:** check every change in an isolated sandbox, UI changes included (recipe in §10). There is no automated test suite.
+- **New dependencies:** avoid unless essential (stdlib first); ask if one is needed.
+- **Off-limits:** desktop app files in the parent folder (`../main.py`, the older `../db_manager.py`). Don't edit them unless asked.
+- **Other:** never write to the live databases (`../finance.db`, `../auth.db`, `../workspaces/*.db`) while testing. Session Log entries are short paragraphs.
+
+## 10. Commands
+```powershell
+# install and run (from WFA/)
+python -m venv .venv; .\.venv\Scripts\Activate.ps1; python -m pip install -r requirements.txt
+python app.py                                  # http://localhost:5050 (the live server usually runs already)
+
+# Android APK
+cd android; .\gradlew.bat assembleDebug        # → app\build\outputs\apk\debug\app-debug.apk
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
+**Sandbox check (the testing method).** Copying the folder alone is not enough: `auth.db` holds absolute paths to the live databases.
+1. Fingerprint the live DBs: per table, the row count and a hash of the rows, through read-only `file:...?mode=ro` connections.
+2. Lay out `<sandbox>/AlphaAssets/` with a copy of `WFA/` (code, templates, static). Copy `finance.db`, `auth.db` and `workspaces/*.db` next to it with the sqlite backup API (a consistent copy even while the live server writes).
+3. Rewrite every `workspaces.db_file` in the sandbox `auth.db` to its sandbox path, and assert all of them are inside the sandbox.
+4. Launch with a small launcher. It sets `WFA_SECRET_KEY` to a throwaway value, puts the sandbox `WFA/` first on `sys.path`, imports `app`, asserts that `DATA_DIR`, `AUTH_DB_PATH` and every workspace path are inside the sandbox, then calls `app.app.run(host="127.0.0.1", port=5051)`.
+5. Skip the login by signing a cookie: `Flask` app with the same key → `session_interface.get_signing_serializer(app).dumps({"user_id": 1})` → cookie `session`.
+6. Drive it with Python Playwright, `chromium.launch(channel="msedge")` (Node isn't installed). Restart the sandbox server after template edits, because templates are cached with debug off.
+7. Re-fingerprint the live DBs and confirm nothing changed.
+
+There are no lint, build or migrate commands for the web app: schema migrations run automatically when a DB is opened.
+
+## 11. Known Issues & Gotchas
+- **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
+- **Shared with the desktop app:** `../main.py` uses its own older `../db_manager.py` (July) on the same `finance.db`. WFA's migrations add tables and columns the desktop app doesn't know about. Avoid both apps writing at the same time, and keep the primary-account keys and `cc_limit` intact.
+- **Templates cached:** with `debug=False` a running server serves stale templates. Restart it after template edits.
+- **409 = redirect:** `api()` sends any 409 to `/account`. Return 422 for validation errors.
+- **Auto-billing runs inside a request:** `_auto_bill_cards()` runs in `before_request` on the first request of the day. It is guarded by the `cc_autobill_ran_on` setting plus `AUTOBILL_VERSION`.
+- **Git hygiene:** the GitHub repo `a-rahmanjrm/AlphaAssets` is **public** and is `origin`; `private` = `a-rahmanjrm/alphaassists` (private, holds the old `a8a7381` "Version 1"). On 2026-11-22 the history was squashed into one root commit and force-pushed over AlphaAssets (which held an older July upload). Never commit real data: `*.db`, backups, screenshots of real data, secrets. The root `.gitignore` excludes `__pycache__/`, `*.db`, `*.db.bak*`, venvs and `docs/kibi/screenshots/`.
+- **Live auth.db migration pending:** the Life plan switch adds `users.life_plan` to `../auth.db` the first time the live server starts with the new code (idempotent `ALTER TABLE`, default 0 = off for every user).
+- **Stale docs:** `QUICKSTART.md` describes the old contact-form app (port 5000, `forms.db`). The README was rewritten on 2026-11-22 and is current.
+- **Dangerous leftovers:** `append_methods.py` appends to `db_manager.py` unconditionally, so running it again would duplicate methods. `append_routes.py` is guarded but obsolete. Both have hard-coded absolute paths.
+- **Big files:** `app.py` (about 3.2k lines) and `db_manager.py` (about 2.6k) hold nearly all the logic; splitting them is on the cleanup list.
+- **Security posture:** plain HTTP; the server binds `0.0.0.0`. It is meant for a trusted LAN or Tailscale only. No credentials are in the code: the first admin comes from env vars or a printed random password (see §3).
+- Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
+
+## 12. Session Log (newest first)
+### 2026-11-22: Publish to GitHub (public), README, MIT licence
+- **Request:** Push the project to `github.com/a-rahmanjrm/AlphaAssets`, overwriting the whole repo; create a README and an MIT licence.
+- **Changed:** `README.md` (rewritten: current features, pages, API, first sign-in, data files, Android, security notes), `LICENSE` (new, MIT, © 2026 AbdelRahman Maged), `auth_store.py` (the hard-coded seed admin username and password hash are gone; `seed_admin()` uses `WFA_ADMIN_USER`/`WFA_ADMIN_PASSWORD` or prints a random password), `.gitignore` (+`docs/kibi/screenshots/`; the 15 screenshots were untracked but kept on disk), `KIBI.md`.
+- **Why / decisions:** The repo is public. The user chose to keep the screenshots private (real balances and debtor names) and to remove the seed credentials, because the hash was still the live admin password. Both were in the local history, so main was squashed into one root commit (old history on local tag `backup/before-public-squash` and in the private `alphaassists` repo). `origin` now points to AlphaAssets, and the old origin was renamed `private`. Existing installs are unaffected: the seed runs only when `users` is empty.
+- **Tested:** fresh-install sandbox with no DBs: the generated password and the env-var credentials both log in, a wrong password is rejected, and the new admin has `life_plan` 0. The live DB fingerprint was unchanged.
+- **Commit:** the squashed root commit on `origin/main`.
+- **Open TODOs:** the user should change the admin password (its hash was in the earlier local and private history; it was never pushed to the public repo); remove or replace `QUICKSTART.md` and the other leftovers in §4.
+
+### 2026-11-22: Life plan on/off switch
+- **Request:** Make the Life plan (backup and savings waterfall) a per-account on/off preference, since not everyone wants to save that way and it may conflict with the Islamic way of spending money. The user chose per person (not per database), off by default for everyone, including themselves.
+- **Changed:** `auth_store.py` (`users.life_plan` column, default 0; `set_life_plan()`); `app.py` (`_life_plan_on()`, `_life_percent()`, `_nav_items_for_life_plan()`, `life_plan` in the template context, `/api/account/life-plan`, `life_plan` flags on `/api/life`, the paycheck split and `/api/next-month`; the dashboard `life` summary is null while off; the paycheck DISC-log note drops "Life" while off); templates `account.html` (switch), `base.html` (`LIFE_PLAN` const), `dashboard.html`, `_paycheck_split.html`, `next_month.html`, `life.html` (waterfall, backup fund and Life-only settings render only while on; page and nav read "Savings" while off).
+- **Why / decisions:** Off sets the Life share to 0 (paycheck = donation + expenses) without touching the stored Life % or the backup and savings balances, so switching back restores everything. The Life page stays because it also holds paycheck runs (apply/skip/undo), savings, assets, donation %, pay day and freshness. Undo of a run made while on still returns its Life share. Shared databases: the split follows the person who applies the paycheck.
+- **Tested:** sandbox (24 API checks, 28 Playwright UI checks at 412 px, no console errors); the live DB fingerprint was unchanged.
+- **Commit:** `9dff549` locally, later squashed into the public root commit (see the next entry).
+- **Open TODOs:** restart the live server to apply the change (it adds the `life_plan` column to the live `auth.db`; take a dated `auth.db` backup first); the earlier TODOs below still stand, except the initial commit, which is done.
+
+### 2026-11-22: Initial KIBI
+- **Request:** Build KIBI for WFA (full scan, interview, screenshots).
+- **Changed:** `KIBI.md` (new), `CLAUDE.md` (new, KIBI pointer block), `docs/kibi/screenshots/*.png` (15 phone-size page captures from a sandbox copy of the real data; the live DB fingerprint was unchanged afterwards), `.gitignore` (new). Git index: `__pycache__/` and `test_draft.db` unstaged, everything else staged for the initial commit.
+- **Why / decisions:** The user confirmed the app summary. Preferences recorded in §9: always plan, ask when unclear, brief summaries, commit after each task on `main`, sandbox-check everything, avoid new dependencies, desktop files off-limits. Screenshots use real data at the user's choice, so they contain real balances.
+- **Commit:** uncommitted. The initial commit (whole project + KIBI) is staged and waits for the user to configure a git identity; fill in its hash as "Last synced commit" on the next Load.
+- **Open TODOs:** make the initial commit once git is configured; remove or archive the leftover contact-form files and `append_*.py`; fix the README Pages table and replace `QUICKSTART.md`; consider keeping the sandbox launcher scripts in the repo (they currently live only in a temporary folder).

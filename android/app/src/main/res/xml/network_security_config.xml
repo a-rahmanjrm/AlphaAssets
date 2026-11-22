@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Flask server is reached over Tailscale, whose WireGuard tunnel already
+  encrypts traffic end to end, so plain HTTP to it is allowed. If the server is
+  later put behind HTTPS (e.g. `tailscale serve`), this can be set to false.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

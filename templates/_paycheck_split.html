@@ -1,0 +1,110 @@
+<!-- ── PAYCHECK SPLIT (shared: dashboard paycheck + Life page) ─────────────── -->
+<div class="modal-overlay" id="paycheckSplitModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('paycheckSplitModal')">✕</button>
+    <div class="modal-title">Split this paycheck</div>
+    <p class="small muted" style="margin-bottom:14px" id="psIntro">
+      Check the paycheck amount. Applying starts a new budget cycle and donation month{% if life_plan %},
+      and moves the Life share off the paycheck account{% endif %}, all in one step.
+    </p>
+    <div class="form-group">
+      <label for="psAmount">Paycheck amount (EGP)</label>
+      <input type="number" id="psAmount" step="0.01" min="0">
+    </div>
+    <div class="ps-table" id="psTable" aria-live="polite"></div>
+    <p class="ps-stage small" id="psStage"></p>
+    <button class="btn btn-primary btn-full" id="psApply">Apply split</button>
+    <button class="btn btn-secondary btn-full mt8" onclick="closeModal('paycheckSplitModal')">Not now</button>
+    <p class="small muted mt8" style="text-align:center">Not now keeps it pending. You can apply it later from the {{ "Life" if life_plan else "Savings" }} page.</p>
+  </div>
+</div>
+
+<script>
+// Words for where the Life waterfall stands. `p` is a position from the API.
+function lifeStageText(p) {
+  if (!p || !p.paycheck) return "Targets are multiples of your paycheck. They appear after the first paycheck.";
+  if (p.ready_to_invest) return "Savings passed your invest-big target. Ready to invest.";
+  if (p.stage === "savings") return `Backup is full (${p.max_multiple}× paycheck). The Life share now goes to Savings.`;
+  const goal = p.stage === "backup_min" ? p.min_multiple : p.max_multiple;
+  return `Backup is at ${p.multiple}× paycheck, filling to ${goal}×.`;
+}
+
+let _ps = { runId: null, onDone: null, timer: null };
+
+function _psRender(s) {
+  const line = (label, amount, cls = "") =>
+    `<div class="ps-line ${cls}"><span>${label}</span><span>${amount}</span></div>`;
+  const minus = (n) => `−${fmtAmount(n)}`;
+  // The cycle's first paycheck opens the month; a later one only adds to it.
+  // With the person's Life plan off (s.life_plan false) there is no Life step.
+  const later = s.cycle && !s.cycle.first;
+  const life = Boolean(s.life_plan);
+  document.getElementById("psIntro").textContent = later
+    ? `Paycheck ${s.cycle.count + 1} this month. Applying adds its donation share to this donation month` +
+      (life ? " and moves its Life share off the paycheck account" : "") + ". Your budget list stays as it is."
+    : "Check the paycheck amount. Applying starts the new budget month (every budget item unticked) " +
+      "and a new donation month" + (life ? ", and moves the Life share off the paycheck account" : "") +
+      ", all in one step.";
+  const rows = [
+    line("Paycheck <small>100%</small>", fmtAmount(s.paycheck), "ps-strong"),
+    line(`Donation <small>${s.donation_percent}%, ${later ? "added to this donation month" : "opens a new donation month"}</small>`,
+         minus(s.donation)),
+  ];
+  if (life) {
+    rows.push(line("Rest <small>the new 100%</small>", fmtAmount(s.rest), "ps-sub"));
+    rows.push(line(`Life <small>${s.life_percent}% of the rest, moved off the paycheck account</small>`, minus(s.life)));
+    if (s.to_backup > 0) rows.push(line("→ Backup <small>off record</small>", fmtAmount(s.to_backup), "ps-indent"));
+    if (s.to_savings > 0) rows.push(line("→ Savings", fmtAmount(s.to_savings), "ps-indent"));
+  }
+  rows.push(line("Expenses budget <small>for the monthly items</small>", fmtAmount(s.expenses), "ps-total"));
+  document.getElementById("psTable").innerHTML = rows.join("");
+  const stage = document.getElementById("psStage");
+  stage.hidden = !life;
+  stage.textContent = life ? "After this paycheck: " + lifeStageText(s.after) +
+    (later ? ` Targets use this month's paychecks together (${fmtAmount(s.income)}).` : "") : "";
+}
+
+async function _psRefresh() {
+  const amount = parseFloat(document.getElementById("psAmount").value);
+  const apply = document.getElementById("psApply");
+  if (isNaN(amount) || amount <= 0) {
+    document.getElementById("psTable").innerHTML = "";
+    const stage = document.getElementById("psStage");
+    stage.textContent = "Enter the paycheck amount.";
+    stage.hidden = false;
+    apply.disabled = true;
+    return;
+  }
+  const s = await call(`/api/paycheck/split?amount=${encodeURIComponent(amount)}`);
+  if (s) { _psRender(s); apply.disabled = false; }
+}
+
+// Opens the split for paycheck run `runId`. `split` (optional) is a preview the
+// server already sent; `onDone` runs after the split is applied.
+function openPaycheckSplit(runId, amount, split = null, onDone = null) {
+  _ps = { runId, onDone, timer: null };
+  document.getElementById("psAmount").value = amount > 0 ? amount : "";
+  if (split) { _psRender(split); document.getElementById("psApply").disabled = false; }
+  else _psRefresh();
+  openModal("paycheckSplitModal");
+}
+
+document.getElementById("psAmount").addEventListener("input", () => {
+  clearTimeout(_ps.timer);
+  _ps.timer = setTimeout(_psRefresh, 250);
+});
+
+document.getElementById("psApply").addEventListener("click", async (e) => {
+  const amount = parseFloat(document.getElementById("psAmount").value);
+  if (isNaN(amount) || amount <= 0) { toast("Enter the paycheck amount", true); return; }
+  const applyBtn = e.currentTarget;   // currentTarget is null once the handler awaits
+  applyBtn.disabled = true;
+  const r = await call("/api/paycheck/apply", "POST", { run_id: _ps.runId, amount });
+  applyBtn.disabled = false;
+  if (!r) return;
+  toast(r.additional ? `Paycheck split · added to the ${r.period} cycle`
+                     : `Paycheck split · budget cycle ${r.period} started`);
+  closeModal("paycheckSplitModal");
+  if (_ps.onDone) _ps.onDone(r);
+});
+</script>

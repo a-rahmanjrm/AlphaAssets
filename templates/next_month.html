@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+{% block title %}Next Month — AlphaAssets{% endblock %}
+{% block page_title %}Next Month{% endblock %}
+
+{% block top_right %}
+  <button class="btn btn-primary btn-sm" onclick="openModal('addItemModal')">+ Add</button>
+{% endblock %}
+
+{% block content %}
+
+<!-- Next month in plain words -->
+<div class="card" id="planStory" style="margin-bottom:8px;font-size:14px;line-height:1.6"></div>
+
+<!-- Needed paycheck -->
+<div class="card" style="margin-bottom:4px">
+  <div class="card-title">Needed Monthly Paycheck <span class="small muted" id="periodLabel"></span></div>
+  <div class="card-value red" id="neededValue">EGP 0.00</div>
+  <div style="font-size:12px;color:var(--muted);margin-top:2px" id="neededSub">Covers donation{{ ", Life" if life_plan }} and your planned expenses</div>
+  <!-- Where that paycheck goes: donation, the three Life buckets, expenses -->
+  <div class="ps-table" id="neededBreakdown" style="margin:10px 0 0" hidden></div>
+</div>
+
+<div class="grid-2" style="margin-bottom:4px">
+  <!-- Expected income -->
+  <div class="card">
+    <div class="card-title">Expected</div>
+    <div class="card-value" id="expectedValue">EGP 0.00</div>
+    <div class="small muted" id="expectedSource"></div>
+    <button class="btn btn-secondary btn-sm" id="editExpectedBtn" style="margin-top:6px">✏️ Set expected</button>
+    <!-- What-if calculator: type a salary, see how it splits. Saves nothing. -->
+    <div id="calcWrap" style="position:relative;margin-top:8px">
+      <input type="number" id="calcSalary" placeholder="Try a salary" step="0.01" min="0"
+             aria-label="Try a salary to see how it splits" style="width:100%">
+      <div class="ps-table" id="calcPop" hidden
+           style="position:absolute;top:100%;left:0;z-index:20;min-width:240px;max-width:calc(100vw - 48px);margin:0;background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.25)"></div>
+    </div>
+  </div>
+  <!-- New DISC -->
+  <div class="card">
+    <div class="card-title">New DISC Balance</div>
+    <div class="card-value" id="newDiscValue">EGP 0.00</div>
+    <div style="font-size:12px;color:var(--muted);margin-top:2px">Expected, after donation{{ " and Life" if life_plan }} − expenses</div>
+  </div>
+</div>
+
+<!-- Controls -->
+<div style="display:flex;gap:8px;margin-bottom:8px">
+  <button class="btn btn-secondary btn-sm" id="copyBudgetBtn" style="flex:1">⧉ Copy from Budget</button>
+</div>
+
+<!-- Carried-over DISC balance -->
+<div class="section-title">Carried Over</div>
+<div class="card" id="discRow" style="padding:0;overflow:hidden;margin-bottom:4px"></div>
+
+<div id="autoInstallments"></div>
+
+<div id="itemsList"></div>
+<div class="empty" id="emptyMsg" style="display:none">No items planned yet. Tap “Copy from Budget” or + Add.</div>
+
+<!-- Add Item Modal -->
+<div class="modal-overlay" id="addItemModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('addItemModal')">✕</button>
+    <div class="modal-title">Add Next Month Item</div>
+    <div class="form-group">
+      <label>Category</label>
+      <input type="text" id="newCat" list="catOptions" placeholder="e.g. Household">
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="newDesc" placeholder="e.g. Netflix">
+    </div>
+    <div class="form-group">
+      <label>Amount (EGP)</label>
+      <input type="number" id="newAmt" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <button class="btn btn-primary btn-full" id="submitItem">Add Item</button>
+  </div>
+</div>
+
+<!-- Edit Item Modal -->
+<div class="modal-overlay" id="editItemModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('editItemModal')">✕</button>
+    <div class="modal-title">Edit Next Month Item</div>
+    <input type="hidden" id="editItemId">
+    <div class="form-group">
+      <label>Category</label>
+      <input type="text" id="editCat" list="catOptions">
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="editDesc">
+    </div>
+    <div class="form-group">
+      <label>Amount (EGP)</label>
+      <input type="number" id="editAmt" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <button class="btn btn-primary btn-full" id="submitEditItem">Save Changes</button>
+  </div>
+</div>
+
+<!-- Expected Modal -->
+<div class="modal-overlay" id="expectedModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('expectedModal')">✕</button>
+    <div class="modal-title">Expected Income Next Month</div>
+    <div class="form-group">
+      <label>Amount (EGP)</label>
+      <input type="number" id="expectedAmt" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <button class="btn btn-primary btn-full" id="submitExpected">Save</button>
+  </div>
+</div>
+
+<datalist id="catOptions">
+  <option value="Savings"></option>
+  <option value="Utility Bills"></option>
+  <option value="Household"></option>
+  <option value="Subscriptions"></option>
+  <option value="Installments"></option>
+</datalist>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allItems = [];
+let plan = null;
+
+const signedEgp = (n) => (n < 0 ? "−" : n > 0 ? "+" : "") + egp(Math.abs(n));
+
+async function loadPlan() {
+  plan = await api("/api/next-month");
+  allItems = plan.items;
+  document.getElementById("periodLabel").textContent = `(${plan.period})`;
+
+  const needed = document.getElementById("neededValue");
+  needed.textContent = egp(Math.max(plan.needed, 0));
+  const planned = plan.items_total + plan.installments_total;
+  document.getElementById("neededSub").textContent = plan.expenses_needed <= 0
+    ? `Covered by your surplus — ${egp(-plan.expenses_needed)} to spare`
+    : plan.split ? `Covers donation${plan.life_plan ? ", Life" : ""} and your planned expenses`
+    : "Covers your planned expenses";
+  renderBreakdown(planned);
+
+  document.getElementById("expectedValue").textContent = egp(plan.expected);
+  document.getElementById("expectedSource").textContent =
+    plan.expected_source === "last_paycheck" && plan.expected ? "Your last paycheck" : "";
+
+  renderStory(planned);
+  renderAutoInstallments();
+
+  const newDisc = document.getElementById("newDiscValue");
+  newDisc.textContent = signedEgp(plan.new_disc);
+  newDisc.className = "card-value " + (plan.new_disc >= 0 ? "green" : "red");
+
+  renderDisc();
+  renderItems();
+}
+
+// The needed paycheck, split the way a real paycheck is: donation off the top,
+// the Life share into its three buckets (only with the Life plan on), and the
+// remainder for expenses.
+function renderBreakdown(planned) {
+  const box = document.getElementById("neededBreakdown");
+  const s = plan.split;
+  box.hidden = !s;
+  if (!s) { box.innerHTML = ""; return; }
+  const line = (label, amount, cls = "", style = "") =>
+    `<div class="ps-line ${cls}" style="${style}"><span>${label}</span><span>${amount}</span></div>`;
+  const filling = { backup_min: 1, backup_max: 2, savings: 3 }[s.before.stage];
+  const bucket = (n, label, amount) => line(
+    `→ ${n} · ${label}${amount <= 0 ? ` <small>${n < filling ? "already full" : "not reached yet"}</small>` : ""}`,
+    egp(amount), "ps-indent", amount > 0 ? "" : "opacity:0.55");
+  const carry = plan.disc >= 0 ? `− ${egp(plan.disc)} surplus` : `+ ${egp(-plan.disc)} debt`;
+  box.innerHTML = [
+    line("Needed paycheck <small>100%</small>", egp(s.paycheck), "ps-strong"),
+    line(`Donation <small>${s.donation_percent}% of the paycheck</small>`, `−${egp(s.donation)}`),
+    ...(s.life_plan ? [
+      line(`Life <small>${s.life_percent}% of the rest</small>`, `−${egp(s.life)}`),
+      bucket(1, `Backup to ${s.before.min_multiple}× paycheck`, s.to_backup_min),
+      bucket(2, `Backup to ${s.before.max_multiple}× paycheck`, s.to_backup_max),
+      bucket(3, "Savings to invest big", s.to_savings),
+    ] : []),
+    line(`Expenses <small>${egp(planned)} planned ${carry}</small>`, egp(plan.expenses_needed), "ps-total"),
+  ].join("");
+}
+
+// The whole plan in a few calm sentences.
+function renderStory(planned) {
+  const bills = plan.items_total;
+  const carry = plan.disc;
+  const parts = [
+    plan.expected
+      ? `In <strong>${plan.period}</strong> you expect <strong>${egp(plan.expected)}</strong>.`
+      : `Set the paycheck you expect in <strong>${plan.period}</strong> to see your plan.`,
+    `Bills you planned: <strong>${egp(bills)}</strong>.`,
+    plan.installments_total ? `Installments: <strong>${egp(plan.installments_total)}</strong> (added for you).` : "",
+    carry > 0 ? `Left over from this month: <strong>+${egp(carry)}</strong>.`
+      : carry < 0 ? `Short from this month: <strong>−${egp(-carry)}</strong>.` : "",
+    plan.split
+      ? `To cover it all you need a paycheck of <strong>${egp(plan.needed)}</strong>: ${plan.life_plan ? "donation and Life take" : "donation takes"} <strong>${egp(plan.split.donation + plan.split.life)}</strong> of it first.`
+      : "",
+  ];
+  const result = plan.new_disc >= 0
+    ? `<div style="margin-top:6px;color:var(--green);font-weight:700">You'll have ${egp(plan.new_disc)} to enjoy.</div>`
+    : `<div style="margin-top:6px;color:var(--red);font-weight:700">You'll be short by ${egp(-plan.new_disc)}. Skip or trim an item below.</div>`;
+  document.getElementById("planStory").innerHTML = parts.filter(Boolean).join(" ") + (plan.expected ? result : "");
+}
+
+// Installments are worked out from your plans, so they're always right.
+function renderAutoInstallments() {
+  const box = document.getElementById("autoInstallments");
+  if (!plan.installments.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `
+    <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+      <span>Installments <span class="small muted" style="font-weight:400">· automatic</span></span>
+      <span style="font-weight:400;font-size:12px;color:var(--red)">${egp(plan.installments_total)}</span>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
+      ${plan.installments.map((i, idx) => `
+        <div class="list-item" style="padding:10px 12px;${idx < plan.installments.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}">
+          <div class="list-item-body">
+            <div class="list-item-title">${esc(i.product)}</div>
+            <div class="list-item-sub">${i.on_card ? `On your ${esc(i.card_name)} statement` : "Paid directly"}</div>
+          </div>
+          <div class="list-item-right" style="text-align:right"><div style="font-weight:700;color:var(--red)">${egp(i.amount)}</div></div>
+        </div>`).join("")}
+    </div>`;
+}
+
+function renderDisc() {
+  const surplus = plan.disc >= 0;
+  document.getElementById("discRow").innerHTML = `
+    <div class="list-item" style="padding:10px 12px">
+      <div class="list-item-body">
+        <div class="list-item-title">${surplus ? "Previous month surplus" : "Last month debt"}</div>
+        <div class="list-item-sub">Current DISC balance · ${surplus ? "subtracted from" : "added to"} the needed paycheck</div>
+      </div>
+      <div class="list-item-right" style="text-align:right">
+        <div style="font-weight:700;color:var(--${surplus ? "green" : "red"})">${signedEgp(plan.disc)}</div>
+      </div>
+    </div>`;
+}
+
+function renderItems() {
+  const list  = document.getElementById("itemsList");
+  const empty = document.getElementById("emptyMsg");
+  if (!allItems.length) { list.innerHTML = ""; empty.style.display = "block"; return; }
+  empty.style.display = "none";
+
+  const groups = {};
+  allItems.forEach(item => { (groups[item.category] = groups[item.category] || []).push(item); });
+
+  list.innerHTML = Object.entries(groups).map(([cat, items]) => {
+    const included = items.filter(i => i.is_included && !i.replaced_by_auto && !i.replaced_by_split);
+    const catTotal = included.reduce((s, i) => s + parseFloat(i.amount), 0);
+    return `
+    <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+      <span>${esc(cat)}</span>
+      <span style="font-weight:400;font-size:12px;color:var(--muted)">${included.length}/${items.length} included · <span style="color:var(--red)">${egp(catTotal)}</span></span>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
+      ${items.map((item, idx) => {
+        const on = !!item.is_included;
+        if (item.replaced_by_auto || item.replaced_by_split) {
+          // Now worked out automatically (installments from the plans, donation
+          // from the paycheck split): not counted, safe to delete.
+          return `
+        <div class="list-item" style="padding:10px 12px;opacity:0.55;${idx < items.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}">
+          <div class="list-item-body">
+            <div class="list-item-title" style="text-decoration:line-through">${esc(item.description)}</div>
+            <div class="list-item-sub">${item.replaced_by_split ? "Now covered by the donation share above" : "Now added automatically above"} · not counted twice</div>
+          </div>
+          <button class="btn btn-danger btn-sm" data-del="${item.id}" style="padding:4px;width:28px" title="Delete">✕</button>
+        </div>`;
+        }
+        return `
+        <div class="list-item" style="padding:10px 12px;${idx < items.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}${on ? '' : 'opacity:0.55;'}">
+          <label class="toggle" style="margin-right:10px" title="${on ? 'Included in next month' : 'Excluded from next month'}">
+            <input type="checkbox" ${on ? "checked" : ""} data-id="${item.id}">
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <div class="list-item-body">
+            <div class="list-item-title" style="${on ? '' : 'text-decoration:line-through;color:var(--muted)'}">${esc(item.description) || "—"}</div>
+          </div>
+          <div class="list-item-right" style="text-align:right">
+            <div style="font-weight:700;${on ? 'color:var(--red)' : 'color:var(--muted)'}">${egp(item.amount)}</div>
+            <div class="small muted">${on ? 'included' : 'skipped'}</div>
+          </div>
+          <div style="display:flex;gap:4px;margin-left:8px;">
+            <button class="btn btn-secondary btn-sm" data-edit="${item.id}" style="padding:4px;width:28px" title="Edit">✏️</button>
+            <button class="btn btn-danger btn-sm" data-del="${item.id}" style="padding:4px;width:28px" title="Delete">✕</button>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>`;
+  }).join("");
+}
+
+// ─── Include / exclude ──────────────────────────────────────────────────────
+document.getElementById("itemsList").addEventListener("change", async (e) => {
+  const cb = e.target.closest("[data-id]");
+  if (!cb) return;
+  await api(`/api/next-month/${cb.dataset.id}/toggle`, "POST");
+  loadPlan();
+});
+
+// ─── Edit / delete ──────────────────────────────────────────────────────────
+document.getElementById("itemsList").addEventListener("click", async (e) => {
+  const delBtn = e.target.closest("[data-del]");
+  if (delBtn) {
+    if (!await confirmAction("Delete this item from next month?")) return;
+    await api(`/api/next-month/${delBtn.dataset.del}`, "DELETE");
+    toast("Item deleted");
+    loadPlan();
+    return;
+  }
+  const editBtn = e.target.closest("[data-edit]");
+  if (editBtn) {
+    const item = allItems.find(i => i.id === parseInt(editBtn.dataset.edit));
+    if (!item) return;
+    document.getElementById("editItemId").value = item.id;
+    document.getElementById("editCat").value = item.category;
+    document.getElementById("editDesc").value = item.description || "";
+    document.getElementById("editAmt").value = item.amount;
+    openModal("editItemModal");
+  }
+});
+
+// ─── Add ────────────────────────────────────────────────────────────────────
+document.getElementById("submitItem").addEventListener("click", async () => {
+  const category = document.getElementById("newCat").value.trim();
+  const description = document.getElementById("newDesc").value.trim();
+  const amount = parseFloat(document.getElementById("newAmt").value);
+  if (!category || !description || isNaN(amount) || amount < 0) { toast("Enter a category, description and valid amount.", true); return; }
+  if (!await call("/api/next-month", "POST", { category, description, amount })) return;
+  toast("Item added");
+  ["newCat", "newDesc", "newAmt"].forEach(id => document.getElementById(id).value = "");
+  closeModal("addItemModal");
+  loadPlan();
+});
+
+document.getElementById("submitEditItem").addEventListener("click", async () => {
+  const id = document.getElementById("editItemId").value;
+  const category = document.getElementById("editCat").value.trim();
+  const description = document.getElementById("editDesc").value.trim();
+  const amount = parseFloat(document.getElementById("editAmt").value);
+  if (!category || !description || isNaN(amount) || amount < 0) { toast("Enter a category, description and valid amount.", true); return; }
+  if (!await call(`/api/next-month/${id}`, "PUT", { category, description, amount })) return;
+  toast("Item updated");
+  closeModal("editItemModal");
+  loadPlan();
+});
+
+// ─── Expected income ────────────────────────────────────────────────────────
+document.getElementById("editExpectedBtn").addEventListener("click", () => {
+  document.getElementById("expectedAmt").value = plan ? plan.expected : 0;
+  openModal("expectedModal");
+});
+
+document.getElementById("submitExpected").addEventListener("click", async () => {
+  const amount = parseFloat(document.getElementById("expectedAmt").value);
+  if (isNaN(amount) || amount < 0) { toast("Enter a valid amount.", true); return; }
+  if (!await call("/api/next-month/expected", "POST", { amount })) return;
+  toast("Expected income saved");
+  closeModal("expectedModal");
+  loadPlan();
+});
+
+// ─── Salary calculator ──────────────────────────────────────────────────────
+// Same math as the real paycheck split: donation off the top, Life from the rest.
+const calcInput = document.getElementById("calcSalary");
+const calcWrap  = document.getElementById("calcWrap");
+const calcPop   = document.getElementById("calcPop");
+
+function renderCalc(show = true) {
+  const salary = parseFloat(calcInput.value);
+  if (!show || !plan || isNaN(salary) || salary <= 0) { calcPop.hidden = true; return; }
+  const cents = (n) => Math.round(n * 100) / 100;
+  const donation = cents(salary * plan.donation_percent / 100);
+  const rest = cents(salary - donation);
+  const life = cents(rest * plan.life_percent / 100);
+  const line = (label, amount, cls = "") =>
+    `<div class="ps-line ${cls}"><span>${label}</span><span>${amount}</span></div>`;
+  calcPop.innerHTML = [
+    line("Salary <small>100%</small>", egp(salary), "ps-strong"),
+    line(`Donation <small>${plan.donation_percent}% of the salary</small>`, `−${egp(donation)}`),
+    plan.life_plan ? line(`Life plan <small>${plan.life_percent}% of the rest</small>`, `−${egp(life)}`) : "",
+    line("Left for expenses", egp(cents(rest - life)), "ps-total"),
+  ].join("");
+  calcPop.hidden = false;
+}
+
+calcInput.addEventListener("input", () => renderCalc());
+calcInput.addEventListener("focus", () => renderCalc());
+calcWrap.addEventListener("mouseenter", () => renderCalc());
+calcInput.addEventListener("blur", () => renderCalc(calcWrap.matches(":hover")));
+calcWrap.addEventListener("mouseleave", () => renderCalc(document.activeElement === calcInput));
+
+// ─── Copy from budget ───────────────────────────────────────────────────────
+document.getElementById("copyBudgetBtn").addEventListener("click", async () => {
+  if (allItems.length && !await confirmAction("Replace the next month list with a fresh copy of the budget?")) return;
+  const r = await api("/api/next-month/copy-budget", "POST");
+  toast(`Copied ${r.count} items from the budget.`);
+  loadPlan();
+});
+
+loadPlan();
+</script>
+{% endblock %}

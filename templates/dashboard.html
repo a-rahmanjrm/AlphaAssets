@@ -1,0 +1,1002 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — AlphaAssets{% endblock %}
+{% block body_class %}dashboard-body{% endblock %}
+{% block top_bar_class %}dashboard-top-bar{% endblock %}
+{% block page_title %}
+  <div class="dashboard-heading">
+    <div class="dashboard-header-meta">
+      <span id="dashboardDate"></span>
+      <span>Amounts in EGP</span>
+    </div>
+    <span class="dashboard-title">Money map</span>
+  </div>
+{% endblock %}
+
+{% block top_right %}
+  <a href="/api/export/dashboard" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" aria-label="Download CSV report">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+  </a>
+{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-content">
+  <!-- DISC: the number, the money in and out behind it, and the equation one tap away -->
+  <section class="mm-hero" id="discHero" aria-label="Discretionary balance">
+    <div class="disc-heading">
+      <div class="disc-label">DISC · yours to enjoy</div>
+      <span class="disc-status" id="mDiscStatus" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
+        Shortfall
+      </span>
+    </div>
+    <div class="disc-number">
+      <span class="disc-currency">EGP</span>
+      <div class="disc-value" id="mDisc">—</div>
+    </div>
+    <div class="mm-flows" id="mmFlows"></div>
+    <button type="button" class="mm-link" id="discToggle" aria-expanded="false" aria-controls="discExplain">See the DISC equation</button>
+    <div class="disc-explain" id="discExplain" aria-live="polite"></div>
+  </section>
+
+  <a href="/accounts" class="card card-warning" id="cardWarning" hidden></a>
+
+  <section class="dashboard-section" aria-labelledby="handHeading">
+    <h2 class="section-title" id="handHeading">On hand · tap to update</h2>
+    <div class="mm-hand" id="mmHand"></div>
+  </section>
+
+  <section class="dashboard-section" aria-labelledby="cardsHeading">
+    <h2 class="section-title" id="cardsHeading">Credit cards</h2>
+    <div class="mm-stack" id="mmCards"></div>
+  </section>
+
+  <section class="dashboard-section" aria-labelledby="cycleHeading">
+    <h2 class="section-title" id="cycleHeading">This cycle</h2>
+    <div class="mm-rings" id="mmRings"></div>
+  </section>
+
+  <section class="dashboard-section" aria-labelledby="plansHeading">
+    <div class="mm-section-head">
+      <h2 class="section-title" id="plansHeading">Installments</h2>
+      <span id="mmPlansTotal"></span>
+    </div>
+    <a href="/installments" class="mm-panel" id="mmPlans"></a>
+  </section>
+
+  <section class="dashboard-section" aria-labelledby="goalsHeading">
+    <h2 class="section-title" id="goalsHeading">Goals</h2>
+    <div class="mm-goals" id="mmGoals"></div>
+  </section>
+
+  <section class="dashboard-section" aria-labelledby="peopleHeading">
+    <h2 class="section-title" id="peopleHeading">People</h2>
+    <a href="/debts" class="mm-panel" id="mmPeople"></a>
+  </section>
+
+  <nav class="mm-links" id="mmLinks" aria-label="More pages"></nav>
+</div>
+
+<!-- ── PAYROLL MODAL ──────────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="payrollModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('payrollModal')">✕</button>
+    <div class="modal-title"><span id="payrollName"></span></div>
+    <div class="tab-bar" id="payrollMode" role="group" aria-label="What changed">
+      <button type="button" class="tab-btn active" data-mode="balance" aria-pressed="true">Update balance</button>
+      <button type="button" class="tab-btn" data-mode="paycheck" aria-pressed="false">Add paycheck</button>
+    </div>
+
+    <!-- Update balance: any money in or out -->
+    <div id="balanceFields">
+      <div class="form-group">
+        <label for="payrollAmt">New balance (EGP)</label>
+        <input type="number" id="payrollAmt" placeholder="0.00" step="0.01" min="0">
+      </div>
+    </div>
+
+    <!-- Add paycheck: the paycheck drives the split, the balance is saved as typed -->
+    <div id="paycheckFields" hidden>
+      <p class="small muted paycheck-cycle" id="paycheckCycle"></p>
+      <div class="form-group">
+        <label for="paycheckAmt">Paycheck amount (EGP)</label>
+        <input type="number" id="paycheckAmt" placeholder="0.00" step="0.01" min="0">
+        <div class="small muted field-note">{{ "Donation and Life are" if life_plan else "Donation is" }} worked out from this amount only.</div>
+      </div>
+      <div class="form-group">
+        <label for="balanceAfter">Balance after the paycheck (EGP)</label>
+        <input type="number" id="balanceAfter" placeholder="0.00" step="0.01" min="0">
+        <div class="small muted field-note" id="balanceSuggest" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="payrollDesc">Description <span class="muted small">(optional)</span></label>
+      <input type="text" id="payrollDesc" placeholder="e.g. Rent from the flat">
+    </div>
+
+    <!-- Paycheck pre-check: the cycle's first paycheck needs every DISC input current -->
+    <section class="precheck" id="precheck" hidden aria-labelledby="precheckTitle">
+      <div class="precheck-head">
+        <strong id="precheckTitle">Before the paycheck</strong>
+        <span class="pill" id="precheckStatus"></span>
+      </div>
+      <p class="small muted precheck-intro" id="precheckIntro"></p>
+      <div id="precheckRows"></div>
+    </section>
+
+    <button class="btn btn-primary btn-full" id="savePayroll">Save</button>
+  </div>
+</div>
+
+<!-- ── CASH MODAL ─────────────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="cashModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('cashModal')">✕</button>
+    <div class="modal-title">Update Cash Balance</div>
+
+    <div id="cashAppendSection" style="margin-bottom: 15px; padding: 10px; background: var(--surface2); border-radius: 8px;">
+      <button class="btn btn-sm" id="btnToggleCashTransaction" style="width:100%; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:8px; border-radius:6px; cursor:pointer;">Add Cash Transaction</button>
+      <div id="cashTransactionForm" style="display: none; margin-top: 12px;">
+        <div style="display: flex; gap: 15px; margin-bottom: 12px; justify-content: center;">
+          <label style="cursor:pointer;"><input type="radio" name="cashTxnType" value="deposit"> Deposit</label>
+          <label style="cursor:pointer;"><input type="radio" name="cashTxnType" value="withdraw"> Withdraw</label>
+        </div>
+        <div id="cashTxnAmountDiv" style="display: none; margin-bottom: 12px;">
+          <input type="number" id="cashTxnAmount" placeholder="Amount (EGP)" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
+        </div>
+        <div id="cashTxnActions" style="display: none; gap: 10px; justify-content: space-between;">
+          <button class="btn btn-sm btn-primary" id="btnAutofillCash" style="flex: 1;">Autofill Banknotes</button>
+          <button class="btn btn-sm" id="btnManualCash" style="flex: 1; border:1px solid var(--border); background:var(--surface); color:var(--text);">Choose which banknote</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="denom-grid" id="denomGrid"></div>
+    <div class="mt12" style="font-size:.85rem;color:var(--muted)">Total: <strong id="cashTotal">EGP 0.00</strong></div>
+    <button class="btn btn-primary btn-full mt12" id="saveCash">Save</button>
+  </div>
+</div>
+
+<!-- ── CC AVAILABLE BALANCE MODAL ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="ccBalModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('ccBalModal')">✕</button>
+    <div class="modal-title">Update <span id="ccBalName"></span> Available Balance</div>
+    <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--muted)">
+      Current available: <strong id="ccBalCurrent" style="color:var(--text)">—</strong>
+      &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
+    </div>
+    <div class="form-group">
+      <label>New Available Balance (EGP)</label>
+      <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
+    </div>
+    <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
+    <div class="form-group">
+      <label>Description <span class="muted small">(required if changed)</span></label>
+      <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
+    </div>
+    <div class="form-group">
+      <label>Date</label>
+      <input type="date" id="ccBalDate">
+    </div>
+    <button class="btn btn-primary btn-full" id="saveCCBal">Save</button>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+{% include "_paycheck_split.html" %}
+<script>
+const DENOMS = [200, 100, 50, 20, 10, 5, 1];
+let cashData   = {};
+let _banks     = [];
+let _cards     = [];
+let _editBank  = null;
+let _editCard  = null;
+const EDIT_ICON = `<svg viewBox="0 0 24 24"><path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg>`;
+const todayISO = new Date().toISOString().slice(0, 10);
+const dashboardAmount = (value) => egp(value).replace(/^EGP\s*/, "").replace(/^-/, "−");
+document.getElementById("dashboardDate").textContent =
+  new Date().toLocaleDateString("en-EG", { weekday: "long", day: "numeric", month: "long" });
+
+// ─── Load dashboard ─────────────────────────────────────────────────────────
+let _overviewKey = "";
+
+async function loadDashboard() {
+  try {
+    const d = await api("/api/dashboard");
+    // Cache for the edit modals (bank, cash, card).
+    _banks = d.banks;
+    _cards = d.cards;
+    // It refreshes every 3 s: only redraw when something changed.
+    const key = JSON.stringify(d);
+    if (key === _overviewKey) return;
+    _overviewKey = key;
+
+    const discEl = document.getElementById("mDisc");
+    discEl.textContent = dashboardAmount(d.disc);
+    discEl.className   = "disc-value " + (d.disc >= 0 ? "green" : "red");
+    document.getElementById("mDiscStatus").hidden = d.disc >= 0;
+    renderDiscExplain(d.disc_breakdown);
+
+    const warned = d.cards.filter(c => c.warning);
+    const warnEl = document.getElementById("cardWarning");
+    warnEl.hidden = !warned.length;
+    warnEl.textContent = warned.map(c => `⚠ ${c.name}: ${c.warning}`).join(" ");
+
+    const o = d.overview;
+    renderFlows(o);
+    renderHand(d);
+    renderCards(d.cards);
+    renderRings(o);
+    renderPlans(o.installments);
+    renderGoals(o, d.life);
+    renderPeople(o.people);
+    renderLinks(o);
+  } catch (e) {
+    console.error("Dashboard load error:", e);
+    toast("Failed to load dashboard", true);
+  }
+}
+
+const amt = dashboardAmount;
+const pctOf = (part, whole) => whole > 0 ? Math.max(0, Math.min(100, part / whole * 100)) : 0;
+const shortDay = (iso) => iso
+  ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+const monthLabel = (period) => period
+  ? new Date(`${period}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
+const bar = (pct, tone = "accent") =>
+  `<span class="mm-bar" aria-hidden="true"><span class="seg-${tone}" style="width:${pct}%"></span></span>`;
+
+// ─── DISC: money in and out as two bars (in − out = DISC) ────────────────────
+function renderFlows(o) {
+  const total = (list) => list.reduce((s, f) => s + f.amount, 0);
+  const inTotal = total(o.flow_in), outTotal = total(o.flow_out);
+  const scale = Math.max(inTotal, outTotal);
+  const row = (label, list, sum) => `
+    <div class="mm-flow">
+      <div class="mm-flow-head"><span>${label}</span><span>${amt(sum)}</span></div>
+      <div class="mm-flow-bar" style="width:${pctOf(sum, scale)}%" role="img"
+           aria-label="${esc(label)}: ${list.map(f => `${esc(f.name)} ${amt(f.amount)}`).join(", ")}">
+        ${list.map(f => `<span class="seg-${f.kind}" style="width:${pctOf(f.amount, sum)}%"></span>`).join("")}
+      </div>
+      <div class="mm-legend">
+        ${list.map(f => `<span><i class="seg-${f.kind}"></i>${esc(f.name)} ${amt(f.amount)}</span>`).join("")}
+      </div>
+    </div>`;
+  document.getElementById("mmFlows").innerHTML =
+    row("On hand + owed to you", o.flow_in, inTotal) + row("Going out", o.flow_out, outTotal);
+}
+
+// ─── DISC explained: what you have, what's still to pay, the rest to enjoy ────
+function renderDiscExplain(b) {
+  const money = (n) => egp(Math.abs(n));
+  const part = (label, amount) => `<li><span>${label}</span><span>${money(amount)}</span></li>`;
+  const lines = [];
+  if (b.paycheck.amount > 0) {
+    const when = b.paycheck.date
+      ? ` on ${new Date(`${b.paycheck.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "";
+    lines.push(b.paycheck.count > 1
+      ? `<p class="disc-explain-lead">You've received ${b.paycheck.count} paychecks this month: <strong>${money(b.paycheck.amount)}</strong> in all, the first${when}.</p>`
+      : `<p class="disc-explain-lead">You've already received your paycheck of <strong>${money(b.paycheck.amount)}</strong>${when}.</p>`);
+  }
+  const have = [...b.have.banks.map(a => part(esc(a.name), a.amount))];
+  if (b.have.cash) have.push(part("Cash", b.have.cash));
+  if (b.have.people_net > 0) have.push(part("Owed to you", b.have.people_net));
+  if (b.have.people_net < 0) have.push(part("You owe people", b.have.people_net));
+  lines.push(`<p>You have <strong>${b.have.total < 0 ? "−" : ""}${money(b.have.total)}</strong> right now:</p><ul>${have.join("")}</ul>`);
+
+  const t = b.to_pay;
+  const pay = t.budget.map(g => part(esc(g.category), g.amount));
+  if (t.installments_total) {
+    const names = t.installments.map(i => esc(i.name)).join(", ");
+    pay.push(part(`Installments <small>(${names})</small>`, t.installments_total));
+  }
+  if (t.donation > 0) pay.push(part("Donation", t.donation));
+  if (t.card_owed > 0) pay.push(part("Card statements <small>(purchases + card installments)</small>", t.card_owed));
+  if (t.card_owed < 0) pay.push(`<li><span>Credit on your cards (paid ahead)</span><span>−${money(t.card_owed)}</span></li>`);
+  lines.push(pay.length
+    ? `<p>Still to pay — already set aside:</p><ul>${pay.join("")}</ul>`
+    : `<p>Nothing left to pay this month.</p>`);
+
+  // Next card bill's installments: shown, not subtracted, until payday.
+  if (t.card_held && t.card_held.length) {
+    const held = t.card_held.map(h =>
+      part(`${esc(h.card)} bill <small>(statement ${shortDay(h.statement_date)})</small>`, h.amount));
+    const until = t.card_held.map(h => shortDay(h.held_until));
+    lines.push(`<p class="disc-explain-held">Coming with your next paycheck — not counted yet:</p><ul class="disc-explain-held">${held.join("")}</ul>` +
+      `<p class="small muted">These installments count once you add a paycheck, or on ${[...new Set(until)].join(" / ")}.</p>`);
+  }
+
+  lines.push(b.disc >= 0
+    ? `<p class="disc-explain-total">Enjoy the rest: <strong>${money(b.disc)}</strong>. That's your DISC balance. Everything above is already taken care of.</p>`
+    : `<p class="disc-explain-total short">You're short by <strong>${money(b.disc)}</strong> this month. <a href="/next-month">Plan next month</a> to cover it.</p>`);
+  document.getElementById("discExplain").innerHTML = lines.join("");
+}
+
+document.getElementById("discToggle").addEventListener("click", (e) => {
+  const open = document.getElementById("discHero").classList.toggle("open");
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  e.currentTarget.textContent = open ? "Hide the DISC equation" : "See the DISC equation";
+});
+
+// ─── On hand: banks and cash, each opens its editor ──────────────────────────
+function renderHand(d) {
+  const tile = (attr, label, value, title) => `
+    <button type="button" class="mm-hand-tile" ${attr} aria-label="${esc(title)}">
+      <span class="mm-hand-top"><span>${esc(label)}</span><span class="mm-edit" aria-hidden="true">${EDIT_ICON}</span></span>
+      <strong>${amt(value)}</strong>
+    </button>`;
+  document.getElementById("mmHand").innerHTML =
+    d.banks.map(b => tile(`data-bank="${b.id}"`, b.name, b.balance, `Update ${b.name} balance`)).join("") +
+    tile("data-cash", "Cash", d.cash, "Count cash");
+}
+
+// ─── Credit cards: where the limit is (held, owed, free) and the next statement ─
+function renderCards(cards) {
+  document.getElementById("mmCards").innerHTML = cards.map(c => {
+    const owed = Math.max(c.outstanding, 0);
+    const quiet = c.amount_on_hold <= 0 && owed <= 0 && c.statement_estimate <= 0 && !c.credit;
+    if (quiet) {
+      return `<button type="button" class="mm-card-quiet" data-card="${c.id}" aria-label="Update ${esc(c.name)} available balance">
+        <span><strong>${esc(c.name)}</strong><small>Nothing owed</small></span>
+        <b>${amt(c.available)}</b>
+      </button>`;
+    }
+    const limit = c.credit_limit > 0 ? c.credit_limit : (c.amount_on_hold + owed + c.available);
+    const third = c.credit > 0
+      ? `<span><i class="seg-credit"></i>Credit<b>${amt(c.credit)}</b></span>`
+      : `<span><i class="seg-card-owed"></i>Owed now<b>${amt(owed)}</b></span>`;
+    return `<div class="mm-card">
+      <button type="button" class="mm-card-main" data-card="${c.id}" aria-label="Update ${esc(c.name)} available balance">
+        <span class="mm-card-top">
+          <span><strong>${esc(c.name)}</strong><small>Limit ${amt(c.credit_limit)}</small></span>
+          <span class="mm-edit" aria-hidden="true">${EDIT_ICON}</span>
+        </span>
+        <span class="mm-card-avail"><small>Available</small><b>${amt(c.available)}</b></span>
+        <span class="mm-bar mm-bar-lg" aria-hidden="true">
+          <span class="seg-card" style="width:${pctOf(c.amount_on_hold, limit)}%"></span>
+          <span class="seg-card-owed" style="width:${pctOf(owed, limit)}%"></span>
+          <span class="seg-bank" style="width:${pctOf(c.available, limit)}%"></span>
+        </span>
+        <span class="mm-legend3">
+          <span><i class="seg-card"></i>Held<b>${amt(c.amount_on_hold)}</b></span>
+          ${third}
+          <span><i class="seg-bank"></i>Free<b>${amt(c.available)}</b></span>
+        </span>
+      </button>
+      <a class="mm-card-foot" href="/credit-card?card=${c.id}">
+        <span>Statement ${shortDay(c.next_cutoff)}</span><b>${amt(c.statement_estimate)}</b>
+      </a>
+    </div>`;
+  }).join("");
+}
+
+// ─── This cycle: budget, donation and next month as rings ────────────────────
+function ring(href, page, center, sub, pct) {
+  const r = 26, circ = 2 * Math.PI * r;
+  const tone = pct >= 99.5 ? "good" : pct >= 60 ? "hold" : "bad";
+  return `<a href="${href}" class="mm-ring">
+    <span class="mm-ring-chart">
+      <svg viewBox="0 0 64 64" role="img" aria-label="${esc(page)}: ${esc(sub)}">
+        <circle cx="32" cy="32" r="${r}" class="mm-ring-track"></circle>
+        <circle cx="32" cy="32" r="${r}" class="mm-ring-fill ring-${tone}"
+                stroke-dasharray="${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 32 32)"></circle>
+      </svg>
+      <span>${esc(center)}</span>
+    </span>
+    <strong>${esc(page)}</strong>
+    <small>${esc(sub)}</small>
+  </a>`;
+}
+
+function renderRings(o) {
+  const b = o.budget, dn = o.donation, nm = o.next_month;
+  const budgetPct = b.total ? pctOf(b.paid, b.total) : 100;
+  const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : 0;
+  const nextPct = nm.needed > 0 ? pctOf(nm.expected, nm.needed) : 100;
+  document.getElementById("mmRings").innerHTML = [
+    ring("/budget", "Budget", `${b.paid}/${b.total}`,
+         b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
+    ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "—",
+         dn.target > 0 ? `${amt(dn.given)} of ${amt(dn.target)}` : "No target set", donatePct),
+    ring("/next-month", "Next month", `${Math.round(nextPct)}%`,
+         nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
+  ].join("");
+}
+
+// ─── Installments: each plan's progress and what the cards still hold ────────
+function renderPlans(inst) {
+  document.getElementById("mmPlansTotal").textContent = inst.plans.length ? `${amt(inst.monthly)} / month` : "";
+  document.getElementById("mmPlans").innerHTML = inst.plans.length
+    ? inst.plans.map(p => `
+        <span class="mm-plan">
+          <span class="mm-plan-head"><strong>${esc(p.name)}</strong>
+            <small>month ${p.done} of ${p.months} · ends ${monthLabel(p.ends)}</small></span>
+          ${bar(pctOf(p.done, p.months), "card")}
+        </span>`).join("") +
+      (inst.held > 0 ? `<small class="mm-note">${amt(inst.held)} still held on your cards</small>` : "")
+    : `<small class="mm-note">No active installments.</small>`;
+}
+
+// ─── Goals: marriage, Life (stage only, no amounts) and the bucket list ──────
+// `life` is null while the person's Life plan is off: no Life tile then.
+function renderGoals(o, life) {
+  const m = o.marriage, bk = o.bucket;
+  const target = m.target ? monthLabel(m.target) : "";
+  const marriageSub = !target ? "Set a target month on the Marriage page"
+    : m.gap > 0 ? `Projected ${amt(m.projected)} by ${target} · short ${amt(m.gap)}`
+    : `Projected ${amt(m.projected)} by ${target}`;
+  document.getElementById("mmGoals").innerHTML = `
+    <a href="/marriage" class="mm-panel mm-goal-wide">
+      <span class="mm-goal-head"><strong>Marriage fund</strong><small>${m.monthly > 0 ? `+${amt(m.monthly)}/mo` : ""}</small></span>
+      <b class="mm-big">${amt(m.fund)}</b>
+      ${m.items ? bar(pctOf(m.bought, m.items)) : ""}
+      <small>${m.items ? `${m.bought} of ${m.items} items bought · ` : ""}${marriageSub}</small>
+    </a>
+    ${life ? `<a href="/life" class="mm-panel">
+      <small>Life</small>
+      <b>${esc(lifeStageShort(life))}</b>
+      <small>Stage only, no amounts</small>
+    </a>` : ""}
+    <a href="/bucket-list" class="mm-panel${life ? "" : " mm-goal-wide"}">
+      <small>Bucket list</small>
+      <b>${bk.done} of ${bk.total}</b>
+      ${bk.total ? bar(pctOf(bk.done, bk.total), "bank") : ""}
+      <small>${bk.left_cost > 0 ? `${amt(bk.left_cost)} still to go` : bk.total ? "All acquired" : "Nothing listed yet"}</small>
+    </a>`;
+}
+
+// ─── People: who owes you against who you owe ────────────────────────────────
+function renderPeople(p) {
+  const total = p.owed_to_me + p.i_owe;
+  const net = p.owed_to_me - p.i_owe;
+  const plural = (n) => n === 1 ? "person" : "people";
+  document.getElementById("mmPeople").innerHTML = total > 0 ? `
+    <span class="mm-people-head">
+      <span class="tone-good">${p.owed_to_me_count} ${plural(p.owed_to_me_count)} owe you ${amt(p.owed_to_me)}</span>
+      <span class="tone-bad">You owe ${p.i_owe_count}: ${amt(p.i_owe)}</span>
+    </span>
+    <span class="mm-bar mm-bar-lg" aria-hidden="true">
+      <span class="seg-bank" style="width:${pctOf(p.owed_to_me, total)}%"></span>
+      <span class="seg-owe" style="width:${pctOf(p.i_owe, total)}%"></span>
+    </span>
+    <small class="mm-note">Net ${net < 0 ? "−" : ""}${amt(Math.abs(net))}</small>`
+    : `<small class="mm-note">Nobody owes anything. All settled.</small>`;
+}
+
+// ─── More pages ──────────────────────────────────────────────────────────────
+function renderLinks(o) {
+  const link = (href, label, path) => `<a href="${href}" class="mm-link-tile">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span></a>`;
+  document.getElementById("mmLinks").innerHTML = [
+    link("/accounts", "Accounts", "M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"),
+    link("/disc-log", `Log · ${o.log_today} today`, "M22 12h-4l-3 9L9 3l-3 9H2"),
+    link("/drafts", `Drafts · ${o.drafts}`, "M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"),
+  ].join("");
+}
+
+// Taps on the bank, cash and card tiles open their editors.
+document.querySelector(".dashboard-content").addEventListener("click", (e) => {
+  const bank = e.target.closest("[data-bank]");
+  if (bank) { openBankModal(_banks.find(a => a.id === Number(bank.dataset.bank))); return; }
+  if (e.target.closest("[data-cash]")) { _resumePaycheck = null; openCashModal(); return; }
+  const card = e.target.closest("[data-card]");
+  if (card) openCCBalModal(_cards.find(c => c.id === Number(card.dataset.card)));
+});
+
+// ─── Card tap handlers ───────────────────────────────────────────────────────
+function openBankModal(account, restore = null) {
+  _editBank = account;
+  document.getElementById("payrollName").textContent = account.name;
+  document.getElementById("payrollAmt").value   = restore ? restore.amount : "";
+  document.getElementById("paycheckAmt").value  = restore ? restore.paycheck : "";
+  document.getElementById("balanceAfter").value = restore ? restore.balanceAfter : "";
+  document.getElementById("payrollDesc").value  = restore ? restore.description : "";
+  _pc = restore ? restore.pc : _pcBlank();
+  setPayrollMode(restore ? restore.mode : "balance");
+  openModal("payrollModal");
+}
+
+async function openCashModal() {
+  try { cashData = await api("/api/dashboard/cash"); } catch { cashData = {}; }
+  buildDenomGrid();
+  resetCashTxnForm();
+  openModal("cashModal");
+}
+
+function openCCBalModal(card) {
+  _editCard = card;
+  document.getElementById("ccBalName").textContent = card.name;
+  document.getElementById("ccBalAmt").value  = "";
+  document.getElementById("ccBalDesc").value = "";
+  document.getElementById("ccBalDate").value = todayISO;
+  document.getElementById("ccBalHint").textContent = "";
+  document.getElementById("ccBalCurrent").textContent = egp(card.available);
+  document.getElementById("ccBalLimit").textContent   = egp(card.credit_limit);
+  openModal("ccBalModal");
+}
+
+// ─── Life tile ───────────────────────────────────────────────────────────────
+function lifeStageShort(p) {
+  if (!p || !p.paycheck) return "Waiting for a paycheck";
+  if (p.ready_to_invest) return "Ready to invest";
+  if (p.stage === "savings") return "Backup full · filling Savings";
+  const goal = p.stage === "backup_min" ? p.min_multiple : p.max_multiple;
+  return `Backup ${p.multiple}× · filling to ${goal}×`;
+}
+
+// ─── Update balance / Add paycheck ───────────────────────────────────────────
+// "Add paycheck" asks for the paycheck (the only base of the donation and Life
+// split) and the real balance after it. Nothing is derived from the two: the
+// balance under the field is only a suggestion, since money may have gone out
+// without being logged. The cycle's first paycheck also lists every DISC input;
+// Save stays disabled until each one is current, corrected, or ticked "still
+// correct", so the DISC snapshot shows what was really left from last month.
+// Later paychecks in the same cycle skip that list.
+let _pc = null;              // { rows, ticks:Set, edits:{key:value}, loaded, freshDays, cycle, balance, recordedToday }
+let _payrollMode = "balance";
+let _resumePaycheck = null;  // payroll form kept while the user updates cash
+
+function _pcBlank() {
+  return { rows: [], ticks: new Set(), edits: {}, loaded: false, freshDays: 2,
+           cycle: null, balance: 0, recordedToday: false };
+}
+
+function _pcDate(iso) {
+  if (!iso) return "never checked";
+  const day = new Date(`${iso.slice(0, 10)}T00:00:00`);
+  return "checked " + day.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+function _pcEdited(row) {
+  const raw = _pc.edits[row.key];
+  if (raw === undefined || raw === "") return false;
+  const value = parseFloat(raw);
+  return !isNaN(value) && value >= 0 && Math.abs(value - row.amount) > 0.004;
+}
+
+function _pcRowDone(row) {
+  if (row.status === "ok" || row.status === "info") return true;
+  return _pc.ticks.has(row.key) || ((row.kind === "bank" || row.kind === "card") && _pcEdited(row));
+}
+
+function _pcTick(key, label) {
+  return `<label class="pc-tick"><input type="checkbox" data-tick="${key}" ${_pc.ticks.has(key) ? "checked" : ""}> ${label}</label>`;
+}
+
+function _pcRowHtml(row) {
+  const done = _pcRowDone(row);
+  const head = (extra = "") => `
+    <div class="pc-main">
+      <span class="pc-mark" aria-hidden="true">${done ? "✓" : "!"}</span>
+      <span class="pc-label">${esc(row.label)}</span>
+      ${extra}
+    </div>`;
+  const amountInput = (key, value) =>
+    `<input type="number" class="pc-amount" data-edit="${key}" step="0.01" min="0" value="${esc(value)}" aria-label="${esc(row.label)}">`;
+  const wrap = (body) => `<div class="pc-row ${done ? "done" : "todo"}" data-key="${row.key}">${body}</div>`;
+  const okLine = (text) => wrap(`${head(`<span class="pc-value">${fmtAmount(row.amount)}</span>`)}<div class="pc-sub">${text}</div>`);
+
+  switch (row.kind) {
+    case "bank":
+    case "card":
+      if (row.status === "ok") return okLine(`Up to date · ${_pcDate(row.verified)}`);
+      return wrap(`${head(amountInput(row.key, _pc.edits[row.key] ?? row.amount))}
+        <div class="pc-sub">${_pcDate(row.verified)}. Type the real amount, or:</div>
+        ${_pcTick(row.key, "Still correct")}`);
+    case "cash":
+      if (row.status === "ok") return okLine(`Up to date · ${_pcDate(row.verified)}`);
+      return wrap(`${head(`<span class="pc-value">${fmtAmount(row.amount)}</span>`)}
+        <div class="pc-sub">${_pcDate(row.verified)} · <button type="button" class="pc-link" data-action="cash">Count cash</button></div>
+        ${_pcTick(row.key, "Still correct")}`);
+    case "debts":
+      if (row.status === "ok") return okLine(`Up to date · ${_pcDate(row.verified)}`);
+      return wrap(`${head(`<span class="pc-value">${fmtAmount(row.amount)}</span>`)}
+        <div class="pc-sub">${_pcDate(row.verified)}. Every loan given or received is recorded?</div>
+        ${_pcTick(row.key, "Still correct")}`);
+    case "budget":
+      if (row.status === "ok") return okLine("Every budget item is paid");
+      return wrap(`${head(`<span class="pc-value">${fmtAmount(row.amount)}</span>`)}
+        <div class="pc-sub">Tick anything you already paid:</div>
+        <div class="pc-items">${row.items.map(item => `
+          <label class="pc-item"><input type="checkbox" data-pay-item="${item.id}">
+            <span>${esc(item.name)} <small class="muted">${esc(item.category)}</small></span>
+            <span>${fmtAmount(item.amount)}</span></label>`).join("")}
+        </div>
+        ${_pcTick(row.key, "The rest is still unpaid")}`);
+    case "donation":
+      if (row.status === "ok") return okLine("Donation target given");
+      return wrap(`${head(`<span class="pc-value">${fmtAmount(row.amount)}</span>`)}
+        <div class="pc-sub"><button type="button" class="pc-link" data-action="donate">I gave it, record the donation</button></div>
+        ${_pcTick(row.key, "Not given yet")}`);
+    default:
+      return okLine("Handled automatically");
+  }
+}
+
+function _pcRefreshStatus() {
+  const rows = _pc.rows;
+  const left = rows.filter(row => !_pcRowDone(row)).length;
+  document.querySelectorAll("#precheckRows .pc-row").forEach(el => {
+    const row = rows.find(r => r.key === el.dataset.key);
+    if (!row) return;
+    const done = _pcRowDone(row);
+    el.classList.toggle("done", done);
+    el.classList.toggle("todo", !done);
+    el.querySelector(".pc-mark").textContent = done ? "✓" : "!";
+  });
+  const status = document.getElementById("precheckStatus");
+  status.textContent = !_pc.loaded ? "Checking…" : left ? `${left} to check` : "All set";
+  status.className = "pill " + (!_pc.loaded ? "pill-blue" : left ? "pill-yellow" : "pill-green");
+  if (_payrollMode === "paycheck") {
+    document.getElementById("savePayroll").disabled = !_pc.loaded || left > 0;
+  }
+}
+
+function _pcRender() {
+  // Only the cycle's first paycheck brings pre-check rows.
+  document.getElementById("precheck").hidden = _payrollMode !== "paycheck" || !_pc.rows.length;
+  document.getElementById("precheckIntro").textContent =
+    `This is the month's first paycheck. Every part of the DISC balance must be current ` +
+    `(checked in the last ${_pc.freshDays} days) so the app can record what was left from ` +
+    "last month. Correct anything that changed, or tick it.";
+  document.getElementById("precheckRows").innerHTML = _pc.rows.map(_pcRowHtml).join("");
+  _pcRefreshStatus();
+}
+
+// Which budget cycle this paycheck joins, and what applying it will do.
+function renderPaycheckCycle() {
+  const el = document.getElementById("paycheckCycle");
+  const c = _pc.cycle;
+  if (!c) { el.textContent = ""; return; }
+  const month = monthLabel(c.period);
+  el.textContent = c.first
+    ? `First paycheck for ${month}: it starts the new budget month (every budget item unticked) and a new donation month.`
+    : `Paycheck ${c.count + 1} for ${month} (${egp(c.total)} so far). It only adds its ${LIFE_PLAN ? "donation and Life shares" : "donation share"}; your budget list stays as it is.`;
+}
+
+// The balance after the paycheck is typed by the user; this is only a hint.
+function updateBalanceSuggest() {
+  const el = document.getElementById("balanceSuggest");
+  if (!_pc.loaded) { el.textContent = ""; return; }
+  const pay = parseFloat(document.getElementById("paycheckAmt").value);
+  if (isNaN(pay) || pay <= 0) {
+    el.textContent = `Type what your bank app shows after the paycheck. The app has ${egp(_pc.balance)} now.`;
+    return;
+  }
+  const suggested = Math.round((_pc.balance + pay) * 100) / 100;
+  el.innerHTML = `Suggestion: ${egp(_pc.balance)} now + ${egp(pay)} = <strong>${egp(suggested)}</strong> · ` +
+    `<button type="button" class="pc-link" data-use-suggest="${suggested}">Use it</button>` +
+    `<br>Paid something you didn't log? Type what your bank shows instead.`;
+}
+
+async function loadPrecheck() {
+  _pc.loaded = false;
+  _pcRefreshStatus();
+  const data = await call(`/api/paycheck/readiness?account_id=${_editBank.id}`);
+  if (!data) return;
+  Object.assign(_pc, {
+    rows: data.rows, freshDays: data.fresh_days, cycle: data.cycle,
+    balance: data.balance, recordedToday: data.recorded_today, loaded: true,
+  });
+  _pcRender();
+  renderPaycheckCycle();
+  updateBalanceSuggest();
+}
+
+function setPayrollMode(mode) {
+  _payrollMode = mode;
+  document.querySelectorAll("#payrollMode .tab-btn").forEach(btn => {
+    const on = btn.dataset.mode === mode;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+  const paycheck = mode === "paycheck";
+  document.getElementById("balanceFields").hidden = paycheck;
+  document.getElementById("paycheckFields").hidden = !paycheck;
+  document.getElementById("payrollDesc").placeholder = paycheck ? "e.g. November salary" : "e.g. Rent from the flat";
+  if (!paycheck) {
+    document.getElementById("precheck").hidden = true;
+    document.getElementById("savePayroll").disabled = false;
+    return;
+  }
+  if (!_pc.loaded) {
+    loadPrecheck();
+  } else {
+    _pcRender();
+    renderPaycheckCycle();
+    updateBalanceSuggest();
+  }
+}
+
+document.getElementById("payrollMode").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mode]");
+  if (btn) setPayrollMode(btn.dataset.mode);
+});
+document.getElementById("paycheckAmt").addEventListener("input", updateBalanceSuggest);
+document.getElementById("balanceSuggest").addEventListener("click", (e) => {
+  const use = e.target.closest("[data-use-suggest]");
+  if (use) document.getElementById("balanceAfter").value = use.dataset.useSuggest;
+});
+
+const precheckRows = document.getElementById("precheckRows");
+precheckRows.addEventListener("input", (e) => {
+  if (!e.target.dataset.edit) return;
+  _pc.edits[e.target.dataset.edit] = e.target.value;
+  _pcRefreshStatus();
+});
+precheckRows.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (t.dataset.tick) {
+    if (t.checked) _pc.ticks.add(t.dataset.tick); else _pc.ticks.delete(t.dataset.tick);
+    _pcRefreshStatus();
+  } else if (t.dataset.payItem) {
+    // Marking an item paid changes the DISC inputs: reload the list.
+    t.disabled = true;
+    await call(`/api/budget/${t.dataset.payItem}/check`, "POST");
+    await loadPrecheck();
+  }
+});
+precheckRows.addEventListener("click", async (e) => {
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "cash") {
+    // Count cash, then come straight back to this paycheck.
+    _resumePaycheck = {
+      account: _editBank,
+      mode: _payrollMode,
+      amount: document.getElementById("payrollAmt").value,
+      paycheck: document.getElementById("paycheckAmt").value,
+      balanceAfter: document.getElementById("balanceAfter").value,
+      description: document.getElementById("payrollDesc").value,
+      pc: _pc,
+    };
+    closeModal("payrollModal");
+    openCashModal();
+  } else if (action === "donate") {
+    const r = await call("/api/budget/donation/pay", "POST");
+    if (r) { toast(r.recorded ? `Donation of ${egp(r.amount)} recorded` : "Nothing left to give"); await loadPrecheck(); }
+  }
+});
+
+function collectPrecheck() {
+  const banks = {}, cards = {};
+  _pc.rows.filter(row => (row.kind === "bank" || row.kind === "card") && _pcEdited(row)).forEach(row => {
+    (row.kind === "bank" ? banks : cards)[row.id] = parseFloat(_pc.edits[row.key]);
+  });
+  return { banks, cards, confirmed: [..._pc.ticks] };
+}
+
+// Like call(), but hands back the error body too (the same-day check needs it).
+async function postPayroll(body) {
+  const res = await fetch("/api/dashboard/payroll", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (res.status === 401) { location.href = "/login"; return { ok: false, data: {} }; }
+  return { ok: res.ok, data: await res.json().catch(() => ({})) };
+}
+
+const SAME_DAY_PROMPT = "You already added a paycheck today.\nAdd another one?";
+
+// ─── Payroll save ────────────────────────────────────────────────────────────
+document.getElementById("savePayroll").addEventListener("click", async (e) => {
+  const saveBtn = e.currentTarget;   // currentTarget is null once the handler awaits
+  const description = document.getElementById("payrollDesc").value.trim();
+  const paycheck = _payrollMode === "paycheck";
+  let body;
+  if (paycheck) {
+    const amount = parseFloat(document.getElementById("paycheckAmt").value);
+    const after = parseFloat(document.getElementById("balanceAfter").value);
+    if (isNaN(amount) || amount <= 0) { toast("Enter the paycheck amount", true); return; }
+    if (isNaN(after) || after < 0) { toast("Enter the balance after the paycheck", true); return; }
+    body = { mode: "paycheck", account_id: _editBank.id, description,
+             paycheck_amount: amount, balance_after: after };
+    if (_pc.rows.length) body.precheck = collectPrecheck();
+    if (_pc.recordedToday) {
+      if (!await confirmAction(SAME_DAY_PROMPT)) return;
+      body.confirm_same_day = true;
+    }
+  } else {
+    const amount = parseFloat(document.getElementById("payrollAmt").value);
+    if (isNaN(amount) || amount < 0) { toast("Enter a valid amount", true); return; }
+    body = { mode: "balance", account_id: _editBank.id, description, amount };
+  }
+
+  saveBtn.disabled = true;
+  let r = await postPayroll(body);
+  if (!r.ok && r.data.same_day && !body.confirm_same_day && await confirmAction(SAME_DAY_PROMPT)) {
+    body.confirm_same_day = true;
+    r = await postPayroll(body);
+  }
+  saveBtn.disabled = false;
+  if (!r.ok) {
+    if (!r.data.same_day) toast(r.data.error || "Could not save", true);
+    if (paycheck) await loadPrecheck();   // show what is still missing
+    return;
+  }
+  const result = r.data;
+  toast(paycheck ? `Paycheck added to ${_editBank.name}` : `${_editBank.name} updated`);
+  closeModal("payrollModal");
+  _pc = _pcBlank();
+  loadDashboard();
+  if (result.paycheck_detected) {
+    openPaycheckSplit(result.run_id, result.paycheck_amount, result.split, () => loadDashboard());
+  }
+});
+
+// ─── Cash denom grid ─────────────────────────────────────────────────────────
+function buildDenomGrid() {
+  const grid = document.getElementById("denomGrid");
+  grid.innerHTML = "";
+  DENOMS.forEach(d => {
+    const row = document.createElement("div");
+    row.className = "denom-row";
+    row.innerHTML = `<span class="denom-label">EGP ${d}</span>
+      <input type="number" min="0" value="${cashData[d] ?? 0}" data-denom="${d}"
+        style="width:100%;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text)">`;
+    row.querySelector("input").addEventListener("input", updateCashTotal);
+    grid.appendChild(row);
+  });
+  updateCashTotal();
+}
+function updateCashTotal() {
+  let total = 0;
+  document.querySelectorAll("#denomGrid input").forEach(inp => {
+    total += parseFloat(inp.dataset.denom) * (parseInt(inp.value) || 0);
+  });
+  document.getElementById("cashTotal").textContent = egp(total);
+}
+document.getElementById("saveCash").addEventListener("click", async () => {
+  const denom = {};
+  document.querySelectorAll("#denomGrid input").forEach(inp => {
+    denom[inp.dataset.denom] = parseInt(inp.value) || 0;
+  });
+  await api("/api/dashboard/cash", "POST", { denominations: denom });
+  toast("Cash saved");
+  closeModal("cashModal");
+  loadDashboard();
+  if (_resumePaycheck) {
+    const resume = _resumePaycheck;
+    _resumePaycheck = null;
+    resume.pc.loaded = false;   // cash is current now: reload the checklist
+    openBankModal(resume.account, resume);
+  }
+});
+
+// ─── Cash transaction append logic ───────────────────────────────────────────
+document.getElementById("btnToggleCashTransaction").addEventListener("click", (e) => {
+  e.preventDefault();
+  const form = document.getElementById("cashTransactionForm");
+  form.style.display = form.style.display === "none" ? "block" : "none";
+});
+
+document.querySelectorAll('input[name="cashTxnType"]').forEach(r => r.addEventListener("change", () => {
+  document.getElementById("cashTxnAmountDiv").style.display = "block";
+  checkCashTxnAmount();
+}));
+
+document.getElementById("cashTxnAmount").addEventListener("input", checkCashTxnAmount);
+
+function checkCashTxnAmount() {
+  const val = parseFloat(document.getElementById("cashTxnAmount").value);
+  if (val > 0) {
+    document.getElementById("cashTxnActions").style.display = "flex";
+  } else {
+    document.getElementById("cashTxnActions").style.display = "none";
+  }
+}
+
+document.getElementById("btnManualCash").addEventListener("click", (e) => {
+  e.preventDefault();
+  resetCashTxnForm();
+});
+
+document.getElementById("btnAutofillCash").addEventListener("click", (e) => {
+  e.preventDefault();
+  const typeEl = document.querySelector('input[name="cashTxnType"]:checked');
+  if (!typeEl) return;
+  const type = typeEl.value;
+  let amount = parseInt(document.getElementById("cashTxnAmount").value);
+  
+  if (isNaN(amount) || amount <= 0) return;
+
+  if (type === "deposit") {
+    DENOMS.forEach(d => {
+      const count = Math.floor(amount / d);
+      if (count > 0) {
+        const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
+        if (input) {
+          input.value = parseInt(input.value || 0) + count;
+          amount -= count * d;
+        }
+      }
+    });
+  } else if (type === "withdraw") {
+    let tempAmount = amount;
+    let tempCounts = {};
+    
+    DENOMS.forEach(d => {
+      const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
+      if (input) {
+        let available = parseInt(input.value || 0);
+        let needed = Math.floor(tempAmount / d);
+        let toTake = Math.min(available, needed);
+        tempCounts[d] = toTake;
+        tempAmount -= toTake * d;
+      }
+    });
+
+    if (tempAmount > 0) {
+      toast("Cannot autofill exact change with current denominations.", true);
+      return;
+    } else {
+      DENOMS.forEach(d => {
+        const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
+        if (input) {
+          input.value = parseInt(input.value || 0) - (tempCounts[d] || 0);
+        }
+      });
+    }
+  }
+  
+  updateCashTotal();
+  resetCashTxnForm();
+});
+
+function resetCashTxnForm() {
+  if (document.getElementById("cashTransactionForm")) {
+    document.getElementById("cashTransactionForm").style.display = "none";
+    document.getElementById("cashTxnAmount").value = "";
+    document.querySelectorAll('input[name="cashTxnType"]').forEach(r => r.checked = false);
+    document.getElementById("cashTxnAmountDiv").style.display = "none";
+    document.getElementById("cashTxnActions").style.display = "none";
+  }
+}
+
+// ─── CC balance: hint ────────────────────────────────────────────────────────
+function onCCBalInput() {
+  const val  = parseFloat(document.getElementById("ccBalAmt").value);
+  const hint = document.getElementById("ccBalHint");
+  if (isNaN(val)) { hint.textContent = ""; return; }
+  const diff = val - _editCard.available;
+  if (diff < 0) {
+    hint.style.color = "var(--red)";
+    hint.textContent = `↓ ${egp(Math.abs(diff))} spent (Debit will be recorded)`;
+  } else if (diff > 0) {
+    hint.style.color = "var(--green)";
+    hint.textContent = `↑ ${egp(diff)} payment / refund (Credit will be recorded)`;
+  } else {
+    hint.style.color = "var(--muted)";
+    hint.textContent = "No change";
+  }
+}
+
+// ─── CC balance save ─────────────────────────────────────────────────────────
+document.getElementById("saveCCBal").addEventListener("click", async () => {
+  const balance = parseFloat(document.getElementById("ccBalAmt").value);
+  if (isNaN(balance) || balance < 0) { toast("Enter a valid balance", true); return; }
+  const diff = balance - _editCard.available;
+  if (diff !== 0) {
+    const desc = document.getElementById("ccBalDesc").value.trim();
+    if (!desc) { toast("Please add a description", true); return; }
+  }
+  await api("/api/dashboard/cc-balance", "POST", {
+    card_id: _editCard.id,
+    balance,
+    description: document.getElementById("ccBalDesc").value.trim(),
+    date:        document.getElementById("ccBalDate").value,
+  });
+  toast("CC balance updated");
+  closeModal("ccBalModal");
+  loadDashboard();
+});
+
+// ─── Auto-refresh every 3 s ──────────────────────────────────────────────────
+const _refresh = setInterval(loadDashboard, 3000);
+window.addEventListener("beforeunload", () => clearInterval(_refresh));
+
+loadDashboard();
+</script>
+{% endblock %}

@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block title %}Credit Cards — AlphaAssets{% endblock %}
+{% block page_title %}Credit Cards{% endblock %}
+
+{% block top_right %}
+  <a href="/accounts" class="btn btn-secondary btn-sm">Manage Cards</a>
+  <a href="/api/export/cc" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+  </a>
+{% endblock %}
+
+{% block content %}
+
+<div class="card-tabs" id="cardTabs"></div>
+
+<!-- Balance card -->
+<div class="card">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between">
+    <div class="card-title">Available Balance</div>
+    <button class="btn btn-secondary btn-sm" onclick="openCCBalModal()" style="margin-top:-2px">✎ Edit</button>
+  </div>
+  <div class="card-value green" id="ccBalance">—</div>
+  <div class="mt8 small muted">Limit: <span id="ccLimit">—</span> &nbsp;|&nbsp; Utilisation: <span id="ccUtil">—</span></div>
+  <div class="progress-wrap mt8"><div class="progress-bar" id="ccBar" style="width:0%"></div></div>
+  <div class="small" id="ccWarning" style="margin-top:8px;color:var(--yellow)" hidden></div>
+</div>
+
+<!-- The statement: purchases + installment months, and the one Pay button -->
+<div class="card" style="margin-top:8px">
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+    <div class="card-title">Expected statement · <span id="ccCutoffNext">—</span></div>
+    <button class="btn btn-primary btn-sm" onclick="openPayModal()" style="margin-top:-2px">Pay</button>
+  </div>
+  <div class="card-value red" id="ccStatementEstimate">—</div>
+  <div class="small" id="ccStmtLines" style="margin-top:8px;display:grid;grid-template-columns:1fr auto;gap:4px 12px"></div>
+  <div class="small muted" style="margin-top:8px">You can pay any day. One payment settles the billed installment months and the purchases together. Paying more leaves a credit for new purchases; the bank still bills each installment month in full.</div>
+  <div class="small muted" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+    <span>Statement day: <span id="ccCutoffRule">—</span> · purchases today go on the <span id="ccStatement">—</span> statement</span>
+    <button class="btn btn-secondary btn-sm" onclick="openStatementDayModal()">✎ Statement day</button>
+  </div>
+  <div class="small" id="ccCutoffHint" style="margin-top:4px;color:var(--yellow)" hidden>
+    Using the default day. Set your card's real statement day from your bank statement for an accurate estimate.
+  </div>
+</div>
+
+<!-- Where the used limit is: owed now vs held for installments -->
+<div class="card" style="margin-top:8px">
+  <div class="card-title">Used limit · <span id="ccUsed">—</span></div>
+  <div class="grid-2" style="margin-top:8px">
+    <div>
+      <div class="small muted">Outstanding</div>
+      <div class="card-value red" style="font-size:20px" id="ccOutstanding">—</div>
+      <div class="small muted" id="ccOutstandingNote">Purchases + installment months billed, not paid yet</div>
+    </div>
+    <div>
+      <div class="small muted">On hold</div>
+      <div class="card-value yellow" style="font-size:20px" id="ccAmountOnHold">—</div>
+      <div class="small muted">Installment months not billed yet (<span id="ccHoldMonths">—</span>)</div>
+    </div>
+  </div>
+</div>
+
+<!-- Transactions list -->
+<div class="section-title">Transactions</div>
+<div class="table-wrap">
+  <table>
+    <thead><tr>
+      <th>Date</th><th>Type</th><th class="right">Amount</th><th>Description</th><th></th>
+    </tr></thead>
+    <tbody id="txnBody"></tbody>
+  </table>
+</div>
+<div class="empty" id="txnEmpty" style="display:none">No transactions yet.</div>
+
+<!-- CC Available Balance Modal -->
+<div class="modal-overlay" id="ccBalModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('ccBalModal')">✕</button>
+    <div class="modal-title">Update CC Available Balance</div>
+    <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--muted)">
+      Current available: <strong id="ccBalCurrent" style="color:var(--text)">—</strong>
+      &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
+    </div>
+    <div class="form-group">
+      <label>New Available Balance (EGP)</label>
+      <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
+    </div>
+    <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
+    <div class="form-group">
+      <label>Description <span class="muted small">(required if changed)</span></label>
+      <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
+    </div>
+    <div class="form-group">
+      <label>Date</label>
+      <input type="date" id="ccBalDate">
+    </div>
+    <button class="btn btn-primary btn-full" id="saveCCBal">Save</button>
+  </div>
+</div>
+
+<!-- Pay statement modal -->
+<div class="modal-overlay" id="payModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('payModal')">✕</button>
+    <div class="modal-title">Pay the card</div>
+    <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px">
+      <div class="muted" style="margin-bottom:4px">What's on your statement</div>
+      <div id="payParts"></div>
+      <div style="display:flex;justify-content:space-between;font-weight:700;margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
+        <span>Total</span><span id="payTotal">—</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="payAmt">Amount you paid (EGP)</label>
+      <input type="number" id="payAmt" step="0.01" min="0" oninput="updatePayPreview()">
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary btn-sm" id="payFullBtn">Pay what's due now</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="payFrom">Paid from</label>
+      <select id="payFrom" onchange="updatePayPreview()"></select>
+    </div>
+    <div class="form-group">
+      <label for="payDate">Date</label>
+      <input type="date" id="payDate">
+    </div>
+    <div id="payPreview" style="font-size:13px;margin-bottom:12px;line-height:1.6"></div>
+    <button class="btn btn-primary btn-full" id="savePay">Pay</button>
+  </div>
+</div>
+
+<!-- Statement day modal -->
+<div class="modal-overlay" id="stmtDayModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('stmtDayModal')">✕</button>
+    <div class="modal-title">Statement Day</div>
+    <div class="form-group">
+      <label for="stmtDay">The day your bank issues this card's statement</label>
+      <select id="stmtDay"></select>
+    </div>
+    <p class="small muted" style="margin-bottom:12px">Find it on your statement or in the bank's app (often called the statement or billing date). Purchases up to and including this day go on that month's statement. In shorter months, it moves to the last day.</p>
+    <button class="btn btn-primary btn-full" id="saveStmtDay">Save</button>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let _cards = [];
+let _card = null;
+const todayISO = new Date().toISOString().slice(0, 10);
+
+async function loadCC() {
+  const accounts = await api("/api/accounts");
+  _cards = accounts.cards;
+  const wanted = Number(new URLSearchParams(location.search).get("card"));
+  _card = _cards.find(c => c.id === (_card?.id ?? wanted)) || _cards[0];
+  const txns = await api(`/api/cc/transactions?card_id=${_card.id}`);
+
+  const tabs = document.getElementById("cardTabs");
+  tabs.hidden = _cards.length < 2;
+  tabs.innerHTML = _cards.map(c =>
+    `<button class="btn btn-sm ${c.id === _card.id ? "btn-primary" : "btn-secondary"}" data-card="${c.id}">${esc(c.name)}</button>`
+  ).join("");
+
+  const { available: balance, credit_limit: limit, outstanding, amount_on_hold: amountOnHold } = _card;
+  document.getElementById("ccBalance").textContent = egp(balance);
+  document.getElementById("ccLimit").textContent   = egp(limit);
+  document.getElementById("ccOutstanding").textContent = outstanding < 0 ? `${egp(-outstanding)} credit` : egp(outstanding);
+  document.getElementById("ccOutstanding").className = `card-value ${outstanding < 0 ? "green" : "red"}`;
+  document.getElementById("ccOutstandingNote").textContent = _card.credit > 0
+    ? `Credit of ${egp(_card.credit)} on the card. The bank uses it for new purchases, not installment months.`
+    : "Purchases + installment months billed, not paid yet";
+  document.getElementById("ccAmountOnHold").textContent = egp(amountOnHold);
+  document.getElementById("ccCutoffNext").textContent = cutoffDue(_card);
+  document.getElementById("ccCutoffRule").textContent = cutoffLabel(_card.cutoff_day);
+  document.getElementById("ccStatement").textContent = _card.statement_period;
+  document.getElementById("ccCutoffHint").hidden = !!_card.cutoff_day;
+  const warn = document.getElementById("ccWarning");
+  warn.hidden = !_card.warning;
+  warn.textContent = _card.warning ? `⚠ ${_card.warning}` : "";
+  document.getElementById("ccStatementEstimate").textContent = egp(_card.statement_estimate);
+  document.getElementById("ccStmtLines").innerHTML = statementLines()
+    .map(l => `<span class="${l.muted ? "muted" : ""}">${l.label}</span><span class="right">${egp(l.amount)}</span>`)
+    .join("") || `<span class="muted">Nothing on this statement yet.</span><span></span>`;
+  document.getElementById("ccUsed").textContent = egp(_card.raw_outstanding);
+  document.getElementById("ccHoldMonths").textContent = _card.hold_months_count
+    ? `${_card.hold_months_count} month${_card.hold_months_count === 1 ? "" : "s"}` : "none";
+  const util = limit > 0 ? ((limit - balance) / limit * 100).toFixed(1) : 0;
+  document.getElementById("ccUtil").textContent = util + "%";
+  const bar = document.getElementById("ccBar");
+  bar.style.width = Math.min(util, 100) + "%";
+  bar.className = "progress-bar" + (util >= 90 ? " complete" : "");
+
+  const body = document.getElementById("txnBody");
+  body.innerHTML = "";
+  document.getElementById("txnEmpty").style.display = txns.length ? "none" : "block";
+  txns.forEach(t => {
+    const tr = document.createElement("tr");
+    const cls = t.txn_type === "Debit" ? "red" : "green";
+    tr.innerHTML = `
+      <td>${t.txn_date}</td>
+      <td><span class="pill pill-${cls}">${t.txn_type}</span></td>
+      <td class="right" style="color:var(--${cls})">${egp(t.amount)}</td>
+      <td>${esc(t.description) || "—"}</td>
+      <td><button class="btn btn-danger btn-sm" data-id="${t.id}">Undo</button></td>`;
+    body.appendChild(tr);
+  });
+}
+
+document.getElementById("cardTabs").addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-card]");
+  if (!tab) return;
+  _card = _cards.find(c => c.id === Number(tab.dataset.card));
+  history.replaceState(null, "", `?card=${_card.id}`);
+  loadCC();
+});
+
+function openCCBalModal() {
+  document.getElementById("ccBalAmt").value  = "";
+  document.getElementById("ccBalDesc").value = "";
+  document.getElementById("ccBalDate").value = todayISO;
+  document.getElementById("ccBalHint").textContent = "";
+  document.getElementById("ccBalCurrent").textContent = egp(_card.available);
+  document.getElementById("ccBalLimit").textContent   = egp(_card.credit_limit);
+  openModal("ccBalModal");
+}
+
+function onCCBalInput() {
+  const val  = parseFloat(document.getElementById("ccBalAmt").value);
+  const hint = document.getElementById("ccBalHint");
+  if (isNaN(val)) { hint.textContent = ""; return; }
+  const diff = val - _card.available;
+  if (diff < 0) {
+    hint.style.color = "var(--red)";
+    hint.textContent = `↓ ${egp(Math.abs(diff))} spent (Debit will be recorded)`;
+  } else if (diff > 0) {
+    hint.style.color = "var(--green)";
+    hint.textContent = `↑ ${egp(diff)} payment / refund (Credit will be recorded)`;
+  } else {
+    hint.style.color = "var(--muted)";
+    hint.textContent = "No change";
+  }
+}
+
+document.getElementById("saveCCBal").addEventListener("click", async () => {
+  const balance = parseFloat(document.getElementById("ccBalAmt").value);
+  if (isNaN(balance) || balance < 0) { toast("Enter a valid balance", true); return; }
+  const diff = balance - _card.available;
+  if (diff !== 0) {
+    const desc = document.getElementById("ccBalDesc").value.trim();
+    if (!desc) { toast("Please add a description", true); return; }
+  }
+  await api("/api/dashboard/cc-balance", "POST", {
+    card_id: _card.id,
+    balance,
+    description: document.getElementById("ccBalDesc").value.trim(),
+    date:        document.getElementById("ccBalDate").value,
+  });
+  toast("CC balance updated");
+  closeModal("ccBalModal");
+  loadCC();
+});
+
+// ─── Pay statement: one payment settles installments, spending, card and bank ─
+let _banks = [];
+
+// Every line on the coming statement, in the order a payment covers them.
+function statementLines() {
+  const due = _card.statement_due;
+  return [
+    ...due.installments.map(m => ({ kind: "billed", ...m,
+      label: `${esc(m.product)} <span class="muted">(${m.period} · billed)</span>` })),
+    ...(due.spending > 0 ? [{ kind: "spending", amount: due.spending, label: "Purchases on the card" }] : []),
+    ...(_card.statement_installments || []).map(m => ({ kind: "upcoming", ...m, period: _card.statement_period,
+      label: `${esc(m.product)} <span class="muted">(${_card.statement_period} · bills on the statement day)</span>` })),
+  ];
+}
+
+function payAmount() { return parseFloat(document.getElementById("payAmt").value) || 0; }
+
+async function openPayModal() {
+  _banks = (await api("/api/accounts")).banks;
+  const lines = statementLines();
+  document.getElementById("payParts").innerHTML = lines.length
+    ? lines.map(l => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${l.label}</span><span>${egp(l.amount)}</span></div>`).join("")
+    : `<div class="muted">Nothing on this statement yet.</div>`;
+  document.getElementById("payTotal").textContent = egp(_card.statement_estimate);
+  document.getElementById("payAmt").value = dueNow() ? dueNow().toFixed(2) : "";
+  document.getElementById("payFrom").innerHTML =
+    _banks.map(b => `<option value="${b.id}">${esc(b.name)} (${egp(b.balance)})</option>`).join("") +
+    `<option value="">Already took it off my bank balance</option>`;
+  document.getElementById("payDate").value = todayISO;
+  updatePayPreview();
+  openModal("payModal");
+}
+
+function updatePayPreview() {
+  const amount = payAmount();
+  const preview = document.getElementById("payPreview");
+  if (amount <= 0) { preview.textContent = ""; return; }
+  // Same order as the server: billed months, then purchases. Months the statement
+  // hasn't billed yet are never paid ahead; anything extra stays as credit.
+  let left = amount;
+  const covered = [];
+  const blocked = new Set();
+  for (const l of statementLines()) {
+    if (l.kind === "upcoming") continue;
+    if (l.kind === "spending") { left -= Math.min(left, l.amount); continue; }
+    if (blocked.has(l.id)) continue;
+    if (l.amount <= left + 0.005) { left -= l.amount; covered.push(l); } else blocked.add(l.id);
+  }
+  const total = dueNow();
+  const bankId = document.getElementById("payFrom").value;
+  const bank = _banks.find(b => String(b.id) === bankId);
+  const rows = [
+    `Available after payment: <strong>${egp(_card.available + amount)}</strong>`,
+    `Left to pay now: <strong>${egp(Math.max(total - amount, 0))}</strong>`,
+    covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${m.period})`).join(", ")}` : "",
+    bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
+    left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--yellow)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
+    `<span class="muted">Your DISC balance stays the same; this money was already set aside.</span>`,
+  ];
+  preview.innerHTML = rows.filter(Boolean).join("<br>");
+}
+
+// What is due now: billed installment months still unpaid, plus purchases above any credit.
+function dueNow() { return _card.statement_due.total; }
+
+document.getElementById("payFullBtn").addEventListener("click", () => {
+  document.getElementById("payAmt").value = dueNow().toFixed(2);
+  updatePayPreview();
+});
+
+document.getElementById("savePay").addEventListener("click", async () => {
+  const amount = payAmount();
+  if (amount <= 0) { toast("Enter the amount you paid", true); return; }
+  const bankId = document.getElementById("payFrom").value;
+  const r = await call("/api/cc/pay-statement", "POST", {
+    card_id: _card.id,
+    amount,
+    bank_id: bankId ? Number(bankId) : null,
+    date: document.getElementById("payDate").value,
+  });
+  if (!r) return;
+  const months = r.installments.length ? ` · covered ${r.installments.map(m => `${m.product} (${m.period})`).join(", ")}` : "";
+  toast(`Paid ${egp(r.amount)}${months} · available now ${egp(r.available)}` +
+        (r.statement_left > 0 ? ` · left on the statement ${egp(r.statement_left)}` : " · statement fully paid"));
+  closeModal("payModal");
+  loadCC();
+});
+
+const stmtDaySelect = document.getElementById("stmtDay");
+stmtDaySelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
+  Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${cutoffLabel(i + 1)}</option>`).join("");
+
+function openStatementDayModal() {
+  stmtDaySelect.value = String(_card.cutoff_day);
+  openModal("stmtDayModal");
+}
+
+document.getElementById("saveStmtDay").addEventListener("click", async () => {
+  const saved = await call(`/api/accounts/${_card.id}`, "PUT", {
+    name: _card.name,
+    credit_limit: _card.credit_limit,
+    cutoff_day: parseInt(stmtDaySelect.value),
+  });
+  if (!saved) return;
+  toast("Statement day saved");
+  closeModal("stmtDayModal");
+  loadCC();
+});
+
+document.getElementById("txnBody").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-id]");
+  if (!btn) return;
+  if (!await confirmAction("Undo this transaction?")) return;
+  await api(`/api/cc/transaction/${btn.dataset.id}`, "DELETE");
+  toast("Transaction reversed");
+  loadCC();
+});
+
+loadCC();
+</script>
+{% endblock %}
