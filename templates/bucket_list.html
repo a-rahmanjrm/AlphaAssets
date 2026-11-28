@@ -105,7 +105,7 @@ document.getElementById("blList").addEventListener("change", async (e) => {
 document.getElementById("blList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-del]");
   if (!btn) return;
-  if (!await confirmAction("Delete this item?")) return;
+  if (!await confirmAction("Delete this item?", { confirmText: "Delete", danger: true })) return;
   await api(`/api/bucketlist/${btn.dataset.del}`, "DELETE");
   toast("Deleted"); loadBL();
 });

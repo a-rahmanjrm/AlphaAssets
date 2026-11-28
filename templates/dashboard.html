@@ -834,7 +834,7 @@ function buildDenomGrid() {
     const row = document.createElement("div");
     row.className = "denom-row";
     row.innerHTML = `<span class="denom-label">EGP ${d}</span>
-      <input type="number" min="0" value="${cashData[d] ?? 0}" data-denom="${d}"
+      <input type="number" min="0" value="${cashData[d] ?? 0}" data-denom="${d}" data-unit="" aria-label="Number of EGP ${d}"
         style="width:100%;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text)">`;
     row.querySelector("input").addEventListener("input", updateCashTotal);
     grid.appendChild(row);

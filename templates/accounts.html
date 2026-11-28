@@ -119,7 +119,7 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
 
 async function removeAccount(id) {
   const account = findAccount(id);
-  if (!await confirmAction(`Remove ${account.name}? Its transaction history is kept.`)) return;
+  if (!await confirmAction(`Remove ${account.name}?\nIts transaction history is kept.`, { confirmText: "Remove", danger: true })) return;
   if (await call(`/api/accounts/${id}`, "DELETE")) {
     toast("Removed");
     loadAccounts();

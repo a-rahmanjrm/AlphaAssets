@@ -58,7 +58,7 @@
   <div class="form-group" style="margin-bottom:4px">
     <label>Reset all items on day of month <span class="muted small">(0 = disabled)</span></label>
     <div style="display:flex;gap:8px">
-      <input type="number" id="autoResetDay" min="0" max="31" value="0" placeholder="e.g. 1" style="flex:1">
+      <input type="number" id="autoResetDay" data-unit="" min="0" max="31" value="0" placeholder="e.g. 1" style="flex:1">
       <button class="btn btn-primary btn-sm" id="saveResetDay">Save</button>
     </div>
   </div>
@@ -139,7 +139,7 @@
       </div>
       <div class="form-group">
         <label>Billing Day <span class="muted small">(0=none)</span></label>
-        <input type="number" id="newBillingDay" placeholder="0" min="0" max="28" value="0">
+        <input type="number" id="newBillingDay" data-unit="" placeholder="0" min="0" max="28" value="0">
       </div>
     </div>
     <button class="btn btn-primary btn-full" id="submitItem">Add Item</button>
@@ -172,7 +172,7 @@
       </div>
       <div class="form-group">
         <label>Billing Day <span class="muted small">(0=none)</span></label>
-        <input type="number" id="editBillingDay" placeholder="0" min="0" max="28" value="0">
+        <input type="number" id="editBillingDay" data-unit="" placeholder="0" min="0" max="28" value="0">
       </div>
     </div>
     <div class="form-group">
@@ -502,7 +502,7 @@ document.getElementById("itemsList").addEventListener("click", async (e) => {
 
   const delBtn = e.target.closest("[data-del]");
   if (delBtn) {
-    if (!await confirmAction("Delete this budget item?")) return;
+    if (!await confirmAction("Delete this budget item?", { confirmText: "Delete", danger: true })) return;
     await api(`/api/budget/${delBtn.dataset.del}`, "DELETE");
     toast("Item deleted");
     loadBudget();
@@ -529,14 +529,21 @@ document.getElementById("itemsList").addEventListener("click", async (e) => {
     const id = parseInt(payBtn.dataset.pay);
     const item = allItems.find(i => i.id === id);
     if (!item) return;
-    const remaining = Math.max(0, parseFloat(item.amount) - (parseFloat(item.paid_amount) || 0));
-    const raw = prompt(`Enter partial payment amount for '${item.description}'\n(Remaining: ${remaining}):`, remaining);
-    if (raw === null) return;
-    const amt = parseFloat(raw);
-    if (isNaN(amt) || amt <= 0) {
-      toast("Invalid amount", true);
-      return;
-    }
+    const remaining = Math.round(Math.max(0, parseFloat(item.amount) - (parseFloat(item.paid_amount) || 0)) * 100) / 100;
+    const amt = await askAmount({
+      title: "Partial payment",
+      subtitle: `${item.description || item.category} · left ${fmtAmount(remaining)}`,
+      value: remaining,
+      chips: remaining > 0 ? [{ label: `Pay all ${fmtAmount(remaining)}`, value: remaining }] : [],
+      hint: (v) => {
+        const after = Math.round((remaining - v) * 100) / 100;
+        if (after > 0) return { text: `Left after this: ${egp(after)}` };
+        if (after === 0) return { text: "This pays the item in full", tone: "good" };
+        return { text: `${egp(-after)} more than what's left`, tone: "bad" };
+      },
+      confirmText: "Record payment",
+    });
+    if (amt === null) return;
     await api(`/api/budget/${id}/pay`, "POST", { amount: amt });
     toast("Partial payment recorded");
     loadBudget();
@@ -620,7 +627,7 @@ document.getElementById("submitEditItem").addEventListener("click", async () => 
 
 // ─── Uncheck all ─────────────────────────────────────────────────────────────
 document.getElementById("resetBtn").addEventListener("click", async () => {
-  if (!await confirmAction("Mark all items as unpaid for a new cycle?")) return;
+  if (!await confirmAction("Mark all items as unpaid for a new cycle?", { confirmText: "Mark all unpaid" })) return;
   await api("/api/budget/reset", "POST");
   toast("All items reset to unpaid.");
   loadBudget();

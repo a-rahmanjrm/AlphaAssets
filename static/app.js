@@ -93,10 +93,7 @@ function applyTheme(c1, c2, c3) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", c1);
 }
 
-/* ── Confirm helper ─────────────────────────────────────────────────────── */
-function confirmAction(msg) {
-  return new Promise((res) => res(window.confirm(msg)));
-}
+/* confirmAction(), askAmount() and askText() live in static/sheets.js (in-app sheets). */
 
 /* ── Action flyout menus (⋯) ─────────────────────────────────────────────── */
 function setPersonMenuOpen(menu, open) {

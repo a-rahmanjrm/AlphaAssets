@@ -82,20 +82,20 @@
   <div class="row-2">
     <div class="form-group">
       <label for="setDonation">Donation (% of paycheck)</label>
-      <input type="number" id="setDonation" step="0.1" min="0" max="100">
+      <input type="number" id="setDonation" data-unit="%" step="0.1" min="0" max="100">
     </div>
     {% if life_plan %}
     <div class="form-group">
       <label for="setLife">Life (% of the rest)</label>
-      <input type="number" id="setLife" step="0.1" min="0" max="100">
+      <input type="number" id="setLife" data-unit="%" step="0.1" min="0" max="100">
     </div>
     <div class="form-group">
       <label for="setMin">Backup minimum (× paycheck)</label>
-      <input type="number" id="setMin" step="0.5" min="0.5">
+      <input type="number" id="setMin" data-unit="×" step="0.5" min="0.5">
     </div>
     <div class="form-group">
       <label for="setMax">Backup full (× paycheck)</label>
-      <input type="number" id="setMax" step="0.5" min="0.5">
+      <input type="number" id="setMax" data-unit="×" step="0.5" min="0.5">
     </div>
     <div class="form-group">
       <label for="setInvest">Invest-big target (EGP)</label>
@@ -104,12 +104,12 @@
     {% endif %}
     <div class="form-group">
       <label for="setFresh">Pre-check freshness (days)</label>
-      <input type="number" id="setFresh" step="1" min="0" max="31">
+      <input type="number" id="setFresh" data-unit="days" step="1" min="0" max="31">
     </div>
   </div>
   <div class="form-group">
     <label for="setPayDay">Pay day (day of the month)</label>
-    <input type="number" id="setPayDay" step="1" min="1" max="31">
+    <input type="number" id="setPayDay" data-unit="" step="1" min="1" max="31">
     <div class="small muted" style="margin-top:4px">After a card statement, the next bill's installments count from your first paycheck or this day, whichever comes first. A pay day from the 15th on pays for the next month.</div>
   </div>
   <button class="btn btn-primary btn-full" id="saveSettings">Save settings</button>
@@ -152,7 +152,7 @@
     <div class="row-2">
       <div class="form-group">
         <label for="assetQty">Quantity</label>
-        <input type="number" id="assetQty" placeholder="1" step="any" min="0">
+        <input type="number" id="assetQty" data-unit="" placeholder="1" step="any" min="0">
       </div>
       <div class="form-group">
         <label for="assetUnit">Unit</label>
@@ -309,7 +309,7 @@ document.getElementById("runs").addEventListener("click", async (e) => {
     const hadLife = ((run && run.split && run.split.life) || 0) > 0;
     if (!await confirmAction("Undo this paycheck split?\n" +
         (hadLife ? "The Life share goes back to the paycheck account and the donation month is restored."
-                 : "The donation month is restored.") + " Budget items stay unchecked.")) return;
+                 : "The donation month is restored.") + " Budget items stay unchecked.", { confirmText: "Undo split" })) return;
     if (await call(`/api/paycheck/${btn.dataset.undo}/undo`, "POST")) { toast("Paycheck split undone"); loadLife(); }
   } else if (btn.dataset.apply) {
     const run = _life.runs.find(r => r.id === Number(btn.dataset.apply));
@@ -337,7 +337,7 @@ function renderAssets(assets, total) {
 document.getElementById("assetsBody").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-id]");
   if (!btn) return;
-  if (!await confirmAction("Delete this asset?")) return;
+  if (!await confirmAction("Delete this asset?", { confirmText: "Delete", danger: true })) return;
   await api(`/api/assets/${btn.dataset.id}`, "DELETE");
   toast("Asset deleted"); loadLife();
 });

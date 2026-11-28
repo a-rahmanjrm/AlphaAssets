@@ -322,14 +322,21 @@ document.getElementById("peopleList").addEventListener("click", async (e) => {
   if (payBtn) {
     const uid = payBtn.dataset.personPay;
     const person = (await api(`/api/persons/${uid}`)).person;
-    const balance = Math.abs(parseFloat(person.balance));
-    const raw = prompt(`Enter partial payment amount for ${person.full_name}\n(Remaining: ${egp(balance)}):`, balance);
-    if (raw === null) return;
-    const amount = parseFloat(raw);
-    if (isNaN(amount) || amount <= 0 || amount > balance) {
-      toast("Enter an amount greater than 0 and no more than the outstanding balance.", true);
-      return;
-    }
+    const balance = Math.round(Math.abs(parseFloat(person.balance) || 0) * 100) / 100;
+    const amount = await askAmount({
+      title: "Partial payment",
+      subtitle: `${person.full_name} · left ${fmtAmount(balance)}`,
+      value: balance,
+      max: balance,
+      maxMsg: `No more than ${egp(balance)}`,
+      chips: balance > 0 ? [{ label: `Pay all ${fmtAmount(balance)}`, value: balance }] : [],
+      hint: (v) => {
+        const after = Math.round((balance - v) * 100) / 100;
+        return after > 0 ? { text: `Left after this: ${egp(after)}` } : { text: "This settles the balance", tone: "good" };
+      },
+      confirmText: "Record payment",
+    });
+    if (amount === null) return;
     await api(`/api/persons/${uid}/pay`, "POST", { amount });
     toast("Partial payment recorded.");
     loadPeople();
@@ -338,7 +345,7 @@ document.getElementById("peopleList").addEventListener("click", async (e) => {
   const settleBtn = e.target.closest("[data-person-settle]");
   if (settleBtn) {
     const uid = settleBtn.dataset.personSettle;
-    if (!await confirmAction("Record a payment for the full outstanding balance?")) return;
+    if (!await confirmAction("Record a payment for the full outstanding balance?", { confirmText: "Settle" })) return;
     await api(`/api/persons/${uid}/settle`, "POST");
     toast("Debt settled.");
     loadPeople();
@@ -356,7 +363,7 @@ document.getElementById("peopleList").addEventListener("click", async (e) => {
   const deleteBtn = e.target.closest("[data-person-delete]");
   if (deleteBtn) {
     const uid = deleteBtn.dataset.personDelete;
-    if (!await confirmAction("Permanently delete this person and all their debt transactions?")) return;
+    if (!await confirmAction("Permanently delete this person and all their debt transactions?", { confirmText: "Delete", danger: true })) return;
     await api(`/api/persons/${uid}`, "DELETE");
     toast("Person and transaction history deleted.");
     loadPeople();
@@ -384,7 +391,7 @@ document.getElementById("peopleList").addEventListener("click", async (e) => {
 document.getElementById("personTxnList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-del]");
   if (!btn) return;
-  if (!await confirmAction("Delete this transaction?")) return;
+  if (!await confirmAction("Delete this transaction?", { confirmText: "Delete", danger: true })) return;
   await api(`/api/debt-transaction/${btn.dataset.del}`, "DELETE");
   toast("Deleted"); closeModal("personModal"); loadPeople();
 });

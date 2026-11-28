@@ -312,7 +312,7 @@ document.getElementById("itemsList").addEventListener("change", async (e) => {
 document.getElementById("itemsList").addEventListener("click", async (e) => {
   const delBtn = e.target.closest("[data-del]");
   if (delBtn) {
-    if (!await confirmAction("Delete this item from next month?")) return;
+    if (!await confirmAction("Delete this item from next month?", { confirmText: "Delete", danger: true })) return;
     await api(`/api/next-month/${delBtn.dataset.del}`, "DELETE");
     toast("Item deleted");
     loadPlan();
@@ -402,7 +402,7 @@ calcWrap.addEventListener("mouseleave", () => renderCalc(document.activeElement 
 
 // ─── Copy from budget ───────────────────────────────────────────────────────
 document.getElementById("copyBudgetBtn").addEventListener("click", async () => {
-  if (allItems.length && !await confirmAction("Replace the next month list with a fresh copy of the budget?")) return;
+  if (allItems.length && !await confirmAction("Replace the next month list with a fresh copy of the budget?", { confirmText: "Replace", danger: true })) return;
   const r = await api("/api/next-month/copy-budget", "POST");
   toast(`Copied ${r.count} items from the budget.`);
   loadPlan();

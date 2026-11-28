@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-11-22   **Last synced commit:** the single root commit on `origin/main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
+**Last updated:** 2026-11-28   **Last synced commit:** the 2026-11-28 keypad commit on `origin/main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for one main user (the admin), with optional extra users. Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
@@ -71,15 +71,16 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Drafts and notes | `app.py` `/drafts`, `/api/drafts*`; `db_manager` "DRAFT TRANSACTIONS"; `templates/drafts.html` | |
 | Themes, bottom nav | `themes.py` (presets, `NAV_ITEMS`, pin rules); `templates/base.html`; `static/app.js` `applyTheme()`; `/api/account/theme(s)`, `/api/account/nav` | `app.js` mirrors the luminance math in `themes.py` |
 | Shared JS helpers | `static/app.js`: `api()`, `call()`, `toast()`, `egp()`, `esc()`, modals, ⋯ flyout menus | |
+| **Number keypad and popups** | `static/sheets.js` (loaded after `app.js` in `base.html`); CSS section "App keypad and in-app sheets" at the end of `static/style.css` | Every `<input type="number">` opens the app keypad with a calculator (no system keyboard). `askAmount()`, `askText()` and `confirmAction()` replace `prompt()`/`confirm()`: never use the browser popups |
 | Styling | `static/style.css` | Bump the `?v=` query in `base.html` after CSS or JS changes |
 | PWA | `static/manifest.webmanifest`, `static/icons/` | |
 | Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge, downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
 | DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
-| Tests | none; see the sandbox recipe in §10 | |
+| Tests | none in the repo; see the sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
 
 **Folder overview**
 - `templates/`: one Jinja page per screen, plus partials prefixed `_`.
-- `static/`: `app.js` (shared), `style.css`, PWA manifest and icons.
+- `static/`: `app.js` (shared), `sheets.js` (keypad and in-app popups), `style.css`, PWA manifest and icons.
 - `android/`: the Kotlin WebView wrapper (Gradle project).
 - `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
 - `__pycache__/`: should be git-ignored (see §11).
@@ -208,7 +209,8 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
 - **Months** are `YYYY-MM` strings (`MONTH_RE`, `next_period()`, `prev_period()`); dates are ISO `YYYY-MM-DD`.
 - **Schema changes** go in `_initialize_schema()` as idempotent migrations (`PRAGMA table_info` check, then `ALTER TABLE`). Keep the desktop app's columns and keys working (`Payroll`, `Credit Card`, `cc_limit`).
 - **Code style:** section banners (`# ═══ JSON API – X ═══` in `app.py`, `# === X ===` in `db_manager.py`); type hints; docstrings that explain the *why*; user-facing text in plain, friendly English.
-- **Front end:** each page's JS lives inline in its template; shared helpers go in `static/app.js`. Bump the `?v=` cache-buster in `base.html` when `style.css` or `app.js` changes (the Android WebView caches them).
+- **Front end:** each page's JS lives inline in its template; shared helpers go in `static/app.js`. Bump the `?v=` cache-buster in `base.html` when `style.css`, `app.js` or `sheets.js` changes (the Android WebView caches them).
+- **Number fields and popups:** keep money and number fields `type="number"`; `static/sheets.js` gives them the app keypad and reads its rules from the input: `step` missing or whole = whole numbers, no `min` = negatives allowed (± chip), `min`/`max` checked on Save, `required` = can't be left empty. Add `data-unit="%"` / `"days"` / `"months"` / `"×"` for non-money fields, `data-unit=""` for plain counts and days of the month (no attribute = EGP), and `data-numpad="off"` to keep the normal keyboard. Ask for amounts with `await askAmount({title, subtitle, value, max, maxMsg, chips, hint, confirmText})`, text with `await askText({...})`, and Yes/No with `await confirmAction(msg, {confirmText, danger})` (first line of `msg` = title; pass `danger: true` for delete/remove/reverse).
 - **Commit messages:** a short imperative summary line, then a short body explaining why.
 
 ## 9. Working Preferences (from the user)
@@ -258,6 +260,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-11-28: App number keypad with calculator, in-app popups
+- **Request:** Replace the partial-pay `prompt()` and every other browser popup. Number fields should show the app's own keypad (not the phone keyboard), with a simple calculator to add up figures and save the total. The user picked design A, "Flat minimal" style, out of 5 clickable mockups, then asked for brackets (`(2+5)/3`), and chose keypad on every device (PC too) and phone key order.
+- **Changed:** `static/sheets.js` (new): the keypad sheet (recursive-descent calculator, no `eval`; brackets with auto-close and implicit ×), auto-attached to every `input[type=number]` incl. JS-rendered ones; `askAmount()`, `askText()`, `confirmAction()` (moved from `static/app.js`). `static/style.css` (new section at the end; the toast moves to the top while a sheet is open). `templates/base.html` (loads `sheets.js`, `?v=20261128-keypad`). Budget and Debts partial pay → `askAmount` (preloaded with what's left, "Pay all" chip, "left after this" hint; Debts capped at the balance). Installment note → `askText` (2000 chars). Drafts `confirm()` → `confirmAction`. Every confirm now names its action ("Delete", "Remove", "Reverse" in red; "Settle", "Undo", "Replace"…). `data-unit` on the non-money fields (%, days, months, ×, none), and a label for the cash denomination counts.
+- **Why / decisions:** Fields stay `type="number"`, so page code (`.value`, `oninput` previews, `required`) is untouched; the keypad writes only the final number and fires `input` + `change`. `inputmode="none"` keeps the phone keyboard away (Android WebView is Chromium, so no APK change). Rules come from the input's `step`/`min`/`max`/`required` (see §8). The calculator only helps the user type their own figure, in line with "the user enters real amounts". `account.html` keeps its own `askConfirm` modal.
+- **Tested:** sandbox, Playwright (msedge) at 412 px with touch and at 1280 px: Budget 35/35, all other pages 57/57 (every number field on 14 pages opens the keypad with a real title and the right unit; debts cap and payment; note save/cancel/clear; drafts negatives and `required`; card previews; cash counts; confirm sheets; toast position; no console errors), desktop keys 9/9. The live DBs' only changes during testing were the user's own entries (checked row by row; no test data there).
+- **Commit:** this commit (keypad + popups), pushed to `origin/main` with the earlier unpushed KIBI note commit.
+- **Open TODOs:** restart the live server so it serves the new templates with the new `app.js`/`sheets.js` (until then a fresh `app.js` can meet old cached templates). The earlier TODOs below still stand.
+
 ### 2026-11-22: Publish to GitHub (public), README, MIT licence
 - **Request:** Push the project to `github.com/a-rahmanjrm/AlphaAssets`, overwriting the whole repo; create a README and an MIT licence.
 - **Changed:** `README.md` (rewritten: current features, pages, API, first sign-in, data files, Android, security notes), `LICENSE` (new, MIT, © 2026 AbdelRahman Maged), `auth_store.py` (the hard-coded seed admin username and password hash are gone; `seed_admin()` uses `WFA_ADMIN_USER`/`WFA_ADMIN_PASSWORD` or prints a random password), `.gitignore` (+`docs/kibi/screenshots/`; the 15 screenshots were untracked but kept on disk), `KIBI.md`.

@@ -271,7 +271,7 @@ async function saveEditDraft(e) {
 }
 
 async function deleteDraft(id) {
-  if (!confirm("Delete this draft?")) return;
+  if (!await confirmAction("Delete this draft?", { confirmText: "Delete", danger: true })) return;
   try {
     await api(`/api/drafts/${id}`, "DELETE");
     toast("Draft deleted!");

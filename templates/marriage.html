@@ -399,7 +399,7 @@ async function toggleBought(id) {
   const item = findItem(id);
   if (!item) return;
   if (item.is_purchased) {
-    if (!await confirmAction(`Mark ${item.name} as not bought? Its paid price will be cleared.`)) return;
+    if (!await confirmAction(`Mark ${item.name} as not bought?\nIts paid price will be cleared.`, { confirmText: "Mark not bought" })) return;
     if (await call(`/api/marriage/purchases/${id}/unpurchase`, "POST")) loadMarriage();
     return;
   }
@@ -498,7 +498,7 @@ root.addEventListener("click", async (event) => {
 
   const deleteItem = event.target.closest("[data-item-delete]");
   if (deleteItem) {
-    if (!await confirmAction(`Delete ${findItem(deleteItem.dataset.itemDelete)?.name}?`)) return;
+    if (!await confirmAction(`Delete ${findItem(deleteItem.dataset.itemDelete)?.name}?`, { confirmText: "Delete", danger: true })) return;
     if (await call(`/api/marriage/purchases/${deleteItem.dataset.itemDelete}`, "DELETE")) loadMarriage();
     return;
   }
@@ -508,7 +508,7 @@ root.addEventListener("click", async (event) => {
 
   const deleteGift = event.target.closest("[data-gift-delete]");
   if (deleteGift) {
-    if (!await confirmAction("Delete this contribution?")) return;
+    if (!await confirmAction("Delete this contribution?", { confirmText: "Delete", danger: true })) return;
     if (await call(`/api/marriage/contributions/${deleteGift.dataset.giftDelete}`, "DELETE")) loadMarriage();
   }
 });

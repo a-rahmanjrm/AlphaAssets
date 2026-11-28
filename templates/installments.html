@@ -26,7 +26,7 @@
       </div>
       <div class="form-group">
         <label>Months</label>
-        <input type="number" id="instMonths" placeholder="12" min="1" max="120" oninput="calcMonthly()">
+        <input type="number" id="instMonths" data-unit="months" placeholder="12" min="1" max="120" oninput="calcMonthly()">
       </div>
     </div>
     <div class="form-group">
@@ -47,13 +47,13 @@
       </div>
       <div class="form-group">
         <label>Payment Day</label>
-        <input type="number" id="instPayDay" placeholder="1" min="1" max="28" value="1">
+        <input type="number" id="instPayDay" data-unit="" placeholder="1" min="1" max="28" value="1">
       </div>
     </div>
     <div class="row-2">
       <div class="form-group">
         <label id="instAdvLabel">Months Paid Advance</label>
-        <input type="number" id="instAdvMonths" placeholder="0" min="0" value="0" oninput="calcMonthly()">
+        <input type="number" id="instAdvMonths" data-unit="months" placeholder="0" min="0" value="0" oninput="calcMonthly()">
       </div>
       <div class="form-group">
         <label>Charged to Card?</label>
@@ -196,7 +196,14 @@ document.getElementById("instList").addEventListener("click", async (event) => {
       toast("Installment not found.", true);
       return;
     }
-    const note = prompt(`Add a note for ${item.product}:`, item.note || "");
+    const note = await askText({
+      title: item.note ? "Edit note" : "Add a note",
+      subtitle: item.product,
+      value: item.note || "",
+      placeholder: "Leave empty to remove the note",
+      maxLength: 2000,
+      confirmText: "Save note",
+    });
     if (note === null) return;
     if (note.length > 2000) {
       toast("Note must be 2000 characters or fewer.", true);
@@ -223,7 +230,7 @@ document.getElementById("instList").addEventListener("click", async (event) => {
       toast("Installment not found.", true);
       return;
     }
-    if (!await confirmAction(`Undo ${item.product} for ${item.last_paid_month}?`)) return;
+    if (!await confirmAction(`Undo ${item.product} for ${item.last_paid_month}?`, { confirmText: "Undo" })) return;
     const result = await call(`/api/installments/${item.id}/unpay-month`, "POST");
     if (result) {
       toast(`Undid ${result.period}.${result.is_cc ? " It's back on hold and won't be auto-billed this month." : ""}`);
@@ -234,7 +241,7 @@ document.getElementById("instList").addEventListener("click", async (event) => {
 
   const settle = event.target.closest("[data-settle]");
   if (settle) {
-    if (!await confirmAction("Mark this installment as fully settled?")) return;
+    if (!await confirmAction("Mark this installment as fully settled?", { confirmText: "Settle" })) return;
     await api(`/api/installments/${settle.dataset.settle}/settle`, "POST");
     toast("Marked as settled.");
     loadInstallments();
@@ -242,7 +249,7 @@ document.getElementById("instList").addEventListener("click", async (event) => {
   }
 
   const remove = event.target.closest("[data-del-inst]");
-  if (remove && await confirmAction("Delete this installment?")) {
+  if (remove && await confirmAction("Delete this installment?", { confirmText: "Delete", danger: true })) {
     await api(`/api/installments/${remove.dataset.delInst}`, "DELETE");
     toast("Deleted.");
     loadInstallments();

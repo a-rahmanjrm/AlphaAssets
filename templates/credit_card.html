@@ -376,7 +376,7 @@ document.getElementById("saveStmtDay").addEventListener("click", async () => {
 document.getElementById("txnBody").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-id]");
   if (!btn) return;
-  if (!await confirmAction("Undo this transaction?")) return;
+  if (!await confirmAction("Undo this transaction?", { confirmText: "Undo" })) return;
   await api(`/api/cc/transaction/${btn.dataset.id}`, "DELETE");
   toast("Transaction reversed");
   loadCC();

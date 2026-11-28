@@ -134,7 +134,7 @@ document.getElementById("submitDon").addEventListener("click", async () => {
 document.getElementById("donBody").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-id]");
   if (!btn) return;
-  if (!await confirmAction("Reverse this donation?")) return;
+  if (!await confirmAction("Reverse this donation?", { confirmText: "Reverse", danger: true })) return;
   await api(`/api/donations/${btn.dataset.id}`, "DELETE");
   toast("Donation reversed"); loadDonations();
 });
