@@ -475,6 +475,8 @@ function renderLinks(o) {
     link("/accounts", "Accounts", "M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"),
     link("/disc-log", `Log · ${o.log_today} today`, "M22 12h-4l-3 9L9 3l-3 9H2"),
     link("/drafts", `Drafts · ${o.drafts}`, "M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"),
+    link("/bank-sms", o.bank_sms_waiting ? `Bank SMS · ${o.bank_sms_waiting} waiting` : "Bank SMS",
+         "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"),
   ].join("");
 }
 

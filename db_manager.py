@@ -694,6 +694,43 @@ class DatabaseManager:
                          " ADD COLUMN prebilled INTEGER NOT NULL DEFAULT 0")
         conn.commit()
 
+        # ── bank SMS: CIB alerts sent by the iPhone Shortcut or pasted ─────────
+        #   accounts.sms_digits: the last digits the bank's SMS use for this
+        #                 account, comma-separated ("1111,2222,3333"): one card
+        #                 can have several numbers, and Payroll has its account
+        #                 number and its debit card.
+        #   bank_messages.parsed_json: bank_sms.parse() output
+        #   result_json:  what applying did, so it can be undone exactly
+        #   balance_set:  1 = applying set the bank balance to the SMS figure
+        #   pair_id:      a card payment and the account debit that paid it
+        account_cols = {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
+        if "sms_digits" not in account_cols:
+            conn.execute("ALTER TABLE accounts ADD COLUMN sms_digits TEXT NOT NULL DEFAULT ''")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS bank_messages (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                received_at  TEXT    NOT NULL DEFAULT (DATETIME('now', 'localtime')),
+                source       TEXT    NOT NULL DEFAULT 'paste',
+                raw_text     TEXT    NOT NULL,
+                text_hash    TEXT    NOT NULL,
+                kind         TEXT    NOT NULL,
+                parsed_json  TEXT    NOT NULL DEFAULT '{}',
+                event_at     TEXT    NOT NULL DEFAULT '',
+                account_id   INTEGER,
+                status       TEXT    NOT NULL DEFAULT 'pending'
+                             CHECK(status IN ('pending', 'applied', 'ignored')),
+                note         TEXT    NOT NULL DEFAULT '',
+                result_json  TEXT    NOT NULL DEFAULT '{}',
+                balance_set  INTEGER NOT NULL DEFAULT 0,
+                pair_id      INTEGER,
+                applied_at   TEXT
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_bank_messages_hash ON bank_messages(text_hash)")
+        conn.commit()
+
     # ==================================================================
     # SAVINGS AND BACKUP BALANCES  (daily snapshots in the balances table)
     #   Savings_Account: the savings bucket of the Life plan
@@ -811,6 +848,11 @@ class DatabaseManager:
         )
         return [self._account_dict(row) for row in rows]
 
+    def get_all_accounts(self) -> list[dict]:
+        """Every account, archived ones too (for history), oldest first."""
+        rows = self._execute("SELECT * FROM accounts ORDER BY id", fetch="all")
+        return [self._account_dict(row) for row in rows]
+
     def get_account(self, account_id: int) -> dict | None:
         row = self._execute("SELECT * FROM accounts WHERE id = ?", (account_id,), fetch="one")
         return self._account_dict(row) if row else None
@@ -830,14 +872,29 @@ class DatabaseManager:
         )
 
     def update_account(
-        self, account: dict, name: str, credit_limit: float = 0.0, cutoff_day: int = 0
+        self, account: dict, name: str, credit_limit: float = 0.0, cutoff_day: int = 0,
+        sms_digits: str | None = None,
     ) -> None:
         self._execute(
             "UPDATE accounts SET name = ?, credit_limit = ?, cutoff_day = ? WHERE id = ?",
             (name, credit_limit, cutoff_day, account["id"]),
         )
+        if sms_digits is not None:
+            self.set_account_sms_digits(account["id"], sms_digits)
         if account["balance_key"] == PRIMARY_CARD_KEY:
             self.set_setting("cc_limit", str(credit_limit))
+
+    def set_account_sms_digits(self, account_id: int, sms_digits: str) -> None:
+        self._execute("UPDATE accounts SET sms_digits = ? WHERE id = ?", (sms_digits, account_id))
+
+    def find_account_by_sms_digits(self, digits: str, kind: str) -> dict | None:
+        """The active account of *kind* whose bank-SMS numbers include *digits*."""
+        if not digits:
+            return None
+        for account in self.get_accounts(kind):
+            if digits in [d for d in (account.get("sms_digits") or "").split(",") if d]:
+                return account
+        return None
 
     def archive_account(self, account_id: int) -> None:
         """Hide an account. Its transaction history is kept."""
@@ -2335,6 +2392,108 @@ class DatabaseManager:
             "disc": disc["discretionary"],
         }
 
+
+    # ==================================================================
+    # BANK SMS  (CIB alerts; app.py decides what each one does)
+    # ==================================================================
+
+    @staticmethod
+    def _bank_message_dict(row: sqlite3.Row) -> dict:
+        msg = dict(row)
+        msg["parsed"] = json.loads(msg.pop("parsed_json") or "{}")
+        msg["result"] = json.loads(msg.pop("result_json") or "{}")
+        return msg
+
+    def add_bank_message(self, source: str, raw_text: str, text_hash: str, kind: str,
+                         parsed: dict, event_at: str, account_id: int | None,
+                         status: str, note: str, received_at: str) -> int:
+        return self._execute(
+            "INSERT INTO bank_messages (received_at, source, raw_text, text_hash, kind,"
+            " parsed_json, event_at, account_id, status, note)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (received_at, source, raw_text, text_hash, kind, json.dumps(parsed, ensure_ascii=False),
+             event_at, account_id, status, note),
+        )
+
+    def get_bank_message(self, msg_id: int) -> dict | None:
+        row = self._execute("SELECT * FROM bank_messages WHERE id = ?", (msg_id,), fetch="one")
+        return self._bank_message_dict(row) if row else None
+
+    def find_bank_messages_by_hash(self, text_hash: str) -> list[dict]:
+        rows = self._execute("SELECT * FROM bank_messages WHERE text_hash = ? ORDER BY id",
+                             (text_hash,), fetch="all")
+        return [self._bank_message_dict(r) for r in rows]
+
+    def list_bank_messages(self, status: str, limit: int = 200) -> list[dict]:
+        """Messages with *status*, newest event first."""
+        rows = self._execute(
+            "SELECT * FROM bank_messages WHERE status = ?"
+            " ORDER BY event_at DESC, id DESC LIMIT ?",
+            (status, limit), fetch="all",
+        )
+        return [self._bank_message_dict(r) for r in rows]
+
+    def count_pending_bank_messages(self) -> int:
+        row = self._execute("SELECT COUNT(*) AS n FROM bank_messages WHERE status = 'pending'",
+                            fetch="one")
+        return row["n"] if row else 0
+
+    _BANK_MESSAGE_FIELDS = ("account_id", "status", "note", "result", "balance_set",
+                            "pair_id", "applied_at", "event_at")
+
+    def update_bank_message(self, msg_id: int, **fields) -> None:
+        sets, params = [], []
+        for name, value in fields.items():
+            if name not in self._BANK_MESSAGE_FIELDS:
+                raise ValueError(f"unknown field {name}")
+            if name == "result":
+                name, value = "result_json", json.dumps(value or {}, ensure_ascii=False)
+            sets.append(f"{name} = ?")
+            params.append(value)
+        if sets:
+            self._execute(f"UPDATE bank_messages SET {', '.join(sets)} WHERE id = ?",
+                          (*params, msg_id))
+
+    def latest_bank_figure_at(self, account_id: int, exclude_id: int | None = None) -> str:
+        """When the newest applied SMS set this account's balance to the bank's
+        figure ('' if none). Anything that happened before is already in it."""
+        row = self._execute(
+            "SELECT MAX(event_at) AS at FROM bank_messages WHERE account_id = ?"
+            " AND status = 'applied' AND balance_set = 1 AND id != ?",
+            (account_id, exclude_id or 0), fetch="one",
+        )
+        return (row["at"] or "") if row else ""
+
+    def newer_applied_card_message(self, account_id: int, event_at: str, exclude_id: int) -> bool:
+        """Whether a later card SMS for this card was applied (its available limit
+        is the fresher figure to check against)."""
+        row = self._execute(
+            "SELECT 1 FROM bank_messages WHERE account_id = ? AND status = 'applied'"
+            " AND kind IN ('card_charge', 'card_refund') AND event_at > ? AND id != ? LIMIT 1",
+            (account_id, event_at, exclude_id), fetch="one",
+        )
+        return row is not None
+
+    def get_card_txn_ids_after(self, card: dict, txn_id: int) -> list[int]:
+        """Ids of *card*'s transactions created after transaction *txn_id*."""
+        rows = self._execute(
+            "SELECT id FROM transactions WHERE id > ?"
+            " AND (card_id = ? OR (card_id IS NULL AND ?)) ORDER BY id",
+            (txn_id, card["id"], card["balance_key"] == PRIMARY_CARD_KEY), fetch="all",
+        )
+        return [row["id"] for row in rows]
+
+    def find_unpaired_bank_messages(self, kind: str, amount: float, start: str, end: str,
+                                    exclude_id: int) -> list[dict]:
+        """Messages of *kind* for *amount* with an event date in [start, end] and no pair yet."""
+        rows = self._execute(
+            "SELECT * FROM bank_messages WHERE kind = ? AND pair_id IS NULL AND id != ?"
+            " AND status != 'ignored' AND substr(event_at, 1, 10) BETWEEN ? AND ?"
+            " ORDER BY id",
+            (kind, exclude_id, start, end), fetch="all",
+        )
+        return [m for m in (self._bank_message_dict(r) for r in rows)
+                if abs((m["parsed"].get("amount") or 0) - amount) < 0.005]
 
     # ==================================================================
     # DRAFT TRANSACTIONS

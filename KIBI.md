@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-11-28   **Last synced commit:** the 2026-11-28 keypad commit on `origin/main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
+**Last updated:** 2026-12-14   **Last synced commit:** the 2026-12-14 Bank SMS commit on `main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for one main user (the admin), with optional extra users. Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
@@ -9,6 +9,7 @@ WFA ("Web Finance App") is a personal-finance web app for one main user (the adm
 Core flows:
 - **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
 - **Credit cards**: the app stores each card's available credit and statement day. Card installments are billed automatically on the statement day. The next bill's installment months are held until pay day or a recorded paycheck.
+- **Bank SMS (CIB)**: alerts arrive from an iPhone Shortcut (token, no session) or are pasted. `bank_sms.py` reads 7 formats (card charge, card payment, account debit/credit, debit card, InstaPay out/in) plus ads. Clear ones apply on their own (card charge → card Debit; debit card and InstaPay out → bank); card payments (paired with their account debit), money in, unknown numbers, foreign currency and anything older than the account's last balance check wait for the user. Payroll follows the bank's own balance from the SMS; card charges subtract the amount and offer "Use CIB's figure" when CIB's available limit differs. Subscription charges mark their budget item paid and offer to update its amount and day.
 - **Paycheck → budget cycle → Life waterfall**: the user types the paycheck and the real balance after it. The first paycheck of a cycle runs a DISC pre-check, unchecks the budget and opens a donation month. The split runs donation % → Life % (backup up to 3×, then 6× the paycheck, then savings) → expenses. Paychecks can be undone.
 - **Life plan is opt-in per user** (Account page switch, `users.life_plan`, off by default). Off: the split is donation → expenses, the backup fund is hidden, and the Life page shows as "Savings" (savings, paychecks, assets, paycheck settings).
 - Budget checklist, next-month plan, debts by person, installments, donations, bucket list, marriage planner, logs, drafts, CSV exports.
@@ -42,7 +43,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - `DatabaseManager` instances are cached per DB file in `_db_managers`. A new file is created and migrated the first time it is opened.
 - **Data directory** = the parent of `WFA/` (`DATA_DIR` in `app.py`). `auth.db` stores **absolute** paths to workspace files.
 - Config: env var `WFA_SECRET_KEY` (otherwise `../.wfa_secret_key` is created). `WFA_ADMIN_USER` / `WFA_ADMIN_PASSWORD` are read only on a brand-new install (empty `users` table) to create the first admin; without a password a random one is printed to the console. There are no other env vars. Port and host are hard-coded in `app.py` (`app.run(host="0.0.0.0", port=5050, debug=False)`).
-- Settings live as key/value rows in `app_settings`, one set per workspace. Keys include `pay_day`, `cash_denominations`, `cash_verified_at`, `debts_verified_at`, `monthly_donation_target`, `donation_*`, `last_paycheck_amount`, `budget_cycle_period`, `budget_last_paycheck_date`, `budget_auto_reset_day`, `cc_limit` (primary card, used by the desktop app), `cc_autobill_ran_on`, `cc_hold_state`, `marriage_*`, `next_month_expected_income`, and the Life plan keys in `LIFE_DEFAULTS`. The Life plan on/off switch is **not** a workspace setting: it is per user in `auth.db` (`users.life_plan`).
+- Settings live as key/value rows in `app_settings`, one set per workspace. Keys include `pay_day`, `cash_denominations`, `cash_verified_at`, `debts_verified_at`, `monthly_donation_target`, `donation_*`, `last_paycheck_amount`, `budget_cycle_period`, `budget_last_paycheck_date`, `budget_auto_reset_day`, `cc_limit` (primary card, used by the desktop app), `cc_autobill_ran_on`, `cc_hold_state`, `sms_people` (bank SMS sender name → person uid), `marriage_*`, `next_month_expected_income`, and the Life plan keys in `LIFE_DEFAULTS`. The Life plan on/off switch is **not** a workspace setting: it is per user in `auth.db` (`users.life_plan`).
 
 ## 4. Code Map (where to look)
 `app.py` and `db_manager.py` are large (about 3.2k and 2.6k lines). Jump to the section banner or function name; don't read them whole.
@@ -69,6 +70,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Bucket list | `app.py` "JSON API – BUCKET LIST"; `db_manager` "BUCKET LIST"; `templates/bucket_list.html` | |
 | Logs, history, CSV exports | `app.py` "DISC LOG", "LOG ENDPOINTS", `/api/export/*` (`generate_csv_response()`); `templates/disc_log.html` | Tables: `disc_log`, `event_log`, `budget_history` |
 | Drafts and notes | `app.py` `/drafts`, `/api/drafts*`; `db_manager` "DRAFT TRANSACTIONS"; `templates/drafts.html` | |
+| **Bank SMS (CIB alerts)** | `bank_sms.py` (parser, no DB: `parse()`, `split_messages()`, `text_hash()`); `app.py` "JSON API – BANK SMS": `_ingest_sms()`, `_apply_sms()`, `_undo_sms()`, `_sms_pair()`, `_sms_bank_preview()`, `_sms_card_check()`, `_sms_match_subscription()`, `_sms_view()`, `api_bank_sms_ingest()`; `db_manager` "BANK SMS"; `auth_store` "Bank SMS tokens"; `templates/bank_sms.html`; `_parse_sms_digits()` + `templates/accounts.html` (numbers field) | Uses the shared `_pay_card_statement()` and `_undo_card_txn()` (pulled out of the card endpoints). All SMS writes hold `_sms_lock` |
 | Themes, bottom nav | `themes.py` (presets, `NAV_ITEMS`, pin rules); `templates/base.html`; `static/app.js` `applyTheme()`; `/api/account/theme(s)`, `/api/account/nav` | `app.js` mirrors the luminance math in `themes.py` |
 | Shared JS helpers | `static/app.js`: `api()`, `call()`, `toast()`, `egp()`, `esc()`, modals, ⋯ flyout menus | |
 | **Number keypad and popups** | `static/sheets.js` (loaded after `app.js` in `base.html`); CSS section "App keypad and in-app sheets" at the end of `static/style.css` | Every `<input type="number">` opens the app keypad with a calculator (no system keyboard). `askAmount()`, `askText()` and `confirmAction()` replace `prompt()`/`confirm()`: never use the browser popups |
@@ -83,6 +85,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - `static/`: `app.js` (shared), `sheets.js` (keypad and in-app popups), `style.css`, PWA manifest and icons.
 - `android/`: the Kotlin WebView wrapper (Gradle project).
 - `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
+- `bank_sms.py`: the CIB SMS parser (stdlib `re` only).
 - `__pycache__/`: should be git-ignored (see §11).
 - **Leftovers, not used by the app:** `templates/index.html`, `templates/submissions.html`, `static/script.js`, `static/submissions.js`, `QUICKSTART.md` (all from the old contact-form app), `append_methods.py`, `append_routes.py` (one-off patch scripts), `test_draft.db`.
 
@@ -90,7 +93,8 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 All finance tables are created and migrated in `db_manager._initialize_schema()`. Auth tables are in `auth_store._initialize_schema()`.
 
 **Finance DB (per workspace)**
-- `accounts`: banks and cards (`kind`, `name`, `balance_key` unique, `credit_limit`, `cutoff_day` 0 = standard rule of 20/21, `last_verified`, `is_archived`).
+- `accounts`: banks and cards (`kind`, `name`, `balance_key` unique, `credit_limit`, `cutoff_day` 0 = standard rule of 20/21, `last_verified`, `is_archived`, `sms_digits` = comma-separated last digits the bank's SMS use; a card can have several, Payroll has its account and debit card numbers).
+- `bank_messages`: one row per CIB SMS (`source` shortcut/paste, `raw_text`, `text_hash`, `kind`, `parsed_json`, `event_at` `YYYY-MM-DD[ HH:MM]`, `account_id`, `status` pending/applied/ignored, `result_json` = what applying did, for undo, `balance_set` 1 = set the bank to the SMS figure, `pair_id` = card payment ↔ account debit).
 - `balances`: daily snapshots per `balance_type`: an account's `balance_key`, `Savings_Account` or `Life_Backup`. `set_account_balance()` overwrites the latest row.
 - `transactions`: card Debit/Credit rows; `card_id` NULL = primary card.
 - `installments`: plans (`total_amount`, `fee_amount`, `months`, `monthly_amount`, `remaining_months`, `is_cc_installment`, `card_id`, `last_paid_month`, `statement_paid_through`, `auto_bill_skip_period`, `status`).
@@ -103,7 +107,7 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
 - `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
 
-**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`.
+**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace, SHA-256 `token_hash` only, `last_used_at`).
 
 ## 6. API
 All JSON lives in `app.py` under the section banner named below. Errors look like `{"error": "..."}` with 400 or 422.
@@ -127,6 +131,8 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET | `/api/disc-log`, `/api/log/{disc,cc,budget,debts,donations,savings,events}` | History feeds | DISC LOG / LOG ENDPOINTS |
 | GET | `/api/export/{dashboard,cc,budget,debts,donations,bucketlist,savings,disclog}` | CSV downloads | LOG ENDPOINTS |
 | GET/POST/PUT/DELETE | `/api/drafts[/<id>]` | Drafts and notes | (after exports) |
+| GET/POST/DELETE | `/bank-sms`, `/api/bank-sms`, `/paste`, `/<id>/apply` (`account_id`, `remember`, `amount`, `as`, `uid`, `bank_already`), `/<id>/undo`, `/<id>/ignore`, `/<id>/restore`, `/ignore-older`, `/<id>/match-bank`, `/<id>/update-subscription`, `/token` (POST new, DELETE disconnect) | Bank SMS inbox | BANK SMS |
+| POST | `/api/bank-sms/ingest` | iPhone Shortcut: `Authorization: Bearer <token>` (or JSON `token`), JSON `{"text"}`; returns `status` + a one-line `summary`. In `PUBLIC_ENDPOINTS`: no session | BANK SMS |
 | GET/POST | `/login`, `/logout` | Session | end of file |
 | GET/POST/DELETE | `/api/account/password`, `/api/account/theme(s)[/<id>]`, `/api/account/nav`, `/api/account/life-plan` | Password, themes, bottom-nav pins, Life plan switch (`{"enabled": bool}`) | end of file |
 | GET/POST/PUT/DELETE | `/api/users[/<id>]` (admin), `/api/workspaces[/<id>]`, `/<id>/switch`, `/<id>/members[/<user_id>]` | Users, databases, sharing | end of file |
@@ -192,6 +198,10 @@ DISC change log and per-area histories; this shot is cropped to screen height. R
 ![Drafts](docs/kibi/screenshots/drafts.png)
 Quick notes of transactions to enter later. Rendered by `templates/drafts.html`.
 
+### Bank SMS
+![Bank SMS](docs/kibi/screenshots/bank-sms.png)
+Tabs Waiting / Recorded / Ignored. Waiting cards say why they wait and offer the fix: pick the account for an unknown number (remembered), the EGP amount for a foreign charge, "just money in" or a person for InstaPay in, and a "{bank} already shows this" box with a before → after preview. "Ignore these N" clears messages older than the last balance check. Recorded cards show what changed, "Use CIB's figure" on the newest card SMS when CIB's available limit differs, "Update {subscription}", and Undo. "Paste messages" and "iPhone Shortcut" (token, address, setup steps) sit on top. Also linked from the dashboard ("Bank SMS · N waiting") and the All pages sheet. Rendered by `templates/bank_sms.html` (screenshot 2026-12-14, sandbox copy of real data).
+
 ### Account
 ![Account](docs/kibi/screenshots/account.png)
 Databases (open, start fresh, share, rename, delete), password, themes, bottom-bar pins, the Life plan switch, and users (admins only). Rendered by `templates/account.html`.
@@ -203,6 +213,7 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
   - **The user enters real amounts.** Never derive money from balance differences (for example, paycheck = new balance − old). Ask for the figure and show calculations only as suggestions. Support several paychecks per cycle. Time rules follow the `pay_day` setting, not fixed calendar days.
   - Card installment months are counted once, in their card's statement, never in Active Expenses.
   - The Life backup fund is off record and must stay out of DISC and all totals.
+  - **Bank SMS:** an SMS amount is a real figure, so clear messages apply without asking (the user chose "auto-apply clear ones"). For bank accounts the bank's own balance in the SMS wins (the user's choice); a message older than a bank figure already applied (`latest_bank_figure_at`) never moves that balance again. Cards add the charged amount and only *offer* CIB's available limit. Anything ambiguous (card payments, money in, unknown numbers, foreign currency, older than the account's `last_verified`) waits for the user.
   - The Life plan is opt-in per user. Paycheck math must use `_life_percent(settings)` (0 while off), never `settings["paycheck_life_percent"]` directly; keep the stored Life % untouched so turning it back on restores it. UI that mentions Life, backup or the waterfall checks `life_plan` (Jinja) / `LIFE_PLAN` (JS) or the API's `life_plan` flag. Old paycheck runs carry their own split, so show their Backup/Savings lines when `split.life > 0`.
 - **API style:** `@app.route` + `jsonify`. Validation errors return `{"error": msg}` with **400 or 422, never 409**: `api()` in `app.js` redirects every 409 to `/account`. Front-end code uses `call()` when it should show the server's error message.
 - **Money:** round to 2 dp with `round(x, 2)`; check input with `math.isfinite`; show amounts with `fmt()` in Python and `egp()` / `fmtAmount()` in JS.
@@ -252,6 +263,8 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **409 = redirect:** `api()` sends any 409 to `/account`. Return 422 for validation errors.
 - **Auto-billing runs inside a request:** `_auto_bill_cards()` runs in `before_request` on the first request of the day. It is guarded by the `cc_autobill_ran_on` setting plus `AUTOBILL_VERSION`.
 - **Git hygiene:** the GitHub repo `a-rahmanjrm/AlphaAssets` is **public** and is `origin`; The old private repo `a-rahmanjrm/alphaassists` was deleted by the user on 2026-11-22 and its remote removed, so the pre-squash history (`a8a7381` "Version 1", `9dff549`) now exists only on the local tag `backup/before-public-squash`. That tag contains the old screenshots and the old admin password hash: **never push tags** (`git push --tags`) to the public repo. On 2026-11-22 the history was squashed into one root commit and force-pushed over AlphaAssets (which held an older July upload). Never commit real data: `*.db`, backups, screenshots of real data, secrets. The root `.gitignore` excludes `__pycache__/`, `*.db`, `*.db.bak*`, venvs and `docs/kibi/screenshots/`.
+- **Bank SMS ingest is public:** `/api/bank-sms/ingest` skips the session check (it is in `PUBLIC_ENDPOINTS`) and authenticates with the SMS token instead. Any new public endpoint must do its own auth like this one.
+- **Bank SMS ordering:** auto-apply assumes messages arrive in real time (the Shortcut). Date-only alerts (card payment, account debit) take the Shortcut's arrival time; pasted ones take their date (start of day), so their "already shows this" default can be wrong: the user sees the before → after preview and can flip it. A Shortcut resend of the same text within 10 minutes, and any pasted repeat, is treated as a duplicate.
 - **Live auth.db migration pending:** the Life plan switch adds `users.life_plan` to `../auth.db` the first time the live server starts with the new code (idempotent `ALTER TABLE`, default 0 = off for every user).
 - **Stale docs:** `QUICKSTART.md` describes the old contact-form app (port 5000, `forms.db`). The README was rewritten on 2026-11-22 and is current.
 - **Dangerous leftovers:** `append_methods.py` appends to `db_manager.py` unconditionally, so running it again would duplicate methods. `append_routes.py` is guarded but obsolete. Both have hard-coded absolute paths.
@@ -260,6 +273,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-14: Bank SMS (CIB alerts) inbox, iPhone Shortcut, auto-apply
+- **Request:** The user sent 11 screenshots of CIB SMS (credit cards, Payroll account, InstaPay in and out, debit card, a Netflix subscription) and asked the app to handle them. Choices made in a question round: iPhone Shortcut + paste; auto-apply clear ones; always use the bank's figure for Payroll; match subscription charges to their budget item.
+- **Changed:** `bank_sms.py` (new parser), `app.py` (BANK SMS section; `_pay_card_statement()` and `_undo_card_txn()` extracted from the card endpoints; `_parse_sms_digits()` on account add/edit; `bank_sms_waiting` in the dashboard overview; ingest in `PUBLIC_ENDPOINTS`), `db_manager.py` (`accounts.sms_digits`, `bank_messages` table and methods, `get_all_accounts()`, `get_card_txn_ids_after()`), `auth_store.py` (`sms_tokens`), `themes.py` (nav item), templates `bank_sms.html` (new), `accounts.html` (numbers field), `dashboard.html` (link), `base.html` (`?v=20261214-banksms`), `style.css` (Bank SMS section), `README.md`.
+- **Why / decisions:** From the screenshots, three card numbers share one limit (CIB Noon), a fourth is CIB Bonus, and the debit card and account number are both Payroll, so one account can list several numbers. InstaPay out costs EGP 0.50 that no SMS states; the next bank figure picks it up. A card payment pairs with its account debit (same amount, ±1 day) and applies as one statement payment. The card "CIB says / app has" check is computed live and only on the newest card SMS, and is skipped when a later manual card entry would make it misleading. Repo examples use made-up digits (the repo is public).
+- **Tested:** parser on all 29 real messages (0 unread). In-process API test on a sandbox with a fake clock that replays the messages at their real arrival times: 73/73 (Payroll ends at the bank's figure, CIB Bonus matches CIB; pairs, undo of each kind, person/debt link, subscription match + update, unknown number + remember, USD charge, duplicates, older-than-check, token auth and revoke). Playwright (msedge, 412 px, touch) on a sandbox of the real data: 35/35 (the only console entry is the expected 400 from the duplicate-number test). Live DB fingerprint (77 tables) unchanged.
+- **Commit:** this commit (not pushed).
+- **Open TODOs:** restart the live server (migrations add `accounts.sms_digits`, `bank_messages` and `auth.db` `sms_tokens`; take dated backups of `finance.db` and `auth.db` first). Then set each account's SMS numbers on the Accounts page, make a token on Bank SMS and set up the iPhone automation. Check the CIB Noon difference the first card SMS will flag (a charge with no SMS, maybe a foreign-currency fee), and accept the Netflix budget update it offers. Earlier TODOs below still stand.
+
 ### 2026-11-28: App number keypad with calculator, in-app popups
 - **Request:** Replace the partial-pay `prompt()` and every other browser popup. Number fields should show the app's own keypad (not the phone keyboard), with a simple calculator to add up figures and save the total. The user picked design A, "Flat minimal" style, out of 5 clickable mockups, then asked for brackets (`(2+5)/3`), and chose keypad on every device (PC too) and phone key order.
 - **Changed:** `static/sheets.js` (new): the keypad sheet (recursive-descent calculator, no `eval`; brackets with auto-close and implicit ×), auto-attached to every `input[type=number]` incl. JS-rendered ones; `askAmount()`, `askText()`, `confirmAction()` (moved from `static/app.js`). `static/style.css` (new section at the end; the toast moves to the top while a sheet is open). `templates/base.html` (loads `sheets.js`, `?v=20261128-keypad`). Budget and Debts partial pay → `askAmount` (preloaded with what's left, "Pay all" chip, "left after this" hint; Debts capped at the balance). Installment note → `askText` (2000 chars). Drafts `confirm()` → `confirmAction`. Every confirm now names its action ("Delete", "Remove", "Reverse" in red; "Settle", "Undo", "Replace"…). `data-unit` on the non-money fields (%, days, months, ×, none), and a label for the cash denomination counts.

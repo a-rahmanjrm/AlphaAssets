@@ -31,6 +31,7 @@ from db_manager import (  # noqa: E402
     prev_period,
 )
 from auth_store import AuthStore  # noqa: E402
+import bank_sms  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -95,7 +96,7 @@ db = LocalProxy(get_db)
 
 
 # ── auth hooks ───────────────────────────────────────────────────────────────
-PUBLIC_ENDPOINTS = {"login", "static"}
+PUBLIC_ENDPOINTS = {"login", "static", "api_bank_sms_ingest"}   # the SMS Shortcut sends a token
 NO_WORKSPACE_PATHS = ("/account", "/logout", "/api/account", "/api/users", "/api/workspaces")
 
 
@@ -552,6 +553,7 @@ def _dashboard_overview(disc: dict) -> dict:
         "people": {"owed_to_me": round(sum(owed_to_me), 2), "owed_to_me_count": len(owed_to_me),
                    "i_owe": round(sum(i_owe), 2), "i_owe_count": len(i_owe)},
         "drafts": len(db.get_draft_transactions()),
+        "bank_sms_waiting": db.count_pending_bank_messages(),
         "log_today": log_today,
     }
 
@@ -922,8 +924,26 @@ def api_cc_pay_statement():
     if amount <= 0:
         return jsonify({"ok": False, "error": "Enter the amount you paid"}), 400
     bank = get_account_or_404(data["bank_id"], "bank") if data.get("bank_id") else None
-    paid_on = data.get("date") or today()
+    paid = _pay_card_statement(card, amount, bank, data.get("date") or today())
+    state = db.get_card_state(card)
+    return jsonify({
+        "ok": True,
+        "amount": amount,
+        "installments": paid["installments"],
+        "spending": paid["spending"],
+        "credit": paid["credit"],
+        "available": state["available"],
+        "still_owed": state["statement_due"]["total"],
+        "statement_left": state["statement_estimate"],
+    })
 
+
+def _pay_card_statement(card: dict, amount: float, bank: dict | None, paid_on: str,
+                        note: str = "") -> dict:
+    """Record a statement payment: a card Credit that covers billed installment
+    months first (oldest first), then spending. *bank* (or None to leave every
+    bank balance alone) goes down by the same amount, so DISC does not move.
+    Returns what the payment covered, plus its card transaction id."""
     _rerun_auto_billing()   # every month on the statement in hand must be billed first
     old_disc = db.get_discretionary_balance()["discretionary"]
     before = db.get_card_state(card)
@@ -938,21 +958,12 @@ def api_cc_pay_statement():
                      description=f"Paid {card['name']} statement", amount=amount)
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("CC Statement Payment", old_disc, new_disc,
-                      f"{card['name']} EGP {amount:,.2f}" + (f" from {bank['name']}" if bank else ""))
+                      f"{card['name']} EGP {amount:,.2f}" + (f" from {bank['name']}" if bank else "")
+                      + note)
     db.log_event("CreditCard", "statement_paid", entity_name=card["name"],
                  description=", ".join(f"{m['product']} ({m['period']})" for m in covered["installments"]),
                  amount=amount)
-    state = db.get_card_state(card)
-    return jsonify({
-        "ok": True,
-        "amount": amount,
-        "installments": covered["installments"],
-        "spending": covered["spending"],
-        "credit": covered["credit"],
-        "available": state["available"],
-        "still_owed": state["statement_due"]["total"],
-        "statement_left": state["statement_estimate"],
-    })
+    return {**covered, "txn_id": txn_id}
 
 
 def _reverse_card_txn(card: dict, txn: dict) -> None:
@@ -972,6 +983,14 @@ def api_cc_undo_transaction(row_id):
     if not txn:
         return jsonify({"ok": False, "error": "Not found"}), 404
     card = get_account_or_404(txn["card_id"], "card")
+    _undo_card_txn(card, txn)
+    return jsonify({"ok": True})
+
+
+def _undo_card_txn(card: dict, txn: dict, note: str = "") -> None:
+    """Delete a card transaction and restore the available balance. A statement
+    payment also puts back the installments it covered and its bank."""
+    row_id = txn["id"]
     old_disc = db.get_discretionary_balance()["discretionary"]
     payment = db.get_statement_payment(row_id)
     if payment:
@@ -984,11 +1003,10 @@ def api_cc_undo_transaction(row_id):
     if payment:
         _rerun_auto_billing()   # a month paid early whose statement day has passed bills again
     new_disc = db.get_discretionary_balance()["discretionary"]
-    note = f"Reversed txn #{row_id}: {txn.get('description', '')}"
+    note = note or f"Reversed txn #{row_id}: {txn.get('description', '')}"
     db.log_disc_event("CC Undo", old_disc, new_disc, note)
     db.log_event("CreditCard", "transaction_deleted", entity_name=card["name"],
                  description=note, amount=txn["amount"])
-    return jsonify({"ok": True})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1012,6 +1030,24 @@ def _parse_account_fields(data: dict) -> tuple[dict | None, str | None]:
     return {"name": name, "credit_limit": credit_limit, "cutoff_day": cutoff_day}, None
 
 
+def _parse_sms_digits(raw, account_id: int | None) -> tuple[str | None, str | None]:
+    """The bank-SMS numbers typed for an account ("1111, 2222 3333") as
+    "1111,2222,3333". Returns (digits, error); digits is None when not sent."""
+    if raw is None:
+        return None, None
+    found = re.findall(r"\d+", str(raw))
+    if any(not 3 <= len(d) <= 6 for d in found):
+        return None, "Card and account numbers are the last 3 to 6 digits, e.g. 1234"
+    digits = list(dict.fromkeys(found))
+    for other in db.get_accounts("bank") + db.get_accounts("card"):
+        if other["id"] == account_id:
+            continue
+        taken = set(digits) & set(filter(None, (other.get("sms_digits") or "").split(",")))
+        if taken:
+            return None, f"{', '.join(sorted(taken))} is already set on {other['name']}"
+    return ",".join(digits), None
+
+
 @app.route("/api/accounts")
 def api_accounts():
     return jsonify({"banks": bank_summaries(), "cards": card_summaries()})
@@ -1030,8 +1066,13 @@ def api_accounts_add():
         balance = float(data.get("balance") or 0)
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Enter a valid balance"}), 400
+    sms_digits, error = _parse_sms_digits(data.get("sms_digits"), None)
+    if error:
+        return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     account_id = db.add_account(kind, **fields)
+    if sms_digits:
+        db.set_account_sms_digits(account_id, sms_digits)
     if kind == "bank" and balance:
         db.set_account_balance(db.get_account(account_id), balance)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -1045,7 +1086,10 @@ def api_accounts_update(account_id):
     account = db.get_account(account_id)
     if account is None:
         return jsonify({"ok": False, "error": "Not found"}), 404
-    fields, error = _parse_account_fields(request.get_json() or {})
+    data = request.get_json() or {}
+    fields, error = _parse_account_fields(data)
+    if not error:
+        fields["sms_digits"], error = _parse_sms_digits(data.get("sms_digits"), account_id)
     if error:
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
@@ -1078,6 +1122,728 @@ def api_accounts_remove(account_id):
     db.archive_account(account_id)
     db.log_event("Account", "removed", entity_name=account["name"])
     return jsonify({"ok": True})
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  JSON API – BANK SMS (CIB alerts from the iPhone Shortcut, or pasted)
+#
+#  bank_sms.parse() reads each SMS; the account comes from the last digits the
+#  bank uses (accounts.sms_digits). Clear messages apply on their own: card
+#  charges (a card Debit), debit card purchases and InstaPay transfers out (the
+#  bank account). Card payments, money in, unknown numbers and anything older
+#  than the account's last balance check wait for the user.
+#  Bank balances follow the bank's own figure when an SMS carries one (the
+#  user's choice), and nothing older than that figure moves the balance again.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_sms_lock = threading.RLock()
+
+SMS_CARD_KINDS = ("card_charge", "card_refund", "card_payment")
+SMS_BANK_KINDS = ("debit_card", "instapay_out", "instapay_in", "account_debit", "account_credit")
+SMS_AUTO_KINDS = ("card_charge", "debit_card", "instapay_out")
+SMS_MONEY_IN = ("instapay_in", "account_credit")
+SMS_KIND_LABELS = {
+    "card_charge": "Card", "card_refund": "Card refund", "card_payment": "Card payment",
+    "debit_card": "Debit card", "instapay_out": "InstaPay out", "instapay_in": "InstaPay in",
+    "account_debit": "Transfer out", "account_credit": "Money in", "ad": "Offer",
+    "unknown": "Not recognised",
+}
+SMS_PEOPLE_SETTING = "sms_people"     # {"<name as the bank writes it>": "<person uid>"}
+SMS_DUPLICATE_SECONDS = 600           # a Shortcut resend within this is the same SMS
+
+
+class SmsError(Exception):
+    """A message can't be applied as asked; the text is shown to the user."""
+
+
+def _sms_account_kind(kind: str) -> str:
+    return "card" if kind in SMS_CARD_KINDS else "bank"
+
+
+def _sms_disc() -> float:
+    return db.get_discretionary_balance()["discretionary"]
+
+
+def _sms_account(msg: dict) -> dict | None:
+    return db.get_account(msg["account_id"]) if msg.get("account_id") else None
+
+
+def _sms_signed_amount(msg: dict) -> float:
+    """What the message does to its bank account: negative = money out."""
+    amount = msg["parsed"].get("amount") or 0.0
+    return amount if msg["kind"] in SMS_MONEY_IN else -amount
+
+
+def _sms_waiting_reason(msg: dict) -> str:
+    """Why a message can't apply on its own ('' = it can)."""
+    kind, p = msg["kind"], msg["parsed"]
+    if kind == "unknown":
+        return "The app can't read this message. Enter it by hand if it matters, then ignore it."
+    if kind == "ad":
+        return "A bank offer: nothing to apply."
+    account = _sms_account(msg)
+    if account is None or account["is_archived"]:
+        noun = "card" if _sms_account_kind(kind) == "card" else "account or debit card"
+        return f"Which {noun} ends in {p.get('digits') or '?'}? Pick it once and the app remembers."
+    if p.get("currency", "EGP") != "EGP":
+        return f"Charged in {p['currency']}. Enter the EGP amount from the card's statement."
+    if kind == "card_payment":
+        return "Card payment: check where the money came from, then apply."
+    if kind == "card_refund":
+        return "Refund on the card: check it, then apply."
+    if kind == "account_debit":
+        if msg.get("pair_id"):
+            return "Paid a card (see its card payment)."
+        return "Transfer out. Apply it, or wait: a card payment SMS of the same amount pairs with it."
+    if kind == "account_credit":
+        return ("Money in. If it's your paycheck, use Add paycheck on the dashboard instead, "
+                "then ignore this.")
+    if kind == "instapay_in":
+        return "Money in: choose whether it's just money in or from someone in Debts."
+    verified = account.get("last_verified") or ""
+    if verified and bank_sms.event_date(msg["event_at"]) < verified:
+        return (f"Older than the {account['name']} balance you checked on {verified}. "
+                "Apply it only if that balance didn't include it.")
+    return ""
+
+
+# ── effects ─────────────────────────────────────────────────────────────────
+
+def _sms_bank_covered(account: dict, event_at: str, exclude_id: int) -> bool:
+    """An applied SMS set this account to the bank's figure at or after *event_at*,
+    so this money is already in the balance."""
+    latest = db.latest_bank_figure_at(account["id"], exclude_id)
+    return bool(latest) and latest >= event_at
+
+
+def _sms_later_moves(account: dict, event_at: str, exclude_id: int) -> float:
+    """Changes made by applied messages after *event_at* that didn't come from a
+    bank figure: a bank figure from earlier doesn't include them yet."""
+    total = 0.0
+    for other in db.list_bank_messages("applied", limit=500):
+        r = other["result"]
+        if other["id"] == exclude_id or other["event_at"] <= event_at:
+            continue
+        if (other["account_id"] == account["id"] and not other["balance_set"]
+                and "before" in r and "after" in r):
+            total += r["after"] - r["before"]
+        elif other["kind"] == "card_payment" and r.get("bank_id") == account["id"] and r.get("bank_moved"):
+            total += r["bank_after"] - r["bank_before"]
+    return round(total, 2)
+
+
+def _sms_bank_preview(msg: dict, account: dict, bank_already: bool | None = None) -> dict:
+    """What applying would do to the bank account (also used to apply it)."""
+    before = round(db.get_account_balance(account), 2)
+    covered = _sms_bank_covered(account, msg["event_at"], msg["id"])
+    if bank_already is None:
+        bank_already = covered
+    figure = msg["parsed"].get("bank_balance")
+    if bank_already:
+        return {"before": before, "after": before, "included": True, "auto_included": covered,
+                "figure": False}
+    if figure is not None:
+        after = round(figure + _sms_later_moves(account, msg["event_at"], msg["id"]), 2)
+        return {"before": before, "after": after, "included": False, "auto_included": covered,
+                "figure": True}
+    return {"before": before, "after": round(before + _sms_signed_amount(msg), 2),
+            "included": False, "auto_included": covered, "figure": False}
+
+
+def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict:
+    """Find the Subscriptions budget item this charge pays (NETFLIX.COM → Netflix)
+    and mark it paid, so DISC doesn't count it twice."""
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+    key = norm(merchant)
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", merchant or "") if w]
+    first = norm(words[0]) if words else ""
+    best = None
+    for item in db.get_all_budget_items():
+        if item["category"] != "Subscriptions":
+            continue
+        name = norm(item["description"])
+        if len(name) < 3:
+            continue
+        if name in key or (len(first) >= 4 and first in name):
+            if best is None or len(name) > len(norm(best["description"])):
+                best = item
+    if best is None:
+        return {}
+    res = {"sub_item_id": best["id"], "sub_name": best["description"] or "Subscription"}
+    if best["is_checked"]:
+        res["sub_already_paid"] = True
+    else:
+        db.set_budget_item_checked(best["id"], True)
+        db.log_budget_event(item_id=best["id"], description=best["description"] or "",
+                            category=best["category"], amount=best["amount"], action="checked")
+        res["sub_checked"] = True
+    day = int(bank_sms.event_date(event_at)[8:10])
+    if abs(float(best["amount"]) - amount) > 0.005 or (best["billing_day"] and best["billing_day"] != day):
+        res["sub_update"] = {"amount_old": float(best["amount"]), "amount_new": amount,
+                             "day_old": best["billing_day"], "day_new": day}
+    return res
+
+
+def _sms_card_check(msg: dict, card: dict) -> dict | None:
+    """Compare CIB's available limit in an applied card SMS with the app's figure,
+    live. Only fair on the card's newest SMS, and only while every card change
+    made since came from an SMS the bank's figure already includes (a statement
+    paid by hand afterwards would show as a false difference).
+    Returns {"bank_says", "app_has"} when they differ, else None."""
+    bank = msg["parsed"].get("card_available")
+    txn_id = msg["result"].get("card_txn_id")
+    if (bank is None or not txn_id or msg["status"] != "applied"
+            or (msg["result"].get("check") or {}).get("matched")
+            or db.newer_applied_card_message(card["id"], msg["event_at"], msg["id"])):
+        return None
+    from_sms = {m["result"].get("card_txn_id"): m["event_at"]
+                for m in db.list_bank_messages("applied", limit=500)
+                if m["account_id"] == card["id"] and m["kind"] in SMS_CARD_KINDS}
+    for later in db.get_card_txn_ids_after(card, txn_id):
+        if later not in from_sms or from_sms[later] > msg["event_at"]:
+            return None
+    app_has = round(db.get_card_state(card)["available"], 2)
+    if abs(app_has - bank) < 0.005:
+        return None
+    return {"bank_says": bank, "app_has": app_has}
+
+
+def _apply_sms(msg: dict, opts: dict) -> dict:
+    """Do what the message says. Raises SmsError when it can't."""
+    kind, p = msg["kind"], msg["parsed"]
+    if msg["status"] != "pending":
+        raise SmsError("This message isn't waiting any more")
+    if kind in ("ad", "unknown"):
+        raise SmsError("Nothing to apply in this message")
+    account = _sms_account(msg)
+    if account is None or account["is_archived"]:
+        raise SmsError("Choose the account first")
+    amount = p.get("amount") or 0.0
+    if p.get("currency", "EGP") != "EGP":
+        try:
+            amount = round(float(opts.get("amount")), 2)
+            if not math.isfinite(amount) or amount <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            raise SmsError("Enter the amount in EGP") from None
+    when = bank_sms.event_date(msg["event_at"])
+    label = p.get("merchant") or SMS_KIND_LABELS[kind]
+    result: dict = {"amount": amount}
+    balance_set = 0
+
+    if kind in ("card_charge", "card_refund"):
+        card = account
+        old_disc = _sms_disc()
+        available = db.get_card_state(card)["available"]
+        txn_type = "Debit" if kind == "card_charge" else "Credit"
+        after = available - amount if txn_type == "Debit" else available + amount
+        db.set_account_balance(card, after)
+        description = label + (f" ({p['currency']} {p['amount']:,.2f})" if p.get("currency") != "EGP" else "")
+        result["card_txn_id"] = db.add_transaction(amount=amount, txn_type=txn_type,
+                                                   description=description, txn_date=when,
+                                                   card_id=card["id"])
+        result.update(available_before=round(available, 2), available_after=round(after, 2))
+        if kind == "card_charge":
+            result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"]))
+        db.log_disc_event("CC Transaction", old_disc, _sms_disc(), f"{card['name']}: {description} (SMS)")
+        db.log_event("CreditCard", txn_type.lower(), entity_name=card["name"],
+                     description=f"{description} (SMS)", amount=amount)
+
+    elif kind == "card_payment":
+        card = account
+        pair = db.get_bank_message(msg["pair_id"]) if msg.get("pair_id") else None
+        bank_id = opts.get("bank_id") or (pair["account_id"] if pair and pair["account_id"] else None)
+        bank = db.get_account(int(bank_id)) if bank_id else db.get_primary_account("bank")
+        if bank is None or bank["kind"] != "bank":
+            raise SmsError("Choose the bank account the payment came from")
+        default_already = (pair is not None and pair["status"] == "applied") or _sms_bank_covered(
+            bank, min(msg["event_at"], pair["event_at"]) if pair else msg["event_at"], msg["id"])
+        bank_already = opts.get("bank_already")
+        bank_already = default_already if bank_already is None else bool(bank_already)
+        before = round(db.get_account_balance(bank), 2)
+        paid = _pay_card_statement(card, amount, None if bank_already else bank, when, note=" (SMS)")
+        result.update(card_txn_id=paid["txn_id"], bank_id=bank["id"], bank_moved=not bank_already,
+                      bank_before=before, bank_after=round(db.get_account_balance(bank), 2))
+        if pair and pair["status"] == "pending":
+            db.update_bank_message(pair["id"], status="applied", applied_at=_sms_now(),
+                                   result={"paired_with": msg["id"]}, account_id=bank["id"])
+
+    else:   # bank account messages
+        person = None
+        if kind == "instapay_in" and opts.get("as") == "person":
+            uid = str(opts.get("uid") or "").upper().strip()
+            person = row_to_dict(db.get_person(uid)) if uid else None
+            if not person:
+                raise SmsError("Choose the person")
+        old_disc = _sms_disc()
+        preview = _sms_bank_preview(msg, account, opts.get("bank_already"))
+        result.update(bank_id=account["id"], before=preview["before"], after=preview["after"],
+                      included=preview["included"], figure=preview["figure"])
+        if preview["after"] != preview["before"]:
+            db.set_account_balance(account, preview["after"])
+        if preview["figure"]:
+            balance_set = 1
+            if bank_sms.event_date(msg["event_at"]) == today():
+                db.mark_account_verified(account["id"])
+        notes = [label]
+        if kind == "debit_card":
+            result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"]))
+        if person:
+            uid = person["uid"]
+            result["debt_txn_id"] = db.add_debt_transaction(
+                uid=uid, txn_type="Got", amount=amount, txn_date=when,
+                description=f"InstaPay from {p.get('counterparty') or person['full_name']}")
+            result["person"] = {"uid": uid, "name": person["full_name"]}
+            notes.append(f"from {person['full_name']}")
+            if p.get("counterparty"):
+                try:
+                    people = json.loads(db.get_setting(SMS_PEOPLE_SETTING, "") or "{}")
+                except ValueError:
+                    people = {}
+                people[p["counterparty"]] = uid
+                db.set_setting(SMS_PEOPLE_SETTING, json.dumps(people, ensure_ascii=False))
+            db.log_event("Debt", "got", entity_name=person["full_name"],
+                         description="InstaPay (SMS)", amount=amount)
+        signed = _sms_signed_amount(msg)
+        if preview["included"]:
+            notes.append("already in the balance")
+        elif preview["figure"]:
+            notes.append(f"bank's balance EGP {preview['after']:,.2f}")
+        db.log_disc_event(account["name"], old_disc, _sms_disc(),
+                          f"{'+' if signed > 0 else '−'}EGP {abs(signed):,.2f} " + ", ".join(notes) + " (SMS)")
+        db.log_event("Payroll", "sms_" + kind, entity_name=account["name"],
+                     description=", ".join(notes), amount=amount)
+
+    db.update_bank_message(msg["id"], status="applied", applied_at=_sms_now(), result=result,
+                           balance_set=balance_set, note="")
+    if (kind in ("card_charge", "card_refund") and p.get("card_available") is not None
+            and bank_sms.event_date(msg["event_at"]) == today()
+            and _sms_card_check(db.get_bank_message(msg["id"]), account) is None):
+        db.mark_account_verified(account["id"])   # the app agrees with CIB today
+    return result
+
+
+def _undo_sms(msg: dict) -> None:
+    """Reverse an applied message and put it back in the waiting list."""
+    if msg["status"] != "applied":
+        raise SmsError("Only applied messages can be undone")
+    r = msg["result"]
+    if r.get("paired_with"):
+        partner = db.get_bank_message(r["paired_with"])
+        if partner and partner["status"] == "applied":
+            _undo_sms(partner)
+            return
+    if msg["kind"] in SMS_CARD_KINDS:
+        txn = row_to_dict(db.get_transaction(r["card_txn_id"])) if r.get("card_txn_id") else None
+        card = _sms_account(msg)
+        if txn and card:
+            _undo_card_txn(card, txn, note=f"Undid SMS: {msg['parsed'].get('merchant') or SMS_KIND_LABELS[msg['kind']]}")
+        if r.get("sub_checked") and r.get("sub_item_id"):
+            item = db.get_budget_item(r["sub_item_id"])
+            if item and item["is_checked"]:
+                old_disc = _sms_disc()
+                db.set_budget_item_checked(item["id"], False)
+                db.log_budget_event(item_id=item["id"], description=item["description"] or "",
+                                    category=item["category"], amount=item["amount"], action="unchecked")
+                db.log_disc_event("Budget", old_disc, _sms_disc(),
+                                  f"{item['description']} unpaid again (SMS undone)")
+        if msg.get("pair_id"):
+            pair = db.get_bank_message(msg["pair_id"])
+            if pair and pair["status"] == "applied" and pair["result"].get("paired_with") == msg["id"]:
+                db.update_bank_message(pair["id"], status="pending", result={}, applied_at=None)
+    else:
+        account = _sms_account(msg)
+        old_disc = _sms_disc()
+        moved = round(r.get("after", 0) - r.get("before", 0), 2)
+        if account and moved and not _sms_bank_covered(account, msg["event_at"], msg["id"]):
+            db.set_account_balance(account, round(db.get_account_balance(account) - moved, 2))
+        if r.get("debt_txn_id"):
+            db.delete_debt_transaction(r["debt_txn_id"])
+        if r.get("sub_checked") and r.get("sub_item_id"):
+            item = db.get_budget_item(r["sub_item_id"])
+            if item and item["is_checked"]:
+                db.set_budget_item_checked(item["id"], False)
+        db.log_disc_event(account["name"] if account else "Bank SMS", old_disc, _sms_disc(),
+                          f"Undid SMS: {msg['parsed'].get('merchant') or SMS_KIND_LABELS[msg['kind']]}")
+    db.log_event("BankSMS", "undone", entity_name=SMS_KIND_LABELS[msg["kind"]],
+                 amount=msg["parsed"].get("amount"))
+    db.update_bank_message(msg["id"], status="pending", result={}, applied_at=None, balance_set=0)
+
+
+def _sms_now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ── intake ──────────────────────────────────────────────────────────────────
+
+def _sms_pair(msg: dict) -> None:
+    """Pair a card payment with the account debit that paid it (same amount,
+    a day apart at most): together they are one statement payment."""
+    if msg["kind"] not in ("card_payment", "account_debit") or msg.get("pair_id"):
+        return
+    other_kind = "account_debit" if msg["kind"] == "card_payment" else "card_payment"
+    day = date.fromisoformat(bank_sms.event_date(msg["event_at"]))
+    matches = db.find_unpaired_bank_messages(
+        other_kind, msg["parsed"].get("amount") or 0, (day - timedelta(days=1)).isoformat(),
+        (day + timedelta(days=1)).isoformat(), msg["id"])
+    if not matches:
+        return
+    other = matches[0]
+    db.update_bank_message(msg["id"], pair_id=other["id"])
+    db.update_bank_message(other["id"], pair_id=msg["id"])
+    if msg["kind"] == "account_debit" and other["status"] == "applied":
+        # The card payment was applied first and took the money from the bank.
+        db.update_bank_message(msg["id"], status="applied", applied_at=_sms_now(),
+                               result={"paired_with": other["id"]})
+
+
+def _sms_event_at(parsed: dict, source: str, now: datetime) -> str:
+    stamp = parsed.get("event_at") or ""
+    if source == "shortcut" and (not stamp or not parsed.get("has_time")):
+        # A Shortcut sends the SMS as it arrives, so its clock beats a date-only
+        # alert (an account debit can carry the next day's value date).
+        return now.strftime("%Y-%m-%d %H:%M")
+    return stamp or now.strftime("%Y-%m-%d %H:%M")
+
+
+def _ingest_sms(text: str, source: str, auto: bool) -> dict:
+    """Store one SMS, pair it, and apply it now if it is clear.
+    Returns {"duplicate": bool, "message": the message, "applied": bool}."""
+    text = (text or "").strip()[:2000]
+    now = datetime.now()
+    digest = bank_sms.text_hash(text)
+    for old in db.find_bank_messages_by_hash(digest):
+        age = (now - datetime.fromisoformat(old["received_at"])).total_seconds()
+        if source == "paste" or old["source"] == "paste" or age < SMS_DUPLICATE_SECONDS:
+            return {"duplicate": True, "message": old, "applied": False}
+    parsed = bank_sms.parse(text)
+    kind = parsed["kind"]
+    account = None
+    if kind in SMS_CARD_KINDS + SMS_BANK_KINDS:
+        account = db.find_account_by_sms_digits(parsed.get("digits", ""), _sms_account_kind(kind))
+    msg_id = db.add_bank_message(
+        source=source, raw_text=text, text_hash=digest, kind=kind, parsed=parsed,
+        event_at=_sms_event_at(parsed, source, now), account_id=account["id"] if account else None,
+        status="ignored" if kind == "ad" else "pending", note="",
+        received_at=now.strftime("%Y-%m-%d %H:%M:%S"))
+    msg = db.get_bank_message(msg_id)
+    _sms_pair(msg)
+    msg = db.get_bank_message(msg_id)
+    applied = False
+    if auto and msg["status"] == "pending" and kind in SMS_AUTO_KINDS and not _sms_waiting_reason(msg):
+        _apply_sms(msg, {})
+        applied = True
+    db.log_event("BankSMS", "received", entity_name=SMS_KIND_LABELS[kind],
+                 description=f"{source}: {parsed.get('merchant') or parsed.get('counterparty') or ''}".strip(" :"),
+                 amount=parsed.get("amount"))
+    return {"duplicate": False, "message": db.get_bank_message(msg_id), "applied": applied}
+
+
+def _sms_apply_clear_waiting() -> int:
+    """Apply waiting messages that became clear (e.g. a card number was just
+    linked), oldest first. Returns how many applied."""
+    count = 0
+    for msg in sorted(db.list_bank_messages("pending", limit=500), key=lambda m: (m["event_at"], m["id"])):
+        if msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg):
+            try:
+                _apply_sms(db.get_bank_message(msg["id"]), {})
+                count += 1
+            except SmsError:
+                pass
+    return count
+
+
+# ── views ───────────────────────────────────────────────────────────────────
+
+def _sms_view(msg: dict, accounts: dict[int, dict], people: dict) -> dict:
+    kind, p, r = msg["kind"], msg["parsed"], msg["result"]
+    account = accounts.get(msg["account_id"])
+    amount = p.get("amount")
+    title = {
+        "card_charge": p.get("merchant"), "debit_card": p.get("merchant"),
+        "card_refund": "Refund", "instapay_out": "InstaPay transfer",
+        "instapay_in": f"From {p.get('counterparty')}" if p.get("counterparty") else "InstaPay transfer",
+        "account_debit": (p.get("detail") or "Transfer out").capitalize(),
+        "account_credit": (p.get("detail") or "Money in").capitalize(),
+        "card_payment": f"Paid {account['name']}" if account else f"Paid card ending {p.get('digits')}",
+        "ad": "Bank offer", "unknown": "Message",
+    }.get(kind) or SMS_KIND_LABELS[kind]
+    direction = ("out" if kind in ("card_charge", "debit_card", "instapay_out", "account_debit")
+                 else "in" if kind in SMS_MONEY_IN + ("card_refund",) else "none")
+    view = {
+        "id": msg["id"], "kind": kind, "kind_label": SMS_KIND_LABELS[kind], "title": title,
+        "amount": amount, "currency": p.get("currency", "EGP"), "direction": direction,
+        "account_id": msg["account_id"], "account_name": account["name"] if account else "",
+        "account_kind": _sms_account_kind(kind) if kind in SMS_CARD_KINDS + SMS_BANK_KINDS else "",
+        "digits": p.get("digits", ""), "event_at": msg["event_at"], "received_at": msg["received_at"],
+        "source": msg["source"], "status": msg["status"], "raw_text": msg["raw_text"],
+        "counterparty": p.get("counterparty", ""), "result": r, "pair": None,
+        "reason": _sms_waiting_reason(msg) if msg["status"] == "pending" else "",
+        "bank_preview": None, "suggest_uid": people.get(p.get("counterparty", ""), ""),
+        "bank_balance": p.get("bank_balance"), "card_available": p.get("card_available"),
+        "check": None,
+    }
+    if msg["status"] == "applied" and kind in ("card_charge", "card_refund") and account:
+        view["check"] = _sms_card_check(msg, account)
+        if (r.get("check") or {}).get("matched"):
+            view["check"] = {"bank_says": r["check"]["bank_says"], "matched": True}
+        elif view["check"]:
+            # A card payment or charge still waiting may explain the difference.
+            view["check"]["waiting"] = sum(1 for m in db.list_bank_messages("pending", limit=300)
+                                           if m["account_id"] == account["id"])
+    if msg.get("pair_id"):
+        pair = db.get_bank_message(msg["pair_id"])
+        if pair:
+            pair_account = accounts.get(pair["account_id"])
+            view["pair"] = {"id": pair["id"], "kind": pair["kind"], "status": pair["status"],
+                            "kind_label": SMS_KIND_LABELS[pair["kind"]],
+                            "account_name": pair_account["name"] if pair_account else "",
+                            "event_at": pair["event_at"]}
+    view["older"] = view["reason"].startswith("Older than")
+    paired_debit = kind == "account_debit" and view["pair"] and view["pair"]["status"] == "pending"
+    if msg["status"] == "pending" and account and not account["is_archived"] and not paired_debit:
+        if kind in SMS_BANK_KINDS:
+            view["bank_preview"] = _sms_bank_preview(msg, account)
+        elif kind == "card_payment":
+            pair = db.get_bank_message(msg["pair_id"]) if msg.get("pair_id") else None
+            bank = (accounts.get(pair["account_id"]) if pair and pair["account_id"] else None) \
+                or db.get_primary_account("bank")
+            covered = (pair is not None and pair["status"] == "applied") or _sms_bank_covered(
+                bank, min(msg["event_at"], pair["event_at"]) if pair else msg["event_at"], msg["id"])
+            before = round(db.get_account_balance(bank), 2)
+            view["bank_preview"] = {"bank_id": bank["id"], "bank_name": bank["name"], "before": before,
+                                    "after": before if covered else round(before - (amount or 0), 2),
+                                    "included": covered, "auto_included": covered, "figure": False}
+    return view
+
+
+def _sms_accounts_by_id() -> dict[int, dict]:
+    return {a["id"]: a for a in db.get_all_accounts()}   # archived ones too, for history
+
+
+def _sms_people_map() -> dict:
+    try:
+        return json.loads(db.get_setting(SMS_PEOPLE_SETTING, "") or "{}")
+    except ValueError:
+        return {}
+
+
+@app.route("/bank-sms")
+def bank_sms_page():
+    return render_template("bank_sms.html")
+
+
+@app.route("/api/bank-sms")
+def api_bank_sms():
+    accounts = _sms_accounts_by_id()
+    people = _sms_people_map()
+    lists = {status: [_sms_view(m, accounts, people) for m in db.list_bank_messages(status, limit)]
+             for status, limit in (("pending", 300), ("applied", 80), ("ignored", 40))}
+    token = auth.get_sms_token_info(g.user["id"], g.workspace["id"])
+    return jsonify({
+        **lists,
+        "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"]}
+                     for a in accounts.values() if not a["is_archived"]],
+        "persons": [{"uid": p["uid"], "full_name": p["full_name"]}
+                    for p in db.get_all_person_balances(False)],
+        "token": dict(token) if token else None,
+        "ingest_url": request.host_url.rstrip("/") + url_for("api_bank_sms_ingest"),
+    })
+
+
+@app.route("/api/bank-sms/paste", methods=["POST"])
+def api_bank_sms_paste():
+    data = request.get_json() or {}
+    texts = bank_sms.split_messages(data.get("text") or "")
+    if not texts:
+        return jsonify({"ok": False, "error": "Paste one or more CIB messages"}), 400
+    if len(texts) > 200:
+        return jsonify({"ok": False, "error": "Paste up to 200 messages at a time"}), 400
+    auto = bool(data.get("auto", True))
+    # Oldest first, so bank figures and the transfers around them land in order.
+    texts.sort(key=lambda t: bank_sms.parse(t).get("event_at") or "9999")
+    counts = {"added": 0, "duplicates": 0, "applied": 0, "waiting": 0, "ignored": 0}
+    with _sms_lock:
+        for text in texts:
+            out = _ingest_sms(text, "paste", auto)
+            if out["duplicate"]:
+                counts["duplicates"] += 1
+                continue
+            counts["added"] += 1
+            status = out["message"]["status"]
+            counts["applied" if status == "applied" else "ignored" if status == "ignored" else "waiting"] += 1
+    return jsonify({"ok": True, **counts})
+
+
+def _sms_or_404(msg_id: int) -> dict:
+    msg = db.get_bank_message(msg_id)
+    if msg is None:
+        abort(404)
+    return msg
+
+
+@app.route("/api/bank-sms/<int:msg_id>/apply", methods=["POST"])
+def api_bank_sms_apply(msg_id):
+    data = request.get_json() or {}
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        also = 0
+        if data.get("account_id"):
+            account = db.get_account(int(data["account_id"]))
+            if (account is None or account["is_archived"]
+                    or account["kind"] != _sms_account_kind(msg["kind"])):
+                return jsonify({"ok": False, "error": "Choose a matching account"}), 400
+            digits = msg["parsed"].get("digits") or ""
+            if data.get("remember") and digits:
+                for other in db.get_accounts("bank") + db.get_accounts("card"):
+                    have = [d for d in (other.get("sms_digits") or "").split(",") if d]
+                    if digits in have and other["id"] != account["id"]:
+                        db.set_account_sms_digits(other["id"], ",".join(d for d in have if d != digits))
+                have = [d for d in (account.get("sms_digits") or "").split(",") if d]
+                if digits not in have:
+                    db.set_account_sms_digits(account["id"], ",".join(have + [digits]))
+                # Every waiting message with this number now knows its account.
+                kinds = SMS_CARD_KINDS if account["kind"] == "card" else SMS_BANK_KINDS
+                for other in db.list_bank_messages("pending", limit=500):
+                    if other["kind"] in kinds and other["parsed"].get("digits") == digits:
+                        db.update_bank_message(other["id"], account_id=account["id"])
+            db.update_bank_message(msg_id, account_id=account["id"])
+            msg = db.get_bank_message(msg_id)
+        try:
+            _apply_sms(msg, data)
+        except SmsError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 422
+        if data.get("remember"):
+            also = _sms_apply_clear_waiting()
+    return jsonify({"ok": True, "also_applied": also})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/undo", methods=["POST"])
+def api_bank_sms_undo(msg_id):
+    with _sms_lock:
+        try:
+            _undo_sms(_sms_or_404(msg_id))
+        except SmsError as exc:
+            return jsonify({"ok": False, "error": str(exc)}), 422
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/ignore", methods=["POST"])
+def api_bank_sms_ignore(msg_id):
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        if msg["status"] != "pending":
+            return jsonify({"ok": False, "error": "Only waiting messages can be ignored"}), 422
+        db.update_bank_message(msg_id, status="ignored")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/ignore-older", methods=["POST"])
+def api_bank_sms_ignore_older():
+    """Ignore every waiting message older than its account's last balance check:
+    after catching up by hand, those balances already include them."""
+    count = 0
+    with _sms_lock:
+        for msg in db.list_bank_messages("pending", limit=500):
+            if _sms_waiting_reason(msg).startswith("Older than"):
+                db.update_bank_message(msg["id"], status="ignored")
+                count += 1
+    return jsonify({"ok": True, "ignored": count})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/restore", methods=["POST"])
+def api_bank_sms_restore(msg_id):
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        if msg["status"] != "ignored":
+            return jsonify({"ok": False, "error": "This message isn't ignored"}), 422
+        db.update_bank_message(msg_id, status="pending")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/match-bank", methods=["POST"])
+def api_bank_sms_match_bank(msg_id):
+    """Set the card's available limit to the figure in the SMS."""
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        card = _sms_account(msg)
+        check = _sms_card_check(msg, card) if card else None
+        if not check:
+            return jsonify({"ok": False, "error": "Nothing to match"}), 422
+        _set_card_available(card, check["bank_says"], "Matched CIB's available limit (SMS)")
+        db.update_bank_message(msg_id, result={**msg["result"], "check": {**check, "matched": True}})
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/update-subscription", methods=["POST"])
+def api_bank_sms_update_subscription(msg_id):
+    """Use the charged amount and day for the subscription's budget item."""
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        r = msg["result"]
+        offer = r.get("sub_update")
+        item = db.get_budget_item(r["sub_item_id"]) if r.get("sub_item_id") else None
+        if not offer or item is None:
+            return jsonify({"ok": False, "error": "Nothing to update"}), 422
+        old_disc = _sms_disc()
+        db.update_budget_item(item["id"], amount=offer["amount_new"], billing_day=offer["day_new"])
+        db.log_disc_event("Budget Update", old_disc, _sms_disc(),
+                          f"{item['description']}: EGP {offer['amount_new']:,.2f}, day {offer['day_new']} (SMS)")
+        db.log_event("Budget", "subscription_updated", entity_name=item["description"] or "",
+                     description=f"Day {offer['day_new']} (from the bank SMS)", amount=offer["amount_new"])
+        db.update_bank_message(msg_id, result={**r, "sub_update": {**offer, "done": True}})
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/token", methods=["POST"])
+def api_bank_sms_token_create():
+    token = auth.create_sms_token(g.user["id"], g.workspace["id"])
+    return jsonify({"ok": True, "token": token})
+
+
+@app.route("/api/bank-sms/token", methods=["DELETE"])
+def api_bank_sms_token_delete():
+    auth.delete_sms_token(g.user["id"], g.workspace["id"])
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/ingest", methods=["POST"])
+def api_bank_sms_ingest():
+    """The iPhone Shortcut posts each CIB SMS here with its token (no session).
+    Answers with a one-line summary the Shortcut can show as a notification."""
+    data = request.get_json(silent=True) or {}
+    header = request.headers.get("Authorization", "")
+    token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+    token = token or str(data.get("token") or "").strip()
+    row = auth.use_sms_token(token)
+    user = auth.get_user(row["user_id"]) if row else None
+    workspace = auth.get_workspace(row["workspace_id"]) if row else None
+    if not user or not workspace or not auth.is_member(workspace["id"], user["id"]):
+        return jsonify({"ok": False, "error": "Unknown token. Make a new one on the Bank SMS page."}), 401
+    g.user, g.workspace = user, workspace
+    text = data.get("text")
+    if not isinstance(text, str):
+        text = "" if request.is_json else request.get_data(as_text=True)
+    if not text.strip():
+        return jsonify({"ok": False, "error": "No message text"}), 400
+    _auto_bill_cards()
+    with _sms_lock:
+        out = _ingest_sms(text, "shortcut", auto=True)
+    msg = out["message"]
+    p = msg["parsed"]
+    what = p.get("merchant") or p.get("counterparty") or SMS_KIND_LABELS[msg["kind"]]
+    money = f" EGP {p['amount']:,.2f}" if p.get("amount") is not None else ""
+    if out["duplicate"]:
+        summary = "Already in WFA"
+    elif msg["status"] == "applied":
+        summary = f"WFA: {what}{money} recorded"
+    elif msg["status"] == "ignored":
+        summary = "WFA: bank offer, ignored"
+    else:
+        summary = f"WFA: {what}{money} waits for you"
+    return jsonify({"ok": True, "status": "duplicate" if out["duplicate"] else msg["status"],
+                    "summary": summary})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

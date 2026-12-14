@@ -122,6 +122,9 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
      '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'),
     ("drafts", "/drafts", "Drafts",
      '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
+    ("bank-sms", "/bank-sms", "Bank SMS",
+     '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
+     '<line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/>'),
     ("account", "/account", "Account",
      '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
 ]

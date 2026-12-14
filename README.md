@@ -11,6 +11,7 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - **Donations:** a monthly target, either a fixed amount or a percentage of the paycheck, with history.
 - **Life plan (optional, off by default):** each person can switch it on from the Account page. When on, a share of each paycheck (after the donation) fills a backup fund up to 3× your paycheck, then 6×, then savings. When off, a paycheck goes to the donation and then your expenses.
 - **Credit cards:** several cards, each with its own limit and statement day. Card installments are billed automatically on the statement day.
+- **Bank SMS (CIB):** paste CIB alerts, or let an iPhone Shortcut send each one as it arrives. Card charges, debit card payments and InstaPay transfers out are recorded on their own; card payments, money in and anything unclear wait for you. Subscription charges mark their budget item paid.
 - **Budget** checklist with partial payments, plus a **Next month** plan that shows the paycheck you'll need.
 - **Debts by person** (who owes you and whom you owe), **installment plans**, a **bucket list**, a **marriage planner**, savings and an assets inventory.
 - Activity logs, drafts and notes, and CSV exports.
@@ -92,6 +93,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 | Marriage | `/marriage` | Marriage planner: purchases, contributions, monthly savings |
 | Log | `/disc-log` | DISC change log and per-area histories |
 | Drafts | `/drafts` | Quick notes of transactions to enter later |
+| Bank SMS | `/bank-sms` | CIB alerts: waiting, recorded and ignored; paste box; iPhone Shortcut setup |
 | Account | `/account` | Databases, sharing, Life plan, theme, password, users |
 
 `/` redirects to the dashboard.
@@ -109,6 +111,7 @@ The pages are thin. Each one loads JSON from `/api/...`:
 - `/api/installments...`, `/api/donations...`, `/api/bucketlist...`, `/api/marriage...`
 - `/api/disc-log`, `/api/log/...`, `/api/export/...`: history and CSV exports
 - `/api/drafts...`: drafts and notes
+- `/api/bank-sms...`: bank SMS inbox (paste, apply, undo, ignore) and the Shortcut token; `/api/bank-sms/ingest` takes a token instead of a session
 - `/api/account/...`, `/api/users...`, `/api/workspaces...`: password, theme, bottom bar, Life plan, users, databases, sharing
 
 Finance endpoints act on the signed-in user's active database. Without a session they return `401`. Validation errors return `{"error": "..."}` with status 400 or 422.
@@ -154,6 +157,7 @@ WFA/
 ├── db_manager.py          # SQLite schema, migrations and data operations (one DB per workspace)
 ├── auth_store.py          # Users, databases (workspaces), sharing, themes
 ├── themes.py              # Theme presets and bottom-bar pages
+├── bank_sms.py            # Reads CIB SMS alerts (English and Arabic) into fields
 ├── marriage_template.py   # Starter checklist for the marriage planner
 ├── requirements.txt
 ├── templates/             # One Jinja page per screen (each with its own script), partials start with _
@@ -165,6 +169,7 @@ WFA/
 
 - Passwords are hashed (Werkzeug), and sessions use a signed cookie over **plain HTTP**. The server binds to all interfaces, so run it only on a trusted network or over Tailscale. Never expose it directly to the internet.
 - Personal data lives only in the SQLite files in the parent folder. `*.db` files are git-ignored.
+- `/api/bank-sms/ingest` is the one endpoint that works without a session: it needs the Bank SMS token (only a hash is stored; make a new one or disconnect it on the Bank SMS page).
 
 ## License
 

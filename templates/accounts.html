@@ -21,6 +21,11 @@
       <label for="accName">Name</label>
       <input type="text" id="accName" maxlength="40" placeholder="e.g. CIB Visa">
     </div>
+    <div class="form-group">
+      <label for="accSms">Numbers in bank SMS (last 4 digits)</label>
+      <input type="text" id="accSms" maxlength="60" autocomplete="off" placeholder="e.g. 1234, 5678">
+      <p class="small muted" style="margin-top:4px" id="accSmsHint"></p>
+    </div>
     <div class="form-group" id="accBalanceRow">
       <label for="accBalance">Current Balance (EGP)</label>
       <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
@@ -58,6 +63,7 @@ async function loadAccounts() {
     <div class="card" style="margin-bottom:10px">
       <div class="list-item-title" style="font-weight:700">${esc(a.name)}</div>
       <div class="list-item-sub">${egp(a.balance)}</div>
+      ${smsLine(a)}
       ${accountActions(a)}
     </div>`).join("");
   document.getElementById("cardList").innerHTML = accounts.cards.map(c => `
@@ -65,9 +71,15 @@ async function loadAccounts() {
       <div class="list-item-title" style="font-weight:700">${esc(c.name)}</div>
       <div class="list-item-sub">${egp(c.available)} available of ${egp(c.credit_limit)}</div>
       <div class="list-item-sub">Statement day: ${cutoffLabel(c.cutoff_day)} · next ${cutoffDue(c)} · est. ${egp(c.statement_estimate)}</div>
+      ${smsLine(c)}
       ${c.warning ? `<div class="small" style="color:var(--yellow);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
       ${accountActions(c)}
     </div>`).join("");
+}
+
+function smsLine(a) {
+  const nums = (a.sms_digits || "").split(",").filter(Boolean);
+  return nums.length ? `<div class="list-item-sub">Bank SMS: ${nums.map(n => "•" + esc(n)).join("  ")}</div>` : "";
 }
 
 function accountActions(a) {
@@ -89,6 +101,10 @@ function openAccountModal(kind, id = null) {
   const noun = isCard ? "Credit Card" : "Bank Account";
   document.getElementById("accountModalTitle").textContent = `${editing ? "Edit" : "Add"} ${noun}`;
   document.getElementById("accName").value = editing ? editing.name : "";
+  document.getElementById("accSms").value = editing ? (editing.sms_digits || "").split(",").filter(Boolean).join(", ") : "";
+  document.getElementById("accSmsHint").textContent = isCard
+    ? "Every number CIB uses for this card in its SMS (one card can have several)."
+    : "The account number and debit card numbers CIB uses in its SMS.";
   document.getElementById("accBalance").value = "";
   document.getElementById("accLimit").value = editing && isCard ? editing.credit_limit : "";
   cutoffSelect.value = editing && isCard ? editing.cutoff_day : "0";
@@ -104,6 +120,7 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
     name,
     credit_limit: parseFloat(document.getElementById("accLimit").value) || 0,
     cutoff_day: parseInt(cutoffSelect.value),
+    sms_digits: document.getElementById("accSms").value,
   };
   const saved = editing
     ? await call(`/api/accounts/${editing.id}`, "PUT", body)

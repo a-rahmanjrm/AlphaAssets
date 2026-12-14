@@ -7,6 +7,7 @@ Each workspace is one SQLite finance database (managed by DatabaseManager).
 This store only records who can open which database file.
 """
 
+import hashlib
 import os
 import secrets
 import sqlite3
@@ -99,6 +100,20 @@ class AuthStore:
         # Life plan (backup and savings waterfall): opt-in per person, off by default.
         if "life_plan" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN life_plan INTEGER NOT NULL DEFAULT 0")
+        # Bank SMS tokens: the iPhone Shortcut sends each CIB SMS with one of these.
+        # One per person and database; only a hash is stored.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sms_tokens (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                workspace_id  INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+                token_hash    TEXT    NOT NULL UNIQUE,
+                created_at    TEXT    NOT NULL DEFAULT (DATETIME('now', 'localtime')),
+                last_used_at  TEXT
+            )
+            """
+        )
         conn.commit()
 
     def seed_admin(self, main_db_file: str) -> None:
@@ -319,3 +334,48 @@ class AuthStore:
             (workspace_id,),
             fetch="all",
         )
+
+    # ------------------------------------------------------------------
+    # Bank SMS tokens (iPhone Shortcut)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _token_hash(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    def create_sms_token(self, user_id: int, workspace_id: int) -> str:
+        """Make a new token for this person and database, replacing any old one.
+        The token itself is returned once and never stored."""
+        token = secrets.token_urlsafe(32)
+        self.delete_sms_token(user_id, workspace_id)
+        self._execute(
+            "INSERT INTO sms_tokens (user_id, workspace_id, token_hash) VALUES (?, ?, ?)",
+            (user_id, workspace_id, self._token_hash(token)),
+        )
+        return token
+
+    def get_sms_token_info(self, user_id: int, workspace_id: int) -> sqlite3.Row | None:
+        return self._execute(
+            "SELECT created_at, last_used_at FROM sms_tokens WHERE user_id = ? AND workspace_id = ?",
+            (user_id, workspace_id),
+            fetch="one",
+        )
+
+    def delete_sms_token(self, user_id: int, workspace_id: int) -> None:
+        self._execute(
+            "DELETE FROM sms_tokens WHERE user_id = ? AND workspace_id = ?", (user_id, workspace_id)
+        )
+
+    def use_sms_token(self, token: str) -> sqlite3.Row | None:
+        """The token's row (user_id, workspace_id) if it is valid; marks it used."""
+        if not token:
+            return None
+        row = self._execute(
+            "SELECT * FROM sms_tokens WHERE token_hash = ?", (self._token_hash(token),), fetch="one"
+        )
+        if row:
+            self._execute(
+                "UPDATE sms_tokens SET last_used_at = DATETIME('now', 'localtime') WHERE id = ?",
+                (row["id"],),
+            )
+        return row

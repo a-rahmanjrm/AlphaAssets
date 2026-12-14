@@ -1444,3 +1444,26 @@ label { font-weight: 600; }
 .np-btns .btn { min-height: 50px; }
 /* While a sheet is open the toast moves to the top, so it never covers the sheet's title. */
 body.np-sheet-open #toast { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; }
+
+/* ── Bank SMS page ──────────────────────────────────────────────────────── */
+.sms-toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.sms-card .sms-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sms-main { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sms-title { font-weight: 700; font-size: .95rem; min-width: 0; overflow-wrap: anywhere; }
+.sms-amt { font-weight: 800; white-space: nowrap; }
+.sms-amt.out { color: var(--red); }
+.sms-amt.in { color: var(--green); }
+.sms-reason { margin-top: 8px; font-size: .82rem; color: var(--yellow); }
+.sms-warn { color: var(--yellow); }
+.sms-effect { margin-top: 6px; font-size: .82rem; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sms-field { margin-top: 10px; }
+.sms-field select { width: 100%; }
+.sms-raw { margin-top: 8px; font-size: .78rem; color: var(--muted); }
+.sms-raw summary { cursor: pointer; width: max-content; }
+.sms-raw div { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--surface2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sms-copy { display: flex; align-items: center; gap: 8px; }
+.sms-copy code { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface2); font-size: .78rem; overflow-wrap: anywhere; user-select: all; }
+.sms-steps { margin: 4px 0 14px 18px; font-size: .84rem; line-height: 1.5; color: var(--muted); }
+.sms-steps li { margin-bottom: 6px; }
+.sms-steps b, .sms-steps code { color: var(--text); }
+.sms-bulk { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }

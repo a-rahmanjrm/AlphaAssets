@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% block title %}Bank SMS — AlphaAssets{% endblock %}
+{% block page_title %}Bank SMS{% endblock %}
+
+{% block content %}
+
+<div class="sms-toolbar">
+  <button class="btn btn-primary" onclick="openPaste()">Paste messages</button>
+  <button class="btn btn-secondary" onclick="openShortcut()" id="shortcutBtn">iPhone Shortcut</button>
+</div>
+
+<div class="tab-bar" id="smsTabs" role="tablist">
+  <button class="tab-btn active" data-tab="pending" role="tab">Waiting</button>
+  <button class="tab-btn" data-tab="applied" role="tab">Recorded</button>
+  <button class="tab-btn" data-tab="ignored" role="tab">Ignored</button>
+</div>
+
+<div id="smsList"><div class="empty">Loading…</div></div>
+
+<!-- Paste one or more messages -->
+<div class="modal-overlay" id="pasteModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('pasteModal')">✕</button>
+    <div class="modal-title">Paste CIB messages</div>
+    <p class="small muted" style="margin-bottom:10px">In Messages, press and hold a CIB message, tap Copy, and paste it here. Leave a blank line between messages to add several at once.</p>
+    <div class="form-group">
+      <textarea id="pasteText" dir="auto" rows="8" placeholder="Your credit card ending with#1234 was charged for EGP …"></textarea>
+    </div>
+    <label class="check-row"><input type="checkbox" id="pasteAuto" checked> Record clear ones right away</label>
+    <p class="small muted" style="margin-bottom:12px">Card charges, debit card payments and InstaPay transfers out. Card payments, money in, and anything older than your last balance check wait for you.</p>
+    <button class="btn btn-primary btn-full" id="pasteBtn" onclick="submitPaste()">Add messages</button>
+  </div>
+</div>
+
+<!-- iPhone Shortcut setup -->
+<div class="modal-overlay" id="shortcutModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('shortcutModal')">✕</button>
+    <div class="modal-title">Send CIB SMS automatically</div>
+    <p class="small muted" id="tokenStatus" style="margin-bottom:12px"></p>
+    <div id="tokenBox" hidden>
+      <div class="form-group">
+        <label>Your token (shown once: copy it now)</label>
+        <div class="sms-copy"><code id="tokenValue"></code><button class="btn btn-secondary btn-sm" onclick="copyText('tokenValue')">Copy</button></div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Address</label>
+      <div class="sms-copy"><code id="ingestUrl"></code><button class="btn btn-secondary btn-sm" onclick="copyText('ingestUrl')">Copy</button></div>
+    </div>
+    <ol class="sms-steps">
+      <li>On your iPhone, open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Message</b>.</li>
+      <li><b>Sender</b>: choose your CIB contact. Pick <b>Run Immediately</b>, then <b>Next</b> → <b>New Blank Automation</b>.</li>
+      <li>Add the action <b>Get Contents of URL</b>. URL: the address above. Tap the arrow to show more:
+        <b>Method</b> POST; <b>Headers</b>: add <code>Authorization</code> with the value <code>Bearer </code> followed by your token;
+        <b>Request Body</b> JSON: add a Text field named <code>text</code> and set it to <b>Shortcut Input</b> (its Content).</li>
+      <li>Optional: add <b>Show Notification</b> with <b>Contents of URL</b> to see what WFA did with each SMS.</li>
+      <li>Keep <b>Tailscale</b> connected on the iPhone (turn on VPN On Demand), so the phone can reach this server. A message that can't get through can be pasted here later.</li>
+    </ol>
+    <div class="ws-actions">
+      <button class="btn btn-primary" id="tokenMakeBtn" onclick="makeToken()">Make a token</button>
+      <button class="btn btn-danger" id="tokenDropBtn" onclick="dropToken()" hidden>Disconnect</button>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let smsData = { pending: [], applied: [], ignored: [], accounts: [], persons: [], token: null, ingest_url: "" };
+let smsTab = "pending";
+let freshToken = "";
+
+const KIND_PILL = {
+  card_charge: "pill-purple", card_refund: "pill-green", card_payment: "pill-blue",
+  debit_card: "pill-red", instapay_out: "pill-red", instapay_in: "pill-green",
+  account_debit: "pill-red", account_credit: "pill-green", ad: "pill-blue", unknown: "pill-yellow",
+};
+
+function when(stamp) {
+  if (!stamp) return "";
+  const [d, t] = stamp.split(" ");
+  const day = new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return t ? `${day} ${t.slice(0, 5)}` : day;
+}
+
+function signedAmount(m) {
+  if (m.amount == null) return "";
+  const cur = m.currency && m.currency !== "EGP" ? `${m.currency} ${fmtAmount(m.amount)}` : egp(m.amount);
+  const sign = m.direction === "out" ? "−" : m.direction === "in" ? "+" : "";
+  return `<span class="sms-amt ${m.direction}">${sign}${cur}</span>`;
+}
+
+function accountOptions(kind, selected) {
+  return smsData.accounts.filter(a => a.kind === kind)
+    .map(a => `<option value="${a.id}" ${a.id === selected ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+}
+
+function previewLine(m, pv) {
+  const name = esc(pv.bank_name || m.account_name);
+  if (pv.included) return `${name} stays at ${egp(pv.before)}: it already includes this.`;
+  if (pv.figure) return `${name}: ${egp(pv.before)} → ${egp(pv.after)} (the bank's balance in the SMS).`;
+  return `${name}: ${egp(pv.before)} → ${egp(pv.after)}`;
+}
+
+function pendingControls(m) {
+  const parts = [];
+  if (!m.account_id && ["unknown", "ad"].indexOf(m.kind) < 0) {
+    parts.push(`<div class="form-group sms-field">
+      <label for="acc-${m.id}">${m.account_kind === "card" ? "Card" : "Account"} ending ${esc(m.digits || "?")}</label>
+      <select id="acc-${m.id}">${accountOptions(m.account_kind, null)}</select>
+      <label class="check-row" style="margin-top:6px"><input type="checkbox" id="remember-${m.id}" checked> Remember ${esc(m.digits || "this number")} for this ${m.account_kind === "card" ? "card" : "account"}</label>
+    </div>`);
+  }
+  if (m.kind === "instapay_in") {
+    const people = smsData.persons.map(p =>
+      `<option value="${esc(p.uid)}" ${p.uid === m.suggest_uid ? "selected" : ""}>${esc(p.full_name)}</option>`).join("");
+    parts.push(`<div class="sms-field">
+      <label class="radio-row"><input type="radio" name="as-${m.id}" value="money" ${m.suggest_uid ? "" : "checked"}> Just money in</label>
+      <label class="radio-row"><input type="radio" name="as-${m.id}" value="person" ${m.suggest_uid ? "checked" : ""} ${people ? "" : "disabled"}> From someone in Debts (they paid back, or lent it)</label>
+      ${people ? `<select id="uid-${m.id}">${people}</select>` : `<p class="small muted">Add the person on the Debts page first.</p>`}
+    </div>`);
+  }
+  if (m.bank_preview) {
+    const pv = m.bank_preview;
+    const bankName = esc(pv.bank_name || m.account_name);
+    parts.push(`<div class="sms-field">
+      <p class="small" id="pv-${m.id}">${previewLine(m, pv)}</p>
+      <label class="check-row" style="margin-top:6px"><input type="checkbox" id="already-${m.id}" ${pv.included ? "checked" : ""}
+        onchange="togglePreview(${m.id}, this.checked)"> ${bankName} already shows this</label>
+    </div>`);
+  }
+  return parts.join("");
+}
+
+function togglePreview(id, included) {
+  const m = smsData.pending.find(x => x.id === id);
+  const pv = { ...m.bank_preview };
+  if (included) { pv.included = true; pv.after = pv.before; }
+  else {
+    pv.included = false;
+    if (pv.figure && m.bank_balance != null) pv.after = m.bank_balance;
+    else {
+      const sign = m.direction === "in" ? 1 : -1;
+      pv.after = Math.round((pv.before + sign * (m.amount || 0)) * 100) / 100;
+      pv.figure = false;
+    }
+  }
+  document.getElementById(`pv-${id}`).innerHTML = previewLine(m, pv);
+}
+
+function effectLines(m) {
+  const r = m.result || {};
+  const lines = [];
+  const acc = esc(m.account_name);
+  if (r.paired_with) lines.push("Part of the card payment it pairs with.");
+  if (["card_charge", "card_refund"].includes(m.kind) && "available_after" in r) {
+    lines.push(`${acc}: available ${egp(r.available_before)} → ${egp(r.available_after)}`);
+  }
+  if (m.check) {
+    lines.push(m.check.matched
+      ? `Matched CIB's available limit, ${egp(m.check.bank_says)}.`
+      : `<span class="sms-warn">CIB says ${egp(m.check.bank_says)} available; the app has ${egp(m.check.app_has)}.${m.check.waiting ? ` A message for this card is still waiting and may explain it.` : ""}</span>
+         <button class="btn btn-secondary btn-sm" onclick="matchBank(${m.id})">Use CIB's figure</button>`);
+  }
+  if (m.kind === "card_payment" && "bank_moved" in r) {
+    const bank = smsData.accounts.find(a => a.id === r.bank_id);
+    lines.push(r.bank_moved
+      ? `${esc(bank ? bank.name : "Bank")}: ${egp(r.bank_before)} → ${egp(r.bank_after)}`
+      : `${esc(bank ? bank.name : "Bank")} balance left as it was (it already included the payment).`);
+  }
+  if ("before" in r && "after" in r) {
+    if (r.included) lines.push(`${acc} already included this (a later SMS had the bank's balance).`);
+    else if (r.figure) lines.push(`${acc} set to the bank's balance: ${egp(r.before)} → ${egp(r.after)}`);
+    else lines.push(`${acc}: ${egp(r.before)} → ${egp(r.after)}`);
+  }
+  if (r.person) lines.push(`Recorded in Debts: from ${esc(r.person.name)}.`);
+  if (r.sub_checked) lines.push(`Marked ${esc(r.sub_name)} paid in the budget.`);
+  if (r.sub_already_paid) lines.push(`${esc(r.sub_name)} was already marked paid in the budget.`);
+  if (r.sub_update) {
+    const u = r.sub_update;
+    lines.push(u.done
+      ? `Updated ${esc(r.sub_name)} to ${egp(u.amount_new)}, day ${u.day_new}.`
+      : `<span class="sms-warn">Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; CIB charged ${egp(u.amount_new)} on day ${u.day_new}.</span>
+         <button class="btn btn-secondary btn-sm" onclick="updateSub(${m.id})">Update ${esc(r.sub_name)}</button>`);
+  }
+  return lines.map(l => `<div class="sms-effect">${l}</div>`).join("");
+}
+
+function messageCard(m) {
+  const sub = [m.account_name ? esc(m.account_name) : "", m.digits ? "•" + esc(m.digits) : ""].filter(Boolean).join(" · ");
+  const pair = m.pair ? `<div class="sms-effect">Pairs with the ${esc(m.pair.kind_label.toLowerCase())} SMS of ${when(m.pair.event_at)}${m.pair.account_name ? ` (${esc(m.pair.account_name)})` : ""}.</div>` : "";
+  let body = "", actions = "";
+  if (m.status === "pending") {
+    body = `${m.reason ? `<div class="sms-reason">${esc(m.reason)}</div>` : ""}${pair}${pendingControls(m)}`;
+    const canApply = !["unknown", "ad"].includes(m.kind) && !(m.kind === "account_debit" && m.pair && m.pair.status === "pending");
+    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${m.kind === "card_payment" && m.pair ? "Apply both" : "Apply"}</button>` : ""}
+      <button class="btn btn-secondary btn-sm" onclick="ignoreMsg(${m.id})">Ignore</button>`;
+  } else if (m.status === "applied") {
+    body = effectLines(m) + (m.kind === "card_payment" ? pair : "");
+    actions = `<button class="btn btn-secondary btn-sm" onclick="undoMsg(${m.id})">Undo</button>`;
+  } else {
+    actions = `<button class="btn btn-secondary btn-sm" onclick="restoreMsg(${m.id})">Move to waiting</button>`;
+  }
+  return `<div class="card sms-card" id="msg-${m.id}">
+    <div class="sms-head"><span class="pill ${KIND_PILL[m.kind] || "pill-blue"}">${esc(m.kind_label)}</span>
+      <span class="small muted">${when(m.event_at)}${m.source === "shortcut" ? " · Shortcut" : ""}</span></div>
+    <div class="sms-main"><div class="sms-title" dir="auto">${esc(m.title)}</div>${signedAmount(m)}</div>
+    ${sub ? `<div class="list-item-sub">${sub}</div>` : ""}
+    ${body}
+    <details class="sms-raw"><summary>SMS</summary><div dir="auto">${esc(m.raw_text)}</div></details>
+    <div class="ws-actions">${actions}</div>
+  </div>`;
+}
+
+function render() {
+  const list = smsData[smsTab] || [];
+  document.querySelectorAll("#smsTabs .tab-btn").forEach(b => {
+    const n = (smsData[b.dataset.tab] || []).length;
+    b.classList.toggle("active", b.dataset.tab === smsTab);
+    b.textContent = { pending: "Waiting", applied: "Recorded", ignored: "Ignored" }[b.dataset.tab]
+      + (b.dataset.tab === "pending" && n ? ` (${n})` : "");
+  });
+  const empty = {
+    pending: "Nothing waiting. New CIB messages show up here when they need you.",
+    applied: "No messages recorded yet.",
+    ignored: "No ignored messages.",
+  }[smsTab];
+  const older = smsTab === "pending" ? list.filter(m => m.older).length : 0;
+  const bulk = older > 1 ? `<div class="card sms-bulk">
+      <p class="small muted">${older} messages are older than the balances you last checked, so those balances already include them.</p>
+      <button class="btn btn-secondary btn-sm" onclick="ignoreOlder(${older})">Ignore these ${older}</button>
+    </div>` : "";
+  document.getElementById("smsList").innerHTML = list.length ? bulk + list.map(messageCard).join("") : `<div class="empty">${empty}</div>`;
+  const t = smsData.token;
+  document.getElementById("shortcutBtn").textContent = t ? "iPhone Shortcut ✓" : "iPhone Shortcut";
+}
+
+async function load() {
+  const data = await call("/api/bank-sms");
+  if (!data) return;
+  smsData = data;
+  render();
+}
+
+document.getElementById("smsTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest(".tab-btn");
+  if (!btn) return;
+  smsTab = btn.dataset.tab;
+  render();
+});
+
+// ── actions ──
+async function applyMsg(id) {
+  const m = smsData.pending.find(x => x.id === id);
+  const body = {};
+  const acc = document.getElementById(`acc-${id}`);
+  if (acc) {
+    if (!acc.value) { toast("Add this account on the Accounts page first", true); return; }
+    body.account_id = Number(acc.value);
+    body.remember = document.getElementById(`remember-${id}`).checked;
+  }
+  if (m.currency && m.currency !== "EGP") {
+    const amount = await askAmount({ title: "Amount in EGP", subtitle: `${m.title}: ${m.currency} ${fmtAmount(m.amount)}`, confirmText: "Apply" });
+    if (amount == null) return;
+    body.amount = amount;
+  }
+  if (m.kind === "instapay_in") {
+    body.as = document.querySelector(`input[name="as-${id}"]:checked`)?.value || "money";
+    if (body.as === "person") body.uid = document.getElementById(`uid-${id}`)?.value || "";
+  }
+  const already = document.getElementById(`already-${id}`);
+  if (already) body.bank_already = already.checked;
+  const res = await call(`/api/bank-sms/${id}/apply`, "POST", body);
+  if (!res) return;
+  toast(res.also_applied ? `Recorded, and ${res.also_applied} more with the same number` : "Recorded");
+  load();
+}
+
+async function ignoreMsg(id) {
+  if (await call(`/api/bank-sms/${id}/ignore`, "POST", {})) { toast("Ignored"); load(); }
+}
+
+async function ignoreOlder(n) {
+  if (!await confirmAction(`Ignore ${n} older messages?\nThey stay under Ignored, and you can move any of them back.`, { confirmText: "Ignore" })) return;
+  const res = await call("/api/bank-sms/ignore-older", "POST", {});
+  if (res) { toast(`Ignored ${res.ignored}`); load(); }
+}
+
+async function restoreMsg(id) {
+  if (await call(`/api/bank-sms/${id}/restore`, "POST", {})) { toast("Moved to waiting"); load(); }
+}
+
+async function undoMsg(id) {
+  const m = smsData.applied.find(x => x.id === id);
+  if (!await confirmAction(`Undo ${m.title}?\nIts balance changes are reversed and the message goes back to Waiting.`, { confirmText: "Undo", danger: true })) return;
+  if (await call(`/api/bank-sms/${id}/undo`, "POST", {})) { toast("Undone"); load(); }
+}
+
+async function matchBank(id) {
+  const m = smsData.applied.find(x => x.id === id);
+  if (!await confirmAction(`Use CIB's figure?\nSet ${m.account_name}'s available limit to ${egp(m.check.bank_says)}. The difference is logged as a card transaction.`, { confirmText: "Use it" })) return;
+  if (await call(`/api/bank-sms/${id}/match-bank`, "POST", {})) { toast("Matched"); load(); }
+}
+
+async function updateSub(id) {
+  if (await call(`/api/bank-sms/${id}/update-subscription`, "POST", {})) { toast("Budget updated"); load(); }
+}
+
+// ── paste ──
+function openPaste() {
+  document.getElementById("pasteText").value = "";
+  openModal("pasteModal");
+}
+
+async function submitPaste() {
+  const text = document.getElementById("pasteText").value;
+  if (!text.trim()) { toast("Paste a message first", true); return; }
+  const btn = document.getElementById("pasteBtn");
+  btn.disabled = true;
+  const res = await call("/api/bank-sms/paste", "POST", { text, auto: document.getElementById("pasteAuto").checked });
+  btn.disabled = false;
+  if (!res) return;
+  const bits = [];
+  if (res.applied) bits.push(`${res.applied} recorded`);
+  if (res.waiting) bits.push(`${res.waiting} waiting`);
+  if (res.ignored) bits.push(`${res.ignored} ignored`);
+  if (res.duplicates) bits.push(`${res.duplicates} already here`);
+  toast(bits.join(", ") || "Nothing added");
+  closeModal("pasteModal");
+  smsTab = res.waiting ? "pending" : res.applied ? "applied" : smsTab;
+  load();
+}
+
+// ── Shortcut ──
+function renderShortcut() {
+  const t = smsData.token;
+  document.getElementById("ingestUrl").textContent = smsData.ingest_url;
+  document.getElementById("tokenStatus").textContent = t
+    ? `Connected since ${when(t.created_at.slice(0, 16))}. ${t.last_used_at ? `Last message ${when(t.last_used_at.slice(0, 16))}.` : "No message received yet."}`
+    : "Make a token, then set up an automation on your iPhone that sends each CIB SMS here.";
+  document.getElementById("tokenBox").hidden = !freshToken;
+  document.getElementById("tokenValue").textContent = freshToken;
+  document.getElementById("tokenMakeBtn").textContent = t ? "Make a new token" : "Make a token";
+  document.getElementById("tokenDropBtn").hidden = !t;
+}
+
+function openShortcut() {
+  renderShortcut();
+  openModal("shortcutModal");
+}
+
+async function makeToken() {
+  if (smsData.token && !await confirmAction("Make a new token?\nThe Shortcut stops working until you put the new token in it.", { confirmText: "Make new", danger: true })) return;
+  const res = await call("/api/bank-sms/token", "POST", {});
+  if (!res) return;
+  freshToken = res.token;
+  await load();
+  renderShortcut();
+}
+
+async function dropToken() {
+  if (!await confirmAction("Disconnect the Shortcut?\nIts token stops working. Messages already here stay.", { confirmText: "Disconnect", danger: true })) return;
+  if (await call("/api/bank-sms/token", "DELETE")) {
+    freshToken = "";
+    await load();
+    renderShortcut();
+  }
+}
+
+async function copyText(id) {
+  const text = document.getElementById(id).textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied");
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById(id));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    toast("Selected: copy it from the menu");
+  }
+}
+
+load();
+</script>
+{% endblock %}
