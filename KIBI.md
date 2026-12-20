@@ -26,7 +26,7 @@ Core flows:
 | Auth | Werkzeug password hashes + Flask signed cookie session | n/a | `auth.db`; sessions last 31 days |
 | Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
 | Fonts | Google Fonts (Manrope) | n/a | Linked in `base.html` |
-| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI, no tests, no deploy step. Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
+| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI, no tests. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets` (Tailscale host). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
 
 ## 3. Architecture
 ```
@@ -239,6 +239,7 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
 - **Questions vs assumptions:** ask when anything is unclear.
 - **Explanations:** brief summary of what changed.
 - **Commits:** commit after each task with a clear message, KIBI.md update included.
+- **Push + deploy (2026-12-20):** after every commit or change, run `git push` then `ssh root@100.126.12.39 deploy-alphaassets`. Standing approval; no need to ask.
 - **Branching:** work on the current branch (`main`).
 - **Tests:** check every change in an isolated sandbox, UI changes included (recipe in §10). There is no automated test suite.
 - **New dependencies:** avoid unless essential (stdlib first); ask if one is needed.
