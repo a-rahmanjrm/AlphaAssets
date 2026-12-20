@@ -11,7 +11,7 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - **Donations:** a monthly target, either a fixed amount or a percentage of the paycheck, with history.
 - **Life plan (optional, off by default):** each person can switch it on from the Account page. When on, a share of each paycheck (after the donation) fills a backup fund up to 3× your paycheck, then 6×, then savings. When off, a paycheck goes to the donation and then your expenses.
 - **Credit cards:** several cards, each with its own limit and statement day. Card installments are billed automatically on the statement day.
-- **Bank SMS (CIB):** paste CIB alerts, or let an iPhone Shortcut send each one as it arrives. Card charges, debit card payments and InstaPay transfers out are recorded on their own; card payments, money in and anything unclear wait for you. Subscription charges mark their budget item paid.
+- **Bank SMS (CIB):** paste CIB alerts, or let an iPhone Shortcut send each one as it arrives. Clear alerts are recorded on their own: card charges, refunds and payments, debit card payments and refunds, InstaPay in and out, transfers out. Bank balances follow the bank's figure in the SMS, and cards follow its available limit (this catches fees that never get an SMS). Anything older than your last balance check counts as already in it. A card number someone else uses, such as a supplementary card, puts every charge on that person's debts. Money in from someone who owes you pays their debt. Only money in that may be your paycheck, foreign-currency charges and unknown card numbers wait for you. Subscription charges mark their budget item paid.
 - **Budget** checklist with partial payments, plus a **Next month** plan that shows the paycheck you'll need.
 - **Debts by person** (who owes you and whom you owe), **installment plans**, a **bucket list**, a **marriage planner**, savings and an assets inventory.
 - Activity logs, drafts and notes, and CSV exports.
@@ -82,7 +82,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 | --- | --- | --- |
 | Dashboard | `/dashboard` | DISC, balances, cards, budget/donation/next-month rings, goals; add a paycheck |
 | Credit Cards | `/credit-card` | Card balance, expected statement, pay statement, transactions |
-| Accounts | `/accounts` | Add, edit or archive bank accounts and cards |
+| Accounts | `/accounts` | Add, edit or archive bank accounts and cards; the numbers their SMS use, and who uses each card |
 | Budget | `/budget` | Monthly checklist with partial payments and cycle settings |
 | Next Month | `/next-month` | Plan next month and see the paycheck you'll need |
 | Debts | `/debts` | People, what they owe you and what you owe them |
@@ -162,6 +162,7 @@ WFA/
 ├── requirements.txt
 ├── templates/             # One Jinja page per screen (each with its own script), partials start with _
 ├── static/                # app.js (shared helpers), style.css, PWA manifest and icons
+├── docs/                  # bank-sms-events.md: the event every SMS reader returns
 └── android/               # Android WebView app
 ```
 

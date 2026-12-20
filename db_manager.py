@@ -729,6 +729,20 @@ class DatabaseManager:
             """
         )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bank_messages_hash ON bank_messages(text_hash)")
+        # card_holders: a card number used by someone else (a supplementary card).
+        #   It shares its account's limit, and every charge on it is owed by
+        #   that person (persons.uid); refunds come off what they owe.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS card_holders (
+                digits      TEXT    PRIMARY KEY,
+                account_id  INTEGER NOT NULL,
+                uid         TEXT    NOT NULL,
+                label       TEXT    NOT NULL DEFAULT '',
+                created_at  TEXT    NOT NULL DEFAULT (DATETIME('now', 'localtime'))
+            )
+            """
+        )
         conn.commit()
 
     # ==================================================================
@@ -900,11 +914,11 @@ class DatabaseManager:
         """Hide an account. Its transaction history is kept."""
         self._execute("UPDATE accounts SET is_archived = 1 WHERE id = ?", (account_id,))
 
-    def mark_account_verified(self, account_id: int) -> None:
-        """Record that the user entered or confirmed this balance today."""
+    def mark_account_verified(self, account_id: int, day: str | None = None) -> None:
+        """Record that the user entered or confirmed this balance today (or on *day*)."""
         self._execute(
             "UPDATE accounts SET last_verified = ? WHERE id = ?",
-            (str(date.today()), account_id),
+            (day or str(date.today()), account_id),
         )
 
     def get_account_balance(self, account: dict) -> float:
@@ -2483,6 +2497,31 @@ class DatabaseManager:
         )
         return [row["id"] for row in rows]
 
+    def find_bank_messages_by_ref(self, kind: str, ref: str) -> list[dict]:
+        """Messages of *kind* with the bank reference *ref* (e.g. an InstaPay one)."""
+        if not ref:
+            return []
+        rows = self._execute(
+            "SELECT * FROM bank_messages WHERE kind = ? AND parsed_json LIKE ? ORDER BY id",
+            (kind, f'%"ref": "{ref}"%'), fetch="all",
+        )
+        return [m for m in (self._bank_message_dict(r) for r in rows) if m["parsed"].get("ref") == ref]
+
+    def bank_message_debt_ids(self) -> set[int]:
+        """Debt rows that applied messages created or matched (so a second card
+        charge of the same amount never claims the same row)."""
+        rows = self._execute(
+            "SELECT result_json FROM bank_messages WHERE status = 'applied' AND result_json LIKE '%debt%'",
+            fetch="all",
+        )
+        ids: set[int] = set()
+        for row in rows:
+            result = json.loads(row["result_json"] or "{}")
+            for key in ("debt_txn_id", "debt_existing", "holder_debt_txn_id", "holder_debt_existing"):
+                if result.get(key):
+                    ids.add(int(result[key]))
+        return ids
+
     def find_unpaired_bank_messages(self, kind: str, amount: float, start: str, end: str,
                                     exclude_id: int) -> list[dict]:
         """Messages of *kind* for *amount* with an event date in [start, end] and no pair yet."""
@@ -2494,6 +2533,59 @@ class DatabaseManager:
         )
         return [m for m in (self._bank_message_dict(r) for r in rows)
                 if abs((m["parsed"].get("amount") or 0) - amount) < 0.005]
+
+    # ==================================================================
+    # CARD HOLDERS  (supplementary cards: every charge is owed by someone)
+    # ==================================================================
+
+    def get_card_holders(self, account_id: int | None = None) -> list[dict]:
+        """Holders with the person's name, for one account or all of them."""
+        sql = ("SELECT h.digits, h.account_id, h.uid, h.label, p.full_name, p.is_archived"
+               " FROM card_holders h LEFT JOIN persons p ON p.uid = h.uid")
+        params: tuple = ()
+        if account_id is not None:
+            sql += " WHERE h.account_id = ?"
+            params = (account_id,)
+        return [dict(r) for r in self._execute(sql + " ORDER BY h.digits", params, fetch="all")]
+
+    def get_card_holder(self, digits: str) -> dict | None:
+        if not digits:
+            return None
+        row = self._execute(
+            "SELECT h.digits, h.account_id, h.uid, h.label, p.full_name, p.is_archived"
+            " FROM card_holders h LEFT JOIN persons p ON p.uid = h.uid WHERE h.digits = ?",
+            (digits,), fetch="one",
+        )
+        return dict(row) if row else None
+
+    def set_card_holders(self, account_id: int, holders: list[dict]) -> None:
+        """Replace *account_id*'s holders with *holders* ({digits, uid, label})."""
+        self._execute("DELETE FROM card_holders WHERE account_id = ?", (account_id,))
+        for h in holders:
+            self._execute(
+                "INSERT OR REPLACE INTO card_holders (digits, account_id, uid, label) VALUES (?, ?, ?, ?)",
+                (h["digits"], account_id, h["uid"].upper().strip(), h.get("label") or ""),
+            )
+
+    def prune_card_holders(self, account_id: int, keep_digits: list[str]) -> None:
+        """Drop holders whose number is no longer on the account."""
+        for h in self.get_card_holders(account_id):
+            if h["digits"] not in keep_digits:
+                self._execute("DELETE FROM card_holders WHERE digits = ?", (h["digits"],))
+
+    def remove_card_holders_for(self, uid: str) -> None:
+        """A deleted person no longer holds any card."""
+        self._execute("DELETE FROM card_holders WHERE uid = ?", ((uid or "").upper().strip(),))
+
+    def find_debt_transactions(self, uid: str, txn_type: str, amount: float,
+                               start: str, end: str) -> list[dict]:
+        """*uid*'s debt rows of *txn_type* for *amount* dated in [start, end]."""
+        rows = self._execute(
+            "SELECT * FROM debt_transactions WHERE uid = ? AND txn_type = ?"
+            " AND ABS(amount - ?) < 0.005 AND txn_date BETWEEN ? AND ? ORDER BY id",
+            (uid.upper().strip(), txn_type, amount, start, end), fetch="all",
+        )
+        return [dict(r) for r in rows]
 
     # ==================================================================
     # DRAFT TRANSACTIONS

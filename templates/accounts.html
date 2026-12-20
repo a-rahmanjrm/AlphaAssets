@@ -26,6 +26,11 @@
       <input type="text" id="accSms" maxlength="60" autocomplete="off" placeholder="e.g. 1234, 5678">
       <p class="small muted" style="margin-top:4px" id="accSmsHint"></p>
     </div>
+    <div class="form-group" id="accHoldersBox" hidden>
+      <label id="accHoldersTitle"></label>
+      <p class="small muted" style="margin:0 0 8px" id="accHoldersHint"></p>
+      <div id="accHolders"></div>
+    </div>
     <div class="form-group" id="accBalanceRow">
       <label for="accBalance">Current Balance (EGP)</label>
       <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
@@ -79,8 +84,95 @@ async function loadAccounts() {
 
 function smsLine(a) {
   const nums = (a.sms_digits || "").split(",").filter(Boolean);
-  return nums.length ? `<div class="list-item-sub">Bank SMS: ${nums.map(n => "•" + esc(n)).join("  ")}</div>` : "";
+  if (!nums.length) return "";
+  const lines = (a.holders || []).filter(h => nums.includes(h.digits)).map(h => `
+    <div class="list-item-sub">•${esc(h.digits)} ${h.label ? esc(h.label) + " · " : ""}charges owed by ${esc(h.full_name || h.uid)}${h.is_archived ? " (archived in Debts)" : ""}</div>`);
+  return `<div class="list-item-sub">Bank SMS: ${nums.map(n => "•" + esc(n)).join("  ")}</div>${lines.join("")}`;
 }
+
+// ── Who uses each card (supplementary cards owed by someone in Debts) ──
+let holderState = {};   // digits -> { uid, label, backfill }
+
+function typedNumbers() {
+  const found = document.getElementById("accSms").value.match(/\d+/g) || [];
+  return [...new Set(found.filter(d => d.length >= 3 && d.length <= 6))];
+}
+
+function savedHolder(digits) {
+  return (editing?.holders || []).find(h => h.digits === digits) || null;
+}
+
+function firstName(name) {
+  return (name || "").trim().split(/\s+/)[0] || name;
+}
+
+function renderHolders() {
+  const nums = typedNumbers();
+  const isCard = addingKind === "card";
+  const persons = accounts.persons || [];
+  const box = document.getElementById("accHoldersBox");
+  box.hidden = !nums.length;
+  if (!nums.length) return;
+  document.getElementById("accHoldersTitle").textContent = isCard ? "Who uses each card?" : "Who uses each number?";
+  document.getElementById("accHoldersHint").textContent = persons.length
+    ? (isCard
+        ? "A supplementary card someone else uses? Pick them, and every charge on it goes on their debts. Refunds come off."
+        : "A debit card someone else uses? Pick them, and every purchase with it goes on their debts.")
+    : "To put a card's charges on someone, add them in Debts first.";
+  if (!persons.length && !(editing?.holders || []).length) {
+    document.getElementById("accHolders").innerHTML = "";
+    return;
+  }
+  document.getElementById("accHolders").innerHTML = nums.map(d => {
+    const st = holderState[d] || { uid: "", label: "", backfill: false };
+    const saved = savedHolder(d);
+    const options = persons.map(p => ({ uid: p.uid, name: p.full_name }));
+    if (saved && !options.some(o => o.uid === saved.uid)) {
+      options.push({ uid: saved.uid, name: `${saved.full_name || saved.uid} (archived)` });
+    }
+    const who = options.find(o => o.uid === st.uid);
+    const unclaimed = (editing?.unclaimed || {})[d];
+    const backfill = who && unclaimed && unclaimed.count > 0
+      ? `<label class="check-row small" style="margin:6px 0 0">
+           <input type="checkbox" data-backfill="${esc(d)}" ${st.backfill ? "checked" : ""}>
+           Also put the ${unclaimed.count} earlier ${unclaimed.count === 1 ? "charge" : "charges"} (${egp(unclaimed.total)}) on ${esc(firstName(who.name))}'s debts
+         </label>`
+      : "";
+    return `<div style="margin-bottom:10px">
+      <div style="display:flex;gap:8px;align-items:center">
+        <span style="min-width:56px;font-weight:600">•${esc(d)}</span>
+        <select data-holder="${esc(d)}" aria-label="Who uses •${esc(d)}">
+          <option value="">Me</option>
+          ${options.map(o => `<option value="${esc(o.uid)}" ${o.uid === st.uid ? "selected" : ""}>${esc(o.name)}</option>`).join("")}
+        </select>
+      </div>
+      ${who ? `<input type="text" data-label="${esc(d)}" maxlength="40" value="${esc(st.label)}"
+                 placeholder="Card name, e.g. ${esc(firstName(who.name))}'s card" style="margin-top:6px"
+                 aria-label="Name for card •${esc(d)}">` : ""}
+      ${backfill}
+    </div>`;
+  }).join("");
+}
+
+document.getElementById("accHolders").addEventListener("change", e => {
+  const d = e.target.dataset.holder || e.target.dataset.backfill;
+  if (!d) return;
+  const st = holderState[d] || (holderState[d] = { uid: "", label: "", backfill: false });
+  if (e.target.dataset.backfill) { st.backfill = e.target.checked; return; }
+  st.uid = e.target.value;
+  const person = (accounts.persons || []).find(p => p.uid === st.uid) || savedHolder(d);
+  if (st.uid && !st.label && person) st.label = `${firstName(person.full_name)}'s card`;
+  // Earlier charges go on a newly picked person by default.
+  st.backfill = !!st.uid && st.uid !== savedHolder(d)?.uid;
+  renderHolders();
+});
+
+document.getElementById("accHolders").addEventListener("input", e => {
+  const d = e.target.dataset.label;
+  if (d && holderState[d]) holderState[d].label = e.target.value;
+});
+
+document.getElementById("accSms").addEventListener("input", renderHolders);
 
 function accountActions(a) {
   return `<div class="ws-actions">
@@ -110,6 +202,8 @@ function openAccountModal(kind, id = null) {
   cutoffSelect.value = editing && isCard ? editing.cutoff_day : "0";
   document.getElementById("accCardFields").hidden = !isCard;
   document.getElementById("accBalanceRow").hidden = isCard || !!editing;   // balances change from the dashboard
+  holderState = Object.fromEntries((editing?.holders || []).map(h => [h.digits, { uid: h.uid, label: h.label || "", backfill: false }]));
+  renderHolders();
   openModal("accountModal");
 }
 
@@ -121,6 +215,9 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
     credit_limit: parseFloat(document.getElementById("accLimit").value) || 0,
     cutoff_day: parseInt(cutoffSelect.value),
     sms_digits: document.getElementById("accSms").value,
+    holders: typedNumbers().filter(d => holderState[d]?.uid).map(d => ({
+      digits: d, uid: holderState[d].uid, label: holderState[d].label.trim(), backfill: holderState[d].backfill,
+    })),
   };
   const saved = editing
     ? await call(`/api/accounts/${editing.id}`, "PUT", body)
@@ -129,7 +226,10 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
         balance: parseFloat(document.getElementById("accBalance").value) || 0,
       });
   if (!saved) return;
-  toast("Saved");
+  const added = saved.backfilled;
+  toast(added && added.count
+    ? `Saved · ${added.count} earlier ${added.count === 1 ? "charge" : "charges"} (${egp(added.total)}) added to debts`
+    : "Saved");
   closeModal("accountModal");
   loadAccounts();
 });

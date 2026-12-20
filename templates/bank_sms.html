@@ -27,7 +27,7 @@
       <textarea id="pasteText" dir="auto" rows="8" placeholder="Your credit card ending with#1234 was charged for EGP …"></textarea>
     </div>
     <label class="check-row"><input type="checkbox" id="pasteAuto" checked> Record clear ones right away</label>
-    <p class="small muted" style="margin-bottom:12px">Card charges, debit card payments and InstaPay transfers out. Card payments, money in, and anything older than your last balance check wait for you.</p>
+    <p class="small muted" style="margin-bottom:12px">Anything older than an account's last balance check is recorded as already in that balance, so nothing counts twice. Money in that may be your paycheck, foreign-currency charges and numbers no account fits wait for you.</p>
     <button class="btn btn-primary btn-full" id="pasteBtn" onclick="submitPaste()">Add messages</button>
   </div>
 </div>
@@ -74,9 +74,11 @@ let freshToken = "";
 
 const KIND_PILL = {
   card_charge: "pill-purple", card_refund: "pill-green", card_payment: "pill-blue",
-  debit_card: "pill-red", instapay_out: "pill-red", instapay_in: "pill-green",
-  account_debit: "pill-red", account_credit: "pill-green", ad: "pill-blue", unknown: "pill-yellow",
+  debit_card: "pill-red", debit_card_refund: "pill-green", instapay_out: "pill-red", instapay_in: "pill-green",
+  account_debit: "pill-red", account_credit: "pill-green", ad: "pill-blue", notice: "pill-blue",
+  unknown: "pill-yellow",
 };
+const NOTHING = ["ad", "notice", "unknown"];   // kinds that move no money
 
 function when(stamp) {
   if (!stamp) return "";
@@ -104,9 +106,28 @@ function previewLine(m, pv) {
   return `${name}: ${egp(pv.before)} → ${egp(pv.after)}`;
 }
 
+function cardPreviewLine(m, included) {
+  const acc = esc(m.account_name);
+  if (included) {
+    const day = m.card_preview.verified ? ` you checked on ${when(m.card_preview.verified)}` : "";
+    return `${acc}'s available limit${day} already includes this, so nothing moves.`;
+  }
+  return `${acc}'s available limit goes ${m.kind === "card_charge" ? "down" : "up"} by ${egp(m.amount)}.`;
+}
+
 function pendingControls(m) {
   const parts = [];
-  if (!m.account_id && ["unknown", "ad"].indexOf(m.kind) < 0) {
+  if (m.holder) {
+    parts.push(`<p class="small sms-field">${m.holder.charge ? "Goes on" : "Comes off"} ${esc(m.holder.name)}'s debts (${esc(m.holder.label)}).</p>`);
+  }
+  if (m.card_preview) {
+    parts.push(`<div class="sms-field">
+      <p class="small" id="cv-${m.id}">${cardPreviewLine(m, m.card_preview.included)}</p>
+      <label class="check-row" style="margin-top:6px"><input type="checkbox" id="cardalready-${m.id}" ${m.card_preview.included ? "checked" : ""}
+        onchange="document.getElementById('cv-${m.id}').innerHTML = cardPreviewLine(smsData.pending.find(x => x.id === ${m.id}), this.checked)"> ${esc(m.account_name)} already shows this</label>
+    </div>`);
+  }
+  if (!m.account_id && !NOTHING.includes(m.kind)) {
     parts.push(`<div class="form-group sms-field">
       <label for="acc-${m.id}">${m.account_kind === "card" ? "Card" : "Account"} ending ${esc(m.digits || "?")}</label>
       <select id="acc-${m.id}">${accountOptions(m.account_kind, null)}</select>
@@ -154,28 +175,54 @@ function effectLines(m) {
   const r = m.result || {};
   const lines = [];
   const acc = esc(m.account_name);
-  if (r.paired_with) lines.push("Part of the card payment it pairs with.");
+  if (r.paired_with) lines.push("Recorded with the card payment it pairs with.");
+  if (r.linked) lines.push(`Linked •${esc(r.linked.digits)} to ${esc(r.linked.account)}: ${esc(r.linked.why)}.`);
   if (["card_charge", "card_refund"].includes(m.kind) && "available_after" in r) {
     lines.push(`${acc}: available ${egp(r.available_before)} → ${egp(r.available_after)}`);
   }
+  if (r.explains) lines.push("An earlier SMS's CIB figure already counted this. The app's match there was undone, so this is counted once.");
+  if (m.account_kind === "card" && r.included) {
+    lines.push(`${acc}'s available limit${r.verified ? ` you checked on ${when(r.verified)}` : ""} already included this, so nothing moved.`);
+  }
   if (m.check) {
     lines.push(m.check.matched
-      ? `Matched CIB's available limit, ${egp(m.check.bank_says)}.`
+      ? (m.check.explained_by
+          ? `CIB's available limit here already counted an SMS that came after it, so that SMS records the money.`
+          : m.check.auto && m.check.app_has != null
+          ? `Set to CIB's available limit, ${egp(m.check.bank_says)}. The app had ${egp(m.check.app_has)}: a fee or charge with no SMS of its own.`
+          : `Matched CIB's available limit, ${egp(m.check.bank_says)}.`)
       : `<span class="sms-warn">CIB says ${egp(m.check.bank_says)} available; the app has ${egp(m.check.app_has)}.${m.check.waiting ? ` A message for this card is still waiting and may explain it.` : ""}</span>
          <button class="btn btn-secondary btn-sm" onclick="matchBank(${m.id})">Use CIB's figure</button>`);
   }
   if (m.kind === "card_payment" && "bank_moved" in r) {
     const bank = smsData.accounts.find(a => a.id === r.bank_id);
-    lines.push(r.bank_moved
-      ? `${esc(bank ? bank.name : "Bank")}: ${egp(r.bank_before)} → ${egp(r.bank_after)}`
-      : `${esc(bank ? bank.name : "Bank")} balance left as it was (it already included the payment).`);
+    const bankName = esc(bank ? bank.name : "the bank");
+    if (r.bank_moved) lines.push(`${bankName}: ${egp(r.bank_before)} → ${egp(r.bank_after)}`);
+    else if (m.pair) lines.push(`The money leaving ${bankName} is recorded by the transfer SMS it pairs with.`);
+    else lines.push("The money leaving your bank is recorded by CIB's transfer SMS. It pairs with this one when it arrives.");
   }
   if ("before" in r && "after" in r) {
-    if (r.included) lines.push(`${acc} already included this (a later SMS had the bank's balance).`);
+    if (r.included) lines.push(`${acc} already included this, so it stayed at ${egp(r.before)}.`);
     else if (r.figure) lines.push(`${acc} set to the bank's balance: ${egp(r.before)} → ${egp(r.after)}`);
     else lines.push(`${acc}: ${egp(r.before)} → ${egp(r.after)}`);
   }
-  if (r.person) lines.push(`Recorded in Debts: from ${esc(r.person.name)}.`);
+  if (r.self_transfer) lines.push("From your own account (the InstaPay out with the same reference).");
+  if (r.person) {
+    if (r.debt_existing) lines.push(`Matches the payment from ${esc(r.person.name)} you already have in Debts, so nothing new was added.`);
+    else lines.push(r.person.auto
+      ? `${esc(r.person.name)} paid back ${egp(m.amount)} (they owed you ${egp(r.person.owed)}). Recorded in Debts.`
+      : `Recorded in Debts: from ${esc(r.person.name)}.`);
+  }
+  if (r.from_person) {
+    lines.push(`${esc(r.from_person.name)} didn't owe you anything, so this is money in. If they lent it to you, undo and pick them.`);
+  }
+  if (r.holder) {
+    const h = r.holder;
+    if (r.holder_debt_existing) lines.push(`Matches the debt you already have for ${esc(h.name)}, so nothing new was added.`);
+    else lines.push(h.charge
+      ? `Added to ${esc(h.name)}'s debts (${esc(h.label)}).`
+      : `Taken off ${esc(h.name)}'s debts (refund on ${esc(h.label)}).`);
+  }
   if (r.sub_checked) lines.push(`Marked ${esc(r.sub_name)} paid in the budget.`);
   if (r.sub_already_paid) lines.push(`${esc(r.sub_name)} was already marked paid in the budget.`);
   if (r.sub_update) {
@@ -194,8 +241,9 @@ function messageCard(m) {
   let body = "", actions = "";
   if (m.status === "pending") {
     body = `${m.reason ? `<div class="sms-reason">${esc(m.reason)}</div>` : ""}${pair}${pendingControls(m)}`;
-    const canApply = !["unknown", "ad"].includes(m.kind) && !(m.kind === "account_debit" && m.pair && m.pair.status === "pending");
-    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${m.kind === "card_payment" && m.pair ? "Apply both" : "Apply"}</button>` : ""}
+    const canApply = !NOTHING.includes(m.kind);
+    const both = m.kind === "card_payment" && m.pair && m.pair.status === "pending";
+    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${both ? "Apply both" : "Apply"}</button>` : ""}
       <button class="btn btn-secondary btn-sm" onclick="ignoreMsg(${m.id})">Ignore</button>`;
   } else if (m.status === "applied") {
     body = effectLines(m) + (m.kind === "card_payment" ? pair : "");
@@ -270,8 +318,14 @@ async function applyMsg(id) {
     body.as = document.querySelector(`input[name="as-${id}"]:checked`)?.value || "money";
     if (body.as === "person") body.uid = document.getElementById(`uid-${id}`)?.value || "";
   }
-  const already = document.getElementById(`already-${id}`);
-  if (already) body.bank_already = already.checked;
+  const bankBox = document.getElementById(`already-${id}`);
+  const cardBox = document.getElementById(`cardalready-${id}`);
+  if (m.kind === "card_payment") {
+    if (cardBox) body.already = cardBox.checked;          // the card side
+    if (bankBox) body.bank_already = bankBox.checked;     // the bank it came from
+  } else if (cardBox || bankBox) {
+    body.already = (cardBox || bankBox).checked;
+  }
   const res = await call(`/api/bank-sms/${id}/apply`, "POST", body);
   if (!res) return;
   toast(res.also_applied ? `Recorded, and ${res.also_applied} more with the same number` : "Recorded");

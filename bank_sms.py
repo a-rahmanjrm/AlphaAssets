@@ -4,29 +4,42 @@ bank_sms.py
 Reads CIB (Egypt) SMS alerts into plain fields. No database access here:
 app.py decides what each message does to the user's accounts.
 
+Every message becomes one *event* with the same fields, whatever the bank or
+the language (see EVENT_FIELDS). This is also the contract for a future
+LLM-based reader for other banks: it must return these fields (as YAML) and
+nothing else, so app.py does not care which reader produced the event.
+
 Formats seen in real CIB alerts (December 2026), English and Arabic. The
-numbers, amounts and merchants below are made up:
+numbers, amounts, names and merchants below are made up:
 
-  card_charge     Your credit card ending with#1111 was charged for EGP 1200.00 at
-                  SOME SHOP on 11/12/26 at 23:44. Card available limit is EGP 800.00.
-                  Your credit card #3333 was charged for EGP 190.00 at NETFLIX.COM on
-                  09/12/26 at 04:28. Available limit is 2300.00 and the available ...
-  card_payment    تم سداد مبلغ 5000.00 جم فى بطاقتكم الائتمانية المنتهية بـ 3333 بتاريخ 26-12-12
-  account_debit   Your account ending with ********4444 is debited with amount
-                  EGP 5,000.00DR On 13 DEC 2026 with transfer to another account.
-  account_credit  (the same, "is credited with amount ... CR")
-  debit_card      تم خصم EGP 125.00 من بطاقة الخصم المباشر # **5555 باستخدام Apple Pay
-                  عند SOME SHOP في 12/12/26 16:56الرصيد المتاح EGP6000.00.
-  instapay_out    يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 100.00 جم من حسابك المنتهي بـ
-                  ********4444 برقم مرجعي 0a1b2c3d بتاريخ 2026-12-12 17:05 ...
-  instapay_in     ... بمبلغ 2000.00 جم إلى حسابك المنتهي بـ ********4444 من <name>
-                  برقم مرجعي 4e5f6a7b بتاريخ 2026-12-09 15:54 ...
-  ad              offers and notices (a link and no transaction wording)
-  unknown         anything else; the user decides
+  card_charge       Your credit card ending with#1111 was charged for EGP 1200.00 at
+                    SOME SHOP on 11/12/26 at 23:44. Card available limit is EGP 800.00.
+                    Your credit card #3333 was charged for EGP 190.00 at NETFLIX.COM on
+                    09/12/26 at 04:28. Available limit is 2300.00 and the available ...
+  card_payment      تم سداد مبلغ 5000.00 جم فى بطاقتكم الائتمانية المنتهية بـ 3333 بتاريخ 12-12-26
+  account_debit     Your account ending with ********4444 is debited with amount
+                    EGP 5,000.00DR On 13 DEC 2026 with transfer to another account.
+  account_credit    (the same, "is credited with amount ... CR")
+  debit_card        تم خصم EGP 125.00 من بطاقة الخصم المباشر # **5555 باستخدام Apple Pay
+                    عند SOME SHOP في 12/12/26 16:56الرصيد المتاح EGP6000.00.
+                    تم خصم مبلغ EGP 50.00 من بطاقة الخصم المباشر المنتهية بـ **5555 عند
+                    SOME SHOP في 17/12/26 15:24 ، الرصيد المتاح EGP 6000.00
+  debit_card_refund تم اضافة المعاملة من SOME SHOP بقيمة EGP 5.00 إلى بطاقتك المنتهية بـ
+                    **5555 . الرصيد المتاح EGP 6005.00
+                    تم اضافة المعاملة الخاصة بـ SOME SHOP على بطاقتكم المنتهية بـ 5555
+                    بقيمة EGP 380.00 بتاريخ 08-12-2026
+  instapay_out      يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 100.00 جم من حسابك المنتهي بـ
+                    ********4444 برقم مرجعي 0a1b2c3d بتاريخ 12-12-2026 17:05 ...
+  instapay_in       ... بمبلغ 2000.00 جم إلى حسابك المنتهي بـ ********4444 من <name>
+                    برقم مرجعي 4e5f6a7b بتاريخ 09-12-2026 15:54 ...
+  ad                offers (a link, or "terms and conditions apply" wording)
+  notice            texts with no money in them (e.g. an appointment reminder)
+  unknown           has money wording but no known format; the user decides
 
-Dates: card and debit card alerts use DD/MM/YY, card payments YY-MM-DD,
-InstaPay YYYY-MM-DD, account alerts "13 DEC 2026" (the bank's value date,
-which can be a day after the money moved).
+Dates: card and debit card alerts use DD/MM/YY; card payments DD-MM-YY,
+InstaPay and refunds DD-MM-YYYY (phones show those dashed dates reversed,
+because the digits sit inside right-to-left text); account alerts
+"13 DEC 2026" (the bank's value date, which can be days after the money moved).
 """
 
 from __future__ import annotations
@@ -35,8 +48,34 @@ import hashlib
 import re
 from datetime import date, datetime
 
+# The event every reader returns. "direction" is what the message does to the
+# account it names: debit = money out (or more owed on a card), credit = money
+# in (or less owed on a card), none = no money moved.
+EVENT_FIELDS = {
+    "kind": "one of KINDS",
+    "direction": "debit | credit | none",
+    "amount": "number, as written (no sign)",
+    "currency": "ISO code, e.g. EGP",
+    "digits": "last digits of the card or account, as written",
+    "merchant": "shop or service, for card and debit card alerts",
+    "counterparty": "sender name for money in, as written",
+    "ref": "bank reference, e.g. an InstaPay reference",
+    "event_at": "YYYY-MM-DD HH:MM, or YYYY-MM-DD without a time",
+    "has_time": "true when the message gave a time",
+    "bank_balance": "account balance after it, when the SMS says",
+    "card_available": "card available limit after it, when the SMS says",
+    "detail": "extra wording, e.g. 'transfer to another account'",
+}
+KINDS = {
+    "card_charge": "debit", "card_refund": "credit", "card_payment": "credit",
+    "account_debit": "debit", "account_credit": "credit",
+    "debit_card": "debit", "debit_card_refund": "credit",
+    "instapay_out": "debit", "instapay_in": "credit",
+    "ad": "none", "notice": "none", "unknown": "none",
+}
+
 # Direction marks and isolates that phones may copy along with Arabic text.
-_BIDI = re.compile("[‎‏‪-‮⁦-⁩؜﻿]")
+_BIDI = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c\ufeff]")
 _ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _MONTHS = {m: i for i, m in enumerate(
     ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
@@ -44,9 +83,14 @@ _MONTHS = {m: i for i, m in enumerate(
 NUM = r"(\d[\d,]*(?:\.\d+)?)"
 _YA = "[يى]"   # CIB writes both "في" and "فى"
 
+
+def _named(name: str) -> str:
+    return NUM.replace("(", f"(?P<{name}>", 1)
+
+
 CARD_CHARGE = re.compile(
     r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,4})\s+was\s+charged\s+for\s+"
-    r"(?P<cur>[A-Z]{3})\s*" + NUM.replace("(", "(?P<amount>", 1) +
+    r"(?P<cur>[A-Z]{3})\s*" + _named("amount") +
     r"\s+at\s+(?P<merchant>.+?)\s+on\s+(?P<d>\d{1,2})/(?P<m>\d{1,2})/(?P<y>\d{2,4})"
     r"(?:\s+at\s+(?P<hh>\d{1,2}):(?P<mm>\d{2}))?",
     re.I | re.S,
@@ -54,33 +98,55 @@ CARD_CHARGE = re.compile(
 CARD_AVAILABLE = re.compile(r"available\s+limit\s+is\s+(?:EGP\s*)?" + NUM, re.I)
 CARD_REFUND = re.compile(
     r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,4}).{0,40}?"
-    r"(?:credited|refunded|reversed)\s+(?:for|with|by)\s+(?P<cur>[A-Z]{3})\s*"
-    + NUM.replace("(", "(?P<amount>", 1),
+    r"(?:credited|refunded|reversed)\s+(?:for|with|by)\s+(?P<cur>[A-Z]{3})\s*" + _named("amount"),
     re.I | re.S,
 )
 CARD_PAYMENT = re.compile(
-    r"تم\s+سداد\s+مبلغ\s+" + NUM.replace("(", "(?P<amount>", 1) +
+    r"تم\s+سداد\s+مبلغ\s+" + _named("amount") +
     r".{0,40}?بطاق.{0,40}?المنتهي[ةه]?\s*بـ?\s*\**\s*(?P<digits>\d{3,4})"
-    r"(?:.{0,20}?بتاريخ\s*(?P<a>\d{2,4})-(?P<b>\d{1,2})-(?P<c>\d{1,4}))?",
+    r"(?:.{0,20}?بتاريخ\s*(?P<a>\d{1,4})-(?P<b>\d{1,2})-(?P<c>\d{1,4}))?",
     re.S,
 )
 ACCOUNT_MOVE = re.compile(
     r"account\s+ending\s+with\s+\**\s*(?P<digits>\d{3,4})\s+is\s+(?P<dir>debited|credited)\s+"
-    r"with\s+amount\s+(?P<cur>[A-Z]{3})\s*" + NUM.replace("(", "(?P<amount>", 1) +
+    r"with\s+amount\s+(?P<cur>[A-Z]{3})\s*" + _named("amount") +
     r"\s*(?:DR|CR)?\s*(?:On\s+(?P<d>\d{1,2})\s+(?P<mon>[A-Za-z]{3})[A-Za-z]*\s+(?P<y>\d{4}))?"
     r"(?:\s+with\s+(?P<detail>[^.]+))?",
     re.I | re.S,
 )
 DEBIT_CARD = re.compile(
-    r"تم\s+خصم\s+(?P<cur>[A-Z]{3})\s*" + NUM.replace("(", "(?P<amount>", 1) +
-    r"\s+من\s+بطاقة\s+الخصم",
+    r"تم\s+خصم\s+(?:مبلغ\s+)?(?:(?P<cur>[A-Z]{3})\s*)?" + _named("amount") +
+    r"\s*(?:جم|جنيه|(?P<cur2>[A-Z]{3}))?\s+من\s+(?:بطاقة\s+)?الخصم",
     re.S,
 )
+DEBIT_REFUND = re.compile(r"تم\s+[اإأ]ضافة\s+(?:قيمة\s+)?(?:ال)?معاملة", re.S)
+_REFUND_AMOUNT = re.compile(
+    r"بقيمة\s*(?:(?P<cur>[A-Z]{3})\s*)?" + _named("amount") + r"\s*(?:جم|جنيه|(?P<cur2>[A-Z]{3}))?")
+_REFUND_MERCHANT = re.compile(
+    r"معاملة\s+(?:الخاصة\s+بـ?\s*|من\s+)(?P<m>.+?)\s+(?:بقيمة|على|علي|إلى|الى|إلي|الي)\s")
 INSTAPAY = re.compile(
-    r"تحويل\s+لحظ" + _YA + r"\s+بمبلغ\s+" + NUM.replace("(", "(?P<amount>", 1) +
+    r"تحويل\s+لحظ" + _YA + r"\s+بمبلغ\s+" + _named("amount") +
     r"\s*(?:جم|جنيه|EGP)?\s+(?P<dir>من|إلى|الى|إلي|الي)\s+حسابك",
     re.S,
 )
+_ENDING_DIGITS = re.compile(r"المنتهي[ةه]?\s*بـ?\s*#?\s*\**\s*(\d{3,4})")
+_BALANCE = re.compile(r"الرصيد\s*المتاح\s*:?\s*(?:EGP|جم)?\s*" + NUM)
+_HYPHEN_DATE = re.compile(r"(?<![\d-])(\d{1,4})-(\d{1,2})-(\d{1,4})(?![\d-])(?:\s+(\d{1,2}):(\d{2}))?")
+
+# Money wording: a message with any of this is never an offer or a notice.
+_MONEY_WORDS = re.compile(
+    r"charged|debited|credited|declined|refund|تم\s+خصم|تم\s+سداد\s+مبلغ|تحويل\s+لحظ|إيداع|ايداع"
+    r"|تم\s+[اإأ]ضافة\s+(?:قيمة\s+)?(?:ال)?معاملة",
+    re.I,
+)
+# Offer wording: links, "terms and conditions apply", CIB's tax number line.
+_AD_WORDS = re.compile(
+    r"https?://|www\.|الشروط\s*والأحكام|الشروط\s*والاحكام|رقم\s*ت\s*\.?\s*ض|العرض\s+سار"
+    r"|terms\s+(?:and|&)\s+conditions|لا\s+تشارك\s+بياناتك",
+    re.I,
+)
+# An amount of money anywhere in the text.
+_ANY_AMOUNT = re.compile(r"(?:EGP|USD|EUR|جم|جنيه)\s*\d|\d[\d,.]*\s*(?:EGP|USD|EUR|جم|جنيه)", re.I)
 
 
 def normalize(text: str) -> str:
@@ -115,6 +181,25 @@ def _stamp(y: int, m: int, d: int, hh: int | None = None, mm: int | None = None)
     return f"{day.isoformat()} {hh:02d}:{mm:02d}"
 
 
+def _hyphen_stamp(a: str, b: str, c: str, hh: int | None = None, mm: int | None = None,
+                  today: date | None = None) -> str | None:
+    """A dashed date in either order: YYYY-MM-DD, DD-MM-YYYY, or two-digit groups.
+    CIB writes DD-MM-YY; with two-digit groups the reading closest to today wins,
+    so a YY-MM-DD date still reads right."""
+    if len(a) == 4:
+        return _stamp(int(a), int(b), int(c), hh, mm)
+    if len(c) == 4:
+        return _stamp(int(c), int(b), int(a), hh, mm)
+    today = today or date.today()
+
+    def gap(stamp: str) -> int:
+        return abs((date.fromisoformat(stamp[:10]) - today).days)
+
+    options = [s for s in (_stamp(_year(c), int(b), int(a), hh, mm),     # DD-MM-YY (CIB)
+                           _stamp(_year(a), int(b), int(c), hh, mm)) if s and gap(s) <= 3 * 366]
+    return min(options, key=gap) if options else None
+
+
 def _find_dmy(text: str) -> tuple[str | None, bool]:
     """A DD/MM/YY date and an HH:MM time anywhere in *text*. Returns (stamp, has_time)."""
     dm = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", text)
@@ -126,14 +211,26 @@ def _find_dmy(text: str) -> tuple[str | None, bool]:
     return stamp, bool(stamp and len(stamp) > 10)
 
 
+def _find_date(text: str) -> tuple[str | None, bool]:
+    """A dashed date (with an optional time), else a DD/MM/YY one."""
+    m = _HYPHEN_DATE.search(text)
+    if m:
+        hh = int(m.group(4)) if m.group(4) else None
+        mm = int(m.group(5)) if m.group(5) else None
+        stamp = _hyphen_stamp(m.group(1), m.group(2), m.group(3), hh, mm)
+        if stamp:
+            return stamp, len(stamp) > 10
+    return _find_dmy(text)
+
+
 def _base(kind: str) -> dict:
-    return {"kind": kind, "amount": None, "currency": "EGP", "digits": "", "merchant": "",
-            "counterparty": "", "ref": "", "event_at": None, "has_time": False,
-            "bank_balance": None, "card_available": None, "detail": ""}
+    return {"kind": kind, "direction": KINDS[kind], "amount": None, "currency": "EGP",
+            "digits": "", "merchant": "", "counterparty": "", "ref": "", "event_at": None,
+            "has_time": False, "bank_balance": None, "card_available": None, "detail": ""}
 
 
 def parse(text: str) -> dict:
-    """Read one SMS. Always returns a dict with 'kind' (see the module docstring)."""
+    """Read one SMS. Always returns a dict with the EVENT_FIELDS."""
     t = normalize(text)
 
     m = CARD_CHARGE.search(t)
@@ -165,12 +262,7 @@ def parse(text: str) -> dict:
         out = _base("card_payment")
         out.update(amount=_amount(m["amount"]), digits=m["digits"])
         if m["a"]:
-            a, b, c = m["a"], int(m["b"]), m["c"]
-            # CIB writes YY-MM-DD ("26-12-14"); accept YYYY-MM-DD and DD-MM-YYYY too.
-            if len(c) == 4:
-                out["event_at"] = _stamp(int(c), b, int(a))
-            else:
-                out["event_at"] = _stamp(_year(a), b, int(c))
+            out["event_at"] = _hyphen_stamp(m["a"], m["b"], m["c"])
         return out
 
     m = ACCOUNT_MOVE.search(t)
@@ -185,18 +277,38 @@ def parse(text: str) -> dict:
     m = DEBIT_CARD.search(t)
     if m:
         out = _base("debit_card")
-        out.update(amount=_amount(m["amount"]), currency=m["cur"].upper())
-        digits = re.search(r"\*+\s*(\d{3,4})|(\d{3,4})\s*\*+", t)
+        out.update(amount=_amount(m["amount"]), currency=(m["cur"] or m["cur2"] or "EGP").upper())
+        digits = _ENDING_DIGITS.search(t) or re.search(r"\*+\s*(\d{3,4})|(\d{3,4})\s*\*+", t)
         if digits:
-            out["digits"] = digits.group(1) or digits.group(2)
+            out["digits"] = next(g for g in digits.groups() if g)
         merchant = re.search(r"عند\s+(.+?)\s+ف" + _YA + r"\s+\d", t)
         if merchant:
             out["merchant"] = merchant.group(1).strip()
         out["event_at"], out["has_time"] = _find_dmy(t)
-        balance = re.search(r"الرصيد\s*المتاح\s*:?\s*(?:EGP|جم)?\s*" + NUM, t)
+        balance = _BALANCE.search(t)
         if balance:
             out["bank_balance"] = _amount(balance.group(1))
         return out
+
+    if DEBIT_REFUND.search(t):
+        amount = _REFUND_AMOUNT.search(t)
+        if amount:
+            # A refund to a credit card names it ("الائتمانية"); else it is a debit card.
+            out = _base("card_refund" if "الائتمان" in t else "debit_card_refund")
+            out.update(amount=_amount(amount["amount"]),
+                       currency=(amount["cur"] or amount["cur2"] or "EGP").upper())
+            digits = _ENDING_DIGITS.search(t)
+            if digits:
+                out["digits"] = digits.group(1)
+            merchant = _REFUND_MERCHANT.search(t)
+            if merchant:
+                out["merchant"] = merchant["m"].strip(" .،,")
+            out["event_at"], out["has_time"] = _find_date(t)
+            balance = _BALANCE.search(t)
+            if balance:
+                out["bank_balance" if out["kind"] == "debit_card_refund" else "card_available"] = \
+                    _amount(balance.group(1))
+            return out
 
     m = INSTAPAY.search(t)
     if m:
@@ -213,24 +325,22 @@ def parse(text: str) -> dict:
             name = re.search(r"\*+\s*\d{3,4}\s+من\s+(.+?)\s+برقم", t)
             if name:
                 out["counterparty"] = name.group(1).strip()
-        when = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?", t)
-        if when:
-            hh = int(when.group(4)) if when.group(4) else None
-            mm = int(when.group(5)) if when.group(5) else None
-            out["event_at"] = _stamp(int(when.group(1)), int(when.group(2)), int(when.group(3)), hh, mm)
-            out["has_time"] = hh is not None
+        when = re.search(r"بتاريخ\s*(.{0,40})", t)
+        out["event_at"], out["has_time"] = _find_date(when.group(1) if when else t)
         return out
 
-    looks_like_money = re.search(
-        r"charged|debited|credited|declined|تم\s+خصم|تم\s+سداد\s+مبلغ|تحويل\s+لحظ|إيداع|ايداع", t, re.I)
-    if re.search(r"https?://|www\.", t, re.I) and not looks_like_money:
-        return _base("ad")
+    if not _MONEY_WORDS.search(t):
+        if _AD_WORDS.search(t):
+            return _base("ad")
+        if not _ANY_AMOUNT.search(t):
+            return _base("notice")
     return _base("unknown")
 
 
 # Where one message starts when several are pasted together.
 _STARTS = re.compile(
-    r"(?=Your\s+credit\s+card|Your\s+account\s+ending|تم\s+خصم\s+[A-Z]{3}|تم\s+سداد\s+مبلغ|يرجى\s+العلم)",
+    r"(?=Your\s+credit\s+card|Your\s+account\s+ending|تم\s+خصم\s+(?:مبلغ\s+)?[A-Z]{3}|تم\s+سداد\s+مبلغ"
+    r"|تم\s+[اإأ]ضافة\s+(?:قيمة\s+)?(?:ال)?معاملة|يرجى\s+العلم)",
     re.I,
 )
 
