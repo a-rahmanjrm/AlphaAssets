@@ -1924,10 +1924,30 @@ def _sms_pair(msg: dict) -> None:
                                result={"paired_with": payment["id"]})
 
 
+SMS_LIVE_SOURCES = ("shortcut", "android")   # sent by a phone as each SMS arrives
+SMS_SAME_ARRIVAL = timedelta(minutes=3)      # a phone sends an SMS within this of its arrival
+
+
+def _sms_same_arrival(same: list[dict], at: datetime) -> dict | None:
+    """A stored copy of this text that a phone received within SMS_SAME_ARRIVAL
+    of *at*: the same SMS sent again (an Android retry or catch-up, or the
+    iPhone Shortcut on the same number), not a second alert."""
+    for m in same:
+        if m["source"] not in SMS_LIVE_SOURCES:
+            continue
+        try:
+            got = datetime.strptime(m["received_at"][:19], "%Y-%m-%d %H:%M:%S")
+        except (TypeError, ValueError):
+            continue
+        if abs(got - at) <= SMS_SAME_ARRIVAL:
+            return m
+    return None
+
+
 def _sms_event_at(parsed: dict, source: str, now: datetime, hint: str = "") -> str:
     stamp = parsed.get("event_at") or ""
-    if source == "shortcut" and (not stamp or not parsed.get("has_time")):
-        # A Shortcut sends the SMS as it arrives, so its clock beats a date-only
+    if source in SMS_LIVE_SOURCES and (not stamp or not parsed.get("has_time")):
+        # A phone sends the SMS with its arrival time, which beats a date-only
         # alert (an account debit can carry a later value date).
         return now.strftime("%Y-%m-%d %H:%M")
     return stamp or hint or now.strftime("%Y-%m-%d %H:%M")
@@ -1953,15 +1973,16 @@ def _sms_is_repeat(parsed: dict) -> bool:
 
 
 def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = None,
-                nth: int = 1, date_hint: str = "") -> dict:
+                nth: int = 1, date_hint: str = "", at: datetime | None = None) -> dict:
     """Store one SMS, pair it, and apply it now if nothing needs the user.
     A paste passes how many copies of this text were stored before it
     (*copies_here*), which copy in the paste this is (*nth*), so only copies
     beyond those already here are added, and for an SMS with no date the date
-    of its neighbour in the paste (*date_hint*).
+    of its neighbour in the paste (*date_hint*). A phone that sends a message
+    late (queued offline, or a catch-up) passes the time the SMS arrived (*at*).
     Returns {"duplicate": bool, "message": the message, "applied": bool}."""
     text = (text or "").strip()[:2000]
-    now = _sms_clock()
+    now = at or _sms_clock()
     digest = bank_sms.text_hash(text)
     parsed = bank_sms.parse(text)
     same = db.find_bank_messages_by_hash(digest)
@@ -1971,6 +1992,8 @@ def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = No
             return {"duplicate": True, "message": same[min(nth, len(same)) - 1], "applied": False}
     elif same and _sms_is_repeat(parsed):
         return {"duplicate": True, "message": same[0], "applied": False}
+    elif same and at is not None and (copy := _sms_same_arrival(same, now)):
+        return {"duplicate": True, "message": copy, "applied": False}
     kind = parsed["kind"]
     account, linked = None, None
     if source == "paste" and not parsed.get("event_at") and kind not in SMS_NOTHING:
@@ -2115,6 +2138,7 @@ def api_bank_sms():
     lists = {status: [_sms_view(m, accounts) for m in db.list_bank_messages(status, limit)]
              for status, limit in (("pending", 300), ("applied", 80), ("ignored", 40))}
     token = auth.get_sms_token_info(g.user["id"], g.workspace["id"])
+    phone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "android")
     return jsonify({
         **lists,
         "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"]}
@@ -2122,6 +2146,9 @@ def api_bank_sms():
         "persons": [{"uid": p["uid"], "full_name": p["full_name"]}
                     for p in db.get_all_person_balances(False)],
         "token": dict(token) if token else None,
+        "phone_token": dict(phone) if phone else None,
+        # The Android app's catch-up sends only SMS from this time on.
+        "newest_event_at": db.newest_bank_message_event_at(),
         "ingest_url": request.host_url.rstrip("/") + url_for("api_bank_sms_ingest"),
     })
 
@@ -2283,22 +2310,48 @@ def api_bank_sms_update_subscription(msg_id):
     return jsonify({"ok": True})
 
 
+def _sms_device() -> str | None:
+    """Which phone a token request is for: "shortcut" (iPhone, the default) or "android"."""
+    data = request.get_json(silent=True) or {}
+    device = str(data.get("device") or request.args.get("device") or "shortcut")
+    return device if device in auth.SMS_DEVICES else None
+
+
 @app.route("/api/bank-sms/token", methods=["POST"])
 def api_bank_sms_token_create():
-    token = auth.create_sms_token(g.user["id"], g.workspace["id"])
-    return jsonify({"ok": True, "token": token})
+    device = _sms_device()
+    if not device:
+        return jsonify({"ok": False, "error": "Unknown device"}), 400
+    token = auth.create_sms_token(g.user["id"], g.workspace["id"], device)
+    return jsonify({"ok": True, "token": token, "device": device})
 
 
 @app.route("/api/bank-sms/token", methods=["DELETE"])
 def api_bank_sms_token_delete():
-    auth.delete_sms_token(g.user["id"], g.workspace["id"])
+    device = _sms_device()
+    if not device:
+        return jsonify({"ok": False, "error": "Unknown device"}), 400
+    auth.delete_sms_token(g.user["id"], g.workspace["id"], device)
     return jsonify({"ok": True})
+
+
+def _sms_arrival(value) -> datetime | None:
+    """A phone's arrival time (epoch ms) as server-local time, if believable:
+    not in the future and at most 60 days back. Otherwise None (use now)."""
+    try:
+        at = datetime.fromtimestamp(int(value) / 1000)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    now = _sms_clock()
+    return at.replace(microsecond=0) if now - timedelta(days=60) <= at <= now + timedelta(minutes=5) else None
 
 
 @app.route("/api/bank-sms/ingest", methods=["POST"])
 def api_bank_sms_ingest():
-    """The iPhone Shortcut posts each CIB SMS here with its token (no session).
-    Answers with a one-line summary the Shortcut can show as a notification."""
+    """The iPhone Shortcut or the Android app posts each CIB SMS here with its
+    token (no session). The Android app also sends when the SMS arrived
+    (*received_at*, epoch milliseconds), since it may send later (offline
+    queue, catch-up). Answers with a one-line summary for a notification."""
     data = request.get_json(silent=True) or {}
     header = request.headers.get("Authorization", "")
     token = header[7:].strip() if header.lower().startswith("bearer ") else ""
@@ -2314,9 +2367,11 @@ def api_bank_sms_ingest():
         text = "" if request.is_json else request.get_data(as_text=True)
     if not text.strip():
         return jsonify({"ok": False, "error": "No message text"}), 400
+    source = "android" if row["device"] == "android" else "shortcut"
+    at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
     with _sms_lock:
-        out = _ingest_sms(text, "shortcut", auto=True)
+        out = _ingest_sms(text, source, auto=True, at=at)
     msg = out["message"]
     p, r = msg["parsed"], msg["result"]
     what = p.get("merchant") or p.get("counterparty") or SMS_KIND_LABELS[msg["kind"]]

@@ -1,0 +1,240 @@
+package com.alphaassets.wfa
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Telephony
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+/**
+ * Sends CIB SMS from this phone to the server's Bank SMS intake
+ * (`/api/bank-sms/ingest`, token auth). Messages wait in a queue in the app's
+ * own storage until the server answers, so nothing is lost while offline.
+ */
+object SmsLink {
+    /** SMS senders whose messages are sent; everything else is never read. */
+    private val SENDERS = setOf("CIB")
+
+    private const val PREFS = "sms_link"
+    private const val KEY_TOKEN = "token"
+    private const val KEY_QUEUE = "queue"
+    private const val KEY_LAST_SUMMARY = "last_summary"
+    private const val KEY_TOKEN_REJECTED = "token_rejected"
+    private const val CHANNEL = "bank_sms"
+    private const val JOB_ID = 4101
+    private const val CATCH_UP_DAYS = 30L
+    private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+    private val lock = Any()
+
+    fun isBankSender(address: String?) =
+        address != null && address.trim().uppercase(Locale.ROOT) in SENDERS
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun token(context: Context): String? = prefs(context).getString(KEY_TOKEN, null)
+
+    fun setToken(context: Context, token: String?) {
+        prefs(context).edit().apply {
+            if (token.isNullOrBlank()) remove(KEY_TOKEN) else putString(KEY_TOKEN, token)
+            remove(KEY_TOKEN_REJECTED)
+            if (token.isNullOrBlank()) remove(KEY_QUEUE)
+        }.apply()
+    }
+
+    fun canReadSms(context: Context) =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+
+    /** State for the Bank SMS page, as JSON. */
+    fun state(context: Context): String = JSONObject().apply {
+        val p = prefs(context)
+        put("connected", token(context) != null)
+        put("permission", canReadSms(context))
+        put("queued", queue(context).length())
+        put("lastSummary", p.getString(KEY_LAST_SUMMARY, "") ?: "")
+        put("tokenRejected", p.getBoolean(KEY_TOKEN_REJECTED, false))
+    }.toString()
+
+    // ── queue ──
+
+    private fun queue(context: Context): JSONArray =
+        runCatching { JSONArray(prefs(context).getString(KEY_QUEUE, "[]")) }.getOrDefault(JSONArray())
+
+    private fun saveQueue(context: Context, queue: JSONArray) =
+        prefs(context).edit().putString(KEY_QUEUE, queue.toString()).commit()
+
+    /** Adds messages (text, arrival time in epoch ms) to the queue, oldest first. */
+    fun enqueue(context: Context, messages: List<Pair<String, Long>>) {
+        if (messages.isEmpty()) return
+        synchronized(lock) {
+            val q = queue(context)
+            messages.forEach { (text, at) -> q.put(JSONObject().put("text", text).put("at", at)) }
+            saveQueue(context, q)
+        }
+    }
+
+    /**
+     * Sends everything in the queue, oldest first. Stops at the first message
+     * the server can't take now; a background job tries again once there is a
+     * network. Returns how many were sent. Call it off the main thread.
+     */
+    fun flush(context: Context, notify: Boolean = true): Int = synchronized(lock) {
+        val token = token(context) ?: return 0
+        val server = ServerPrefs.get(context) ?: return 0
+        var q = queue(context)
+        var sent = 0
+        while (q.length() > 0) {
+            val item = q.getJSONObject(0)
+            when (val r = post(server, token, item.getString("text"), item.getLong("at"))) {
+                is Result.Done -> {
+                    sent++
+                    q = JSONArray().also { rest -> for (i in 1 until q.length()) rest.put(q.get(i)) }
+                    saveQueue(context, q)
+                    prefs(context).edit().putString(KEY_LAST_SUMMARY, r.summary).apply()
+                    if (notify && r.summary.isNotBlank()) notifyUser(context, r.summary)
+                }
+                Result.Rejected -> {
+                    if (!prefs(context).getBoolean(KEY_TOKEN_REJECTED, false)) {
+                        prefs(context).edit().putBoolean(KEY_TOKEN_REJECTED, true).apply()
+                        notifyUser(context, context.getString(R.string.sms_token_rejected))
+                    }
+                    break   // keep the queue: a new link sends it
+                }
+                Result.Later -> {
+                    scheduleRetry(context)
+                    break
+                }
+            }
+        }
+        sent
+    }
+
+    fun queuedCount(context: Context) = queue(context).length()
+
+    private sealed class Result {
+        data class Done(val summary: String) : Result()
+        object Rejected : Result()
+        object Later : Result()
+    }
+
+    private fun post(server: String, token: String, text: String, at: Long): Result {
+        val body = JSONObject().put("text", text).put("received_at", at).toString().toByteArray()
+        return try {
+            val conn = URL("$server/api/bank-sms/ingest").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 20_000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("Authorization", "Bearer $token")
+                conn.outputStream.use { it.write(body) }
+                val code = conn.responseCode
+                val stream = if (code < 400) conn.inputStream else conn.errorStream
+                val reply = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                when {
+                    code == 401 -> Result.Rejected
+                    code in 200..299 ->
+                        Result.Done(runCatching { JSONObject(reply).optString("summary") }.getOrDefault(""))
+                    code in 400..499 -> Result.Done("")   // the server won't ever take it (e.g. empty text): drop it
+                    else -> Result.Later
+                }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: IOException) {
+            Result.Later
+        }
+    }
+
+    private fun scheduleRetry(context: Context) {
+        val job = JobInfo.Builder(JOB_ID, ComponentName(context, SmsSendJob::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setPersisted(true)
+            .build()
+        context.getSystemService(JobScheduler::class.java).schedule(job)
+    }
+
+    // ── catch-up from the inbox ──
+
+    /**
+     * Queues the CIB messages in the inbox that came after [since] (the server's
+     * newest SMS, "YYYY-MM-DD HH:MM", local time; blank = the last 30 days),
+     * then sends them. Returns JSON {found, sent, queued} or {error}.
+     */
+    fun catchUp(context: Context, since: String): String {
+        if (token(context) == null) return JSONObject().put("error", "Tap Start first").toString()
+        if (!canReadSms(context)) return JSONObject().put("error", "Allow SMS access first").toString()
+        val floor = System.currentTimeMillis() - CATCH_UP_DAYS * DAY_MS
+        val after = runCatching {
+            // The newest stored SMS is from that minute; start at the next one.
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse(since.take(16))!!.time + 60_000
+        }.getOrNull()
+        val start = maxOf(after ?: floor, floor)
+        val found = mutableListOf<Pair<String, Long>>()
+        context.contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
+            "${Telephony.Sms.DATE} >= ?",
+            arrayOf(start.toString()),
+            "${Telephony.Sms.DATE} ASC",
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val body = c.getString(1)
+                if (isBankSender(c.getString(0)) && !body.isNullOrBlank()) found += body to c.getLong(2)
+            }
+        }
+        enqueue(context, found)
+        val sent = flush(context, notify = false)
+        return JSONObject().put("found", found.size).put("sent", sent).put("queued", queuedCount(context)).toString()
+    }
+
+    // ── notifications ──
+
+    private fun notifyUser(context: Context, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, context.getString(R.string.sms_channel), NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).setData(Uri.parse("alphaassets://bank-sms"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val note = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_sms)
+            .setContentTitle(context.getString(R.string.sms_channel))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(text.hashCode(), note) }
+    }
+}

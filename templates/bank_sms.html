@@ -6,6 +6,7 @@
 
 <div class="sms-toolbar">
   <button class="btn btn-primary" onclick="openPaste()">Paste messages</button>
+  <button class="btn btn-secondary" onclick="openPhone()" id="phoneBtn" hidden>This phone</button>
   <button class="btn btn-secondary" onclick="openShortcut()" id="shortcutBtn">iPhone Shortcut</button>
 </div>
 
@@ -60,6 +61,25 @@
     <div class="ws-actions">
       <button class="btn btn-primary" id="tokenMakeBtn" onclick="makeToken()">Make a token</button>
       <button class="btn btn-danger" id="tokenDropBtn" onclick="dropToken()" hidden>Disconnect</button>
+    </div>
+  </div>
+</div>
+
+<!-- Android app: read CIB SMS on this phone -->
+<div class="modal-overlay" id="phoneModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('phoneModal')">✕</button>
+    <div class="modal-title">Send CIB SMS from this phone</div>
+    <p class="small muted" id="phoneStatus" style="margin-bottom:12px"></p>
+    <ul class="sms-steps" style="padding-left:18px">
+      <li>The app reads only messages from <b>CIB</b> and sends each one here as it arrives, with the time it came in.</li>
+      <li>With no connection it keeps them and sends them later. Keep <b>Tailscale</b> on (Always-on VPN).</li>
+      <li>On Realme and other phones that close apps in the background, set AlphaAssets' battery use to <b>Allow background activity</b>.</li>
+    </ul>
+    <div class="ws-actions">
+      <button class="btn btn-primary" id="phoneConnectBtn" onclick="connectPhone()">Start</button>
+      <button class="btn btn-secondary" id="phoneCatchBtn" onclick="phoneCatchUp()" hidden>Send missed messages</button>
+      <button class="btn btn-danger" id="phoneStopBtn" onclick="stopPhone()" hidden>Stop</button>
     </div>
   </div>
 </div>
@@ -253,7 +273,7 @@ function messageCard(m) {
   }
   return `<div class="card sms-card" id="msg-${m.id}">
     <div class="sms-head"><span class="pill ${KIND_PILL[m.kind] || "pill-blue"}">${esc(m.kind_label)}</span>
-      <span class="small muted">${when(m.event_at)}${m.source === "shortcut" ? " · Shortcut" : ""}</span></div>
+      <span class="small muted">${when(m.event_at)}${SOURCE_TAG[m.source] || ""}</span></div>
     <div class="sms-main"><div class="sms-title" dir="auto">${esc(m.title)}</div>${signedAmount(m)}</div>
     ${sub ? `<div class="list-item-sub">${sub}</div>` : ""}
     ${body}
@@ -386,6 +406,96 @@ async function submitPaste() {
   smsTab = res.waiting ? "pending" : res.applied ? "applied" : smsTab;
   load();
 }
+
+const SOURCE_TAG = { shortcut: " · Shortcut", android: " · Android" };
+
+// ── This phone (Android app) ──
+const phoneApp = window.AlphaAssetsApp && typeof AlphaAssetsApp.smsState === "function" ? AlphaAssetsApp : null;
+let phoneBusy = false;
+
+function phoneState() {
+  try { return JSON.parse(phoneApp.smsState()); } catch { return {}; }
+}
+
+function renderPhone() {
+  const st = phoneState(), t = smsData.phone_token;
+  const on = !!(t && st.connected);
+  const bits = [];
+  if (!on) bits.push(t ? "Another phone or an old install holds the link. Tap Start to link this phone." : "Tap Start and allow SMS access. Only CIB's messages are read.");
+  else {
+    bits.push(st.permission ? "On: CIB messages on this phone come here by themselves." : "SMS access is off. Tap Start to allow it.");
+    if (t.last_used_at) bits.push(`Last message ${when(t.last_used_at.slice(0, 16))}.`);
+    if (st.queued) bits.push(`${st.queued} waiting for a connection.`);
+    if (st.lastSummary) bits.push(`Last: ${st.lastSummary}`);
+  }
+  document.getElementById("phoneStatus").textContent = bits.join(" ");
+  const ready = on && st.permission;
+  document.getElementById("phoneConnectBtn").hidden = ready;
+  document.getElementById("phoneConnectBtn").textContent = on ? "Allow SMS access" : "Start";
+  document.getElementById("phoneCatchBtn").hidden = !ready;
+  document.getElementById("phoneCatchBtn").disabled = phoneBusy;
+  document.getElementById("phoneCatchBtn").textContent = phoneBusy ? "Sending…" : "Send missed messages";
+  document.getElementById("phoneStopBtn").hidden = !t && !st.connected;
+}
+
+function openPhone() {
+  renderPhone();
+  openModal("phoneModal");
+}
+
+async function connectPhone() {
+  if (!(smsData.phone_token && phoneState().connected)) {
+    const res = await call("/api/bank-sms/token", "POST", { device: "android" });
+    if (!res) return;
+    phoneApp.connectSms(res.token);
+    await load();
+  } else {
+    phoneApp.connectSms("");          // keep the token, ask for SMS access again
+  }
+  renderPhone();
+}
+
+// The app calls this after the SMS permission prompt or when its queue changes.
+window.onPhoneSms = () => { if (phoneApp) renderPhone(); };
+
+async function phoneCatchUp() {
+  const since = smsData.newest_event_at;
+  const ask = since
+    ? `Send the CIB messages on this phone from after ${when(since)}?\nOlder ones are already here. Anything older than an account's balance check counts as already in it.`
+    : "Send the CIB messages on this phone from the last 30 days?\nAnything older than an account's balance check counts as already in it.";
+  if (!await confirmAction(ask, { confirmText: "Send" })) return;
+  phoneBusy = true;
+  renderPhone();
+  phoneApp.catchUp(since || "");
+}
+
+// The app calls this when a catch-up is done.
+window.onPhoneSmsCatchUp = async (json) => {
+  phoneBusy = false;
+  let r = {};
+  try { r = JSON.parse(json); } catch {}
+  if (r.error) toast(r.error, true);
+  else {
+    const bits = [];
+    if (r.found !== undefined) bits.push(`${r.found} found`);
+    if (r.sent) bits.push(`${r.sent} sent`);
+    if (r.queued) bits.push(`${r.queued} waiting for a connection`);
+    toast(bits.join(", ") || "Nothing new");
+  }
+  await load();
+  renderPhone();
+};
+
+async function stopPhone() {
+  if (!await confirmAction("Stop sending CIB SMS from this phone?\nIts link stops working. Messages already here stay.", { confirmText: "Stop", danger: true })) return;
+  if (await call("/api/bank-sms/token?device=android", "DELETE")) {
+    phoneApp.disconnectSms();
+    await load();
+    renderPhone();
+  }
+}
+
+if (phoneApp) document.getElementById("phoneBtn").hidden = false;
 
 // ── Shortcut ──
 function renderShortcut() {

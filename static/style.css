@@ -970,6 +970,7 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
 .top-bar .export-btn svg { width: 18px !important; height: 18px !important; }
 .dashboard-body .top-bar .export-btn { width: 38px; min-width: 38px; min-height: 38px; border-radius: 12px; }
 .btn { border-radius: 14px; font-family: var(--app-font); font-weight: 700; }
+.btn[hidden] { display: none; }
 .btn-primary,
 .btn-success,
 .btn-danger { font-weight: 800; }

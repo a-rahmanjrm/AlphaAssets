@@ -2438,6 +2438,12 @@ class DatabaseManager:
                              (text_hash,), fetch="all")
         return [self._bank_message_dict(r) for r in rows]
 
+    def newest_bank_message_event_at(self) -> str:
+        """When the newest stored SMS happened ("" if none): the Android app's
+        catch-up sends only messages from then on."""
+        row = self._execute("SELECT MAX(event_at) AS t FROM bank_messages", fetch="one")
+        return (row["t"] if row else None) or ""
+
     def list_bank_messages(self, status: str, limit: int = 200) -> list[dict]:
         """Messages with *status*, newest event first."""
         rows = self._execute(

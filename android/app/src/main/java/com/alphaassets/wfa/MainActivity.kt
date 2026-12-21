@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.text.TextUtils
 import android.view.View
 import android.webkit.CookieManager
@@ -32,6 +33,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.isVisible
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import org.json.JSONObject
 
 /** Full-screen WebView showing the AlphaAssets web app served by the user's Flask server. */
 class MainActivity : AppCompatActivity() {
@@ -102,9 +104,46 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
+        if (openedFromSmsNote(intent)) {
+            web.loadUrl("$server/bank-sms")
+        } else if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(homeUrl())
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (::web.isInitialized && openedFromSmsNote(intent)) web.loadUrl("$server/bank-sms")
+    }
+
+    /** A Bank SMS notification was tapped. */
+    private fun openedFromSmsNote(intent: Intent?) =
+        intent?.data?.let { it.scheme == "alphaassets" && it.host == "bank-sms" } == true
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != SMS_PERMISSION_REQUEST) return
+        if (!SmsLink.canReadSms(this) &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.RECEIVE_SMS)
+        ) {
+            // Denied for good: Android won't ask again, so open the app's settings.
+            Toast.makeText(this, R.string.sms_permission_settings, Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+        tellPage()
+    }
+
+    private fun askSmsPermission() {
+        val wanted = mutableListOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+        if (Build.VERSION.SDK_INT >= 33) wanted += Manifest.permission.POST_NOTIFICATIONS
+        val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) tellPage() else ActivityCompat.requestPermissions(this, missing.toTypedArray(), SMS_PERMISSION_REQUEST)
+    }
+
+    /** Lets the Bank SMS page redraw its "This phone" panel. */
+    private fun tellPage() {
+        if (::web.isInitialized && !isDestroyed) web.evaluateJavascript("window.onPhoneSms && window.onPhoneSms()", null)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -115,6 +154,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::web.isInitialized) web.onResume()
+        if (SmsLink.queuedCount(this) > 0) {
+            val app = applicationContext
+            Thread { SmsLink.flush(app); runOnUiThread { tellPage() } }.start()
+        }
     }
 
     override fun onPause() {
@@ -222,9 +265,43 @@ class MainActivity : AppCompatActivity() {
             modalOpen = isModalOpen
             runOnUiThread { if (!isDestroyed) applyThemeColor(themeColor) }
         }
+
+        // ── Bank SMS: the "This phone" panel on the Bank SMS page ──
+
+        @JavascriptInterface
+        fun smsState(): String = SmsLink.state(applicationContext)
+
+        /** Stores the page's new token (blank keeps the current one) and asks for SMS access. */
+        @JavascriptInterface
+        fun connectSms(token: String) {
+            if (token.isNotBlank()) SmsLink.setToken(applicationContext, token)
+            runOnUiThread { if (!isDestroyed) askSmsPermission() }
+        }
+
+        @JavascriptInterface
+        fun disconnectSms() {
+            SmsLink.setToken(applicationContext, null)
+        }
+
+        /** Sends the inbox's CIB SMS from after [since]; answers through onPhoneSmsCatchUp. */
+        @JavascriptInterface
+        fun catchUp(since: String) {
+            val app = applicationContext
+            Thread {
+                val result = runCatching { SmsLink.catchUp(app, since) }
+                    .getOrElse { JSONObject().put("error", it.message ?: "Could not read messages").toString() }
+                runOnUiThread {
+                    if (!isDestroyed) web.evaluateJavascript(
+                        "window.onPhoneSmsCatchUp && window.onPhoneSmsCatchUp(${JSONObject.quote(result)})", null
+                    )
+                }
+            }.start()
+        }
     }
 
     private companion object {
+        const val SMS_PERMISSION_REQUEST = 7
+
         /** Reports theme-color (changed live on the Account page) and modal state to [PageBridge]. */
         const val PAGE_HOOK_JS = """
             (function () {

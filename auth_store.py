@@ -100,8 +100,8 @@ class AuthStore:
         # Life plan (backup and savings waterfall): opt-in per person, off by default.
         if "life_plan" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN life_plan INTEGER NOT NULL DEFAULT 0")
-        # Bank SMS tokens: the iPhone Shortcut sends each CIB SMS with one of these.
-        # One per person and database; only a hash is stored.
+        # Bank SMS tokens: the iPhone Shortcut or the Android app sends each CIB SMS
+        # with one of these. One per person, database and device; only a hash is stored.
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sms_tokens (
@@ -114,6 +114,11 @@ class AuthStore:
             )
             """
         )
+        # One token per device kind ("shortcut" = iPhone, "android" = the Android app),
+        # so connecting one phone doesn't cut off the other.
+        token_cols = {row["name"] for row in conn.execute("PRAGMA table_info(sms_tokens)").fetchall()}
+        if "device" not in token_cols:
+            conn.execute("ALTER TABLE sms_tokens ADD COLUMN device TEXT NOT NULL DEFAULT 'shortcut'")
         conn.commit()
 
     def seed_admin(self, main_db_file: str) -> None:
@@ -336,34 +341,39 @@ class AuthStore:
         )
 
     # ------------------------------------------------------------------
-    # Bank SMS tokens (iPhone Shortcut)
+    # Bank SMS tokens (iPhone Shortcut, Android app)
     # ------------------------------------------------------------------
 
     @staticmethod
     def _token_hash(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    def create_sms_token(self, user_id: int, workspace_id: int) -> str:
-        """Make a new token for this person and database, replacing any old one.
-        The token itself is returned once and never stored."""
+    SMS_DEVICES = ("shortcut", "android")
+
+    def create_sms_token(self, user_id: int, workspace_id: int, device: str = "shortcut") -> str:
+        """Make a new token for this person, database and device kind, replacing
+        any old one of that kind. The token itself is returned once and never stored."""
         token = secrets.token_urlsafe(32)
-        self.delete_sms_token(user_id, workspace_id)
+        self.delete_sms_token(user_id, workspace_id, device)
         self._execute(
-            "INSERT INTO sms_tokens (user_id, workspace_id, token_hash) VALUES (?, ?, ?)",
-            (user_id, workspace_id, self._token_hash(token)),
+            "INSERT INTO sms_tokens (user_id, workspace_id, token_hash, device) VALUES (?, ?, ?, ?)",
+            (user_id, workspace_id, self._token_hash(token), device),
         )
         return token
 
-    def get_sms_token_info(self, user_id: int, workspace_id: int) -> sqlite3.Row | None:
+    def get_sms_token_info(self, user_id: int, workspace_id: int,
+                           device: str = "shortcut") -> sqlite3.Row | None:
         return self._execute(
-            "SELECT created_at, last_used_at FROM sms_tokens WHERE user_id = ? AND workspace_id = ?",
-            (user_id, workspace_id),
+            "SELECT created_at, last_used_at FROM sms_tokens"
+            " WHERE user_id = ? AND workspace_id = ? AND device = ?",
+            (user_id, workspace_id, device),
             fetch="one",
         )
 
-    def delete_sms_token(self, user_id: int, workspace_id: int) -> None:
+    def delete_sms_token(self, user_id: int, workspace_id: int, device: str = "shortcut") -> None:
         self._execute(
-            "DELETE FROM sms_tokens WHERE user_id = ? AND workspace_id = ?", (user_id, workspace_id)
+            "DELETE FROM sms_tokens WHERE user_id = ? AND workspace_id = ? AND device = ?",
+            (user_id, workspace_id, device),
         )
 
     def use_sms_token(self, token: str) -> sqlite3.Row | None:
