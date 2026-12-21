@@ -270,6 +270,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 There are no lint, build or migrate commands for the web app: schema migrations run automatically when a DB is opened.
 
 ## 11. Known Issues & Gotchas
+- **Server file ownership:** the service runs as `dietpi` (`/opt/AlphaAssets`, systemd unit `alphaassets`). Files copied in as root must be `chown`ed to `dietpi`, or opening the DB fails with HTTP 500.
 - **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
 - **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
 - **Shared with the desktop app:** `../main.py` uses its own older `../db_manager.py` (July) on the same `finance.db`. WFA's migrations add tables and columns the desktop app doesn't know about. Avoid both apps writing at the same time, and keep the primary-account keys and `cc_limit` intact.
@@ -291,11 +292,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 ## 12. Session Log (newest first)
 ### 2026-12-22: New user got HTTP 500 on every action, including "Start fresh database"
 - **Request:** On the server, a newly added user couldn't start a new database or use their current one (HTTP 500).
-- **Cause (likely, not confirmed):** every request opens the active workspace DB in `before_request`, so one DB that won't open breaks everything, starting a new database included. The local `auth.db` stores Windows paths (`C:\\ARahman\\...`); a copy on the Linux server can't open those. The server logs couldn't be read: no SSH key on this PC.
+- **Cause (confirmed in the server log):** on the server, `/opt/AlphaAssets/workspaces/` and its files belonged to `root`, but the service runs as `dietpi`, so creating a database there failed with `sqlite3.OperationalError: unable to open database file`. Every request opens the active workspace DB in `before_request`, so one DB that won't open breaks every page. Fixed on the server with `chown -R dietpi:dietpi /opt/AlphaAssets/workspaces`. The code changes guard against the next failure of this kind (paths copied from Windows are also remapped).
 - **Changed:** `app.py`: `_relocate_workspace_files()` at startup (prints each rewrite), `before_request` lets the account paths through when the DB fails to open, `handle_unexpected_error()` (traceback in the log, JSON error with the cause for `/api/`, which the toast shows). `auth_store.py`: `list_all_workspaces()`, `set_workspace_file()`.
 - **Tested:** fresh sandbox, test client: a broken DB now gives `/account` 200, `/api/workspaces` 200, POST new database 200 and then the dashboard 200; `/api/dashboard` on the broken DB returns the readable cause. Linux- and Windows-style foreign paths are remapped to the sandbox files. Local live paths exist, so nothing changes here.
 - **Commit:** this commit.
-- **Open TODOs:** deploy on the server (SSH was refused). If it still fails, the toast now shows the real error; check the startup log for `[WFA] Workspace ...` lines.
+- **Open TODOs:** `seif.magdy` (user 4) has no database; the old `81438266….db` in `workspaces/` isn't linked to any workspace (probably their earlier data). Ask the user before linking it.
 
 ### 2026-12-22: Android app reads CIB SMS itself
 - **Request:** The user asked whether the APK was ready and whether the SMS automation works on Android (it didn't: only the iPhone Shortcut sent SMS). They chose to build an SMS receiver into the APK. Their Realme gets CIB alerts from the sender `CIB` (checked over adb, sender column only).
