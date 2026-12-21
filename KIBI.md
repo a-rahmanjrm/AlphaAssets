@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-22   **Last synced commit:** the 2026-12-22 Android SMS receiver commit on `main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
+**Last updated:** 2026-12-22   **Last synced commit:** the 2026-12-22 workspace-path fix commit on `main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for one main user (the admin), with optional extra users. Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
@@ -41,7 +41,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - Pages are thin: a route renders a template, and the template's JS fetches `/api/...` JSON through `api()` or `call()` in `static/app.js`.
 - Every finance endpoint acts on `g.workspace` (the user's active database). Without a session the API returns `401`. With no workspace it returns `409`, which redirects to `/account`.
 - `DatabaseManager` instances are cached per DB file in `_db_managers`. A new file is created and migrated the first time it is opened.
-- **Data directory** = the parent of `WFA/` (`DATA_DIR` in `app.py`). `auth.db` stores **absolute** paths to workspace files.
+- **Data directory** = the parent of `WFA/` (`DATA_DIR` in `app.py`). `auth.db` stores **absolute** paths to workspace files. At startup `_relocate_workspace_files()` rewrites any path whose folder doesn't exist on this machine (data copied from Windows to the Linux server) to the same file name in `DATA_DIR`/`workspaces/`.
 - Config: env var `WFA_SECRET_KEY` (otherwise `../.wfa_secret_key` is created). `WFA_ADMIN_USER` / `WFA_ADMIN_PASSWORD` are read only on a brand-new install (empty `users` table) to create the first admin; without a password a random one is printed to the console. There are no other env vars. Port and host are hard-coded in `app.py` (`app.run(host="0.0.0.0", port=5050, debug=False)`).
 - Settings live as key/value rows in `app_settings`, one set per workspace. Keys include `pay_day`, `cash_denominations`, `cash_verified_at`, `debts_verified_at`, `monthly_donation_target`, `donation_*`, `last_paycheck_amount`, `budget_cycle_period`, `budget_last_paycheck_date`, `budget_auto_reset_day`, `cc_limit` (primary card, used by the desktop app), `cc_autobill_ran_on`, `cc_hold_state`, `sms_people` (bank SMS sender name → person uid), `marriage_*`, `next_month_expected_income`, and the Life plan keys in `LIFE_DEFAULTS`. The Life plan on/off switch is **not** a workspace setting: it is per user in `auth.db` (`users.life_plan`).
 
@@ -50,7 +50,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 
 | If the task involves… | Open these | Notes |
 |---|---|---|
-| Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", "auth hooks", `load_user_and_workspace()` | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
+| Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
 | Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
 | **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
 | Dashboard (money map, balance edits, add paycheck sheet) | `templates/dashboard.html`, `templates/_paycheck_split.html`; `app.py` "JSON API – DASHBOARD" | |
@@ -270,6 +270,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 There are no lint, build or migrate commands for the web app: schema migrations run automatically when a DB is opened.
 
 ## 11. Known Issues & Gotchas
+- **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
 - **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
 - **Shared with the desktop app:** `../main.py` uses its own older `../db_manager.py` (July) on the same `finance.db`. WFA's migrations add tables and columns the desktop app doesn't know about. Avoid both apps writing at the same time, and keep the primary-account keys and `cc_limit` intact.
 - **Templates cached:** with `debug=False` a running server serves stale templates. Restart it after template edits.
@@ -288,6 +289,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-22: New user got HTTP 500 on every action, including "Start fresh database"
+- **Request:** On the server, a newly added user couldn't start a new database or use their current one (HTTP 500).
+- **Cause (likely, not confirmed):** every request opens the active workspace DB in `before_request`, so one DB that won't open breaks everything, starting a new database included. The local `auth.db` stores Windows paths (`C:\\ARahman\\...`); a copy on the Linux server can't open those. The server logs couldn't be read: no SSH key on this PC.
+- **Changed:** `app.py`: `_relocate_workspace_files()` at startup (prints each rewrite), `before_request` lets the account paths through when the DB fails to open, `handle_unexpected_error()` (traceback in the log, JSON error with the cause for `/api/`, which the toast shows). `auth_store.py`: `list_all_workspaces()`, `set_workspace_file()`.
+- **Tested:** fresh sandbox, test client: a broken DB now gives `/account` 200, `/api/workspaces` 200, POST new database 200 and then the dashboard 200; `/api/dashboard` on the broken DB returns the readable cause. Linux- and Windows-style foreign paths are remapped to the sandbox files. Local live paths exist, so nothing changes here.
+- **Commit:** this commit.
+- **Open TODOs:** deploy on the server (SSH was refused). If it still fails, the toast now shows the real error; check the startup log for `[WFA] Workspace ...` lines.
+
 ### 2026-12-22: Android app reads CIB SMS itself
 - **Request:** The user asked whether the APK was ready and whether the SMS automation works on Android (it didn't: only the iPhone Shortcut sent SMS). They chose to build an SMS receiver into the APK. Their Realme gets CIB alerts from the sender `CIB` (checked over adb, sender column only).
 - **Changed:** Android: `SmsLink.kt`, `SmsReceiver.kt`, `SmsSendJob.kt` (new), `MainActivity.kt` (bridge methods, permission prompt, a notification tap opens Bank SMS, queue flush on resume), manifest (`RECEIVE_SMS`, `READ_SMS`, `POST_NOTIFICATIONS`, receiver, job service), strings, `ic_stat_sms`, version 1.1 (code 2). Server: `auth_store.py` (`sms_tokens.device`, token methods take `device`), `app.py` (`SMS_LIVE_SOURCES`, `_sms_same_arrival`, `_sms_arrival`, `_ingest_sms(at=)`, source `android`, token endpoints take `device`, list adds `phone_token`/`newest_event_at`), `db_manager.py` (`newest_bank_message_event_at()`), `templates/bank_sms.html` ("This phone" panel, shown only inside the app; "· Android" tag), `static/style.css` (`.btn[hidden]`, which also fixes the Shortcut panel's Disconnect button always showing), `base.html` cache-buster.

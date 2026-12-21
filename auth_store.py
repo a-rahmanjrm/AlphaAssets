@@ -257,6 +257,12 @@ class AuthStore:
             "SELECT * FROM workspaces WHERE id = ?", (workspace_id,), fetch="one"
         )
 
+    def list_all_workspaces(self) -> list[sqlite3.Row]:
+        return self._execute("SELECT id, db_file FROM workspaces", fetch="all")
+
+    def set_workspace_file(self, workspace_id: int, db_file: str) -> None:
+        self._execute("UPDATE workspaces SET db_file = ? WHERE id = ?", (db_file, workspace_id))
+
     def get_workspace_by_file(self, db_file: str) -> sqlite3.Row | None:
         return self._execute(
             "SELECT * FROM workspaces WHERE db_file = ?", (db_file,), fetch="one"

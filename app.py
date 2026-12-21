@@ -7,7 +7,9 @@ Runs on port 5050.  Uses the same finance.db as the desktop app.
 import calendar
 import json
 import math
+import ntpath
 import os
+import traceback
 import re
 import secrets
 import shutil
@@ -64,6 +66,34 @@ app.secret_key = _load_secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
 
 auth = AuthStore(AUTH_DB_PATH)
+
+
+def _relocate_workspace_files() -> None:
+    """Point workspace paths at this machine's data folder when they don't fit it.
+
+    auth.db stores absolute paths, so data copied from another machine (e.g. from
+    Windows to the Linux server) still names the old folder, and opening it fails
+    with HTTP 500 on every request. A path whose folder doesn't exist here is
+    rewritten to the same file name in DATA_DIR (finance.db) or WORKSPACES_DIR.
+    """
+    for ws in auth.list_all_workspaces():
+        stored = ws["db_file"]
+        # A Windows path isn't absolute on Linux ("C:\..." has no "/" for dirname).
+        if os.path.exists(stored) or (os.path.isabs(stored) and os.path.isdir(os.path.dirname(stored))):
+            continue
+        name = ntpath.basename(stored)   # splits on both "\" and "/"
+        target = DB_PATH if name == os.path.basename(DB_PATH) else os.path.join(WORKSPACES_DIR, name)
+        if auth.get_workspace_by_file(target):
+            print(f"[WFA] Workspace {ws['id']}: {stored!r} doesn't exist here and "
+                  f"{target!r} belongs to another workspace; left as is.", flush=True)
+            continue
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        note = "" if os.path.exists(target) else " (file not found: a new empty database will be created)"
+        print(f"[WFA] Workspace {ws['id']}: {stored!r} -> {target!r}{note}", flush=True)
+        auth.set_workspace_file(ws["id"], target)
+
+
+_relocate_workspace_files()
 auth.seed_admin(DB_PATH)
 
 # One DatabaseManager per workspace file, created on first use.
@@ -131,8 +161,30 @@ def load_user_and_workspace():
             return jsonify({"ok": False, "error": "no_workspace"}), 409
         return redirect(url_for("account"))
     if g.workspace is not None:
-        _auto_bill_cards()
+        try:
+            _auto_bill_cards()   # opens the workspace database
+        except Exception:
+            # A database that won't open must not lock the user out of the account
+            # page, where they can switch to another database or start a new one.
+            if not request.path.startswith(NO_WORKSPACE_PATHS):
+                raise
+            app.logger.exception("Workspace %s (%s) failed to open",
+                                 g.workspace["id"], g.workspace["db_file"])
     return None
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(error):
+    """Log the traceback; API callers get JSON with the cause instead of a bare 500 page."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(error, HTTPException):
+        return error
+    app.logger.error("Unhandled error on %s %s\n%s", request.method, request.path,
+                     "".join(traceback.format_exception(error)))
+    message = f"Server error: {type(error).__name__}: {error}"
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": message}), 500
+    return message, 500
 
 
 # ── automatic CC installment billing ─────────────────────────────────────────
