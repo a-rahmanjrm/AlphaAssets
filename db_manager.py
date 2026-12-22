@@ -7,12 +7,15 @@ Handles all SQLite interactions: schema initialization and CRUD operations.
 
 import calendar
 import json
+import math
 import sqlite3
 import threading
 import uuid
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import categories
 import features
 from features import spending as ledger
 from marriage_template import MARRIAGE_TEMPLATE
@@ -115,10 +118,9 @@ def cc_last_statement_period(start_date: str, months: int, cutoff_day: int = 0) 
     The bank bills month 1 on the statement the purchase is on, then one month
     per statement.
     """
-    period = cc_statement_period(start_date, cutoff_day)
-    for _ in range(months - 1):
-        period = next_period(period)
-    return period
+    y, m = (int(part) for part in cc_statement_period(start_date, cutoff_day).split("-"))
+    index = y * 12 + (m - 1) + max(months - 1, 0)
+    return f"{index // 12:04d}-{index % 12 + 1:02d}"
 
 
 def cc_last_statement_date(start_date: str, months: int, cutoff_day: int = 0) -> str:
@@ -133,7 +135,8 @@ class DatabaseManager:
     def __init__(self, db_path: str = "finance.db"):
         self.db_path = db_path
         self._connection: sqlite3.Connection | None = None
-        self._lock = threading.Lock()   # the connection is shared by Flask's request threads
+        self._lock = threading.RLock()   # the connection is shared by Flask's request threads
+        self._transaction_depth = 0
         self._initialize_schema()
         features.migrate_all(self._get_connection())
         self._get_connection().commit()
@@ -142,6 +145,26 @@ class DatabaseManager:
     # ------------------------------------------------------------------
     # Connection helpers
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _marriage_plan_used(conn: sqlite3.Connection) -> bool:
+        """True if anyone changed the marriage planner from its ready-made list."""
+        if conn.execute(
+            "SELECT 1 FROM app_settings WHERE key LIKE 'marriage\\_%' ESCAPE '\\'"
+            " AND key != 'marriage_plan' AND TRIM(value) NOT IN ('', '0', '0.0') LIMIT 1"
+        ).fetchone():
+            return True
+        if any(conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+               for table in ("marriage_contributions", "marriage_monthly_savings")):
+            return True
+        rows = conn.execute(
+            "SELECT category, room, name, estimate, actual, planned_month, is_purchased"
+            " FROM marriage_purchases"
+        ).fetchall()
+        if any(r["estimate"] or r["actual"] or r["planned_month"] or r["is_purchased"] for r in rows):
+            return True
+        return sorted((r["category"], r["room"], r["name"]) for r in rows) != sorted(
+            tuple(entry) for entry in MARRIAGE_TEMPLATE)
 
     def _get_connection(self) -> sqlite3.Connection:
         """Return a thread-local connection with row factory enabled."""
@@ -160,13 +183,37 @@ class DatabaseManager:
         """
         with self._lock:
             conn = self._get_connection()
-            cursor = conn.execute(sql, params)
-            conn.commit()
+            if self._transaction_depth:
+                cursor = conn.execute(sql, params)   # transaction() commits or undoes it
+            else:
+                try:
+                    cursor = conn.execute(sql, params)
+                except Exception:
+                    conn.rollback()   # a refused write must not leave the file locked
+                    raise
+                conn.commit()
             if fetch == "one":
                 return cursor.fetchone()
             if fetch == "all":
                 return cursor.fetchall()
             return cursor.lastrowid
+
+    @contextmanager
+    def transaction(self):
+        """All the writes inside happen, or none do. Other threads wait meanwhile, so
+        keep it short: no network or model calls inside. Can be nested."""
+        with self._lock:
+            self._transaction_depth += 1
+            try:
+                yield self
+            except BaseException:
+                self._transaction_depth -= 1
+                if not self._transaction_depth:
+                    self._get_connection().rollback()
+                raise
+            self._transaction_depth -= 1
+            if not self._transaction_depth:
+                self._get_connection().commit()
 
     def close(self) -> None:
         """Close the database connection."""
@@ -192,6 +239,7 @@ class DatabaseManager:
         old_balances_exists = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='balances'"
         ).fetchone() is not None
+        is_new_database = not old_balances_exists
 
         conn.execute("PRAGMA foreign_keys = OFF")
         conn.execute(
@@ -510,6 +558,27 @@ class DatabaseManager:
                 conn.execute(
                     f"ALTER TABLE budget_items ADD COLUMN {col_name} {col_def}"
                 )
+        # is_subscription: a charge on the card or bank SMS can tick this item by
+        # itself. It used to be implied by the category "Subscriptions".
+        if "is_subscription" not in existing_budget_cols:
+            conn.execute(
+                "ALTER TABLE budget_items ADD COLUMN is_subscription INTEGER NOT NULL DEFAULT 0"
+            )
+            conn.execute(
+                "UPDATE budget_items SET is_subscription = 1 WHERE category = ?",
+                (categories.SUBSCRIPTIONS,),
+            )
+        # The user's own categories; the ready-made ones are in categories.py.
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budget_categories (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+                need        TEXT    NOT NULL DEFAULT 'need' CHECK(need IN ('need', 'want', 'save')),
+                created_at  TEXT    NOT NULL DEFAULT (DATETIME('now', 'localtime'))
+            )
+            """
+        )
         conn.commit()
 
         # ── draft_transactions migration: add table to existing DBs ────────────
@@ -562,6 +631,18 @@ class DatabaseManager:
                 [(*entry, order) for order, entry in enumerate(MARRIAGE_TEMPLATE)],
             )
             conn.commit()
+
+        # Not everyone is planning a wedding: the page is opt-in per database, and
+        # stays on where the planner was already used.
+        if conn.execute("SELECT 1 FROM app_settings WHERE key = 'marriage_plan'").fetchone() is None:
+            conn.execute("INSERT INTO app_settings (key, value) VALUES ('marriage_plan', ?)",
+                         ("1" if self._marriage_plan_used(conn) else "0",))
+        # New databases give nothing from a paycheck until the user chooses a share.
+        # Older ones keep the 15% their owners have been using.
+        if is_new_database:
+            conn.execute("INSERT OR IGNORE INTO app_settings (key, value)"
+                         " VALUES ('paycheck_donation_percent', '0')")
+        conn.commit()
 
         # ── accounts: bank accounts and credit cards ───────────────────────────
         #   balance_key:  balance_type of this account's rows in balances
@@ -644,6 +725,16 @@ class DatabaseManager:
                 " COALESCE(json_extract(split_json, '$.cycle.period'), '')"
                 " WHERE status = 'applied'"
             )
+        conn.commit()
+
+        # applied_seq: the order runs were applied in, which is not always the order
+        # they were added in. Undo must go backwards through it.
+        if "applied_seq" not in run_cols:
+            conn.execute("ALTER TABLE paycheck_runs ADD COLUMN applied_seq INTEGER NOT NULL DEFAULT 0")
+            for seq, (run_id,) in enumerate(conn.execute(
+                "SELECT id FROM paycheck_runs WHERE status = 'applied' ORDER BY applied_at, id"
+            ).fetchall(), start=1):
+                conn.execute("UPDATE paycheck_runs SET applied_seq = ? WHERE id = ?", (seq, run_id))
         conn.commit()
 
         # ── next month plan: a planning copy of the budget checklist ───────────
@@ -760,6 +851,7 @@ class DatabaseManager:
     def _upsert_daily_balance(self, balance_type: str, amount: float) -> None:
         """Store *amount* as today's snapshot, keeping one row per day."""
         today = str(date.today())
+        amount = round(amount, 2)
         self._execute(
             "DELETE FROM balances WHERE balance_type = ? AND record_date = ?",
             (balance_type, today),
@@ -929,10 +1021,11 @@ class DatabaseManager:
     def get_account_balance(self, account: dict) -> float:
         """Return a bank account's latest balance, or 0.0 if none."""
         row = self.get_latest_balance(account["balance_key"])
-        return float(row["amount"]) if row else 0.0
+        return round(float(row["amount"]), 2) if row else 0.0
 
     def set_account_balance(self, account: dict, amount: float) -> None:
         """Replace the account's latest balance snapshot, creating one if needed."""
+        amount = round(amount, 2)
         row = self.get_latest_balance(account["balance_key"])
         if row:
             self.update_balance(row["id"], amount)
@@ -982,7 +1075,7 @@ class DatabaseManager:
             (card["id"], card["balance_key"] == PRIMARY_CARD_KEY),
             fetch="one",
         )
-        available = float(row["amount"]) if row and has_txns else limit
+        available = round(float(row["amount"]) if row and has_txns else limit, 2)
         used = limit - available
         raw_outstanding = max(used, 0.0)
         amount_on_hold = self.get_cc_installments_amount_on_hold(card)
@@ -1124,11 +1217,14 @@ class DatabaseManager:
         description: str = "",
         is_checked: bool = False,
         billing_day: int = 0,
+        is_subscription: bool = False,
     ) -> int:
         return self._execute(
-            "INSERT INTO budget_items (category, description, amount, is_checked, billing_day)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (category, description, amount, int(is_checked), billing_day),
+            "INSERT INTO budget_items"
+            " (category, description, amount, is_checked, billing_day, is_subscription)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (category, description, amount, int(is_checked), billing_day,
+             int(is_subscription or category == categories.SUBSCRIPTIONS)),
         )
 
     def get_all_budget_items(self) -> list[sqlite3.Row]:
@@ -1146,6 +1242,7 @@ class DatabaseManager:
         is_checked: bool | None = None,
         billing_day: int | None = None,
         paid_amount: float | None = None,
+        is_subscription: bool | None = None,
     ) -> None:
         row = self.get_budget_item(row_id)
         if row is None:
@@ -1155,7 +1252,8 @@ class DatabaseManager:
         current_paid_amount = row["paid_amount"] if "paid_amount" in row.keys() else 0.0
         
         self._execute(
-            "UPDATE budget_items SET category=?, description=?, amount=?, is_checked=?, billing_day=?, paid_amount=? WHERE id=?",
+            "UPDATE budget_items SET category=?, description=?, amount=?, is_checked=?, billing_day=?, paid_amount=?,"
+            " is_subscription=? WHERE id=?",
             (
                 category or row["category"],
                 description if description is not None else row["description"],
@@ -1163,6 +1261,8 @@ class DatabaseManager:
                 int(is_checked) if is_checked is not None else row["is_checked"],
                 billing_day if billing_day is not None else row["billing_day"],
                 paid_amount if paid_amount is not None else current_paid_amount,
+                int((category or row["category"]) == categories.SUBSCRIPTIONS
+                    or (row["is_subscription"] if is_subscription is None else is_subscription)),
                 row_id,
             ),
         )
@@ -1219,7 +1319,8 @@ class DatabaseManager:
     def get_subscription_items(self) -> list[sqlite3.Row]:
         """Return all checked subscription budget items that have a billing day set."""
         return self._execute(
-            "SELECT * FROM budget_items WHERE category = 'Subscriptions' AND is_checked = 1 AND billing_day > 0",
+            "SELECT * FROM budget_items WHERE (is_subscription = 1 OR category = 'Subscriptions')"
+            " AND is_checked = 1 AND billing_day > 0",
             fetch="all",
         )
 
@@ -1287,6 +1388,23 @@ class DatabaseManager:
             fetch="all",
         )
 
+    # ── the user's own categories ──────────────────────────────────────────
+
+    def get_own_categories(self) -> list[dict]:
+        return [dict(r) for r in self._execute(
+            "SELECT id, name, need FROM budget_categories ORDER BY name COLLATE NOCASE", fetch="all")]
+
+    def add_own_category(self, name: str, need: str) -> int:
+        return self._execute("INSERT INTO budget_categories (name, need) VALUES (?, ?)", (name, need))
+
+    def delete_own_category(self, category_id: int) -> None:
+        self._execute("DELETE FROM budget_categories WHERE id = ?", (category_id,))
+
+    def get_categories_in_use(self) -> list[str]:
+        """Category names found on budget and next month items."""
+        return [r["category"] for r in self._execute(
+            "SELECT category FROM budget_items UNION SELECT category FROM next_month_items", fetch="all")]
+
     def delete_budget_item(self, row_id: int) -> None:
         self._execute("DELETE FROM budget_items WHERE id = ?", (row_id,))
 
@@ -1296,7 +1414,7 @@ class DatabaseManager:
             """
             SELECT
                 COALESCE(SUM(amount), 0)                        AS total_all,
-                COALESCE(SUM(CASE WHEN is_checked=1 THEN amount ELSE paid_amount END), 0) AS total_checked
+                COALESCE(SUM(CASE WHEN is_checked=1 THEN amount ELSE MIN(paid_amount, amount) END), 0) AS total_checked
             FROM budget_items
             """,
             fetch="one",
@@ -1394,6 +1512,17 @@ class DatabaseManager:
         calendar_period = date.today().strftime("%Y-%m")
         return max(calendar_period, self.get_setting("budget_cycle_period", "") or "")
 
+    def _donation_start_id(self) -> int:
+        """The last donation of the month before. A new donation month can start on a
+        day that already has donations; those belong to the month that just closed."""
+        try:
+            return int(self.get_setting("donation_start_id", "0") or 0)
+        except ValueError:
+            return 0
+
+    def get_last_donation_id(self) -> int:
+        return self._execute("SELECT COALESCE(MAX(id), 0) AS n FROM donations", fetch="one")["n"]
+
     def get_current_period_donations_total(self) -> float:
         """Return the sum of donations since the current period start date."""
         start_date = self.get_setting("donation_start_date", "")
@@ -1401,8 +1530,9 @@ class DatabaseManager:
             today = date.today()
             start_date = f"{today.year}-{today.month:02d}-01"
         row = self._execute(
-            "SELECT COALESCE(SUM(amount), 0) AS total FROM donations WHERE donation_date >= ?",
-            (start_date,),
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM donations"
+            " WHERE donation_date >= ? AND id > ?",
+            (start_date, self._donation_start_id()),
             fetch="one",
         )
         return round(row["total"], 2) if row else 0.0
@@ -1753,7 +1883,7 @@ class DatabaseManager:
         )
         if not row:
             raise ValueError(f"Installment id={row_id} not found.")
-        if row["last_paid_month"] == period:
+        if row["last_paid_month"] >= period:
             return False   # already paid this period
         new_remaining = max(row["remaining_months"] - 1, 0)
         new_status = "settled" if new_remaining == 0 else "active"
@@ -2023,17 +2153,18 @@ class DatabaseManager:
 
     def get_this_month_installments(self) -> list[sqlite3.Row]:
         """Active installment plans paid straight from the bank whose month in the
-        current budget cycle is not paid yet.
+        current budget cycle is not paid yet. A plan past its end date still counts
+        while it has months left, and each plan counts one month however many were missed.
 
         Card plans are left out: their months are counted once, in the card's
         statement (see get_card_state's statement_owed).
         """
         return self._execute(
             "SELECT * FROM installments"
-            " WHERE status = 'active' AND end_date >= ? AND remaining_months > 0"
+            " WHERE status = 'active' AND remaining_months > 0"
             "   AND last_paid_month < ? AND is_cc_installment = 0"
             " ORDER BY id",
-            (str(date.today()), self.get_budget_period()),
+            (self.get_budget_period(),),
             fetch="all",
         )
 
@@ -2102,7 +2233,8 @@ class DatabaseManager:
 
     def get_latest_applied_paycheck_run(self) -> dict | None:
         row = self._execute(
-            "SELECT * FROM paycheck_runs WHERE status = 'applied' ORDER BY id DESC LIMIT 1",
+            "SELECT * FROM paycheck_runs WHERE status = 'applied'"
+            " ORDER BY applied_seq DESC, id DESC LIMIT 1",
             fetch="one",
         )
         return self._paycheck_run_dict(row) if row else None
@@ -2146,7 +2278,9 @@ class DatabaseManager:
     ) -> None:
         self._execute(
             "UPDATE paycheck_runs SET status = 'applied', paycheck_amount = ?, disc_after = ?,"
-            " after_json = ?, split_json = ?, applied_at = ?, cycle_period = ? WHERE id = ?",
+            " after_json = ?, split_json = ?, applied_at = ?, cycle_period = ?,"
+            " applied_seq = (SELECT COALESCE(MAX(applied_seq), 0) + 1 FROM paycheck_runs)"
+            " WHERE id = ?",
             (paycheck_amount, disc_after, json.dumps(after), json.dumps(split),
              datetime.now().strftime("%Y-%m-%d %H:%M:%S"), cycle_period, run_id),
         )
@@ -2276,7 +2410,9 @@ class DatabaseManager:
             raw_cash = self.get_setting("cash_denominations", "")
             counts_map = json.loads(raw_cash) if raw_cash else {}
             cash_balance = sum(float(k) * int(v) for k, v in counts_map.items())
-        except (json.JSONDecodeError, TypeError, ValueError):
+            if not math.isfinite(cash_balance):
+                raise ValueError("not a finite amount")
+        except (json.JSONDecodeError, AttributeError, OverflowError, TypeError, ValueError):
             cash_balance = 0.0
 
         # 3. Card statements: each card's next statement (less any credit). This is
@@ -2308,7 +2444,8 @@ class DatabaseManager:
             """
             SELECT
                 COALESCE(SUM(amount), 0)                                               AS total_all,
-                COALESCE(SUM(CASE WHEN is_checked = 1 THEN amount ELSE paid_amount END), 0)     AS total_checked
+                COALESCE(SUM(CASE WHEN is_checked = 1 THEN amount
+                                  ELSE MIN(paid_amount, amount) END), 0)                       AS total_checked
             FROM budget_items
             """,
             fetch="one",
@@ -2626,7 +2763,7 @@ class DatabaseManager:
         return [dict(r) for r in rows]
 
     # ==================================================================
-    # DRAFT TRANSACTIONS
+    # DRAFT TRANSACTIONS  (the page is gone; old rows can still be exported)
     # ==================================================================
 
     def get_draft_transactions(self) -> list[dict]:
@@ -2637,41 +2774,13 @@ class DatabaseManager:
         )
         return [dict(row) for row in rows]
 
-    def add_draft_transaction(
-        self, amount: float, description: str, entity_label: str, note: str, txn_date: str = None
-    ) -> int:
-        """Add a new draft transaction."""
-        if txn_date is None:
-            return self._execute(
-                "INSERT INTO draft_transactions (amount, description, entity_label, note) VALUES (?, ?, ?, ?)",
-                (amount, description, entity_label, note)
-            )
-        else:
-            return self._execute(
-                "INSERT INTO draft_transactions (txn_date, amount, description, entity_label, note) VALUES (?, ?, ?, ?, ?)",
-                (txn_date, amount, description, entity_label, note)
-            )
-
-    def delete_draft_transaction(self, draft_id: int) -> None:
-        """Delete a draft transaction by ID."""
-        self._execute("DELETE FROM draft_transactions WHERE id = ?", (draft_id,))
-
-    def update_draft_transaction(
-        self, draft_id: int, amount: float, description: str,
-        entity_label: str, note: str
-    ) -> None:
-        """Update an existing draft transaction."""
-        self._execute(
-            "UPDATE draft_transactions SET amount = ?, description = ?, entity_label = ?, note = ? WHERE id = ?",
-            (amount, description, entity_label, note, draft_id),
-        )
-
     # ==================================================================
     # MARRIAGE PLANNER (standalone; never feeds the dashboard)
     # ==================================================================
 
     _MARRIAGE_PURCHASE_FIELDS = ("category", "room", "name", "estimate", "actual", "planned_month")
     _MARRIAGE_CONTRIBUTION_FIELDS = ("name", "amount", "expected_month")
+    _MARRIAGE_MAX_MONTHS = 240   # forecast length: a mistyped year must not build thousands
 
     @staticmethod
     def _month_index(month: str) -> int:
@@ -2719,6 +2828,7 @@ class DatabaseManager:
         due_months = [p["planned_month"] for p in to_buy if p["planned_month"]]
         due_months += [c["expected_month"] for c in expected]
         last = max([start, last] + [self._month_index(m) for m in due_months])
+        last = min(last, start + self._MARRIAGE_MAX_MONTHS - 1)
 
         def due_in(entry_month: str, month: str) -> bool:
             # overdue entries roll into the current month

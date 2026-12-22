@@ -3,14 +3,17 @@
 {% block page_title %}Credit Cards{% endblock %}
 
 {% block top_right %}
-  <a href="/accounts" class="btn btn-secondary btn-sm">Manage Cards</a>
-  <a href="/api/export/cc" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <a href="/accounts" class="btn btn-secondary btn-sm" style="text-decoration:none">Manage</a>
 {% endblock %}
 
 {% block content %}
 
+<div class="empty" id="noCards" hidden>
+  <p>No credit card here yet.<br>Add yours to follow its limit, statement and installments.</p>
+  <a class="btn btn-primary" style="margin-top:12px;text-decoration:none" href="/accounts">Add a card</a>
+</div>
+
+<div id="cardPage" hidden>
 <div class="card-tabs" id="cardTabs"></div>
 
 <!-- Balance card -->
@@ -46,7 +49,7 @@
 <!-- Where the used limit is: owed now vs held for installments -->
 <div class="card" style="margin-top:8px">
   <div class="card-title">Used limit · <span id="ccUsed">—</span></div>
-  <div class="grid-2" style="margin-top:8px">
+  <div class="top-figures" style="margin-top:8px">
     <div>
       <div class="small muted">Outstanding</div>
       <div class="card-value red" style="font-size:20px" id="ccOutstanding">—</div>
@@ -63,37 +66,32 @@
 {% include "_card_costs.html" %}
 
 <!-- Transactions list -->
-<div class="section-title">Transactions</div>
-<div class="table-wrap">
-  <table>
-    <thead><tr>
-      <th>Date</th><th>Type</th><th class="right">Amount</th><th>Description</th><th></th>
-    </tr></thead>
-    <tbody id="txnBody"></tbody>
-  </table>
+<h2 class="section-title">Transactions</h2>
+<div class="card row-card" id="txnBody" hidden></div>
+<div class="empty" id="txnEmpty" hidden>No transactions yet.</div>
+<a class="link-btn" href="/api/export/cc" download>Download as CSV</a>
 </div>
-<div class="empty" id="txnEmpty" style="display:none">No transactions yet.</div>
 
 <!-- CC Available Balance Modal -->
 <div class="modal-overlay" id="ccBalModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('ccBalModal')">✕</button>
-    <div class="modal-title">Update CC Available Balance</div>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('ccBalModal')">✕</button>
+    <div class="modal-title">Update the available balance</div>
     <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--muted)">
       Current available: <strong id="ccBalCurrent" style="color:var(--text)">—</strong>
       &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
     </div>
     <div class="form-group">
-      <label>New Available Balance (EGP)</label>
+      <label for="ccBalAmt">New available balance (EGP)</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
     <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
     <div class="form-group">
-      <label>Description <span class="muted small">(required if changed)</span></label>
+      <label for="ccBalDesc">Description <span class="muted small">(required if changed)</span></label>
       <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
     </div>
     <div class="form-group">
-      <label>Date</label>
+      <label for="ccBalDate">Date</label>
       <input type="date" id="ccBalDate">
     </div>
     <button class="btn btn-primary btn-full" id="saveCCBal">Save</button>
@@ -103,7 +101,7 @@
 <!-- Pay statement modal -->
 <div class="modal-overlay" id="payModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('payModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('payModal')">✕</button>
     <div class="modal-title">Pay the card</div>
     <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px">
       <div class="muted" style="margin-bottom:4px">What's on your statement</div>
@@ -135,7 +133,7 @@
 <!-- Statement day modal -->
 <div class="modal-overlay" id="stmtDayModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('stmtDayModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('stmtDayModal')">✕</button>
     <div class="modal-title">Statement Day</div>
     <div class="form-group">
       <label for="stmtDay">The day your bank issues this card's statement</label>
@@ -152,11 +150,13 @@
 <script>
 let _cards = [];
 let _card = null;
-const todayISO = new Date().toISOString().slice(0, 10);
 
 async function loadCC() {
   const accounts = await api("/api/accounts");
   _cards = accounts.cards;
+  document.getElementById("noCards").hidden = !_cards.every(c => c.unused);
+  document.getElementById("cardPage").hidden = _cards.every(c => c.unused);
+  if (_cards.every(c => c.unused)) return;
   const wanted = Number(new URLSearchParams(location.search).get("card"));
   _card = _cards.find(c => c.id === (_card?.id ?? wanted)) || _cards[0];
   const txns = await api(`/api/cc/transactions?card_id=${_card.id}`);
@@ -194,22 +194,20 @@ async function loadCC() {
   document.getElementById("ccUtil").textContent = util + "%";
   const bar = document.getElementById("ccBar");
   bar.style.width = Math.min(util, 100) + "%";
-  bar.className = "progress-bar" + (util >= 90 ? " complete" : "");
+  bar.className = "progress-bar" + (util >= 90 ? " over" : "");
 
-  const body = document.getElementById("txnBody");
-  body.innerHTML = "";
-  document.getElementById("txnEmpty").style.display = txns.length ? "none" : "block";
-  txns.forEach(t => {
-    const tr = document.createElement("tr");
-    const cls = t.txn_type === "Debit" ? "red" : "green";
-    tr.innerHTML = `
-      <td>${t.txn_date}</td>
-      <td><span class="pill pill-${cls}">${t.txn_type}</span></td>
-      <td class="right" style="color:var(--${cls})">${egp(t.amount)}</td>
-      <td>${esc(t.description) || "—"}</td>
-      <td><button class="btn btn-danger btn-sm" data-id="${t.id}">Undo</button></td>`;
-    body.appendChild(tr);
-  });
+  document.getElementById("txnEmpty").hidden = txns.length > 0;
+  document.getElementById("txnBody").hidden = !txns.length;
+  document.getElementById("txnBody").innerHTML = txns.map(t => {
+    const spent = t.txn_type === "Debit";
+    return recordRow({
+      title: t.description || (spent ? "Purchase" : "Payment or refund"),
+      sub: `${shortDay(t.txn_date)} ${t.txn_date.slice(0, 4)} · ${spent ? "Spent" : "Paid back"}`,
+      amount: `${spent ? "−" : "+"}${fmtAmount(t.amount)}`,
+      tone: spent ? "bad" : "good",
+      menu: rowMenu(t.description || t.txn_type, t.id, [{ act: "undo", label: "Undo", icon: "undo" }]),
+    });
+  }).join("");
 }
 
 document.getElementById("cardTabs").addEventListener("click", (e) => {
@@ -223,7 +221,7 @@ document.getElementById("cardTabs").addEventListener("click", (e) => {
 function openCCBalModal() {
   document.getElementById("ccBalAmt").value  = "";
   document.getElementById("ccBalDesc").value = "";
-  document.getElementById("ccBalDate").value = todayISO;
+  document.getElementById("ccBalDate").value = localToday();
   document.getElementById("ccBalHint").textContent = "";
   document.getElementById("ccBalCurrent").textContent = egp(_card.available);
   document.getElementById("ccBalLimit").textContent   = egp(_card.credit_limit);
@@ -255,13 +253,14 @@ document.getElementById("saveCCBal").addEventListener("click", async () => {
     const desc = document.getElementById("ccBalDesc").value.trim();
     if (!desc) { toast("Please add a description", true); return; }
   }
-  await api("/api/dashboard/cc-balance", "POST", {
+  const saved = await call("/api/dashboard/cc-balance", "POST", {
     card_id: _card.id,
     balance,
     description: document.getElementById("ccBalDesc").value.trim(),
     date:        document.getElementById("ccBalDate").value,
   });
-  toast("CC balance updated");
+  if (!saved) return;
+  toast("Card balance updated");
   closeModal("ccBalModal");
   loadCC();
 });
@@ -294,7 +293,7 @@ async function openPayModal() {
   document.getElementById("payFrom").innerHTML =
     _banks.map(b => `<option value="${b.id}">${esc(b.name)} (${egp(b.balance)})</option>`).join("") +
     `<option value="">Already took it off my bank balance</option>`;
-  document.getElementById("payDate").value = todayISO;
+  document.getElementById("payDate").value = localToday();
   updatePayPreview();
   openModal("payModal");
 }
@@ -323,7 +322,7 @@ function updatePayPreview() {
     covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${m.period})`).join(", ")}` : "",
     bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
     left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--yellow)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
-    `<span class="muted">Your DISC balance stays the same; this money was already set aside.</span>`,
+    `<span class="muted">What you're free to spend stays the same: this money was already set aside.</span>`,
   ];
   preview.innerHTML = rows.filter(Boolean).join("<br>");
 }
@@ -348,8 +347,8 @@ document.getElementById("savePay").addEventListener("click", async () => {
   });
   if (!r) return;
   const months = r.installments.length ? ` · covered ${r.installments.map(m => `${m.product} (${m.period})`).join(", ")}` : "";
-  toast(`Paid ${egp(r.amount)}${months} · available now ${egp(r.available)}` +
-        (r.statement_left > 0 ? ` · left on the statement ${egp(r.statement_left)}` : " · statement fully paid"));
+  toast(`Paid ${egp(r.amount)}${months}` +
+        (r.statement_left > 0 ? ` · ${egp(r.statement_left)} left on the statement` : " · statement fully paid"));
   closeModal("payModal");
   loadCC();
 });
@@ -376,11 +375,10 @@ document.getElementById("saveStmtDay").addEventListener("click", async () => {
 });
 
 document.getElementById("txnBody").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-id]");
+  const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  if (!await confirmAction("Undo this transaction?", { confirmText: "Undo" })) return;
-  await api(`/api/cc/transaction/${btn.dataset.id}`, "DELETE");
-  toast("Transaction reversed");
+  if (!await confirmAction("Undo this transaction?\nThe card's available balance goes back.", { confirmText: "Undo" })) return;
+  if (await call(`/api/cc/transaction/${btn.dataset.row}`, "DELETE")) toast("Transaction undone");
   loadCC();
 });
 

@@ -205,7 +205,10 @@ def admin(wfa, clock, new_workspace):
     """The admin, signed in, on a brand-new empty workspace, Life plan off."""
     new_workspace(ADMIN[0])
     wfa.auth.set_life_plan(wfa.auth.get_user_by_name(ADMIN[0])["id"], False)
-    return Api(wfa, *ADMIN)
+    api = Api(wfa, *ADMIN)
+    # New databases give nothing; these tests follow someone who gives 15% of each paycheck.
+    api.post("/api/life/settings", {"paycheck_donation_percent": 15})
+    return api
 
 
 @pytest.fixture
@@ -261,7 +264,6 @@ def populated(admin):
     a.post("/api/marriage/settings", {"target": "2027-06", "budget": 100000, "fund_balance": 5000,
                                       "monthly_saving": 2000})
     a.post("/api/marriage/contributions", {"name": "Sample gift", "amount": 3000, "expected_month": "2027-02"})
-    a.post("/api/drafts", {"amount": 50, "description": "Draft", "entity_label": "Cash"})
     a.post("/api/bank-sms/paste", {"text": "Your credit card ending with#1111 was charged for EGP 120.00 at "
                                            "SAMPLE CAFE on 10/12/26 at 11:30. Card available limit is EGP 3229.75."})
     return a

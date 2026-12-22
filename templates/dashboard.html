@@ -21,10 +21,13 @@
 {% block content %}
 
 <div class="dashboard-content">
-  <!-- DISC: the number, the money in and out behind it, and the equation one tap away -->
-  <section class="mm-hero" id="discHero" aria-label="Discretionary balance">
+  <!-- First steps: only until a new database is set up (features/setup.py) -->
+  <section class="card setup-card" id="setupCard" data-block="setup" aria-labelledby="setupHeading" hidden></section>
+
+  <!-- Free to spend (DISC in the code): the number, the money in and out behind it, and the equation one tap away -->
+  <section class="mm-hero" id="discHero" aria-label="Free to spend" data-block="free">
     <div class="disc-heading">
-      <div class="disc-label">DISC · yours to enjoy</div>
+      <div class="disc-label">Free to spend</div>
       <span class="disc-status" id="mDiscStatus" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
         Shortfall
@@ -34,29 +37,33 @@
       <span class="disc-currency">EGP</span>
       <div class="disc-value" id="mDisc">—</div>
     </div>
+    <p class="disc-sub" id="discSub"></p>
     <div class="mm-flows" id="mmFlows"></div>
-    <button type="button" class="mm-link" id="discToggle" aria-expanded="false" aria-controls="discExplain">See the DISC equation</button>
+    <button type="button" class="mm-link" id="discToggle" aria-expanded="false" aria-controls="discExplain">See how it adds up</button>
     <div class="disc-explain" id="discExplain" aria-live="polite"></div>
   </section>
 
   <a href="/accounts" class="card card-warning" id="cardWarning" hidden></a>
 
-  <section class="dashboard-section" aria-labelledby="handHeading">
-    <h2 class="section-title" id="handHeading">On hand · tap to update</h2>
+  <section class="dashboard-section" data-block="hand" aria-labelledby="handHeading">
+    <div class="mm-section-head">
+      <h2 class="section-title" id="handHeading">On hand · tap to update</h2>
+      <button type="button" class="link-btn" id="addPaycheckBtn">+ Add paycheck</button>
+    </div>
     <div class="mm-hand" id="mmHand"></div>
   </section>
 
-  <section class="dashboard-section" aria-labelledby="cardsHeading">
+  <section class="dashboard-section" data-block="cards" aria-labelledby="cardsHeading">
     <h2 class="section-title" id="cardsHeading">Credit cards</h2>
     <div class="mm-stack" id="mmCards"></div>
   </section>
 
-  <section class="dashboard-section" aria-labelledby="cycleHeading">
+  <section class="dashboard-section" data-block="cycle" aria-labelledby="cycleHeading">
     <h2 class="section-title" id="cycleHeading">This cycle</h2>
     <div class="mm-rings" id="mmRings"></div>
   </section>
 
-  <section class="dashboard-section" aria-labelledby="plansHeading">
+  <section class="dashboard-section" data-block="installments" id="plansSection" aria-labelledby="plansHeading">
     <div class="mm-section-head">
       <h2 class="section-title" id="plansHeading">Installments</h2>
       <span id="mmPlansTotal"></span>
@@ -64,23 +71,23 @@
     <a href="/installments" class="mm-panel" id="mmPlans"></a>
   </section>
 
-  <section class="dashboard-section" aria-labelledby="goalsHeading">
+  <section class="dashboard-section" data-block="goals" aria-labelledby="goalsHeading">
     <h2 class="section-title" id="goalsHeading">Goals</h2>
     <div class="mm-goals" id="mmGoals"></div>
   </section>
 
-  <section class="dashboard-section" aria-labelledby="peopleHeading">
+  <section class="dashboard-section" data-block="people" aria-labelledby="peopleHeading">
     <h2 class="section-title" id="peopleHeading">People</h2>
     <a href="/debts" class="mm-panel" id="mmPeople"></a>
   </section>
 
-  <nav class="mm-links" id="mmLinks" aria-label="More pages"></nav>
+  <nav class="mm-links" id="mmLinks" data-block="links" aria-label="More pages"></nav>
 </div>
 
 <!-- ── PAYROLL MODAL ──────────────────────────────────────────────────────── -->
 <div class="modal-overlay" id="payrollModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('payrollModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('payrollModal')">✕</button>
     <div class="modal-title"><span id="payrollName"></span></div>
     <div class="tab-bar" id="payrollMode" role="group" aria-label="What changed">
       <button type="button" class="tab-btn active" data-mode="balance" aria-pressed="true">Update balance</button>
@@ -132,7 +139,7 @@
 <!-- ── CASH MODAL ─────────────────────────────────────────────────────────── -->
 <div class="modal-overlay" id="cashModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('cashModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('cashModal')">✕</button>
     <div class="modal-title">Update Cash Balance</div>
 
     <div id="cashAppendSection" style="margin-bottom: 15px; padding: 10px; background: var(--surface2); border-radius: 8px;">
@@ -143,7 +150,7 @@
           <label style="cursor:pointer;"><input type="radio" name="cashTxnType" value="withdraw"> Withdraw</label>
         </div>
         <div id="cashTxnAmountDiv" style="display: none; margin-bottom: 12px;">
-          <input type="number" id="cashTxnAmount" placeholder="Amount (EGP)" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
+          <input type="number" id="cashTxnAmount" aria-label="Amount of cash in EGP" placeholder="Amount (EGP)" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
         </div>
         <div id="cashTxnActions" style="display: none; gap: 10px; justify-content: space-between;">
           <button class="btn btn-sm btn-primary" id="btnAutofillCash" style="flex: 1;">Autofill Banknotes</button>
@@ -158,26 +165,44 @@
   </div>
 </div>
 
+<!-- ── PAY DAY MODAL (first steps) ─────────────────────────────────────────── -->
+<div class="modal-overlay" id="paydayModal">
+  <div class="modal">
+    <button class="modal-close" aria-label="Close" onclick="closeModal('paydayModal')">✕</button>
+    <div class="modal-title">Your pay day</div>
+    <div class="form-group">
+      <label for="payDayInput">Day of the month you're usually paid</label>
+      <input type="number" id="payDayInput" data-unit="" min="1" max="31" step="1" placeholder="e.g. 25">
+    </div>
+    <div class="form-group">
+      <label for="payGiveInput">Set aside for donation from each paycheck <span class="muted">(optional)</span></label>
+      <input type="number" id="payGiveInput" data-unit="%" min="0" max="100" step="0.5" value="0">
+      <div class="small muted field-note">Leave 0 to decide later. You can change both in {{ "Life" if life_plan else "Savings" }} → Paycheck settings.</div>
+    </div>
+    <button class="btn btn-primary btn-full" id="savePayDay">Save</button>
+  </div>
+</div>
+
 <!-- ── CC AVAILABLE BALANCE MODAL ─────────────────────────────────────────── -->
 <div class="modal-overlay" id="ccBalModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('ccBalModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('ccBalModal')">✕</button>
     <div class="modal-title">Update <span id="ccBalName"></span> Available Balance</div>
     <div style="background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--muted)">
       Current available: <strong id="ccBalCurrent" style="color:var(--text)">—</strong>
       &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
     </div>
     <div class="form-group">
-      <label>New Available Balance (EGP)</label>
+      <label for="ccBalAmt">New available balance (EGP)</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
     <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
     <div class="form-group">
-      <label>Description <span class="muted small">(required if changed)</span></label>
+      <label for="ccBalDesc">Description <span class="muted small">(required if changed)</span></label>
       <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
     </div>
     <div class="form-group">
-      <label>Date</label>
+      <label for="ccBalDate">Date</label>
       <input type="date" id="ccBalDate">
     </div>
     <button class="btn btn-primary btn-full" id="saveCCBal">Save</button>
@@ -196,13 +221,13 @@ let _cards     = [];
 let _editBank  = null;
 let _editCard  = null;
 const EDIT_ICON = `<svg viewBox="0 0 24 24"><path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg>`;
-const todayISO = new Date().toISOString().slice(0, 10);
 const dashboardAmount = (value) => egp(value).replace(/^EGP\s*/, "").replace(/^-/, "−");
 document.getElementById("dashboardDate").textContent =
   new Date().toLocaleDateString("en-EG", { weekday: "long", day: "numeric", month: "long" });
 
 // ─── Load dashboard ─────────────────────────────────────────────────────────
 let _overviewKey = "";
+let _paycheckAccount = null;
 
 async function loadDashboard() {
   try {
@@ -210,7 +235,8 @@ async function loadDashboard() {
     // Cache for the edit modals (bank, cash, card).
     _banks = d.banks;
     _cards = d.cards;
-    // It refreshes every 3 s: only redraw when something changed.
+    _paycheckAccount = d.paycheck_account_id;
+    // It refreshes by itself: only redraw when something changed.
     const key = JSON.stringify(d);
     if (key === _overviewKey) return;
     _overviewKey = key;
@@ -221,7 +247,8 @@ async function loadDashboard() {
     document.getElementById("mDiscStatus").hidden = d.disc >= 0;
     renderDiscExplain(d.disc_breakdown);
 
-    const warned = d.cards.filter(c => c.warning);
+    const cards = d.cards.filter(c => !c.unused);
+    const warned = cards.filter(c => c.warning);
     const warnEl = document.getElementById("cardWarning");
     warnEl.hidden = !warned.length;
     warnEl.textContent = warned.map(c => `⚠ ${c.name}: ${c.warning}`).join(" ");
@@ -229,7 +256,11 @@ async function loadDashboard() {
     const o = d.overview;
     renderFlows(o);
     renderHand(d);
-    renderCards(d.cards);
+    const started = o.flow_in.length > 0 || o.flow_out.length > 0;
+    document.getElementById("discSub").textContent = started
+      ? "After your bills, cards and what you owe" : "Add your bank and cash to see your number";
+    document.getElementById("discToggle").hidden = !started;
+    renderCards(cards);
     renderRings(o);
     renderPlans(o.installments);
     renderGoals(o, d.life);
@@ -242,15 +273,10 @@ async function loadDashboard() {
 }
 
 const amt = dashboardAmount;
-const pctOf = (part, whole) => whole > 0 ? Math.max(0, Math.min(100, part / whole * 100)) : 0;
-const shortDay = (iso) => iso
-  ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
-const monthLabel = (period) => period
-  ? new Date(`${period}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
 const bar = (pct, tone = "accent") =>
   `<span class="mm-bar" aria-hidden="true"><span class="seg-${tone}" style="width:${pct}%"></span></span>`;
 
-// ─── DISC: money in and out as two bars (in − out = DISC) ────────────────────
+// ─── Money in and out as two bars (in − out = free to spend) ─────────────────
 function renderFlows(o) {
   const total = (list) => list.reduce((s, f) => s + f.amount, 0);
   const inTotal = total(o.flow_in), outTotal = total(o.flow_out);
@@ -267,10 +293,10 @@ function renderFlows(o) {
       </div>
     </div>`;
   document.getElementById("mmFlows").innerHTML =
-    row("On hand + owed to you", o.flow_in, inTotal) + row("Going out", o.flow_out, outTotal);
+    scale > 0 ? row("On hand + owed to you", o.flow_in, inTotal) + row("Going out", o.flow_out, outTotal) : "";
 }
 
-// ─── DISC explained: what you have, what's still to pay, the rest to enjoy ────
+// ─── Free to spend, explained: what you have, what's still to pay, the rest to enjoy ────
 function renderDiscExplain(b) {
   const money = (n) => egp(Math.abs(n));
   const part = (label, amount) => `<li><span>${label}</span><span>${money(amount)}</span></li>`;
@@ -314,7 +340,7 @@ function renderDiscExplain(b) {
   }
 
   lines.push(b.disc >= 0
-    ? `<p class="disc-explain-total">Enjoy the rest: <strong>${money(b.disc)}</strong>. That's your DISC balance. Everything above is already taken care of.</p>`
+    ? `<p class="disc-explain-total">Enjoy the rest: <strong>${money(b.disc)}</strong>. Everything above is already taken care of.</p>`
     : `<p class="disc-explain-total short">You're short by <strong>${money(b.disc)}</strong> this month. <a href="/next-month">Plan next month</a> to cover it.</p>`);
   document.getElementById("discExplain").innerHTML = lines.join("");
 }
@@ -322,7 +348,7 @@ function renderDiscExplain(b) {
 document.getElementById("discToggle").addEventListener("click", (e) => {
   const open = document.getElementById("discHero").classList.toggle("open");
   e.currentTarget.setAttribute("aria-expanded", String(open));
-  e.currentTarget.textContent = open ? "Hide the DISC equation" : "See the DISC equation";
+  e.currentTarget.textContent = open ? "Hide" : "See how it adds up";
 });
 
 // ─── On hand: banks and cash, each opens its editor ──────────────────────────
@@ -339,6 +365,11 @@ function renderHand(d) {
 
 // ─── Credit cards: where the limit is (held, owed, free) and the next statement ─
 function renderCards(cards) {
+  if (!cards.length) {
+    document.getElementById("mmCards").innerHTML =
+      `<a class="mm-card-quiet" href="/accounts"><span><strong>Have a credit card?</strong><small>Add it to see its limit and statement here</small></span><b aria-hidden="true">+</b></a>`;
+    return;
+  }
   document.getElementById("mmCards").innerHTML = cards.map(c => {
     const owed = Math.max(c.outstanding, 0);
     const quiet = c.amount_on_hold <= 0 && owed <= 0 && c.statement_estimate <= 0 && !c.credit;
@@ -378,15 +409,17 @@ function renderCards(cards) {
 }
 
 // ─── This cycle: budget, donation and next month as rings ────────────────────
+// `pct` null = nothing to measure yet: an empty grey ring, not a full green one.
 function ring(href, page, center, sub, pct) {
   const r = 26, circ = 2 * Math.PI * r;
+  const unset = pct === null;
   const tone = pct >= 99.5 ? "good" : pct >= 60 ? "hold" : "bad";
-  return `<a href="${href}" class="mm-ring">
+  return `<a href="${href}" class="mm-ring${unset ? " unset" : ""}">
     <span class="mm-ring-chart">
       <svg viewBox="0 0 64 64" role="img" aria-label="${esc(page)}: ${esc(sub)}">
         <circle cx="32" cy="32" r="${r}" class="mm-ring-track"></circle>
-        <circle cx="32" cy="32" r="${r}" class="mm-ring-fill ring-${tone}"
-                stroke-dasharray="${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 32 32)"></circle>
+        ${unset ? "" : `<circle cx="32" cy="32" r="${r}" class="mm-ring-fill ring-${tone}"
+                stroke-dasharray="${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 32 32)"></circle>`}
       </svg>
       <span>${esc(center)}</span>
     </span>
@@ -397,21 +430,22 @@ function ring(href, page, center, sub, pct) {
 
 function renderRings(o) {
   const b = o.budget, dn = o.donation, nm = o.next_month;
-  const budgetPct = b.total ? pctOf(b.paid, b.total) : 100;
-  const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : 0;
-  const nextPct = nm.needed > 0 ? pctOf(nm.expected, nm.needed) : 100;
+  const budgetPct = b.total ? pctOf(b.paid, b.total) : null;
+  const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : null;
+  const nextPct = nm.needed > 0 ? pctOf(nm.expected, nm.needed) : nm.planned ? 100 : null;
   document.getElementById("mmRings").innerHTML = [
-    ring("/budget", "Budget", `${b.paid}/${b.total}`,
-         b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
-    ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "—",
+    ring("/budget", "Budget", b.total ? `${b.paid}/${b.total}` : "–",
+         !b.total ? "Add your bills" : b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
+    ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "–",
          dn.target > 0 ? `${amt(dn.given)} of ${amt(dn.target)}` : "No target set", donatePct),
-    ring("/next-month", "Next month", `${Math.round(nextPct)}%`,
-         nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
+    ring("/next-month", "Next month", nextPct === null ? "–" : `${Math.round(nextPct)}%`,
+         nextPct === null ? "Not planned yet" : nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
   ].join("");
 }
 
 // ─── Installments: each plan's progress and what the cards still hold ────────
 function renderPlans(inst) {
+  document.getElementById("plansSection").hidden = !inst.plans.length;
   document.getElementById("mmPlansTotal").textContent = inst.plans.length ? `${amt(inst.monthly)} / month` : "";
   document.getElementById("mmPlans").innerHTML = inst.plans.length
     ? inst.plans.map(p => `
@@ -425,20 +459,21 @@ function renderPlans(inst) {
 }
 
 // ─── Goals: marriage, Life (stage only, no amounts) and the bucket list ──────
-// `life` is null while the person's Life plan is off: no Life tile then.
+// `life` is null while the person's Life plan is off, `o.marriage` while this
+// database's marriage plan is off: no tile then.
 function renderGoals(o, life) {
   const m = o.marriage, bk = o.bucket;
-  const target = m.target ? monthLabel(m.target) : "";
-  const marriageSub = !target ? "Set a target month on the Marriage page"
+  const target = m && m.target ? monthLabel(m.target) : "";
+  const marriageSub = !m ? "" : !target ? "Set a target month on the Marriage page"
     : m.gap > 0 ? `Projected ${amt(m.projected)} by ${target} · short ${amt(m.gap)}`
     : `Projected ${amt(m.projected)} by ${target}`;
   document.getElementById("mmGoals").innerHTML = `
-    <a href="/marriage" class="mm-panel mm-goal-wide">
+    ${m ? `<a href="/marriage" class="mm-panel mm-goal-wide">
       <span class="mm-goal-head"><strong>Marriage fund</strong><small>${m.monthly > 0 ? `+${amt(m.monthly)}/mo` : ""}</small></span>
       <b class="mm-big">${amt(m.fund)}</b>
       ${m.items ? bar(pctOf(m.bought, m.items)) : ""}
       <small>${m.items ? `${m.bought} of ${m.items} items bought · ` : ""}${marriageSub}</small>
-    </a>
+    </a>` : ""}
     ${life ? `<a href="/life" class="mm-panel">
       <small>Life</small>
       <b>${esc(lifeStageShort(life))}</b>
@@ -477,7 +512,6 @@ function renderLinks(o) {
   document.getElementById("mmLinks").innerHTML = [
     link("/accounts", "Accounts", "M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"),
     link("/disc-log", `Log · ${o.log_today} today`, "M22 12h-4l-3 9L9 3l-3 9H2"),
-    link("/drafts", `Drafts · ${o.drafts}`, "M12 20h9M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"),
     link("/bank-sms", o.bank_sms_waiting ? `Bank SMS · ${o.bank_sms_waiting} waiting` : "Bank SMS",
          "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"),
   ].join("");
@@ -493,6 +527,13 @@ document.querySelector(".dashboard-content").addEventListener("click", (e) => {
 });
 
 // ─── Card tap handlers ───────────────────────────────────────────────────────
+document.getElementById("addPaycheckBtn").addEventListener("click", () => {
+  const account = _banks.find(b => b.id === _paycheckAccount) || _banks[0];
+  if (!account) return;
+  openBankModal(account);
+  setPayrollMode("paycheck");
+});
+
 function openBankModal(account, restore = null) {
   _editBank = account;
   document.getElementById("payrollName").textContent = account.name;
@@ -517,7 +558,7 @@ function openCCBalModal(card) {
   document.getElementById("ccBalName").textContent = card.name;
   document.getElementById("ccBalAmt").value  = "";
   document.getElementById("ccBalDesc").value = "";
-  document.getElementById("ccBalDate").value = todayISO;
+  document.getElementById("ccBalDate").value = localToday();
   document.getElementById("ccBalHint").textContent = "";
   document.getElementById("ccBalCurrent").textContent = egp(card.available);
   document.getElementById("ccBalLimit").textContent   = egp(card.credit_limit);
@@ -645,8 +686,8 @@ function _pcRender() {
   // Only the cycle's first paycheck brings pre-check rows.
   document.getElementById("precheck").hidden = _payrollMode !== "paycheck" || !_pc.rows.length;
   document.getElementById("precheckIntro").textContent =
-    `This is the month's first paycheck. Every part of the DISC balance must be current ` +
-    `(checked in the last ${_pc.freshDays} days) so the app can record what was left from ` +
+    "This is the month's first paycheck. These figures should be right today " +
+    `(checked in the last ${_pc.freshDays} days), so the app can record what was left from ` +
     "last month. Correct anything that changed, or tick it.";
   document.getElementById("precheckRows").innerHTML = _pc.rows.map(_pcRowHtml).join("");
   _pcRefreshStatus();
@@ -660,7 +701,7 @@ function renderPaycheckCycle() {
   const month = monthLabel(c.period);
   el.textContent = c.first
     ? `First paycheck for ${month}: it starts the new budget month (every budget item unticked) and a new donation month.`
-    : `Paycheck ${c.count + 1} for ${month} (${egp(c.total)} so far). It only adds its ${LIFE_PLAN ? "donation and Life shares" : "donation share"}; your budget list stays as it is.`;
+    : `Paycheck ${c.count + 1} for ${month} (${egp(c.total)} so far). It only adds its ${LIFE_PLAN ? "donation and Life shares" : "donation share, if you set one"}; your budget list stays as it is.`;
 }
 
 // The balance after the paycheck is typed by the user; this is only a hint.
@@ -826,6 +867,7 @@ document.getElementById("savePayroll").addEventListener("click", async (e) => {
   closeModal("payrollModal");
   _pc = _pcBlank();
   loadDashboard();
+  loadSetup();
   if (result.paycheck_detected) {
     openPaycheckSplit(result.run_id, result.paycheck_amount, result.split, () => loadDashboard());
   }
@@ -858,10 +900,11 @@ document.getElementById("saveCash").addEventListener("click", async () => {
   document.querySelectorAll("#denomGrid input").forEach(inp => {
     denom[inp.dataset.denom] = parseInt(inp.value) || 0;
   });
-  await api("/api/dashboard/cash", "POST", { denominations: denom });
+  if (!await call("/api/dashboard/cash", "POST", { denominations: denom })) return;
   toast("Cash saved");
   closeModal("cashModal");
   loadDashboard();
+  loadSetup();
   if (_resumePaycheck) {
     const resume = _resumePaycheck;
     _resumePaycheck = null;
@@ -987,21 +1030,67 @@ document.getElementById("saveCCBal").addEventListener("click", async () => {
     const desc = document.getElementById("ccBalDesc").value.trim();
     if (!desc) { toast("Please add a description", true); return; }
   }
-  await api("/api/dashboard/cc-balance", "POST", {
+  const saved = await call("/api/dashboard/cc-balance", "POST", {
     card_id: _editCard.id,
     balance,
     description: document.getElementById("ccBalDesc").value.trim(),
     date:        document.getElementById("ccBalDate").value,
   });
-  toast("CC balance updated");
+  if (!saved) return;
+  toast("Card balance updated");
   closeModal("ccBalModal");
   loadDashboard();
 });
 
-// ─── Auto-refresh every 3 s ──────────────────────────────────────────────────
-const _refresh = setInterval(loadDashboard, 3000);
-window.addEventListener("beforeunload", () => clearInterval(_refresh));
+// ─── First steps ─────────────────────────────────────────────────────────────
+async function loadSetup() {
+  const card = document.getElementById("setupCard");
+  let setup;
+  try { setup = await api("/api/setup"); } catch { return; }
+  if (setup.finished && !card.hidden) toast("All set. Your number is live");
+  card.hidden = !setup.show;
+  if (!setup.show) return;
+  const done = setup.steps.filter(s => s.done).length;
+  card.innerHTML = `
+    <div class="setup-head"><h2 id="setupHeading">First steps · ${done} of ${setup.steps.length}</h2>
+      <button type="button" class="link-btn" data-setup-hide>Hide</button></div>` +
+    setup.steps.map((s, i) => {
+      const inner = `<span class="setup-mark" aria-hidden="true">${s.done ? "✓" : i + 1}</span>
+        <span><b>${esc(s.title)}</b><small>${s.done ? "Done" : esc(s.detail)}</small></span>
+        ${s.done ? "" : `<span aria-hidden="true">›</span>`}`;
+      if (s.done) return `<div class="setup-step done">${inner}</div>`;
+      return s.href ? `<a class="setup-step" href="${esc(s.href)}">${inner}</a>`
+        : `<button type="button" class="setup-step" data-setup="${esc(s.key)}">${inner}</button>`;
+    }).join("");
+}
+
+document.getElementById("setupCard").addEventListener("click", async (e) => {
+  if (e.target.closest("[data-setup-hide]")) {
+    if (!await confirmAction("Hide the first steps?\nYou can still do each one from its own page.", { confirmText: "Hide" })) return;
+    if (await call("/api/setup/hide", "POST")) document.getElementById("setupCard").hidden = true;
+    return;
+  }
+  const step = e.target.closest("[data-setup]")?.dataset.setup;
+  if (step === "cash") { _resumePaycheck = null; openCashModal(); }
+  if (step === "payday") openModal("paydayModal");
+});
+
+document.getElementById("savePayDay").addEventListener("click", async () => {
+  const day = parseInt(document.getElementById("payDayInput").value);
+  if (!(day >= 1 && day <= 31)) { toast("Enter a day from 1 to 31", true); return; }
+  const give = parseFloat(document.getElementById("payGiveInput").value) || 0;
+  if (!await call("/api/life/settings", "POST", { pay_day: day, paycheck_donation_percent: give })) return;
+  toast(`Pay day saved: day ${day}`);
+  closeModal("paydayModal");
+  loadSetup();
+  loadDashboard();
+});
+
+// ─── Refresh: every minute while the page is on screen, and on coming back ───
+setInterval(() => { if (!document.hidden) loadDashboard(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadDashboard(); loadSetup(); } });
 
 loadDashboard();
+loadSetup();
 </script>
 {% endblock %}

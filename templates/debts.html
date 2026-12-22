@@ -3,107 +3,62 @@
 {% block page_title %}Debts{% endblock %}
 
 {% block top_right %}
-  <a href="/api/export/debts" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <button class="btn btn-primary btn-sm" type="button" onclick="openTxn()">+ Add</button>
 {% endblock %}
 
 {% block content %}
 
-<!-- ── PEOPLE TAB ─────────────────────────────────────────────────── -->
-<div id="tabPeople">
-
-  <div style="margin-bottom:12px">
-    <button class="btn btn-primary btn-full" onclick="openModal('txnModal')">+ Add Transaction</button>
-  </div>
-
-  <div class="section-title">Outstanding Balances</div>
-  <label class="small muted" style="display:flex;align-items:center;gap:8px;margin:0 0 8px 4px">
-    <input type="checkbox" id="showArchivedPeople">
-    Show archived people
-  </label>
-  <div id="peopleList" class="card" style="padding:8px 12px"></div>
-  <div class="empty" id="peopleEmpty" style="display:none">No people registered yet.</div>
+<div class="metric-grid" id="debtTotals" hidden>
+  <div class="card"><div class="card-title">Owed to you</div><div class="card-value green" id="owedToMe">—</div></div>
+  <div class="card"><div class="card-title">You owe</div><div class="card-value red" id="iOwe">—</div></div>
 </div>
 
-<!-- ── DEBT TRANSACTION MODAL ─────────────────────────────────────── -->
+<h2 class="section-title">People</h2>
+<div id="peopleList" class="card row-card" hidden></div>
+<div class="empty" id="peopleEmpty" hidden>
+  <p>Lent someone money, or borrowed some?<br>Write it here and it counts in what you're free to spend.</p>
+  <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="openTxn()">Add the first one</button>
+</div>
+<label class="check-row" id="archivedRow" style="margin-top:4px" hidden><input type="checkbox" id="showArchivedPeople"> Show archived people</label>
+<a class="link-btn" id="debtExport" href="/api/export/debts" download hidden>Download as CSV</a>
+
+<!-- Money given or got -->
 <div class="modal-overlay" id="txnModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeTxnModal()">✕</button>
-    <div class="modal-title">Add Transaction</div>
-
-    <!-- Step 1: UID lookup -->
-    <div class="form-group">
-      <label>UID (3-letter identifier)</label>
-      <div style="display:flex;gap:8px">
-        <input type="text" id="txnUID" maxlength="3" placeholder="e.g. AHM"
-               style="text-transform:uppercase;flex:1" oninput="onUIDInput()">
-        <button class="btn btn-secondary" id="btnLookup" onclick="lookupUID()">Look up</button>
-      </div>
-      <div id="uidStatus" style="margin-top:6px;font-size:13px"></div>
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('txnModal')">✕</button>
+    <div class="modal-title">Money with someone</div>
+    <div class="form-group" style="margin-bottom:8px">
+      <label for="txnPerson">Who?</label>
+      <input type="text" id="txnPerson" maxlength="80" placeholder="Type a name" autocomplete="off" aria-describedby="txnPersonNote">
     </div>
-
-    <!-- Known person: name + balance (read-only) -->
-    <div id="knownPersonFields" style="display:none">
-      <div class="row-2">
-        <div class="form-group">
-          <label>Person Name</label>
-          <input type="text" id="txnName" readonly
-                 style="background:var(--surface);color:var(--muted);cursor:default">
-        </div>
-        <div class="form-group">
-          <label>Current Balance</label>
-          <input type="text" id="txnBalance" readonly
-                 style="background:var(--surface);color:var(--muted);cursor:default">
-        </div>
-      </div>
+    <div class="chip-row" id="txnPeople" aria-label="People you know"></div>
+    <div class="small muted" id="txnPersonNote" style="margin-bottom:12px" aria-live="polite"></div>
+    <div class="choice-row" role="radiogroup" aria-label="What happened">
+      <label class="choice"><input type="radio" name="txnType" value="Gave" checked>I gave<small>They owe me</small></label>
+      <label class="choice"><input type="radio" name="txnType" value="Got">I got<small>I owe them</small></label>
     </div>
-
-    <!-- Unknown UID: offer to register -->
-    <div id="unknownUIDPanel" style="display:none">
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px">
-        <div style="font-weight:600;margin-bottom:8px;color:var(--text)">Unknown UID — Register New Person</div>
-        <div class="form-group" style="margin-bottom:8px">
-          <label>Full Name</label>
-          <input type="text" id="regName" placeholder="Full name">
-        </div>
-        <button class="btn btn-secondary btn-full" id="btnRegister" onclick="registerAndContinue()">Register Person</button>
-      </div>
-    </div>
-
-    <!-- Transaction fields (shown after person is confirmed) -->
-    <div id="txnFields" style="display:none">
-      <div class="row-2">
-        <div class="form-group">
-          <label>Transaction Type</label>
-          <select id="txnType">
-            <option value="Gave">Gave (they owe me)</option>
-            <option value="Got">Got (I owe them)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Amount (EGP)</label>
-          <input type="number" id="txnAmt" placeholder="0.00" step="0.01" min="0.01">
-        </div>
+    <div class="row-2">
+      <div class="form-group">
+        <label for="txnAmt">Amount (EGP)</label>
+        <input type="number" id="txnAmt" placeholder="0.00" step="0.01" min="0.01">
       </div>
       <div class="form-group">
-        <label>Description</label>
-        <input type="text" id="txnDesc" placeholder="Optional note">
-      </div>
-      <div class="form-group">
-        <label>Date</label>
+        <label for="txnDate">Date</label>
         <input type="date" id="txnDate">
       </div>
-      <button class="btn btn-primary btn-full" id="submitTxn" onclick="submitTransaction()">Submit Transaction</button>
     </div>
-
+    <div class="form-group">
+      <label for="txnDesc">Note <span class="muted">(optional)</span></label>
+      <input type="text" id="txnDesc" maxlength="200" placeholder="e.g. Until next month">
+    </div>
+    <button class="btn btn-primary btn-full" type="button" id="submitTxn">Save</button>
   </div>
 </div>
 
-<!-- Person Transactions Modal -->
+<!-- One person's history -->
 <div class="modal-overlay" id="personModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('personModal')">✕</button>
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('personModal')">✕</button>
     <div class="modal-title" id="personModalTitle">Transactions</div>
     <div id="personTxnList"></div>
   </div>
@@ -113,287 +68,175 @@
 
 {% block scripts %}
 <script>
-// ─── init dates ────────────────────────────────────────────────────────────
-const todayISO = new Date().toISOString().slice(0, 10);
-document.getElementById("txnDate").value = todayISO;
+const $ = (id) => document.getElementById(id);
+let _people = [];      // everyone, archived too: a name typed again finds its person
+let _picked = "";      // uid of the person tapped, until the name is edited
+const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const personOf = (uid) => _people.find(p => p.uid === uid);
 
-// ─── UID lookup state ──────────────────────────────────────────────────────
-let confirmedUID = null;   // set once person is known / registered
-
-function onUIDInput() {
-  // Reset state whenever the user types
-  confirmedUID = null;
-  const uid = document.getElementById("txnUID").value.trim().toUpperCase();
-  document.getElementById("knownPersonFields").style.display  = "none";
-  document.getElementById("unknownUIDPanel").style.display    = "none";
-  document.getElementById("txnFields").style.display          = "none";
-  document.getElementById("uidStatus").textContent            = "";
-  document.getElementById("txnUID").value                     = uid;
+function balanceText(balance) {
+  const n = parseFloat(balance);
+  return n > 0.005 ? `owes you ${egp(n)}` : n < -0.005 ? `you owe them ${egp(-n)}` : "settled";
 }
 
-async function lookupUID() {
-  const uid = document.getElementById("txnUID").value.trim().toUpperCase();
-  document.getElementById("txnUID").value = uid;
-  if (uid.length !== 3) {
-    showUIDStatus("UID must be exactly 3 letters.", "red");
-    return;
-  }
-
-  try {
-    const res = await fetch(`/api/persons/${uid}`);
-    if (res.ok) {
-      const data = await res.json();
-      const p    = data.person;
-      const bal  = parseFloat(p.balance);
-      const sign = bal > 0 ? "Owes me" : bal < 0 ? "I owe" : "Settled";
-      document.getElementById("txnName").value    = p.full_name;
-      document.getElementById("txnBalance").value = `${egp(Math.abs(bal))}  (${sign})`;
-      document.getElementById("knownPersonFields").style.display = "";
-      document.getElementById("unknownUIDPanel").style.display   = "none";
-      document.getElementById("txnFields").style.display         = "";
-      showUIDStatus("✓ Person found.", "green");
-      confirmedUID = uid;
-    } else {
-      // Not found — show register panel
-      document.getElementById("knownPersonFields").style.display = "none";
-      document.getElementById("unknownUIDPanel").style.display   = "";
-      document.getElementById("txnFields").style.display         = "none";
-      document.getElementById("regName").value                   = "";
-      showUIDStatus("UID not registered. Register below to continue.", "orange");
-      confirmedUID = null;
-    }
-  } catch (err) {
-    showUIDStatus("Lookup failed. Check connection.", "red");
-  }
+// ─── Add form: pick or type a name; the server gives new people their code ────
+function openTxn(uid = "") {
+  _picked = uid;
+  $("txnPerson").value = uid ? personOf(uid).full_name : "";
+  $("txnAmt").value = "";
+  $("txnDesc").value = "";
+  $("txnDate").value = localToday();
+  document.querySelector('input[name="txnType"][value="Gave"]').checked = true;
+  syncPerson();
+  openModal("txnModal");
 }
 
-function showUIDStatus(msg, color) {
-  const el = document.getElementById("uidStatus");
-  el.textContent  = msg;
-  el.style.color  = color === "green"  ? "var(--green)"
-                  : color === "red"    ? "var(--red)"
-                  : color === "orange" ? "var(--dashboard-savings)"
-                  : "var(--muted)";
+function syncPerson() {
+  const typed = nameKey($("txnPerson").value);
+  const match = personOf(_picked) || _people.find(p => nameKey(p.full_name) === typed);
+  $("txnPeople").innerHTML = _people.filter(p => !p.is_archived && (!typed || match || nameKey(p.full_name).includes(typed)))
+    .slice(0, 8).map(p => `<button type="button" class="chip-btn ${match === p ? "active" : ""}" data-pick="${esc(p.uid)}">${esc(p.full_name)}</button>`).join("");
+  $("txnPersonNote").textContent = !typed ? "" : match
+    ? `${match.full_name}: ${balanceText(match.balance)}` : "New person. They're added to your list when you save.";
 }
 
-async function registerAndContinue() {
-  const uid  = document.getElementById("txnUID").value.trim().toUpperCase();
-  const name = document.getElementById("regName").value.trim();
-  if (!name) { toast("Please enter a full name.", true); return; }
-  const btn = document.getElementById("btnRegister");
-  btn.disabled = true;
-  try {
-    const r = await fetch("/api/persons", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, full_name: name })
-    });
-    const d = await r.json();
-    if (!d.ok) throw new Error(d.error || "Registration failed");
-    // Success: hide register panel, show read-only fields and transaction form
-    document.getElementById("txnName").value    = name;
-    document.getElementById("txnBalance").value = "EGP 0.00  (Settled)";
-    document.getElementById("knownPersonFields").style.display = "";
-    document.getElementById("unknownUIDPanel").style.display   = "none";
-    document.getElementById("txnFields").style.display         = "";
-    showUIDStatus("✓ Person registered.", "green");
-    confirmedUID = uid;
-    toast("Person registered.");
-    loadPeople();
-  } catch (e) {
-    toast(e.message || "Registration failed.", true);
-  } finally {
-    btn.disabled = false;
-  }
-}
+$("txnPerson").addEventListener("input", () => { _picked = ""; syncPerson(); });
+$("txnPeople").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-pick]");
+  if (!chip) return;
+  _picked = chip.dataset.pick;
+  $("txnPerson").value = personOf(_picked).full_name;
+  syncPerson();
+});
 
-async function submitTransaction() {
-  if (!confirmedUID) { toast("Look up a valid UID first.", true); return; }
-  const amount = parseFloat(document.getElementById("txnAmt").value);
-  if (!amount || amount <= 0) { toast("Enter a valid amount.", true); return; }
-  const payload = {
-    uid:         confirmedUID,
-    type:        document.getElementById("txnType").value,
-    amount,
-    description: document.getElementById("txnDesc").value.trim(),
-    date:        document.getElementById("txnDate").value
-  };
-  try {
-    await api("/api/debt-transaction", "POST", payload);
-    toast("Transaction added.");
-    closeTxnModal();
-    loadPeople();
-  } catch (e) {
-    toast("Failed to save transaction.", true);
-  }
-}
-
-function closeTxnModal() {
+$("submitTxn").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  const name = $("txnPerson").value.trim();
+  if (!name) { toast("Who is it with?", true); $("txnPerson").focus(); return; }
+  const amount = parseFloat($("txnAmt").value);
+  if (!(amount > 0)) { toast("Enter the amount", true); return; }
+  button.disabled = true;
+  const r = await call("/api/debt-transaction", "POST", {
+    uid: _picked, name, amount,
+    type: document.querySelector('input[name="txnType"]:checked').value,
+    description: $("txnDesc").value.trim(), date: $("txnDate").value,
+  });
+  button.disabled = false;
+  if (!r) return;
+  toast(`Saved. ${name}: ${balanceText(r.balance)}`);
   closeModal("txnModal");
-  // Reset form
-  confirmedUID = null;
-  document.getElementById("txnUID").value = "";
-  document.getElementById("txnAmt").value  = "";
-  document.getElementById("txnDesc").value = "";
-  document.getElementById("txnDate").value = todayISO;
-  document.getElementById("txnType").value = "Gave";
-  document.getElementById("knownPersonFields").style.display = "none";
-  document.getElementById("unknownUIDPanel").style.display   = "none";
-  document.getElementById("txnFields").style.display         = "none";
-  document.getElementById("uidStatus").textContent           = "";
-  document.getElementById("regName").value                   = "";
-}
+  loadPeople();
+});
 
-// ─── People list ───────────────────────────────────────────────────────────
+// ─── People list ─────────────────────────────────────────────────────────────
 async function loadPeople() {
-  const includeArchived = document.getElementById("showArchivedPeople").checked;
-  const people = await api(`/api/persons${includeArchived ? "?include_archived=1" : ""}`);
-  const list  = document.getElementById("peopleList");
-  const empty = document.getElementById("peopleEmpty");
-  if (!people.length) { list.innerHTML = ""; empty.style.display = "block"; return; }
-  empty.style.display = "none";
-  list.innerHTML = people.map(p => {
-    const bal  = parseFloat(p.balance);
-    const cls  = bal > 0 ? "green" : bal < 0 ? "red" : "muted";
-    const label = bal > 0 ? "Owes me" : bal < 0 ? "I owe" : "Settled";
-    const paymentDisabled = p.is_archived || bal === 0 ? "disabled" : "";
+  _people = await api("/api/persons?include_archived=1");
+  const shown = _people.filter(p => !p.is_archived || $("showArchivedPeople").checked);
+  const sum = (sign) => _people.reduce((s, p) => s + Math.max(0, sign * parseFloat(p.balance)), 0);
+  const any = _people.length > 0;
+  $("debtTotals").hidden = $("debtExport").hidden = !any;
+  $("archivedRow").hidden = !_people.some(p => p.is_archived);
+  $("owedToMe").textContent = fmtAmount(sum(1));
+  $("iOwe").textContent = fmtAmount(sum(-1));
+  $("peopleList").hidden = !shown.length;
+  $("peopleEmpty").hidden = any;
+  $("peopleList").innerHTML = shown.map(p => {
+    const balance = parseFloat(p.balance);
+    const settled = Math.abs(balance) < 0.005;
+    const locked = !!p.is_archived || settled;
     return `
-      <div class="list-item" style="gap:8px;${p.is_archived ? 'opacity:0.7;' : ''}" data-uid="${p.uid}">
-        <div class="list-item-body">
-          <div class="list-item-title">${p.full_name} <span class="muted small">(${p.uid})</span>${p.is_archived ? ' <span class="pill pill-yellow" style="font-size:10px">Archived</span>' : ''}</div>
+      <div class="list-item row-pad">
+        <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
+          <span class="list-item-title">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
+        </button>
+        <div class="list-item-right">
+          <div class="row-amount ${settled ? "muted" : balance > 0 ? "tone-good" : "tone-bad"}">${fmtAmount(Math.abs(balance))}</div>
+          <div class="list-item-sub">${settled ? "Settled" : balance > 0 ? "Owes you" : "You owe"}</div>
         </div>
-        <div class="list-item-right" style="min-width:72px">
-          <div style="font-weight:700;color:var(--${cls})">${egp(Math.abs(bal))}</div>
-          <div class="small muted">${label}</div>
-        </div>
-        <div class="person-action-menu">
-          <button class="person-action-trigger" type="button" aria-label="Show actions for ${p.full_name}" aria-haspopup="true" aria-expanded="false" title="Actions">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-          </button>
-          <div class="person-action-flyout" aria-label="Actions for ${p.full_name}">
-            <button class="person-action-item action-add" type="button" data-person-add-transaction="${p.uid}" ${p.is_archived ? "disabled" : ""}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add transaction</span>
-            </button>
-            <button class="person-action-item action-pay" type="button" data-person-pay="${p.uid}" ${paymentDisabled}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Partial pay</span>
-            </button>
-            <button class="person-action-item action-settle" type="button" data-person-settle="${p.uid}" ${paymentDisabled}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg><span>Settle</span>
-            </button>
-            <button class="person-action-item action-archive" type="button" data-person-archive="${p.uid}" data-archived="${p.is_archived ? '1' : '0'}">
-              ${p.is_archived
-                ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M12 12v5m-3-3 3 3 3-3"/></svg>'
-                : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v4H3zM5 8v12h14V8M12 17v-5m-3 3 3-3 3 3"/></svg>'}
-              <span>${p.is_archived ? "Restore" : "Archive"}</span>
-            </button>
-            <button class="person-action-item action-delete" type="button" data-person-delete="${p.uid}">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg><span>Delete</span>
-            </button>
-          </div>
-        </div>
+        ${rowMenu(p.full_name, p.uid, [
+          { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
+          { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
+          { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
+          p.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
+          { act: "delete", label: "Delete", icon: "delete" },
+        ])}
       </div>`;
   }).join("");
 }
 
-document.getElementById("showArchivedPeople").addEventListener("change", loadPeople);
+$("showArchivedPeople").addEventListener("change", loadPeople);
 
-document.getElementById("peopleList").addEventListener("click", async (e) => {
-  const menuTrigger = e.target.closest(".person-action-trigger");
-  if (menuTrigger) {
-    const menu = menuTrigger.closest(".person-action-menu");
-    const isOpen = !menu.classList.contains("is-open");
-    document.querySelectorAll(".person-action-menu.is-open").forEach(openMenu => {
-      if (openMenu !== menu) setPersonMenuOpen(openMenu, false);
-    });
-    setPersonMenuOpen(menu, isOpen);
-    return;
+$("peopleList").addEventListener("click", async (e) => {
+  const open = e.target.closest("[data-open]");
+  if (open) { openPerson(open.dataset.open); return; }
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const uid = btn.dataset.row;
+  const url = `/api/persons/${encodeURIComponent(uid)}`;
+  const person = personOf(uid);
+  const name = person.full_name;
+  const balance = Math.round(Math.abs(parseFloat(person.balance)) * 100) / 100;
+  let done = null;
+  switch (btn.dataset.act) {
+    case "add":
+      openTxn(uid);
+      return;
+    case "pay": {
+      const amount = await askAmount({
+        title: "Part paid back",
+        subtitle: `${name} · left ${fmtAmount(balance)}`,
+        value: balance, max: balance, maxMsg: `No more than ${egp(balance)}`,
+        chips: [{ label: `All ${fmtAmount(balance)}`, value: balance }],
+        hint: (v) => {
+          const after = Math.round((balance - v) * 100) / 100;
+          return after > 0 ? { text: `Left after this: ${egp(after)}` } : { text: "This settles it", tone: "good" };
+        },
+        confirmText: "Record payment",
+      });
+      if (amount === null) return;
+      done = await call(`${url}/pay`, "POST", { amount }) && "Payment recorded";
+      break;
+    }
+    case "settle":
+      if (!await confirmAction(`All paid back?\nRecords ${egp(balance)} between you and ${name}.`, { confirmText: "Yes, all paid" })) return;
+      done = await call(`${url}/settle`, "POST") && "Settled";
+      break;
+    case "archive":
+    case "restore": {
+      const archived = btn.dataset.act === "archive";
+      done = await call(`${url}/archive`, "POST", { archived }) && (archived ? "Archived" : "Restored");
+      break;
+    }
+    case "delete":
+      if (!await confirmAction(`Delete ${name}?\nTheir whole history with you is deleted for good.`, { confirmText: "Delete", danger: true })) return;
+      done = await call(url, "DELETE") && "Deleted";
   }
-
-  const addTransactionBtn = e.target.closest("[data-person-add-transaction]");
-  if (addTransactionBtn) {
-    const uid = addTransactionBtn.dataset.personAddTransaction;
-    document.getElementById("txnUID").value = uid;
-    await lookupUID();
-    openModal("txnModal");
-    return;
-  }
-
-  const payBtn = e.target.closest("[data-person-pay]");
-  if (payBtn) {
-    const uid = payBtn.dataset.personPay;
-    const person = (await api(`/api/persons/${uid}`)).person;
-    const balance = Math.round(Math.abs(parseFloat(person.balance) || 0) * 100) / 100;
-    const amount = await askAmount({
-      title: "Partial payment",
-      subtitle: `${person.full_name} · left ${fmtAmount(balance)}`,
-      value: balance,
-      max: balance,
-      maxMsg: `No more than ${egp(balance)}`,
-      chips: balance > 0 ? [{ label: `Pay all ${fmtAmount(balance)}`, value: balance }] : [],
-      hint: (v) => {
-        const after = Math.round((balance - v) * 100) / 100;
-        return after > 0 ? { text: `Left after this: ${egp(after)}` } : { text: "This settles the balance", tone: "good" };
-      },
-      confirmText: "Record payment",
-    });
-    if (amount === null) return;
-    await api(`/api/persons/${uid}/pay`, "POST", { amount });
-    toast("Partial payment recorded.");
-    loadPeople();
-    return;
-  }
-  const settleBtn = e.target.closest("[data-person-settle]");
-  if (settleBtn) {
-    const uid = settleBtn.dataset.personSettle;
-    if (!await confirmAction("Record a payment for the full outstanding balance?", { confirmText: "Settle" })) return;
-    await api(`/api/persons/${uid}/settle`, "POST");
-    toast("Debt settled.");
-    loadPeople();
-    return;
-  }
-  const archiveBtn = e.target.closest("[data-person-archive]");
-  if (archiveBtn) {
-    const uid = archiveBtn.dataset.personArchive;
-    const archived = archiveBtn.dataset.archived === "1";
-    await api(`/api/persons/${uid}/archive`, "POST", { archived: !archived });
-    toast(archived ? "Person restored." : "Person archived.");
-    loadPeople();
-    return;
-  }
-  const deleteBtn = e.target.closest("[data-person-delete]");
-  if (deleteBtn) {
-    const uid = deleteBtn.dataset.personDelete;
-    if (!await confirmAction("Permanently delete this person and all their debt transactions?", { confirmText: "Delete", danger: true })) return;
-    await api(`/api/persons/${uid}`, "DELETE");
-    toast("Person and transaction history deleted.");
-    loadPeople();
-    return;
-  }
-  const row = e.target.closest("[data-uid]");
-  if (!row) return;
-  const uid  = row.dataset.uid;
-  const data = await api(`/api/persons/${uid}/transactions`);
-  const p    = data.person;
-  document.getElementById("personModalTitle").textContent = `${p.full_name} (${p.uid})`;
-  document.getElementById("personTxnList").innerHTML = data.transactions.length
-    ? data.transactions.map(t => `
-        <div class="list-item">
-          <div class="list-item-body">
-            <div class="list-item-title">${t.txn_type === "Gave" ? "Gave" : "Got"} ${egp(t.amount)}</div>
-            <div class="list-item-sub">${t.txn_date}${t.description ? " · " + t.description : ""}</div>
-          </div>
-          <button class="btn btn-danger btn-sm" data-del="${t.id}">Del</button>
-        </div>`).join("")
-    : '<div class="empty">No transactions.</div>';
-  openModal("personModal");
+  if (done) toast(done);
+  loadPeople();
 });
 
-document.getElementById("personTxnList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-del]");
+async function openPerson(uid) {
+  const data = await call(`/api/persons/${encodeURIComponent(uid)}/transactions`);
+  if (!data) return;
+  $("personModalTitle").textContent = data.person.full_name;
+  $("personTxnList").innerHTML = data.transactions.length
+    ? data.transactions.map(t => recordRow({
+        title: t.txn_type === "Gave" ? "You gave" : "You got",
+        sub: [`${shortDay(t.txn_date)} ${String(t.txn_date).slice(0, 4)}`, t.description].filter(Boolean).join(" · "),
+        amount: fmtAmount(t.amount), tone: t.txn_type === "Gave" ? "good" : "bad",
+        menu: rowMenu("this entry", t.id, [{ act: "delete", label: "Delete", icon: "delete" }]),
+      })).join("")
+    : '<div class="empty">Nothing recorded yet.</div>';
+  openModal("personModal");
+}
+
+$("personTxnList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  if (!await confirmAction("Delete this transaction?", { confirmText: "Delete", danger: true })) return;
-  await api(`/api/debt-transaction/${btn.dataset.del}`, "DELETE");
-  toast("Deleted"); closeModal("personModal"); loadPeople();
+  if (!await confirmAction("Delete this entry?", { confirmText: "Delete", danger: true })) return;
+  if (await call(`/api/debt-transaction/${btn.dataset.row}`, "DELETE")) toast("Deleted");
+  closeModal("personModal");
+  loadPeople();
 });
 
 loadPeople();

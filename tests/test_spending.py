@@ -436,3 +436,18 @@ def test_backfill_is_fast(a):
 
 def test_page_opens(a):
     assert a.http.get("/spending").status_code == 200
+
+
+def test_the_ledger_never_saves_half_of_a_failed_action(a, wfa):
+    """The hook runs inside db.transaction(): if the action fails later, both go."""
+    from features import spending
+    with wfa.app.test_request_context():
+        db = wfa._manager_for(next(iter(reversed(list(wfa._db_managers)))))
+        spending.ensure(db)
+        with pytest.raises(RuntimeError):
+            with db.transaction():
+                db.set_setting("half", "saved")
+                spending.record(db, day="2026-01-02", amount=5, category="Other", source="manual")
+                raise RuntimeError
+        assert db.get_setting("half", "") == ""
+        assert spending.totals(db, "2026-01-02", "2026-01-02")["total"] == 0

@@ -3,17 +3,13 @@
 {% block page_title %}Donations{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-secondary btn-sm" onclick="openDonationMonth(null, loadDonations)" style="margin-right: 8px;">Start New Month</button>
-  <button class="btn btn-secondary btn-sm" onclick="openModal('targetModal')">Set Target</button>
-  <a href="/api/export/donations" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <button class="btn btn-primary btn-sm" type="button" onclick="openModal('addDonModal')">+ Add</button>
 {% endblock %}
 
 {% block content %}
 
 <div class="card">
-  <div class="card-title">Monthly Progress</div>
+  <div class="card-title">Given this month</div>
   <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
     <div class="card-value green" id="donMonthly">EGP 0.00</div>
     <div class="small muted">Target: <span id="donTarget">—</span></div>
@@ -22,28 +18,23 @@
   <div class="small muted mt8" id="donPercent">0% of target</div>
 </div>
 
-<div style="margin-bottom:12px">
-  <button class="btn btn-primary btn-full" onclick="openModal('addDonModal')">+ Log Donation</button>
+<div class="page-links">
+  <button class="btn btn-secondary btn-sm" type="button" onclick="openTarget()">Set target</button>
+  <button class="btn btn-secondary btn-sm" type="button" onclick="openDonationMonth(null, loadDonations)">Start new month</button>
 </div>
 
-<div class="section-title">History</div>
-<div class="table-wrap">
-  <table>
-    <thead><tr>
-      <th>Date</th><th class="right">Amount</th><th>Description</th><th></th>
-    </tr></thead>
-    <tbody id="donBody"></tbody>
-  </table>
-</div>
-<div class="empty" id="donEmpty" style="display:none">No donations yet.</div>
+<h2 class="section-title">History</h2>
+<div class="card row-card" id="donBody" hidden></div>
+<div class="empty" id="donEmpty" hidden>No donations recorded yet.</div>
+<a class="link-btn" id="donExport" href="/api/export/donations" download hidden>Download as CSV</a>
 
 <!-- Set Monthly Target Modal -->
 <div class="modal-overlay" id="targetModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('targetModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('targetModal')">✕</button>
     <div class="modal-title">Set Monthly Target</div>
     <div class="form-group">
-      <label>Monthly Target (EGP)</label>
+      <label for="targetInput">Monthly target (EGP)</label>
       <input type="number" id="targetInput" placeholder="e.g. 2000" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" id="setTarget">Save</button>
@@ -53,21 +44,21 @@
 <!-- Log Donation Modal -->
 <div class="modal-overlay" id="addDonModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('addDonModal')">✕</button>
-    <div class="modal-title">Log Donation</div>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('addDonModal')">✕</button>
+    <div class="modal-title">Add a donation</div>
     <div class="form-group">
-      <label>Amount (EGP)</label>
+      <label for="donAmt">Amount (EGP)</label>
       <input type="number" id="donAmt" placeholder="0.00" step="0.01" min="0.01">
     </div>
     <div class="form-group">
-      <label>Date</label>
+      <label for="donDate">Date</label>
       <input type="date" id="donDate">
     </div>
     <div class="form-group">
-      <label>Description</label>
-      <input type="text" id="donDesc" placeholder="Optional">
+      <label for="donDesc">Description</label>
+      <input type="text" id="donDesc" maxlength="200" placeholder="Optional">
     </div>
-    <button class="btn btn-success btn-full" id="submitDon">Log Donation</button>
+    <button class="btn btn-success btn-full" id="submitDon">Add donation</button>
   </div>
 </div>
 
@@ -76,40 +67,45 @@
 {% block scripts %}
 {% include "_donation_month.html" %}
 <script>
-document.getElementById("donDate").value = new Date().toISOString().slice(0,10);
+document.getElementById("donDate").value = localToday();
+
+let _target = 0;
+let _donations = [];
+
+function openTarget() {
+  document.getElementById("targetInput").value = _target || "";
+  openModal("targetModal");
+}
 
 async function loadDonations() {
   const data = await api("/api/donations");
   const { donations, monthly_total, target } = data;
 
   document.getElementById("donMonthly").textContent = egp(monthly_total);
-  document.getElementById("donTarget").textContent  = egp(target);
+  _target = target;
+  document.getElementById("donTarget").textContent  = target > 0 ? fmtAmount(target) : "not set";
   const pct = target > 0 ? Math.min((monthly_total / target) * 100, 100) : 0;
   const bar = document.getElementById("donBar");
   bar.style.width = pct + "%";
   bar.className = "progress-bar" + (pct >= 100 ? " complete" : "");
-  document.getElementById("donPercent").textContent = pct.toFixed(1) + "% of target";
+  document.getElementById("donPercent").textContent = target > 0 ? `${Math.round(pct)}% of target` : "Set a target if you want the app to put it aside for you";
 
-  const body = document.getElementById("donBody");
-  const empty = document.getElementById("donEmpty");
-  body.innerHTML = "";
-  if (!donations.length) { empty.style.display = "block"; return; }
-  empty.style.display = "none";
-  donations.forEach(d => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${d.donation_date}</td>
-      <td class="right" style="color:var(--green)">${egp(d.amount)}</td>
-      <td>${d.description || "—"}</td>
-      <td><button class="btn btn-danger btn-sm" data-id="${d.id}">✕</button></td>`;
-    body.appendChild(tr);
-  });
+  _donations = donations;
+  document.getElementById("donEmpty").hidden = donations.length > 0;
+  document.getElementById("donExport").hidden = !donations.length;
+  document.getElementById("donBody").hidden = !donations.length;
+  document.getElementById("donBody").innerHTML = donations.map(d => recordRow({
+    title: d.description || "Donation",
+    sub: `${shortDay(d.donation_date)} ${d.donation_date.slice(0, 4)}`,
+    amount: fmtAmount(d.amount),
+    menu: rowMenu(d.description || "donation", d.id, [{ act: "delete", label: "Remove", icon: "undo" }]),
+  })).join("");
 }
 
 document.getElementById("setTarget").addEventListener("click", async () => {
   const v = parseFloat(document.getElementById("targetInput").value);
   if (isNaN(v) || v < 0) { toast("Enter a valid amount", true); return; }
-  await api("/api/donations/target", "POST", { target: v });
+  if (!await call("/api/donations/target", "POST", { target: v })) return;
   toast("Target updated");
   document.getElementById("targetInput").value = "";
   closeModal("targetModal");
@@ -119,12 +115,13 @@ document.getElementById("setTarget").addEventListener("click", async () => {
 document.getElementById("submitDon").addEventListener("click", async () => {
   const amount = parseFloat(document.getElementById("donAmt").value);
   if (!amount || amount <= 0) { toast("Enter valid amount", true); return; }
-  await api("/api/donations", "POST", {
+  const saved = await call("/api/donations", "POST", {
     amount,
     date: document.getElementById("donDate").value,
     description: document.getElementById("donDesc").value
   });
-  toast("Donation logged");
+  if (!saved) return;
+  toast("Donation added");
   document.getElementById("donAmt").value = "";
   document.getElementById("donDesc").value = "";
   closeModal("addDonModal");
@@ -132,11 +129,11 @@ document.getElementById("submitDon").addEventListener("click", async () => {
 });
 
 document.getElementById("donBody").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-id]");
+  const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  if (!await confirmAction("Reverse this donation?", { confirmText: "Reverse", danger: true })) return;
-  await api(`/api/donations/${btn.dataset.id}`, "DELETE");
-  toast("Donation reversed"); loadDonations();
+  if (!await confirmAction("Remove this donation?\nIts amount counts as still to give again.", { confirmText: "Remove", danger: true })) return;
+  if (await call(`/api/donations/${btn.dataset.row}`, "DELETE")) toast("Donation removed");
+  loadDonations();
 });
 
 loadDonations();

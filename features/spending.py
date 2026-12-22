@@ -75,7 +75,6 @@ SMS_LABELS = {"card_charge": "Card charge", "debit_card": "Debit card", "card_re
 GAP_DESCRIPTIONS = ("", "Matched CIB's available limit (SMS)", "Checked before paycheck")
 REFUND_WORDS = re.compile(r"\b(refund\w*|return\w*|cash\s?back|reversal)\b|استرداد|مرتجع|استرجاع", re.I)
 
-_lock = threading.RLock()
 _local = threading.local()
 
 
@@ -143,13 +142,24 @@ def _tx(db):
     if conn is not None:
         yield conn
         return
-    with _lock, db._lock:
+    with db._lock:   # only this lock: a money action already holds it when it calls a hook
         conn = _local.conn = db._get_connection()
+        nested = bool(db._transaction_depth)
+        if nested:
+            # Inside db.transaction(): undo or keep our own rows only. A commit or rollback
+            # here would save or cancel half of the money action around us.
+            if not conn.in_transaction:
+                conn.execute("BEGIN")
+            conn.execute("SAVEPOINT ledger")
         try:
             yield conn
-            conn.commit()
+            conn.execute("RELEASE ledger") if nested else conn.commit()
         except BaseException:
-            conn.rollback()
+            if nested:
+                conn.execute("ROLLBACK TO ledger")
+                conn.execute("RELEASE ledger")
+            else:
+                conn.rollback()
             raise
         finally:
             _local.conn = None

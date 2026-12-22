@@ -3,207 +3,135 @@
 {% block page_title %}Budget{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" onclick="openModal('addItemModal')">+ Add</button>
-  <a href="/api/export/budget" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <button class="btn btn-primary btn-sm" type="button" onclick="openItem()">+ Add</button>
 {% endblock %}
 
 {% block content %}
 
-<!-- Summary row -->
-<div class="grid-2" style="margin-bottom:4px">
-  <div class="card">
-    <div class="card-title">Still to Pay</div>
-    <div class="card-value red" id="totalToPay">EGP 0.00</div>
-    <div style="font-size:12px;color:var(--muted);margin-top:2px">Items + card statements + installments + donation, deducted from DISC</div>
+<!-- Paid against still to pay, progress and what kind of spending it is -->
+<div class="card">
+  <div class="top-figures">
+    <div><div class="card-title">Still to pay</div><div class="card-value red" id="totalToPay">—</div></div>
+    <div><div class="card-title">Paid this cycle</div><div class="card-value green" id="totalChecked">—</div></div>
   </div>
-  <div class="card">
-    <div class="card-title">Paid This Cycle</div>
-    <div class="card-value green" id="totalChecked">EGP 0.00</div>
-    <div style="font-size:12px;color:var(--muted);margin-top:2px">Checked off / settled</div>
-  </div>
+  <div class="progress-wrap"><div class="progress-bar complete" id="progressBar" style="width:0%"></div></div>
+  <div class="small muted" id="progressLabel"></div>
+  <div class="bg-split" id="needSplit" hidden></div>
 </div>
 
-<!-- DISC equation: every part counted once -->
-<div class="card" style="padding:12px 16px;margin-bottom:4px">
-  <button type="button" id="discEqToggle" aria-expanded="false" aria-controls="discEq"
-          style="all:unset;cursor:pointer;display:flex;justify-content:space-between;align-items:center;width:100%">
-    <span class="card-title" style="margin:0">DISC equation</span>
-    <span style="font-weight:700" id="discEqTotal">—</span>
+<!-- Free to spend: every part counted once -->
+<div class="card" style="padding-block:6px">
+  <button type="button" class="eq-toggle" id="discEqToggle" aria-expanded="false" aria-controls="discEq">
+    <span>Free to spend<small id="discEqHint">See how it adds up</small></span>
+    <b id="discEqTotal">—</b>
   </button>
-  <div id="discEq" hidden style="margin-top:10px"></div>
+  <div id="discEq" hidden style="margin:6px 0 8px"></div>
 </div>
 
-<!-- Progress bar: paid vs total -->
-<div class="card" style="padding:12px 16px;margin-bottom:4px">
-  <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:6px">
-    <span>Payment progress</span>
-    <span id="progressLabel">0 / 0 items paid</span>
-  </div>
-  <div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden">
-    <div id="progressBar" style="background:var(--green);height:100%;width:0%;transition:width 0.3s"></div>
-  </div>
-</div>
-
-<!-- Controls -->
-<div style="display:flex;gap:8px;margin-bottom:8px">
-  <button class="btn btn-secondary btn-sm" id="resetBtn" style="flex:1">↺ Uncheck All</button>
-  <button class="btn btn-secondary btn-sm" id="settingsToggle" style="flex:1">⚙ Auto-Reset</button>
-</div>
-
-<!-- Auto-reset settings (collapsed by default) -->
-<div class="card" id="autoResetPanel" style="display:none;margin-bottom:8px">
-  <div class="card-title" style="margin-bottom:8px">Auto-Reset Settings</div>
-  <div class="form-group" style="margin-bottom:4px">
-    <label>Reset all items on day of month <span class="muted small">(0 = disabled)</span></label>
-    <div style="display:flex;gap:8px">
-      <input type="number" id="autoResetDay" data-unit="" min="0" max="31" value="0" placeholder="e.g. 1" style="flex:1">
-      <button class="btn btn-primary btn-sm" id="saveResetDay">Save</button>
-    </div>
-  </div>
-  <div id="lastResetInfo" style="font-size:12px;color:var(--muted);margin-top:6px"></div>
-</div>
-
-<!-- Category filter tabs -->
-<div class="tab-bar" id="catBar">
-  <button class="tab-btn active" data-cat="All">All</button>
-  <button class="tab-btn" data-cat="Savings">Savings</button>
-  <button class="tab-btn" data-cat="Utility Bills">Utility Bills</button>
-  <button class="tab-btn" data-cat="Household">Household</button>
-  <button class="tab-btn" data-cat="Subscriptions">Subscriptions</button>
-</div>
+<div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
 
 <div id="itemsList"></div>
-<div class="empty" id="emptyMsg" style="display:none">No budget items yet. Tap + Add to create one.</div>
+<div class="empty" id="emptyMsg" hidden>
+  <p>What do you pay every month?<br>Start with rent, electricity or internet.</p>
+  <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="openItem()">Add your first bill</button>
+</div>
 
 <!-- Credit card statements (automatic) -->
-<div id="cardsSection" style="display:none">
-  <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
-    <span>Credit Card Statements</span>
-    <span style="font-weight:400;font-size:12px;color:var(--muted)" id="cardsSummary"></span>
-  </div>
+<div id="cardsSection" hidden>
+  <div class="section-head"><h2 class="section-title">Credit card statements</h2><span class="section-note" id="cardsSummary"></span></div>
   <div id="cardsList"></div>
-  <div class="small muted" style="margin:4px 2px 8px;line-height:1.5">
+  <p class="small muted" style="margin:4px 2px 8px">
     Automatic. Each card's next statement counts once: purchases, billed installment months and the
     months it will bill. Paid a budget item with a card? Tick it above: the charge is now in the card's
     statement, so leaving it unticked counts it twice.
+  </p>
+</div>
+
+<!-- Monthly installments, paid straight from the bank -->
+<div id="installmentsSection" hidden>
+  <div class="section-head"><h2 class="section-title">Monthly installments<span id="installmentPeriod"></span></h2><span class="section-note" id="installmentSummary"></span></div>
+  <div class="card row-card" id="installmentsList"></div>
+</div>
+
+<!-- Donation target -->
+<div id="donationSection" hidden>
+  <div class="section-head"><h2 class="section-title">Donation target</h2><span class="section-note" id="donationPeriod"></span></div>
+  <div class="card row-card" id="donationList"></div>
+</div>
+
+<!-- New month -->
+<div id="cycleSection" hidden>
+  <h2 class="section-title">New month</h2>
+  <div class="card">
+    <p class="small muted" style="margin-bottom:10px">Adding a paycheck marks every item unpaid for the new month. You can also do it yourself.</p>
+    <button class="btn btn-secondary btn-full" type="button" id="resetBtn">Mark all unpaid</button>
+    <div class="form-group" style="margin:14px 0 0">
+      <label for="autoResetDay">Do it by itself on day <span class="muted">(0 = off)</span></label>
+      <div style="display:flex;gap:8px">
+        <input type="number" id="autoResetDay" data-unit="" min="0" max="31" value="0" style="flex:1">
+        <button class="btn btn-secondary" type="button" id="saveResetDay">Save</button>
+      </div>
+    </div>
+    <div class="small muted" id="lastResetInfo" style="margin-top:6px"></div>
   </div>
+  <a class="link-btn" href="/api/export/budget" download>Download this budget (CSV)</a>
 </div>
 
-<!-- Monthly installment checklist -->
-<div class="section-title" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
-  <span>Monthly Installments<span id="installmentPeriod"></span></span>
-  <span style="font-weight:400;font-size:12px;color:var(--muted)" id="installmentSummary"></span>
-</div>
-<div class="card" id="installmentsList" style="padding:0;overflow:hidden;margin-bottom:8px"></div>
-<div class="empty" id="installmentsEmpty" style="display:none">No installments outside your cards. Card installments are in the card statements above.</div>
-
-<!-- Donation target checklist -->
-<div id="donationSection" style="display:none">
-  <div class="section-title" style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
-    <span>Donation Target</span>
-    <span class="small muted" id="donationPeriod"></span>
-  </div>
-  <div class="card" id="donationList" style="padding:0;overflow:hidden;margin-bottom:8px"></div>
-</div>
-
-<!-- Add Item Modal -->
-<div class="modal-overlay" id="addItemModal">
+<!-- Add or edit an item -->
+<div class="modal-overlay" id="itemModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('addItemModal')">✕</button>
-    <div class="modal-title">Add Budget Item</div>
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('itemModal')">✕</button>
+    <div class="modal-title" id="itemModalTitle">Add a monthly item</div>
     <div class="form-group">
-      <label>Common Item <span class="muted small">(optional)</span></label>
-      <select id="newPreset">
-        <option value="">— Pick a common monthly item —</option>
-      </select>
+      <span class="field-label" id="itemCatLabel">Category</span>
+      <button type="button" class="cat-field" id="itemCat" data-cat-field aria-describedby="itemCatLabel"></button>
     </div>
+    <div class="chip-row" id="itemPresets" aria-label="Common items"></div>
     <div class="form-group">
-      <label>Category</label>
-      <select id="newCat">
-        <option>Savings</option>
-        <option>Utility Bills</option>
-        <option>Household</option>
-        <option>Subscriptions</option>
-      </select>
-    </div>
-    <div class="form-group">
-      <label>Description</label>
-      <input type="text" id="newDesc" placeholder="e.g. Netflix">
+      <label for="itemDesc">What is it?</label>
+      <input type="text" id="itemDesc" maxlength="200" placeholder="e.g. Electricity">
     </div>
     <div class="row-2">
       <div class="form-group">
-        <label>Amount (EGP)</label>
-        <input type="number" id="newAmt" placeholder="0.00" step="0.01" min="0">
+        <label for="itemAmt">Amount (EGP)</label>
+        <input type="number" id="itemAmt" placeholder="0.00" step="0.01" min="0">
       </div>
       <div class="form-group">
-        <label>Billing Day <span class="muted small">(0=none)</span></label>
-        <input type="number" id="newBillingDay" data-unit="" placeholder="0" min="0" max="28" value="0">
+        <label for="itemDay">Due day <span class="muted">(0 = none)</span></label>
+        <input type="number" id="itemDay" data-unit="" placeholder="0" min="0" max="31" value="0">
       </div>
     </div>
-    <button class="btn btn-primary btn-full" id="submitItem">Add Item</button>
-  </div>
-</div>
-
-<!-- Edit Item Modal -->
-<div class="modal-overlay" id="editItemModal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('editItemModal')">✕</button>
-    <div class="modal-title">Edit Budget Item</div>
-    <input type="hidden" id="editItemId">
-    <div class="form-group">
-      <label>Category</label>
-      <select id="editCat">
-        <option>Savings</option>
-        <option>Utility Bills</option>
-        <option>Household</option>
-        <option>Subscriptions</option>
-      </select>
+    <div class="form-group" id="itemPaidGroup" hidden>
+      <label for="itemPaid">Paid so far (EGP)</label>
+      <input type="number" id="itemPaid" placeholder="0.00" step="0.01" min="0">
     </div>
-    <div class="form-group">
-      <label>Description</label>
-      <input type="text" id="editDesc" placeholder="e.g. Netflix">
-    </div>
-    <div class="row-2">
-      <div class="form-group">
-        <label>Amount (EGP)</label>
-        <input type="number" id="editAmt" placeholder="0.00" step="0.01" min="0">
-      </div>
-      <div class="form-group">
-        <label>Billing Day <span class="muted small">(0=none)</span></label>
-        <input type="number" id="editBillingDay" data-unit="" placeholder="0" min="0" max="28" value="0">
-      </div>
-    </div>
-    <div class="form-group">
-      <label>Paid Amount (EGP)</label>
-      <input type="number" id="editPaidAmt" placeholder="0.00" step="0.01" min="0">
-    </div>
-    <button class="btn btn-primary btn-full" id="submitEditItem">Save Changes</button>
+    <label class="check-row"><input type="checkbox" id="itemSub">
+      <span>Charged by itself every month<br><small>A matching bank SMS ticks it for you</small></span></label>
+    <button class="btn btn-primary btn-full" type="button" id="saveItem">Add item</button>
   </div>
 </div>
 
 {% endblock %}
 
 {% block scripts %}
+{% include "_category_picker.html" %}
 <script>
 let allItems = [];
 let allInstallments = [];
 let donationTarget = null;
-let activeCategory = "All";
+let activeCategory = "";        // "" = all
 let installmentPeriod = "";
 let allCards = [];
 let cardPlans = new Map();
 let discParts = null;
+let editing = null;             // the item open in the form, or null when adding
+const groupOpen = new Map();    // category → open, once the user touched it
+
+const $ = (id) => document.getElementById(id);
+const leftOf = (i) => i.is_checked ? 0 : Math.max(0, i.amount - (i.paid_amount || 0));
 
 // ─── Load & render ──────────────────────────────────────────────────────────
 async function loadBudget() {
-  // Check auto-reset silently
-  try {
-    const r = await api("/api/budget/check-auto-reset", "POST");
-    if (r.reset_performed) toast("Auto-reset: all items unchecked for new cycle.");
-  } catch (_) {}
-
   const data = await api("/api/budget");
   allItems = data.items;
   // Card plans show only inside their card's statement (that's where they count);
@@ -212,31 +140,20 @@ async function loadBudget() {
   allInstallments = data.installments.filter(i => !i.is_cc_installment);
   donationTarget = data.donation;
   installmentPeriod = data.installment_period;
-  document.getElementById("installmentPeriod").textContent = ` · ${installmentPeriod}`;
-
+  $("installmentPeriod").textContent = ` · ${monthLabel(installmentPeriod)}`;
   allCards = data.cards;
   discParts = data.disc;
 
-  // Summary cards
-  document.getElementById("totalToPay").textContent   = egp(data.disc.to_pay);
-  document.getElementById("totalChecked").textContent = egp(data.total_checked);
+  $("totalToPay").textContent = fmtAmount(data.disc.to_pay);
+  $("totalChecked").textContent = fmtAmount(data.total_checked);
+  const total = allItems.length;
+  const paid = allItems.filter(i => i.is_checked).length;
+  $("progressBar").style.width = pctOf(paid, total) + "%";
+  $("progressLabel").textContent = total ? `${paid} of ${total} item${total === 1 ? "" : "s"} paid` : "No items yet";
+  $("cycleSection").hidden = !total;
 
-  // Progress bar
-  const total  = allItems.length;
-  const paid   = allItems.filter(i => i.is_checked).length;
-  const pct    = total > 0 ? Math.round((paid / total) * 100) : 0;
-  document.getElementById("progressBar").style.width  = pct + "%";
-  document.getElementById("progressLabel").textContent = `${paid} / ${total} items paid`;
-
-  // Auto-reset settings
-  try {
-    const s = await api("/api/budget/settings");
-    document.getElementById("autoResetDay").value = s.auto_reset_day || 0;
-    document.getElementById("lastResetInfo").textContent = s.last_reset_date
-      ? "Last reset: " + new Date(s.last_reset_date).toLocaleDateString()
-      : "Never auto-reset";
-  } catch (_) {}
-
+  renderNeeds();
+  renderTabs();
   renderItems();
   renderCards();
   renderInstallments();
@@ -244,14 +161,37 @@ async function loadBudget() {
   renderDiscEquation();
 }
 
-const shortDay = (iso) => iso
-  ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+async function loadCycleSettings() {
+  try {
+    const r = await api("/api/budget/check-auto-reset", "POST");
+    if (r.reset_performed) toast("New month: every item is unpaid again");
+    const s = await api("/api/budget/settings");
+    $("autoResetDay").value = s.auto_reset_day || 0;
+    $("lastResetInfo").textContent = s.last_reset_date ? `Last done ${shortDay(s.last_reset_date)}` : "";
+  } catch (_) { /* the list still works without it */ }
+}
+
+// ─── Needs, wants and savings: how the month is planned ──────────────────────
+function renderNeeds() {
+  const sums = { need: 0, want: 0, save: 0 };
+  allItems.forEach(i => { sums[catOf(i.category).need] += Number(i.amount) || 0; });
+  const total = sums.need + sums.want + sums.save;
+  const box = $("needSplit");
+  box.hidden = total <= 0;
+  if (total <= 0) return;
+  const parts = [["need", "Needs"], ["want", "Wants"], ["save", "Savings"]].filter(([k]) => sums[k] > 0);
+  const share = (k) => `${Math.round(pctOf(sums[k], total))}%`;
+  box.innerHTML = `
+    <div class="mm-flow-bar" role="img" aria-label="${parts.map(([k, l]) => `${l} ${share(k)}`).join(", ")}">
+      ${parts.map(([k]) => `<span class="seg-${k}" style="width:${pctOf(sums[k], total)}%"></span>`).join("")}</div>
+    <div class="mm-legend">${parts.map(([k, l]) => `<span><i class="seg-${k}"></i>${l} ${fmtAmount(sums[k])} · ${share(k)}</span>`).join("")}</div>`;
+}
 
 // ─── Credit card statements: read-only, worked out from the card and its plans ─
 function renderCards() {
   const section = document.getElementById("cardsSection");
-  if (!allCards.length) { section.style.display = "none"; return; }
-  section.style.display = "";
+  section.hidden = !allCards.length;
+  if (section.hidden) return;
   const total = allCards.reduce((s, c) => s + c.owed, 0);
   document.getElementById("cardsSummary").innerHTML =
     `<span style="color:var(--red)">${egp(total)}</span> · <a href="/credit-card">Pay</a>`;
@@ -279,60 +219,46 @@ function renderCards() {
           <div style="font-weight:700;color:var(--red)">${egp(c.estimate)}</div>
         </div>
         <div class="small" style="margin-top:6px">${rows || `<span class="muted">Nothing on this statement yet.</span>`}${credit}</div>
-        ${c.credit > 0 || c.held > 0 ? `<div class="small" style="display:flex;justify-content:space-between;font-weight:600;border-top:1px solid var(--border);margin-top:4px;padding-top:4px"><span>Counted in DISC</span><span>${egp(c.owed)}</span></div>` : ""}
+        ${c.credit > 0 || c.held > 0 ? `<div class="small" style="display:flex;justify-content:space-between;font-weight:600;border-top:1px solid var(--border);margin-top:4px;padding-top:4px"><span>Set aside now</span><span>${egp(c.owed)}</span></div>` : ""}
         ${c.held > 0 ? `<div class="small muted" style="margin-top:2px">The installments above count once you add a paycheck, or on ${shortDay(c.held_until)}.</div>` : ""}
       </div>`;
   }).join("");
 }
 
-// ─── DISC equation: what you have, less everything still to pay, counted once ─
+// ─── Free to spend: what you have, less everything still to pay, counted once ─
 function renderDiscEquation() {
   const d = discParts;
-  document.getElementById("discEqTotal").textContent = egp(d.discretionary);
-  document.getElementById("discEqTotal").style.color = d.discretionary >= 0 ? "var(--green)" : "var(--red)";
+  $("discEqTotal").textContent = egp(d.discretionary);
+  $("discEqTotal").className = d.discretionary >= 0 ? "tone-good" : "tone-bad";
   const row = (sign, label, amount, note = "") => `
-    <div style="display:grid;grid-template-columns:16px 1fr auto;gap:4px 8px;padding:4px 0;border-bottom:1px solid var(--border)">
-      <span class="muted">${sign}</span>
-      <span>${label}${note ? `<div class="small muted">${note}</div>` : ""}</span>
-      <span style="text-align:right">${egp(amount)}</span>
-    </div>`;
-  document.getElementById("discEq").innerHTML = [
+    <div class="ps-line"><span>${sign} ${label}${note ? `<small>${note}</small>` : ""}</span><span>${fmtAmount(amount)}</span></div>`;
+  $("discEq").innerHTML = [
     row("+", "Bank accounts", d.banks),
     row("+", "Cash", d.cash),
     row("+", "Owed to me", d.owed_to_me),
     row("−", "I owe people", d.i_owe),
     row("−", "Card statements", d.card_statements,
-        "Purchases + card installment months (billed and the next statement's), less any credit. Card installments count only here. After a statement, the next one's installments wait for your paycheck or pay day."),
-    row("−", "Budget items unpaid", d.budget_unpaid, "Unticked items above. Tick an item once it's paid, by bank or by card."),
-    row("−", "Installments not on a card", d.installments, "This cycle's month, until you mark it paid."),
-    d.loans ? row("−", "Loan payments", d.loans, `This cycle's payment, until you record it on <a href="/loans">Loans</a>.`) : "",
+        "Purchases and card installment months, less any credit. After a statement, the next one's installments wait for your paycheck or pay day."),
+    row("−", "Budget items unpaid", d.budget_unpaid, "Tick an item once it's paid, by bank or by card."),
+    row("−", "Installments not on a card", d.installments, "Until you mark the month paid."),
+    d.loans ? row("−", "Loan payments", d.loans, `Until you record it on <a href="/loans">Loans</a>.`) : "",
     row("−", "Donation left", d.donation),
-    `<div style="display:grid;grid-template-columns:16px 1fr auto;gap:8px;padding:6px 0 0;font-weight:700">
-       <span>=</span><span>DISC</span>
-       <span style="text-align:right;color:${d.discretionary >= 0 ? "var(--green)" : "var(--red)"}">${egp(d.discretionary)}</span>
-     </div>`,
-    `<div class="small muted" style="margin-top:6px">Card installment months further ahead stay on hold on the card's limit and count when their statement is next.</div>`,
+    `<div class="ps-line ps-strong"><span>= Free to spend</span><span>${fmtAmount(d.discretionary)}</span></div>`,
   ].join("");
 }
 
-document.getElementById("discEqToggle").addEventListener("click", () => {
-  const panel = document.getElementById("discEq");
+$("discEqToggle").addEventListener("click", (e) => {
+  const panel = $("discEq");
   panel.hidden = !panel.hidden;
-  document.getElementById("discEqToggle").setAttribute("aria-expanded", String(!panel.hidden));
+  e.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+  $("discEqHint").textContent = panel.hidden ? "See how it adds up" : "Hide";
 });
 
 function renderInstallments() {
   const list = document.getElementById("installmentsList");
-  const empty = document.getElementById("installmentsEmpty");
   const summary = document.getElementById("installmentSummary");
-  list.style.display = allInstallments.length ? "" : "none";
-  if (!allInstallments.length) {
-    list.innerHTML = "";
-    summary.innerHTML = "";
-    empty.style.display = "block";
-    return;
-  }
-  empty.style.display = "none";
+  $("installmentsSection").hidden = !allInstallments.length;
+  if (!allInstallments.length) return;
   // Read-only: plans paid straight from the bank are paid on the Installments page.
   // Nothing to tick here, so the totals can't be thrown off by a stray tap.
   const isDone = (i) => i.last_paid_month >= installmentPeriod;
@@ -356,298 +282,239 @@ function renderInstallments() {
 }
 
 function renderDonation() {
-  const section = document.getElementById("donationSection");
-  const list = document.getElementById("donationList");
-  if (!donationTarget || donationTarget.target <= 0) {
-    section.style.display = "none";
-    list.innerHTML = "";
-    return;
-  }
-  section.style.display = "";
-  document.getElementById("donationPeriod").textContent = `This month (${installmentPeriod})`;
-  list.innerHTML = `
-    <div class="list-item" style="padding:10px 12px;${donationTarget.paid ? 'opacity:0.55;' : ''}">
-      <label class="toggle" style="margin-right:10px" title="${donationTarget.paid ? 'Paid this month' : 'Record this donation'}">
-        <input type="checkbox" ${donationTarget.paid ? "checked disabled" : ""} data-donation-pay>
-        <div class="toggle-track"></div>
-        <div class="toggle-thumb"></div>
+  const target = donationTarget;
+  $("donationSection").hidden = !target || target.target <= 0;
+  if ($("donationSection").hidden) return;
+  $("donationPeriod").textContent = `Target ${fmtAmount(target.target)}`;
+  $("donationList").innerHTML = `
+    <div class="list-item row-pad ${target.paid ? "bg-paid" : ""}">
+      <label class="toggle" title="${target.paid ? "Given this month" : "Record this donation"}">
+        <input type="checkbox" aria-label="Donation given" ${target.paid ? "checked disabled" : ""} data-donation-pay>
+        <div class="toggle-track"></div><div class="toggle-thumb"></div>
       </label>
       <div class="list-item-body">
-        <div class="list-item-title" style="${donationTarget.paid ? 'text-decoration:line-through;color:var(--muted)' : ''}">Monthly donation target</div>
-        <div class="list-item-sub">${donationTarget.paid ? 'Target paid' : 'Remaining donation target'}</div>
+        <div class="list-item-title">This month's donation</div>
+        <div class="list-item-sub">${target.paid ? "Given this month" : "Still to give"}</div>
       </div>
-      <div class="list-item-right" style="text-align:right">
-        <div style="font-weight:700;${donationTarget.paid ? 'color:var(--muted)' : 'color:var(--red)'}">${fmtAmount(donationTarget.amount)}</div>
+      <div class="list-item-right"><div class="row-amount ${target.paid ? "" : "tone-bad"}">${fmtAmount(target.amount)}</div></div>
+    </div>`;
+}
+
+// ─── Items: one card per category, closed once everything in it is paid ──────
+function usedCategories() {
+  const used = new Set(allItems.map(i => i.category));
+  const known = CATS.map(c => c.name).filter(n => used.has(n));
+  return [...known, ...[...used].filter(n => !known.includes(n))];
+}
+
+function renderTabs() {
+  const names = usedCategories();
+  if (!names.includes(activeCategory)) activeCategory = "";
+  const bar = $("catBar");
+  bar.hidden = names.length < 2;
+  bar.innerHTML = [["", "All"], ...names.map(n => [n, n])].map(([value, label]) =>
+    `<button type="button" class="tab-btn ${value === activeCategory ? "active" : ""}" aria-pressed="${value === activeCategory}" data-cat="${esc(value)}">${esc(label)}</button>`).join("");
+}
+
+function itemRow(item) {
+  const paid = !!item.is_checked;
+  const part = !paid && item.paid_amount > 0;
+  const name = item.description || item.category;
+  const sub = [
+    item.billing_day > 0 ? `Due day ${item.billing_day}` : "",
+    item.is_subscription ? "Charged by itself" : "",
+    part ? `Paid ${fmtAmount(item.paid_amount)} of ${fmtAmount(item.amount)}` : "",
+  ].filter(Boolean).join(" · ");
+  return `
+    <div class="list-item row-pad ${paid ? "bg-paid" : ""}">
+      <label class="toggle">
+        <input type="checkbox" aria-label="${esc(name)} paid" ${paid ? "checked" : ""} data-id="${item.id}">
+        <div class="toggle-track"></div><div class="toggle-thumb"></div>
+      </label>
+      <div class="list-item-body">
+        <div class="list-item-title">${esc(name)}</div>
+        ${sub ? `<div class="list-item-sub">${esc(sub)}</div>` : ""}
       </div>
+      <div class="list-item-right"><div class="row-amount">${fmtAmount(paid ? item.amount : leftOf(item))}</div></div>
+      ${rowMenu(name, item.id, [
+        { act: "pay", label: "Pay part of it", icon: "pay", disabled: paid },
+        { act: "edit", label: "Edit", icon: "edit" },
+        { act: "delete", label: "Delete", icon: "delete" },
+      ])}
     </div>`;
 }
 
 function renderItems() {
-  const list     = document.getElementById("itemsList");
-  const empty    = document.getElementById("emptyMsg");
-  const filtered = activeCategory === "All"
-    ? allItems
-    : allItems.filter(i => i.category === activeCategory);
-
-  if (!filtered.length) { list.innerHTML = ""; empty.style.display = "block"; return; }
-  empty.style.display = "none";
-
-  // Group by category
-  const groups = {};
-  filtered.forEach(item => {
-    (groups[item.category] = groups[item.category] || []).push(item);
-  });
-
-  list.innerHTML = Object.entries(groups).map(([cat, items]) => {
-    const catTotal    = items.reduce((s, i) => s + parseFloat(i.amount), 0);
-    const catUnpaid   = items.filter(i => !i.is_checked).reduce((s, i) => s + (parseFloat(i.amount) - (parseFloat(i.paid_amount) || 0)), 0);
-    const catPaidCnt  = items.filter(i => i.is_checked).length;
-
+  $("emptyMsg").hidden = allItems.length > 0;
+  const names = activeCategory ? [activeCategory] : usedCategories();
+  $("itemsList").innerHTML = allItems.length ? names.map(name => {
+    const cat = catOf(name);
+    const items = allItems.filter(i => i.category === name);
+    const total = items.reduce((s, i) => s + Number(i.amount), 0);
+    const left = items.reduce((s, i) => s + leftOf(i), 0);
+    const done = items.filter(i => i.is_checked).length;
+    const allPaid = done === items.length;
+    const open = activeCategory ? true : (groupOpen.get(name) ?? !allPaid);
     return `
-    <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
-      <span>${cat}</span>
-      <span style="font-weight:400;font-size:12px;color:var(--muted)">${catPaidCnt}/${items.length} paid · <span style="color:var(--red)">${egp(catUnpaid)} left</span></span>
-    </div>
-    <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
-      ${items.map((item, idx) => {
-        const paid = !!item.is_checked;
-        const paidAmt = parseFloat(item.paid_amount) || 0;
-        const remaining = Math.max(0, parseFloat(item.amount) - paidAmt);
-        
-        return `
-        <div class="list-item" style="
-          padding:10px 12px;
-          ${idx < items.length - 1 ? 'border-bottom:1px solid var(--border);' : ''}
-          ${paid ? 'opacity:0.55;' : ''}
-        ">
-          <label class="toggle" style="margin-right:10px">
-            <input type="checkbox" ${paid ? "checked" : ""} data-id="${item.id}">
-            <div class="toggle-track"></div>
-            <div class="toggle-thumb"></div>
-          </label>
-          <div class="list-item-body">
-            <div class="list-item-title" style="${paid ? 'text-decoration:line-through;color:var(--muted)' : ''}">${item.description || "—"}</div>
-            ${item.billing_day > 0 ? `<div class="list-item-sub">Due day ${item.billing_day}</div>` : ''}
-            ${!paid && paidAmt > 0 ? `<div class="list-item-sub" style="color:var(--green)">Partially paid: ${egp(paidAmt)}</div>` : ''}
-          </div>
-          <div class="list-item-right" style="text-align:right">
-            <div style="font-weight:700;${paid ? 'color:var(--muted)' : 'color:var(--red)'}">${paid ? fmtAmount(item.amount) : fmtAmount(remaining)}</div>
-          </div>
-          <div class="person-action-menu" style="margin-left:8px">
-            <button class="person-action-trigger" type="button" aria-label="Show actions for ${item.description || "item"}" aria-haspopup="true" aria-expanded="false" title="Actions">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-            </button>
-            <div class="person-action-flyout" aria-label="Actions for ${item.description || "item"}">
-              <button class="person-action-item action-pay" type="button" data-pay="${item.id}" ${paid ? "disabled" : ""}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Partial pay</span>
-              </button>
-              <button class="person-action-item action-edit" type="button" data-edit="${item.id}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg><span>Edit</span>
-              </button>
-              <button class="person-action-item action-delete" type="button" data-del="${item.id}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg><span>Delete</span>
-              </button>
-            </div>
-          </div>
-        </div>`;
-      }).join("")}
-    </div>`;
-  }).join("");
+    <details class="card bg-group ${allPaid ? "done" : ""}" data-cat="${esc(name)}" ${open ? "open" : ""}>
+      <summary>
+        <span class="cat-chip">${allPaid ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>` : catIcon(cat)}</span>
+        <span><b>${esc(name)}</b><small>${NEED_LABELS[cat.need]} · ${done} of ${items.length} paid</small></span>
+        <span class="bg-sum"><b>${allPaid ? "Paid" : fmtAmount(left)}</b><small>${allPaid ? fmtAmount(total) : left < total ? `left of ${fmtAmount(total)}` : "to pay"}</small></span>
+      </summary>
+      ${items.map(itemRow).join("")}
+    </details>`;
+  }).join("") : "";
 }
 
-// ─── Category filter ────────────────────────────────────────────────────────
-document.getElementById("catBar").addEventListener("click", (e) => {
-  const btn = e.target.closest(".tab-btn");
+$("itemsList").addEventListener("click", (e) => {
+  const summary = e.target.closest("summary");
+  if (summary) groupOpen.set(summary.parentElement.dataset.cat, !summary.parentElement.open);
+});
+
+$("catBar").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-cat]");
   if (!btn) return;
-  document.querySelectorAll("#catBar .tab-btn").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active");
   activeCategory = btn.dataset.cat;
+  renderTabs();
   renderItems();
 });
 
-// ─── Toggle check (mark paid/unpaid) ────────────────────────────────────────
-document.getElementById("itemsList").addEventListener("change", async (e) => {
+// ─── Tick paid / unpaid ──────────────────────────────────────────────────────
+$("itemsList").addEventListener("change", async (e) => {
   const cb = e.target.closest("[data-id]");
   if (!cb) return;
-  await api(`/api/budget/${cb.dataset.id}/check`, "POST");
+  const item = allItems.find(i => i.id === Number(cb.dataset.id));
+  groupOpen.set(item.category, true);   // don't close the group under the finger
+  await call(`/api/budget/${cb.dataset.id}/check`, "POST");
   loadBudget();
 });
 
-document.getElementById("donationList").addEventListener("change", async (e) => {
-  const cb = e.target.closest("[data-donation-pay]");
-  if (!cb) return;
-  const result = await api("/api/budget/donation/pay", "POST");
-  if (result.recorded) {
-    toast(`Donation of ${egp(result.amount)} recorded.`);
-  } else {
-    toast("The donation target is already paid.", true);
-  }
+$("donationList").addEventListener("change", async (e) => {
+  if (!e.target.closest("[data-donation-pay]")) return;
+  const r = await call("/api/budget/donation/pay", "POST");
+  if (r) toast(r.recorded ? `Donation of ${egp(r.amount)} recorded` : "Already given this month");
   loadBudget();
 });
 
-// ─── Item actions (flyout) ─────────────────────────────────────────────────────────
-document.getElementById("itemsList").addEventListener("click", async (e) => {
-  const menuTrigger = e.target.closest(".person-action-trigger");
-  if (menuTrigger) {
-    const menu = menuTrigger.closest(".person-action-menu");
-    const isOpen = !menu.classList.contains("is-open");
-    document.querySelectorAll(".person-action-menu.is-open").forEach(openMenu => {
-      if (openMenu !== menu) setPersonMenuOpen(openMenu, false);
-    });
-    setPersonMenuOpen(menu, isOpen);
-    return;
-  }
-  if (e.target.closest(".person-action-item")) {
-    document.querySelectorAll(".person-action-menu.is-open").forEach(menu => setPersonMenuOpen(menu, false));
-  }
-
-  const delBtn = e.target.closest("[data-del]");
-  if (delBtn) {
-    if (!await confirmAction("Delete this budget item?", { confirmText: "Delete", danger: true })) return;
-    await api(`/api/budget/${delBtn.dataset.del}`, "DELETE");
-    toast("Item deleted");
+// ─── Row menu ────────────────────────────────────────────────────────────────
+$("itemsList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const item = allItems.find(i => i.id === Number(btn.dataset.row));
+  if (!item) return;
+  const name = item.description || item.category;
+  if (btn.dataset.act === "edit") { openItem(item); return; }
+  if (btn.dataset.act === "delete") {
+    if (!await confirmAction(`Delete “${name}”?\nIt leaves this budget. What you already paid stays in the log.`, { confirmText: "Delete", danger: true })) return;
+    if (await call(`/api/budget/${item.id}`, "DELETE")) toast("Item deleted");
     loadBudget();
     return;
   }
-  
-  const editBtn = e.target.closest("[data-edit]");
-  if (editBtn) {
-    const id = parseInt(editBtn.dataset.edit);
-    const item = allItems.find(i => i.id === id);
-    if (!item) return;
-    document.getElementById("editItemId").value = item.id;
-    document.getElementById("editCat").value = item.category;
-    document.getElementById("editDesc").value = item.description || "";
-    document.getElementById("editAmt").value = item.amount;
-    document.getElementById("editBillingDay").value = item.billing_day || 0;
-    document.getElementById("editPaidAmt").value = item.paid_amount || 0;
-    openModal("editItemModal");
-    return;
-  }
-
-  const payBtn = e.target.closest("[data-pay]");
-  if (payBtn) {
-    const id = parseInt(payBtn.dataset.pay);
-    const item = allItems.find(i => i.id === id);
-    if (!item) return;
-    const remaining = Math.round(Math.max(0, parseFloat(item.amount) - (parseFloat(item.paid_amount) || 0)) * 100) / 100;
-    const amt = await askAmount({
-      title: "Partial payment",
-      subtitle: `${item.description || item.category} · left ${fmtAmount(remaining)}`,
-      value: remaining,
-      chips: remaining > 0 ? [{ label: `Pay all ${fmtAmount(remaining)}`, value: remaining }] : [],
-      hint: (v) => {
-        const after = Math.round((remaining - v) * 100) / 100;
-        if (after > 0) return { text: `Left after this: ${egp(after)}` };
-        if (after === 0) return { text: "This pays the item in full", tone: "good" };
-        return { text: `${egp(-after)} more than what's left`, tone: "bad" };
-      },
-      confirmText: "Record payment",
-    });
-    if (amt === null) return;
-    await api(`/api/budget/${id}/pay`, "POST", { amount: amt });
-    toast("Partial payment recorded");
-    loadBudget();
-  }
-});
-
-// ─── Preloaded common monthly items ─────────────────────────────────────────
-const PRESET_ITEMS = {
-  "Savings": [
-    "Emergency Fund", "Monthly Savings", "Investment Contribution", "Gold Savings",
-  ],
-  "Utility Bills": [
-    "Electricity", "Water", "Natural Gas", "Home Internet", "Mobile Bill",
-    "Landline", "Building Maintenance", "Garbage Collection",
-  ],
-  "Household": [
-    "Rent", "Groceries", "Vegetables & Fruits", "Meat & Poultry", "Bread & Bakery",
-    "Cleaning Supplies", "Personal Care", "Pharmacy / Medicine", "Fuel",
-    "Transportation", "Car Maintenance", "Parking", "Housekeeper",
-    "School Fees", "Private Lessons", "Gym Membership", "Pocket Money", "Pet Supplies",
-  ],
-  "Subscriptions": [
-    "Netflix", "Shahid VIP", "Watch It", "OSN+", "YouTube Premium", "Spotify",
-    "Anghami", "Apple iCloud", "Google One", "Amazon Prime", "ChatGPT / AI Tools",
-    "Microsoft 365", "Health Insurance", "Car Insurance",
-  ],
-};
-
-(function populatePresets() {
-  const sel = document.getElementById("newPreset");
-  sel.innerHTML += Object.entries(PRESET_ITEMS).map(([cat, names]) =>
-    `<optgroup label="${cat}">${names.map(n =>
-      `<option value="${n}" data-cat="${cat}">${n}</option>`).join("")}</optgroup>`
-  ).join("");
-  sel.addEventListener("change", () => {
-    const opt = sel.selectedOptions[0];
-    if (!opt || !opt.value) return;
-    document.getElementById("newCat").value  = opt.dataset.cat;
-    document.getElementById("newDesc").value = opt.value;
-    document.getElementById("newAmt").focus();
+  const left = Math.round(leftOf(item) * 100) / 100;
+  const amount = await askAmount({
+    title: "Pay part of it",
+    subtitle: `${name} · left ${fmtAmount(left)}`,
+    value: left,
+    chips: left > 0 ? [{ label: `Pay all ${fmtAmount(left)}`, value: left }] : [],
+    hint: (v) => {
+      const after = Math.round((left - v) * 100) / 100;
+      if (after > 0) return { text: `Left after this: ${egp(after)}` };
+      if (after === 0) return { text: "This pays the item in full", tone: "good" };
+      return { text: `${egp(-after)} more than planned`, tone: "bad" };
+    },
+    confirmText: "Record payment",
   });
+  if (amount === null) return;
+  groupOpen.set(item.category, true);
+  const r = await call(`/api/budget/${item.id}/pay`, "POST", { amount });
+  if (r) toast(r.completed ? "Paid in full" : "Payment recorded");
+  loadBudget();
+});
+
+// ─── Add / edit form ─────────────────────────────────────────────────────────
+function openItem(item = null) {
+  editing = item;
+  $("itemModalTitle").textContent = item ? "Edit item" : "Add a monthly item";
+  $("saveItem").textContent = item ? "Save changes" : "Add item";
+  catField.set("itemCat", item ? item.category : activeCategory);
+  $("itemDesc").value = item ? item.description || "" : "";
+  $("itemAmt").value = item ? item.amount : "";
+  $("itemDay").value = item ? item.billing_day || 0 : 0;
+  $("itemPaid").value = item ? item.paid_amount || 0 : 0;
+  $("itemPaidGroup").hidden = !item || !!item.is_checked;
+  $("itemSub").checked = !!(item && item.is_subscription);
+  syncForm();
+  openModal("itemModal");
+}
+
+// Presets of the chosen category; Subscriptions always mean "charged by itself".
+function syncForm() {
+  const cat = catOf(catField.get("itemCat"));
+  $("itemPresets").innerHTML = editing ? "" : cat.presets.map(p =>
+    `<button type="button" class="chip-btn" data-preset="${esc(p.name)}">${esc(p.name)}</button>`).join("");
+  const always = cat.name === "Subscriptions";
+  if (always) $("itemSub").checked = true;
+  $("itemSub").disabled = always;
+}
+
+$("itemCat").addEventListener("catchange", () => { $("itemSub").checked = !!(editing && editing.is_subscription); syncForm(); });
+
+$("itemPresets").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-preset]");
+  if (!chip) return;
+  document.querySelectorAll("#itemPresets .chip-btn").forEach(b => b.classList.toggle("active", b === chip));
+  $("itemDesc").value = chip.dataset.preset;
+  const preset = catOf(catField.get("itemCat")).presets.find(p => p.name === chip.dataset.preset);
+  if (!$("itemSub").disabled) $("itemSub").checked = !!preset.subscription;
+});
+
+// Typed a name we know ("Rent") before choosing: fill in its category.
+$("itemDesc").addEventListener("change", () => {
+  if (catField.get("itemCat")) return;
+  const typed = $("itemDesc").value.trim().toLowerCase();
+  const cat = typed && CATS.find(c => c.presets.some(p => p.name.toLowerCase() === typed));
+  if (cat) { catField.set("itemCat", cat.name); syncForm(); }
+});
+
+$("saveItem").addEventListener("click", async () => {
+  const category = catField.get("itemCat");
+  if (!category) { $("itemCat").classList.add("invalid"); toast("Choose a category", true); return; }
+  const description = $("itemDesc").value.trim();
+  if (!description) { toast("Say what it is", true); $("itemDesc").focus(); return; }
+  const amount = parseFloat($("itemAmt").value);
+  if (!(amount > 0)) { toast("Enter the amount", true); return; }
+  const fields = { category, description, amount, billing_day: parseInt($("itemDay").value) || 0, is_subscription: $("itemSub").checked };
+  if (editing && !editing.is_checked) fields.paid_amount = parseFloat($("itemPaid").value) || 0;
+  const r = editing ? await call(`/api/budget/${editing.id}`, "PUT", fields) : await call("/api/budget", "POST", fields);
+  if (!r) return;
+  toast(editing ? "Item updated" : "Item added");
+  closeModal("itemModal");
+  loadBudget();
+});
+
+// ─── New month ───────────────────────────────────────────────────────────────
+$("resetBtn").addEventListener("click", async () => {
+  if (!await confirmAction("Mark all items unpaid?\nUse it when a new month starts.", { confirmText: "Mark all unpaid" })) return;
+  if (!await call("/api/budget/reset", "POST")) return;
+  groupOpen.clear();
+  toast("All items are unpaid again");
+  loadBudget();
+});
+
+$("saveResetDay").addEventListener("click", async () => {
+  const day = parseInt($("autoResetDay").value) || 0;
+  if (!await call("/api/budget/auto-reset-day", "POST", { day })) return;
+  toast(day === 0 ? "Turned off" : `Items go back to unpaid on day ${day} of each month`);
+});
+
+(async function start() {
+  await Promise.all([loadCategories(), loadCycleSettings()]);
+  await loadBudget();
+  if (new URLSearchParams(location.search).has("add")) {   // from the dashboard's first steps
+    history.replaceState(null, "", "/budget");
+    openItem();
+  }
 })();
-
-// ─── Add item ────────────────────────────────────────────────────────────────
-document.getElementById("submitItem").addEventListener("click", async () => {
-  const desc   = document.getElementById("newDesc").value.trim();
-  const amount = parseFloat(document.getElementById("newAmt").value);
-  if (!desc || isNaN(amount) || amount <= 0) { toast("Enter a description and a valid amount.", true); return; }
-  await api("/api/budget", "POST", {
-    category:    document.getElementById("newCat").value,
-    description: desc,
-    amount,
-    billing_day: parseInt(document.getElementById("newBillingDay").value) || 0,
-  });
-  toast("Item added");
-  document.getElementById("newDesc").value = "";
-  document.getElementById("newAmt").value  = "";
-  document.getElementById("newPreset").value = "";
-  closeModal("addItemModal");
-  loadBudget();
-});
-
-// ─── Edit item ───────────────────────────────────────────────────────────────
-document.getElementById("submitEditItem").addEventListener("click", async () => {
-  const id     = parseInt(document.getElementById("editItemId").value);
-  const desc   = document.getElementById("editDesc").value.trim();
-  const amount = parseFloat(document.getElementById("editAmt").value);
-  const paid   = parseFloat(document.getElementById("editPaidAmt").value) || 0;
-  if (!desc || isNaN(amount) || amount <= 0) { toast("Enter a description and a valid amount.", true); return; }
-  await api(`/api/budget/${id}`, "PUT", {
-    category:    document.getElementById("editCat").value,
-    description: desc,
-    amount,
-    paid_amount: paid,
-    billing_day: parseInt(document.getElementById("editBillingDay").value) || 0,
-  });
-  toast("Item updated");
-  closeModal("editItemModal");
-  loadBudget();
-});
-
-// ─── Uncheck all ─────────────────────────────────────────────────────────────
-document.getElementById("resetBtn").addEventListener("click", async () => {
-  if (!await confirmAction("Mark all items as unpaid for a new cycle?", { confirmText: "Mark all unpaid" })) return;
-  await api("/api/budget/reset", "POST");
-  toast("All items reset to unpaid.");
-  loadBudget();
-});
-
-// ─── Auto-reset panel toggle ─────────────────────────────────────────────────
-document.getElementById("settingsToggle").addEventListener("click", () => {
-  const panel = document.getElementById("autoResetPanel");
-  panel.style.display = panel.style.display === "none" ? "" : "none";
-});
-
-document.getElementById("saveResetDay").addEventListener("click", async () => {
-  const day = parseInt(document.getElementById("autoResetDay").value) || 0;
-  if (day < 0 || day > 31) { toast("Enter a day between 0 and 31.", true); return; }
-  await api("/api/budget/auto-reset-day", "POST", { day });
-  toast(day === 0 ? "Auto-reset disabled." : `Auto-reset set to day ${day} of each month.`);
-  loadBudget();
-});
-
-loadBudget();
 </script>
 {% endblock %}

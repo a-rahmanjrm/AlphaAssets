@@ -1,0 +1,115 @@
+{# Category picker, shared by Budget and Next Month. Include it in the scripts block.
+   In a form, put:  <button type="button" class="cat-field" id="x" data-cat-field></button>
+   then use  catField.get("x")  and  catField.set("x", name).  Changing it by hand fires
+   a "catchange" event on the button. #}
+<div class="modal-overlay" id="catPicker">
+  <div class="modal">
+    <button class="modal-close" aria-label="Close" type="button" onclick="closeCatPicker()">✕</button>
+    <div class="modal-title">Choose a category</div>
+    <div id="catPickerGroups"></div>
+    <details class="cat-own" id="catOwn">
+      <summary>+ Your own category</summary>
+      <div class="form-group">
+        <label for="catOwnName">Name</label>
+        <input type="text" id="catOwnName" maxlength="40" placeholder="e.g. Football">
+      </div>
+      <span class="field-label" id="catOwnKindLabel">What kind of spending is it?</span>
+      <div class="choice-row" role="radiogroup" aria-labelledby="catOwnKindLabel">
+        <label class="choice"><input type="radio" name="catOwnNeed" value="need" checked>Need</label>
+        <label class="choice"><input type="radio" name="catOwnNeed" value="want">Want</label>
+        <label class="choice"><input type="radio" name="catOwnNeed" value="save">Savings</label>
+      </div>
+      <button class="btn btn-primary btn-full" type="button" id="catOwnAdd">Add category</button>
+      <div id="catOwnList"></div>
+    </details>
+  </div>
+</div>
+<script>
+const NEED_LABELS = { need: "Need", want: "Want", save: "Savings" };
+let CATS = [];
+let _catDone = null;
+
+async function loadCategories() {
+  CATS = await api("/api/categories");
+  document.querySelectorAll("[data-cat-field]").forEach(b => catField.set(b.id, b.dataset.value || ""));
+}
+
+const catOf = (name) => CATS.find(c => c.name === name) || { name, need: "need", icon: "", presets: [] };
+// Icons come from categories.py on the server, never from the user.
+const catIcon = (cat) => `<svg viewBox="0 0 24 24" aria-hidden="true">${cat.icon}</svg>`;
+
+const catField = {
+  get: (id) => document.getElementById(id).dataset.value || "",
+  set(id, name) {
+    const btn = document.getElementById(id);
+    btn.dataset.value = name || "";
+    btn.classList.toggle("empty-choice", !name);
+    if (name) btn.classList.remove("invalid");
+    const cat = name ? catOf(name) : null;
+    btn.innerHTML = cat
+      ? `<span class="cat-chip">${catIcon(cat)}</span><span>${esc(cat.name)}</span><small>${NEED_LABELS[cat.need]}</small>`
+      : `<span class="cat-chip" aria-hidden="true">?</span><span>Choose a category</span>`;
+  },
+};
+
+function _catRender(current) {
+  const kinds = [["need", "Needs · you can't do without"], ["want", "Wants · nice, and can wait"], ["save", "Savings · money you keep"]];
+  document.getElementById("catPickerGroups").innerHTML = kinds.map(([need, title]) => {
+    const cats = CATS.filter(c => c.need === need);
+    return cats.length ? `<h3 class="section-title">${title}</h3><div class="cat-grid">${cats.map(c =>
+      `<button type="button" class="cat-tile ${c.name === current ? "active" : ""}" data-cat-pick="${esc(c.name)}">${catIcon(c)}${esc(c.name)}</button>`
+    ).join("")}</div>` : "";
+  }).join("");
+  const own = CATS.filter(c => c.own_id);
+  document.getElementById("catOwnList").innerHTML = own.length ? `<h3 class="section-title">Yours</h3>` + own.map(c =>
+    `<div class="list-item"><div class="list-item-body">${esc(c.name)}</div>
+      <button type="button" class="btn btn-secondary btn-sm" data-cat-remove="${c.own_id}">Remove</button></div>`).join("") : "";
+}
+
+// Resolves with the chosen name, or null when closed.
+function pickCategory(current = "") {
+  _catRender(current);
+  document.getElementById("catOwn").open = false;
+  openModal("catPicker");
+  document.querySelector("#catPicker .modal").scrollTop = 0;
+  return new Promise(done => { _catDone = done; });
+}
+
+function closeCatPicker(name = null) {
+  closeModal("catPicker");
+  if (_catDone) _catDone(name);
+  _catDone = null;
+}
+
+document.getElementById("catPicker").addEventListener("click", async (e) => {
+  if (e.target.id === "catPicker") { closeCatPicker(); return; }
+  const tile = e.target.closest("[data-cat-pick]");
+  if (tile) { closeCatPicker(tile.dataset.catPick); return; }
+  const remove = e.target.closest("[data-cat-remove]");
+  if (remove && await call(`/api/categories/${remove.dataset.catRemove}`, "DELETE")) {
+    await loadCategories();
+    _catRender("");
+    toast("Category removed");
+  }
+});
+
+document.getElementById("catOwnAdd").addEventListener("click", async () => {
+  const input = document.getElementById("catOwnName");
+  const r = await call("/api/categories", "POST", {
+    name: input.value.trim(), need: document.querySelector('input[name="catOwnNeed"]:checked').value,
+  });
+  if (!r) return;
+  input.value = "";
+  await loadCategories();
+  closeCatPicker(r.name);
+});
+
+document.addEventListener("click", async (e) => {
+  const field = e.target.closest("[data-cat-field]");
+  if (!field) return;
+  const name = await pickCategory(field.dataset.value);
+  if (name === null) return;
+  catField.set(field.id, name);
+  field.dispatchEvent(new CustomEvent("catchange", { bubbles: true, detail: name }));
+});
+</script>
