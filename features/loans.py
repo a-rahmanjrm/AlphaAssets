@@ -38,7 +38,7 @@ KINDS = {
 }
 ALREADY_IN_DISC = ("card", "overdraft")
 MAX_MONEY = 1e9
-SPENDING_CATEGORY = "Financing costs"
+SPENDING_CATEGORY = "Fees & Obligations"   # a name from categories.py
 
 _lock = threading.RLock()   # a double tap must not record a payment twice
 
