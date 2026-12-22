@@ -1,0 +1,2021 @@
+{
+ "version": 1,
+ "as_of": "2026-12-22",
+ "country": "EG",
+ "currency": "EGP",
+ "banks": [
+  {
+   "code": "nbe",
+   "name_en": "National Bank of Egypt",
+   "name_ar": "البنك الأهلي المصري",
+   "short": "NBE",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 150,
+      "unit": "EGP/year",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 3,
+      "unit": "percent",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 75,
+      "unit": "EGP",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "monthly_interest": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 3.5,
+      "unit": "percent/month",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE. On purchases.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "minimum_payment": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 5,
+      "unit": "percent",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party",
+      "min_value": 100
+     }
+    ],
+    "grace_days": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 55,
+      "unit": "days",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE. Up to.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 25,
+      "unit": "EGP/year",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE. First 2 are free.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Standard Mastercard",
+      "value": 10,
+      "unit": "EGP",
+      "note": "Standard Mastercard only. Third-party comparison site, not NBE. Flat fee inside Egypt; EGP 100 abroad.",
+      "source_url": "https://www.bankygate.com/en/products/cards/108",
+      "as_of": "2026-12-19",
+      "as_of_kind": "published",
+      "confidence": "third_party"
+     }
+    ]
+   }
+  },
+  {
+   "code": "banque_misr",
+   "name_en": "Banque Misr",
+   "name_ar": "بنك مصر",
+   "short": "BM",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Super Cash Current Daily",
+      "value": 2500,
+      "unit": "EGP",
+      "note": "Super Cash Current Account-Daily only; other types differ and could not be mapped.",
+      "source_url": "https://banquemisr.com/-/media/Schedule-of-Charges-Individual-Accounts-EN.ashx",
+      "as_of": "2026-07-01",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Super Cash Current Daily",
+      "value": 30,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://banquemisr.com/-/media/Schedule-of-Charges-Individual-Accounts-EN.ashx",
+      "as_of": "2026-07-01",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Super Cash Current Daily",
+      "value": 75,
+      "unit": "EGP/quarter",
+      "note": "Super Cash Current Daily, local currency. Another account shows EGP 125; Al Mongez/Al Momken saving EGP 20.",
+      "source_url": "https://banquemisr.com/-/media/Schedule-of-Charges-Individual-Accounts-EN.ashx",
+      "as_of": "2026-07-01",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 75,
+      "unit": "EGP",
+      "note": "Credit cards; document printed date 01/09/2026, day/month order assumed.",
+      "source_url": "https://banquemisr.com/-/media/Usage-limits-and-fees/Usage-limits-and-Fees-EN.ashx",
+      "as_of": "2026-09-01",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ]
+   }
+  },
+  {
+   "code": "cib",
+   "name_en": "Commercial International Bank (CIB)",
+   "name_ar": "البنك التجاري الدولي",
+   "short": "CIB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [
+    "CIB"
+   ],
+   "figures": {}
+  },
+  {
+   "code": "qnb",
+   "name_en": "QNB Egypt",
+   "name_ar": "بنك قطر الوطني مصر",
+   "short": "QNB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Banky/new clients",
+      "value": 5000,
+      "unit": "EGP",
+      "note": "Banky and new clients",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Tamayoz",
+      "value": 10000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Plus Tamayoz",
+      "value": 40000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Banky/new clients",
+      "value": 40,
+      "unit": "EGP/month",
+      "note": "Banky and new clients",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Tamayoz",
+      "value": 100,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Plus Tamayoz",
+      "value": 125,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 120,
+      "unit": "EGP/quarter",
+      "note": "Savings and checking accounts. Cash Everyday is EGP 35/month.",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 2,
+      "unit": "percent",
+      "note": "Tier scope not stated.",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 4,
+      "unit": "percent",
+      "note": "Credit cards, inside Egypt. Abroad: 6% plus EGP 50.",
+      "source_url": "https://qnb.com/sites/qnb/qnbegypt/document/en/enretailtariff",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official_low",
+      "min_value": 50
+     }
+    ]
+   }
+  },
+  {
+   "code": "banque_du_caire",
+   "name_en": "Banque du Caire",
+   "name_ar": "بنك القاهرة",
+   "short": "BDC",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": null,
+      "value": 3000,
+      "unit": "EGP",
+      "note": "Current account",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": null,
+      "value": 5000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 75,
+      "unit": "EGP/month",
+      "note": "Local currency accounts",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 120,
+      "unit": "EGP/quarter",
+      "note": "Local currency",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Classic",
+      "value": 250,
+      "unit": "EGP/year",
+      "note": "Classic, main card",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 300,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Titanium",
+      "value": 400,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 650,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World Elite",
+      "value": 8000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "Listed as mark-up for all credit cards.",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 7,
+      "unit": "percent of minimum payment",
+      "note": "Credit cards",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 100,
+      "max_value": 200
+     }
+    ],
+    "monthly_interest": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 4.3,
+      "unit": "percent/month",
+      "note": "Classic through World Elite",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Classic",
+      "value": 150,
+      "unit": "EGP/year",
+      "note": "Classic, annual. First 2 issued free on Classic, Gold and Titanium.",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 150,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Titanium",
+      "value": 200,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 300,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World Elite",
+      "value": 5000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 4,
+      "unit": "percent",
+      "note": "Cash withdrawal at BDC or other Egyptian machines. Abroad: 6% plus EGP 60.",
+      "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+      "as_of": "2026-10-19",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 50
+     }
+    ]
+   }
+  },
+  {
+   "code": "aaib",
+   "name_en": "Arab African International Bank",
+   "name_ar": "البنك العربي الأفريقي الدولي",
+   "short": "AAIB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "alexbank",
+   "name_en": "ALEXBANK",
+   "name_ar": "بنك الإسكندرية",
+   "short": "ALEX",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": null,
+      "value": 2500,
+      "unit": "EGP",
+      "note": "Saving and most accounts",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": null,
+      "value": 1000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": "Pension Saving",
+      "value": 3000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": "Youth Saving",
+      "value": 50,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 100,
+      "unit": "EGP/month",
+      "note": "Mass and Premium customers. Magnifica and Private: EGP 500 when total relationship is under 750,000 for 3 months.",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": null,
+      "value": 150,
+      "unit": "EGP/quarter",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": null,
+      "value": 60,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 350,
+      "unit": "EGP/year",
+      "note": "Gold, main card",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Titanium",
+      "value": 400,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 650,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World",
+      "value": 3000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "All credit cards",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 150,
+      "unit": "EGP",
+      "note": "Credit cards",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 350,
+      "unit": "EGP/year",
+      "note": "Gold",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Titanium",
+      "value": 400,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 650,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World",
+      "value": 3000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 4,
+      "unit": "percent",
+      "note": "Inside Egypt. Abroad: 6%, minimum EGP 100.",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 50
+     }
+    ],
+    "instapay_fee": [
+     {
+      "products": null,
+      "tier": null,
+      "value": 0.1,
+      "unit": "percent",
+      "note": "InstaPay app transfers",
+      "source_url": "https://www.alexbank.com/document/documents/ALEX/2026/SOC/SOC-EN---July-14-2026.pdf",
+      "as_of": "2026-07-14",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 0.5,
+      "max_value": 20
+     }
+    ]
+   }
+  },
+  {
+   "code": "hsbc_eg",
+   "name_en": "HSBC Egypt",
+   "name_ar": "إتش إس بي سي مصر",
+   "short": "HSBC",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [
+    "HSBC"
+   ],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Personal Banking",
+      "value": 30000,
+      "unit": "EGP",
+      "note": "Personal Banking combined average; or USD 2,000; or EGP 10,000 salary transfer.",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Advance",
+      "value": 500000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Premier (balance based)",
+      "value": 2000000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Personal Banking",
+      "value": 250,
+      "unit": "EGP/month",
+      "note": "Personal Banking",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Advance",
+      "value": 250,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Premier (balance based)",
+      "value": 600,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Personal Banking",
+      "value": 16,
+      "unit": "EGP/month",
+      "note": "Taken quarterly",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Advance",
+      "value": 0,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Premier (balance based)",
+      "value": 0,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "Credit cards, all segments",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 150,
+      "unit": "EGP",
+      "note": "All segments",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "monthly_interest": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Visa cards / Advance Mastercard",
+      "value": 4.42,
+      "unit": "percent/month",
+      "note": "Visa cards and Advance Mastercard",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Premier Mastercard",
+      "value": 4.0,
+      "unit": "percent/month",
+      "note": "",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 0,
+      "unit": "EGP/year",
+      "note": "Visa Evolution, Platinum, Cashback; Advance and Premier Mastercards",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 5,
+      "unit": "percent",
+      "note": "All segments",
+      "source_url": "https://www.hsbc.com.eg/terms/schedule-of-services-and-tariffs/",
+      "as_of": "2026-12-21",
+      "as_of_kind": "retrieved",
+      "confidence": "official",
+      "min_value": 75
+     }
+    ]
+   }
+  },
+  {
+   "code": "faisal_islamic",
+   "name_en": "Faisal Islamic Bank of Egypt",
+   "name_ar": "بنك فيصل الإسلامي المصري",
+   "short": "FIB",
+   "type": "islamic",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "adib_eg",
+   "name_en": "Abu Dhabi Islamic Bank Egypt",
+   "name_ar": "مصرف أبوظبي الإسلامي مصر",
+   "short": "ADIB",
+   "type": "islamic",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 125,
+      "unit": "EGP/month",
+      "note": "Diamond segment: EGP 500 when balance is under EGP 1,000,000.",
+      "source_url": "https://www.adib.eg/media/157794/SOC_English_ July_2026.pdf",
+      "as_of": "2026-07",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 125,
+      "unit": "EGP/quarter",
+      "note": "Most segments; one segment, not clearly named, pays EGP 30.",
+      "source_url": "https://www.adib.eg/media/157794/SOC_English_ July_2026.pdf",
+      "as_of": "2026-07",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ]
+   }
+  },
+  {
+   "code": "albaraka_eg",
+   "name_en": "Al Baraka Bank Egypt",
+   "name_ar": "بنك البركة مصر",
+   "short": "ABE",
+   "type": "islamic",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": null,
+      "value": 2000,
+      "unit": "EGP",
+      "note": "Individuals. Local-currency saving: EGP 3,000.",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": null,
+      "value": 3000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Daily profit current",
+      "value": 10000,
+      "unit": "EGP",
+      "note": "",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 40,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Daily profit current",
+      "value": 55,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "islamic_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "International purchases; tier scope unclear.",
+      "source_url": "https://www.albaraka.com.eg/media/fn4d1ffl/socen23jun2026v2.pdf",
+      "as_of": "2026-06-23",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ]
+   }
+  },
+  {
+   "code": "kfh_eg",
+   "name_en": "Kuwait Finance House Egypt",
+   "name_ar": "بيت التمويل الكويتي مصر",
+   "short": "KFH",
+   "type": "islamic",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "islamic_card"
+      ],
+      "tier": "Classic",
+      "value": 225,
+      "unit": "EGP/year",
+      "note": "Classic, main card. E-Account holders pay less.",
+      "source_url": "https://www.eg.kfh.com/tariff/",
+      "as_of": "2026",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "islamic_card"
+      ],
+      "tier": "Gold",
+      "value": 300,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.eg.kfh.com/tariff/",
+      "as_of": "2026",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     },
+     {
+      "products": [
+       "islamic_card"
+      ],
+      "tier": "Platinum",
+      "value": 550,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.eg.kfh.com/tariff/",
+      "as_of": "2026",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ]
+   }
+  },
+  {
+   "code": "emirates_nbd_eg",
+   "name_en": "Emirates NBD Egypt",
+   "name_ar": "بنك الإمارات دبي الوطني مصر",
+   "short": "ENBD",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "credit_agricole_eg",
+   "name_en": "Crédit Agricole Egypt",
+   "name_ar": "كريدي أجريكول مصر",
+   "short": "CAE",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current"
+      ],
+      "tier": null,
+      "value": 100,
+      "unit": "EGP/month",
+      "note": "Current, Check Plus, Call, Ahlan. Savings not stated.",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Ahlan Digital",
+      "value": 60,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Excellence",
+      "value": 250,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 160,
+      "unit": "EGP/quarter",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current"
+      ],
+      "tier": "Ahlan Digital",
+      "value": 120,
+      "unit": "EGP/quarter",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 300,
+      "unit": "EGP/year",
+      "note": "Gold, main card",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 600,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Infinite",
+      "value": 3000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "Foreign-currency debit cards: 1.75%.",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 300,
+      "unit": "EGP",
+      "note": "Credit cards",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "minimum_payment": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 5,
+      "unit": "percent",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 50
+     }
+    ],
+    "grace_days": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 56,
+      "unit": "days",
+      "note": "Up to",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Gold",
+      "value": 200,
+      "unit": "EGP/year",
+      "note": "Gold",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 300,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Infinite",
+      "value": 1500,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 5,
+      "unit": "percent",
+      "note": "",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 200
+     }
+    ],
+    "instapay_fee": [
+     {
+      "products": null,
+      "tier": null,
+      "value": 0.1,
+      "unit": "percent",
+      "note": "Instant transfer (IPN) through the bank's own app, not the InstaPay app.",
+      "source_url": "https://www.ca-egypt.com/app/uploads/2026/01/CAE-individual-Tariff-Jan.-26-Digital-ENG-final.pdf",
+      "as_of": "2026-01",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 5,
+      "max_value": 15
+     }
+    ]
+   }
+  },
+  {
+   "code": "fabmisr",
+   "name_en": "FABMISR",
+   "name_ar": "بنك أبوظبي الأول مصر",
+   "short": "FAB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {
+    "minimum_balance": [
+     {
+      "products": [
+       "savings"
+      ],
+      "tier": null,
+      "value": 10000,
+      "unit": "EGP",
+      "note": "Savings accounts",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "below_minimum_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": null,
+      "value": 100,
+      "unit": "EGP/month",
+      "note": "One segment, probably Retail; the source does not map it clearly.",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official_low"
+     }
+    ],
+    "account_fee": [
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Retail",
+      "value": 50,
+      "unit": "EGP/month",
+      "note": "Retail",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Select",
+      "value": 40,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Elite",
+      "value": 30,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "current",
+       "savings"
+      ],
+      "tier": "Elite World",
+      "value": 20,
+      "unit": "EGP/month",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "credit_card_annual_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Classic/Gold/Titanium",
+      "value": 400,
+      "unit": "EGP/year",
+      "note": "Classic, Gold, Titanium",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Al Oula",
+      "value": 450,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "El Ahlaweya Titanium",
+      "value": 500,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "Platinum",
+      "value": 650,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "El Ahlaweya Platinum",
+      "value": 750,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World Elite",
+      "value": 8000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "Credit cards",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "late_payment_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 250,
+      "unit": "EGP",
+      "note": "Credit cards",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "monthly_interest": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 4.39,
+      "unit": "percent/month",
+      "note": "Purchases and cash; cash is charged from day one.",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "minimum_payment": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 5,
+      "unit": "percent",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 50
+     }
+    ],
+    "grace_days": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 55,
+      "unit": "days",
+      "note": "Up to, for purchases when the bill is paid in full.",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "supplementary_card_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 0,
+      "unit": "EGP/year",
+      "note": "All cards except World Elite (EGP 4,000).",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     },
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": "World Elite",
+      "value": 4000,
+      "unit": "EGP/year",
+      "note": "",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official"
+     }
+    ],
+    "cash_advance_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 8,
+      "unit": "percent",
+      "note": "Inside Egypt, includes loading a wallet. Abroad: 10%, minimum EGP 100.",
+      "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+      "as_of": "2026-06",
+      "as_of_kind": "published",
+      "confidence": "official",
+      "min_value": 80
+     }
+    ]
+   }
+  },
+  {
+   "code": "hdb",
+   "name_en": "Housing & Development Bank",
+   "name_ar": "بنك التعمير والإسكان",
+   "short": "HDB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "arab_bank_eg",
+   "name_en": "Arab Bank Egypt",
+   "name_ar": "البنك العربي مصر",
+   "short": "AB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "egbank",
+   "name_en": "EGBANK",
+   "name_ar": "البنك المصري الخليجي",
+   "short": "EGB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "suez_canal_bank",
+   "name_en": "Suez Canal Bank",
+   "name_ar": "بنك قناة السويس",
+   "short": "SCB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "saib",
+   "name_en": "SAIB Bank",
+   "name_ar": "بنك الشركة المصرفية العربية الدولية",
+   "short": "SAIB",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "ebank",
+   "name_en": "Export Development Bank of Egypt (EBank)",
+   "name_ar": "البنك المصري لتنمية الصادرات",
+   "short": "EBE",
+   "type": "conventional",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "vodafone_cash",
+   "name_en": "Vodafone Cash",
+   "name_ar": "فودافون كاش",
+   "short": "VC",
+   "type": "wallet",
+   "pickable": true,
+   "sms_senders": [],
+   "figures": {}
+  },
+  {
+   "code": "instapay",
+   "name_en": "InstaPay",
+   "name_ar": "إنستاباي",
+   "short": "IPN",
+   "type": "wallet",
+   "pickable": false,
+   "sms_senders": [],
+   "figures": {
+    "instapay_fee": [
+     {
+      "products": null,
+      "tier": null,
+      "value": 0.1,
+      "unit": "percent",
+      "note": "Paid by the sender. Limits: EGP 70,000 per transfer, 120,000 per day, 400,000 per month. 10 free balance checks a month, then EGP 0.50 each. ALEXBANK's official tariff shows the same 0.1%, 0.50 and 20.",
+      "source_url": "https://www.youm7.com/story/2026/5/29/لو-عايز-تحول-العيدية-فى-عيد-الأضحى-تعرف-على-رسوم/7432144",
+      "as_of": "2026-05-29",
+      "as_of_kind": "published",
+      "confidence": "press",
+      "min_value": 0.5,
+      "max_value": 20
+     }
+    ]
+   }
+  }
+ ]
+}

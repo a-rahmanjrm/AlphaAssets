@@ -1,0 +1,31 @@
+{% extends "_auth_base.html" %}
+{% block title %}Privacy and terms — AlphaAssets{% endblock %}
+
+{% block content %}
+<div class="card auth-card">
+  <div class="section-title" style="margin-top:0">{{ "Our privacy policy and terms changed" if updated else "Before you continue" }}</div>
+  <p>{{ "Please read them again and accept them to carry on." if updated else "AlphaAssets now has a privacy policy and terms. Please read them once and accept them to carry on." }}</p>
+  <ul class="legal" style="padding-inline-start:20px;margin-bottom:12px">
+    <li>Your balances, budget and bank SMS are kept on this server.</li>
+    <li>The person who runs the server could technically read them.</li>
+    <li>Nothing is sold, and you can download or delete your data at any time.</li>
+  </ul>
+  {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">
+    <label class="agree-row"><input type="checkbox" name="agree" value="yes" required>
+      <span>I have read and accept the <a href="/privacy" target="_blank">privacy policy</a> and the <a href="/terms" target="_blank">terms</a>.</span></label>
+    <button type="submit" class="btn btn-primary btn-full">Continue</button>
+  </form>
+  <p class="account-note" style="margin-top:16px">Don't want to accept? Your data stays as it is, and you can take it with you.</p>
+  <div class="ws-actions">
+    <a class="btn btn-secondary btn-sm" href="/api/account/export">Download my data</a>
+    <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
+    {% if current_user.role != "owner" %}<button type="button" class="btn btn-danger btn-sm" onclick="deleteAccount()">Delete my account</button>{% endif %}
+  </div>
+</div>
+{% include "_password_sheet.html" %}
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% include "_delete_account_js.html" %}
+{% endblock %}

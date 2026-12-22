@@ -51,6 +51,7 @@
     <input type="number" id="savingsInput" placeholder="New balance (EGP)" step="0.01" min="0" style="flex:1" aria-label="New savings balance">
     <button class="btn btn-success" id="saveSavings">Save</button>
   </div>
+  <p class="small mt8"><a href="/bucket-list">Set it aside for your goals</a></p>
   <div id="savingsHistory" class="mt8"></div>
 </div>
 
@@ -286,6 +287,7 @@ function runHtml(run, isLatest) {
           ${compareRow("You have", b.have?.total, applied ? a.have?.total : null)}
           ${compareRow("Budget still to pay", bt.budget_total, applied ? at.budget_total : null)}
           ${compareRow("Installments", bt.installments_total, applied ? at.installments_total : null)}
+          ${bt.loans_total || at.loans_total ? compareRow("Loan payments", bt.loans_total || 0, applied ? at.loans_total || 0 : null) : ""}
           ${compareRow("Donation still to give", bt.donation, applied ? at.donation : null)}
           ${compareRow("Card statement", bt.card_owed, applied ? at.card_owed : null)}
           ${compareRow("<strong>DISC</strong>", run.disc_before, applied ? run.disc_after : null)}

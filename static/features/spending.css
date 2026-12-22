@@ -1,0 +1,52 @@
+/* Spending and Goals pages. Theme variables only. */
+.sp-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.sp-month strong { font-size: 1rem; }
+.sp-month button { width: 44px; height: 44px; padding: 0; font-size: 1.2rem; }
+.sp-total { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.sp-need { background: var(--green); }
+.sp-want { background: var(--accent-text); }
+.sp-unsorted { background: var(--dashboard-tertiary); }
+.sp-bar { display: flex; gap: 2px; height: 14px; margin-top: 12px; border-radius: 7px; overflow: hidden; background: var(--border); }
+.sp-bar span { display: block; height: 100%; }
+.sp-cat {
+  display: block; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.sp-cat:last-child { border-bottom: 0; }
+.sp-cat.active { background: var(--surface2); }
+.sp-cat-line { display: flex; justify-content: space-between; gap: 12px; font-size: .88rem; }
+.sp-cat-line b { font-variant-numeric: tabular-nums; }
+.sp-cat .progress-wrap { margin: 7px 0 0; }
+.sp-cat .progress-bar { transition: none; }
+.sp-day { padding: 12px 12px 4px; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.sp-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0;
+  border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.sp-row:last-child { border-bottom: 0; }
+.sp-row .list-item-title, .sp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-row .list-item-right { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sp-row:focus-visible, .sp-cat:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sp-refund { color: var(--green); }
+.sp-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sp-check { display: flex; align-items: flex-start; gap: 10px; margin: 4px 0 14px; font-size: .86rem; }
+.sp-check input { width: 20px; height: 20px; flex: none; margin: 0; }
+.sp-check[hidden], .sp-bar[hidden] { display: none; }
+.sp-help { margin: -4px 0 12px; font-size: .78rem; color: var(--muted); }
+.planner-note.sp-same { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 10px; font-size: .84rem; }
+.sp-same .btn { flex: none; }
+.sp-lines { margin: 0 0 14px; font-size: .84rem; color: var(--muted); }
+details.sp-more { margin-top: 14px; }
+details.sp-more summary { padding: 10px 0; font-size: .84rem; font-weight: 700; color: var(--muted); cursor: pointer; }
+.modal .btn + .btn-full { margin-top: 8px; }
+
+.gl-top { display: flex; align-items: center; gap: 8px; }
+.page .card a:not(.btn), .planner-note a { color: var(--accent-text); }
+.gl-head .pill { flex: none; white-space: nowrap; }
+.gl-card { margin-bottom: 10px; }
+.gl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.gl-name { font-weight: 700; overflow-wrap: anywhere; }
+.gl-sub { margin-top: 2px; font-size: .78rem; color: var(--muted); }
+.gl-line { display: flex; justify-content: space-between; gap: 10px; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.gl-advice { margin: 6px 0 0; font-size: .82rem; }
+.gl-note { margin: 6px 0 0; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }

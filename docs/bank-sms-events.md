@@ -1,6 +1,15 @@
 # Bank SMS events: the reader contract
 
-Every bank SMS becomes one **event**. `app.py` acts on events only, so it doesn't care which reader produced one. Today `bank_sms.parse()` reads CIB's formats with regular expressions. The next step is an LLM reader (a small PocketFlow flow) that handles any bank and returns the same event as YAML.
+Every bank SMS becomes one **event**. `app.py` acts on events only, so it doesn't care which reader produced one:
+
+| Reader | Reads | Figures |
+|---|---|---|
+| `bank_sms.parse()` | Wordings it knows exactly (CIB) | Recorded at once |
+| A learned shape (`llm_reader.match_shape()`) | A wording the user confirmed before | Recorded at once |
+| `llm_reader.read()` | Everything else, with a tiny model on this server (`deploy/llm/`), in the background | Checked against the text; the first of each shape waits for one tap |
+| The user ("Record it" on the card) | Anything still unread | As above |
+
+The model reads every message. On one that is already recorded it only adds `tags` and `category`; a different amount or direction is flagged on the card and never applied.
 
 The fields are defined in `bank_sms.EVENT_FIELDS` and the kinds in `bank_sms.KINDS`. If this file and the code disagree, the code wins.
 
@@ -21,6 +30,10 @@ The fields are defined in `bank_sms.EVENT_FIELDS` and the kinds in `bank_sms.KIN
 | `bank_balance` | Account balance after it, when the SMS says |
 | `card_available` | Card's available limit after it, when the SMS says |
 | `detail` | Extra wording, e.g. `transfer to another account` |
+| `tags` | List of `subscription`, `supplementary`, `cash`, `salary`, `fee`, `instalment`, `loan`. All but `subscription` come only from the message's own words |
+| `category` | Spending category hint from the model (`llm_reader.CATEGORIES`), or empty |
+
+`app.py` stores a few more keys beside these: `reader` (`rules`, `learned`, `llm`, `user`), `bank`, `shape`, `unsure` (two amounts, or a later payment), `undated`, `date_from_paste`, `short_digits` (under 3 digits, too few to name a card).
 
 ## Kinds
 
@@ -39,10 +52,24 @@ The fields are defined in `bank_sms.EVENT_FIELDS` and the kinds in `bank_sms.KIN
 
 ## Rules for a reader
 
-- Return one event per SMS, as YAML, with only the fields above. Leave out any field the SMS doesn't state.
+- Leave out any field the SMS doesn't state.
 - Copy figures; never work them out. Don't add fees, don't compute balances, don't guess a year or a time.
 - Phones show dashed Arabic dates reversed (`26-12-14` on screen is `14-12-26` in the text). Read the logical text: DD-MM-YY or DD-MM-YYYY.
-- When unsure, return `kind: unknown`. A wrong kind moves money, but an unknown one only waits for the user.
+- When unsure, the kind is `unknown`. A wrong kind moves money, but an unknown one only waits for the user.
+- One-time codes and passwords (`bank_sms.is_security_code()`) are dropped before anything is stored, logged or sent to a reader.
+
+## What the model fills, and the checks
+
+The model is asked for `kind, amount, digits, name, balance, category` only (`llm_reader.FIELDS`), in a grammar that allows nothing else. Code reads the currency, date, time and reference. `llm_reader.validate()` then refuses the whole answer unless:
+
+- the amount is in the text as money, and isn't labelled a balance, limit or fee, or part of a card number, date or name;
+- the balance is a number the text calls a balance or limit;
+- the card number, name and reference are in the text;
+- the wording says money moved (not declined, not due later), in that direction, on that kind of card.
+
+An answer that fails leaves the message waiting. An offer or notice is never accepted for wording that says money moved. So text inside an SMS can't give the reader orders: the answer can only point at things in the message.
+
+A **shape** is the message with its names, numbers, codes and months taken out, plus which number is the amount, the balance and the card. It is kept per bank (`sms_shapes`) when the user records a message the model or they read.
 
 ## Examples (made-up values)
 
@@ -89,4 +116,8 @@ direction: none
 
 - **Account:** found from `digits` (each account lists its numbers). An unknown number is linked when only one account fits the bank's own figures.
 - **Card holders:** a number set to someone in Debts (e.g. a supplementary card) puts every charge on their debts, and refunds come off.
-- **Applied right away:** anything older than the account's last balance check is recorded as already counted. Only account credits (they may be a paycheck), foreign currency, unknown numbers, undated pastes and messages the user undid wait.
+- **Applied right away:** anything older than the account's last balance check is recorded as already counted. Only account credits (they may be a paycheck), foreign currency, unknown numbers, undated pastes, new shapes and messages the user undid wait.
+
+## Sending messages
+
+`POST /api/bank-sms/ingest` takes `{"text", "received_at"?, "sender"?}`. `sender` is the SMS sender's name (optional; older apps don't send it). It keeps banks' shapes apart. Without it the bank is worked out from the text. The answer's `status` can also be `discarded` (a one-time code).

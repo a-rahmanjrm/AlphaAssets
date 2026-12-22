@@ -32,7 +32,7 @@ import bank_sms
 URL_ENV = "WFA_LLM_URL"                 # empty = this server has no reader
 DEFAULT_URL = "http://127.0.0.1:8081"
 MAX_CHARS = bank_sms.MAX_SMS_CHARS
-# On the Core 2 server a message is expected to take 40 seconds to 2 minutes
+# On the Core 2 server a message is expected to take 30 seconds to 2 minutes
 # (audit estimate, not measured), and the first one longer: the instructions are
 # read once and kept. The wait is long because a cut-off answer is lost work.
 TIMEOUT = float(os.environ.get("WFA_LLM_TIMEOUT") or 480)

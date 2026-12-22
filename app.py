@@ -34,10 +34,14 @@ from db_manager import (  # noqa: E402
     cc_month_amount, cc_next_cutoff, cc_remaining_balance, cc_statement_period, next_period,
     prev_period,
 )
-from auth_store import AuthStore  # noqa: E402
+from auth_store import AuthStore, WorkspaceLimitReached  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
 import llm_reader  # noqa: E402
+from features import spending as ledger  # noqa: E402
+from features import loans as feature_loans  # noqa: E402
+from features import banks as bank_terms  # noqa: E402
+from features import accounts_auth  # noqa: E402
 import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 
@@ -60,15 +64,20 @@ def _load_secret_key() -> str:
         with open(SECRET_KEY_PATH, encoding="utf-8") as fh:
             return fh.read().strip()
     key = secrets.token_hex(32)
-    with open(SECRET_KEY_PATH, "w", encoding="utf-8") as fh:
+    fd = os.open(SECRET_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(key)
     return key
+
+
+os.umask(0o077)   # everything the app creates (databases, key) is for its own OS user only
 
 
 # ── Flask setup ──────────────────────────────────────────────────────────────
 app = Flask(__name__)
 app.secret_key = _load_secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+accounts_auth.configure(app)   # HTTPS behind a proxy, size limit, security headers
 
 auth = AuthStore(AUTH_DB_PATH)
 
@@ -100,6 +109,7 @@ def _relocate_workspace_files() -> None:
 
 _relocate_workspace_files()
 auth.seed_admin(DB_PATH)
+auth.ensure_owner(DB_PATH)
 
 # One DatabaseManager per workspace file, created on first use.
 _db_managers: dict[str, DatabaseManager] = {}
@@ -131,25 +141,33 @@ db = LocalProxy(get_db)
 
 
 # ── auth hooks ───────────────────────────────────────────────────────────────
-PUBLIC_ENDPOINTS = {"login", "static", "api_bank_sms_ingest"}   # the SMS Shortcut sends a token
-NO_WORKSPACE_PATHS = ("/account", "/logout", "/api/account", "/api/users", "/api/workspaces")
+PUBLIC_ENDPOINTS = {"static", "api_bank_sms_ingest",   # the SMS Shortcut sends a token
+                    *accounts_auth.PUBLIC_ENDPOINTS}
+NO_WORKSPACE_PATHS = ("/account", "/logout", "/agree", "/api/account", "/api/users", "/api/workspaces",
+                      "/api/invites")
 
 
 @app.before_request
 def load_user_and_workspace():
     g.user = None
     g.workspace = None
+    refused = accounts_auth.check_request()   # too big, or sent by another site
+    if refused:
+        return refused
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
 
-    user_id = session.get("user_id")
-    user = auth.get_user(user_id) if user_id else None
+    user = auth.session_user(session["sid"]) if session.get("sid") else None
     if user is None:
-        session.clear()
+        if session:   # leave a request that came without a cookie alone
+            session.clear()
         if request.path.startswith("/api/"):
             return jsonify({"ok": False, "error": "login_required"}), 401
         return redirect(url_for("login", next=request.full_path.rstrip("?")))
     g.user = user
+    unagreed = accounts_auth.terms_gate(user)
+    if unagreed:
+        return unagreed
 
     ws_id = user["active_workspace_id"]
     if ws_id and auth.is_member(ws_id, user["id"]):
@@ -180,14 +198,19 @@ def load_user_and_workspace():
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
-    """Log the traceback; API callers get JSON with the cause instead of a bare 500 page."""
+    """Log the traceback and give the person a reference to quote; the cause may
+    name tables or files, so it stays in the log. API callers always get JSON."""
     from werkzeug.exceptions import HTTPException
+    is_api = request.path.startswith("/api/")
     if isinstance(error, HTTPException):
+        if is_api and error.code and error.code >= 400:
+            return jsonify({"ok": False, "error": error.description}), error.code
         return error
-    app.logger.error("Unhandled error on %s %s\n%s", request.method, request.path,
+    ref = secrets.token_hex(3).upper()
+    app.logger.error("Unhandled error %s on %s %s\n%s", ref, request.method, request.path,
                      "".join(traceback.format_exception(error)))
-    message = f"Server error: {type(error).__name__}: {error}"
-    if request.path.startswith("/api/"):
+    message = f"Something went wrong on the server. Please try again. Reference: {ref}"
+    if is_api:
         return jsonify({"ok": False, "error": message}), 500
     return message, 500
 
@@ -550,6 +573,7 @@ def _dashboard_overview(disc: dict) -> dict:
     flow_out += [
         {"name": "Budget items", "amount": disc["unpaid_budget"], "kind": "budget"},
         {"name": "Installments", "amount": disc["monthly_installments"], "kind": "installments"},
+        {"name": "Loan payments", "amount": disc["monthly_loans"], "kind": "loan"},
         {"name": "Donation", "amount": disc["donation_remaining"], "kind": "donation"},
     ]
     flow_in = [f for f in flow_in if f["amount"] > 0.005]
@@ -630,6 +654,7 @@ def _set_card_available(card: dict, new_balance: float, description: str,
         txn_id = db.add_transaction(amount=amount, txn_type=txn_type,
                                     description=description, txn_date=txn_date or today(),
                                     card_id=card["id"])
+        ledger.card_txn_added(db, txn_id, balance_update=True)
         new_disc = db.get_discretionary_balance()["discretionary"]
         db.log_disc_event("CC Balance Update", old_disc, new_disc, description)
         db.log_event("CreditCard", "balance_updated",
@@ -959,8 +984,9 @@ def api_cc_add_transaction():
         new_balance = current_balance + amount
 
     db.set_account_balance(card, new_balance)
-    db.add_transaction(amount=amount, txn_type=txn_type,
-                       description=description, txn_date=txn_date, card_id=card["id"])
+    txn_id = db.add_transaction(amount=amount, txn_type=txn_type,
+                                description=description, txn_date=txn_date, card_id=card["id"])
+    ledger.card_txn_added(db, txn_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("CC Transaction", old_disc, new_disc, description)
     db.log_event("CreditCard", txn_type.lower(), entity_name=card["name"],
@@ -1084,6 +1110,8 @@ def _parse_account_fields(data: dict) -> tuple[dict | None, str | None]:
         cutoff_day = int(data.get("cutoff_day") or 0)
     except (TypeError, ValueError):
         return None, "Enter valid numbers"
+    if not math.isfinite(credit_limit) or credit_limit > 1e9:
+        return None, "Enter valid numbers"
     if credit_limit < 0:
         return None, "Limit can't be negative"
     if not 0 <= cutoff_day <= 31:
@@ -1203,7 +1231,9 @@ def api_accounts():
 
     def extra(a: dict) -> dict:
         numbers = [d for d in (a.get("sms_digits") or "").split(",") if d]
-        return {"holders": holders.get(a["id"], []),
+        return {**bank_terms.view(a),
+                "below_min": bank_terms.below_minimum(a, a.get("balance", 0.0)),
+                "holders": holders.get(a["id"], []),
                 "unclaimed": {d: unclaimed[f"{a['id']}:{d}"] for d in numbers if f"{a['id']}:{d}" in unclaimed}}
     return jsonify({
         "banks": [{**a, **extra(a)} for a in bank_summaries()],
@@ -1219,10 +1249,14 @@ def api_accounts_add():
     if kind not in ("bank", "card"):
         return jsonify({"ok": False, "error": "Invalid account type"}), 400
     fields, error = _parse_account_fields(data)
+    if not error:
+        bank_columns, error = bank_terms.parse_form(data, kind)
     if error:
         return jsonify({"ok": False, "error": error}), 400
     try:
         balance = float(data.get("balance") or 0)
+        if not math.isfinite(balance):
+            raise ValueError
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Enter a valid balance"}), 400
     sms_digits, error = _parse_sms_digits(data.get("sms_digits"), None)
@@ -1233,6 +1267,7 @@ def api_accounts_add():
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     account_id = db.add_account(kind, **fields)
+    bank_terms.save(db, account_id, bank_columns)
     if sms_digits:
         db.set_account_sms_digits(account_id, sms_digits)
     if kind == "bank" and balance:
@@ -1260,10 +1295,13 @@ def api_accounts_update(account_id):
     if not error:
         digits_csv = fields["sms_digits"] if fields["sms_digits"] is not None else account["sms_digits"]
         holders, backfill, error = _parse_card_holders(data.get("holders"), digits_csv)
+    if not error:
+        bank_columns, error = bank_terms.parse_form(data, account["kind"], account)   # not sent = unchanged
     if error:
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.update_account(account, **fields)
+    bank_terms.save(db, account_id, bank_columns)
     if account["kind"] == "card":
         _rerun_auto_billing()   # a new statement day can bring a billing forward
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -1889,6 +1927,9 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                 if not person:
                     raise SmsError("Choose the person")
         old_disc = _sms_disc()
+        if (already is None and p.get("bank_balance") is None and kind not in SMS_MONEY_IN
+                and ledger.already_taken_off(db, account["id"], amount, when)):
+            already = True   # typed on the Spending page and taken off the balance there
         preview = _sms_bank_preview(msg, account, already)
         result.update(bank_id=account["id"], before=preview["before"], after=preview["after"],
                       included=preview["included"], figure=preview["figure"])
@@ -2119,7 +2160,7 @@ def _sms_read_now(text: str, bank: str) -> dict:
         # Another bank's alert can carry a link or lack the words the rules
         # know: never file it as an offer when money moved.
         if llm_reader.looks_like_money(text):
-            if bank not in ("", "CIB"):
+            if bank not in ("", "CIB") or (not bank and set(bank_terms.account_senders(db)) - {"CIB"}):
                 parsed["kind"] = "unknown"
             parsed["money"] = True
             parsed["has_time"] = llm_reader.has_time(text)
@@ -2911,8 +2952,11 @@ def api_bank_sms_ingest():
         text = "" if request.is_json else request.get_data(as_text=True)
     if not text.strip():
         return jsonify({"ok": False, "error": "No message text"}), 400
-    # Today's Android app sends only CIB's messages and doesn't name the sender.
-    sender = _sms_sender(data) or ("CIB" if row["device"] == "android" else "")
+    sender = _sms_sender(data)
+    if not sender and row["device"] == "android":
+        # The Android app reads only these senders, but may not name which one.
+        banks = bank_terms.account_senders(db) or ["CIB"]
+        sender = banks[0] if len(banks) == 1 else ""
     source = "android" if row["device"] == "android" else "shortcut"
     at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
@@ -3004,6 +3048,7 @@ def api_budget():
             "card_statements": disc["card_statements"],
             "budget_unpaid": disc["unpaid_budget"],
             "installments": disc["monthly_installments"],
+            "loans": disc["monthly_loans"],
             "donation": disc["donation_remaining"],
             "to_pay": round(disc["card_statements"] + disc["amount_left_necessities"], 2),
             "discretionary": disc["discretionary"],
@@ -3184,6 +3229,7 @@ def _cycle_paychecks() -> dict:
 def _reset_budget_items() -> int:
     """Uncheck every budget item and clear partial payments. Returns the count reset."""
     reset_count = 0
+    ledger.new_budget_cycle(db)   # first, so unticking below isn't taken for an undo
     for item in db.get_all_budget_items():
         paid_amount = float(item["paid_amount"]) if "paid_amount" in item.keys() else 0.0
         if item["is_checked"] or paid_amount > 0:
@@ -3307,7 +3353,10 @@ def _next_month_plan() -> dict:
                             if i["is_included"] and not i["replaced_by_auto"]
                             and not i["replaced_by_split"]), 2)
     installments_total = round(sum(i["amount"] for i in installments), 2)
-    expenses_needed = round(items_total + installments_total - disc, 2)
+    # DISC counts this cycle's loan payments; the next paycheck pays the month after.
+    loans = [] if _next_month_period() == db.get_budget_period() else feature_loans.month_items_after(db)
+    loans_total = round(sum(i["amount"] for i in loans), 2)
+    expenses_needed = round(items_total + installments_total + loans_total - disc, 2)
     # The paycheck is split before it pays expenses: donation off the top, then
     # the Life share of the rest. Gross the expenses up so the remainder covers them.
     settings = _life_settings()
@@ -3325,6 +3374,8 @@ def _next_month_plan() -> dict:
         "items": items,
         "installments": installments,
         "installments_total": installments_total,
+        "loans": loans,
+        "loans_total": loans_total,
         "period": _next_month_period(),
         "disc": disc,
         "items_total": items_total,
@@ -4176,6 +4227,9 @@ def _paycheck_readiness(account: dict) -> list[dict]:
     rows.append({"key": "installments", "kind": "installments",
                  "label": "Installments this month, not on a card (automatic)",
                  "amount": db.get_total_active_installments_monthly(), "status": "info"})
+    if disc["monthly_loans"]:
+        rows.append({"key": "loans", "kind": "loans", "label": "Loan payments this month (automatic)",
+                     "amount": disc["monthly_loans"], "status": "info"})
     return rows
 
 
@@ -4660,6 +4714,8 @@ def export_dashboard():
     rows = [
         ["Discretionary", disc.get("discretionary", 0)],
         ["Active Expenses", disc.get("amount_left_necessities", 0)],
+        ["Loan Payments Due (in Active Expenses)", disc.get("monthly_loans", 0)],
+        ["Loans Owed In Total", feature_loans.summary(db)["total_owed"]],
         *[[a["name"], a["balance"]] for a in bank_summaries()],
         ["Cash", disc.get("cash_balance", 0)],
         ["Savings", savings],
@@ -4708,8 +4764,8 @@ def export_donations():
 @app.route("/api/export/bucketlist")
 def export_bucketlist():
     items = rows_to_list(db.get_all_bucketlist_items())
-    header = ["ID", "Category", "Item Name", "Target Amount", "Saved Amount", "Monthly Allocation", "Achieved"]
-    rows = [[t["id"], t["category"], t.get("item_name", ""), t["target_amount"], t["saved_amount"], t["monthly_allocation"], "Yes" if t["is_achieved"] else "No"] for t in items]
+    header = ["ID", "Name", "Type", "Target Amount", "Set Aside", "Planned Date", "Done"]
+    rows = [[t["id"], t["item_name"], t["goal_type"], t["cost"], t["saved_amount"], t["planned_date"], "Yes" if t["is_acquired"] else "No"] for t in items]
     return generate_csv_response(f"bucket_list_report_{today()}.csv", header, rows)
 
 @app.route("/api/export/savings")
@@ -4783,18 +4839,6 @@ def api_update_draft(draft_id):
 # ACCOUNT / USERS / WORKSPACES
 # ══════════════════════════════════════════════════════════════════
 
-def _safe_next(target: str | None) -> str:
-    if target and target.startswith("/") and not target.startswith("//"):
-        return target
-    return url_for("dashboard")
-
-
-def _require_admin():
-    if not g.user["is_admin"]:
-        return jsonify({"ok": False, "error": "Admin only"}), 403
-    return None
-
-
 def _require_owner(workspace_id: int):
     """Return (workspace, None) if the current user owns it, else (None, error response)."""
     ws = auth.get_workspace(workspace_id)
@@ -4806,68 +4850,28 @@ def _require_owner(workspace_id: int):
 
 
 def _new_workspace(owner_id: int, name: str) -> int:
-    """Create an empty finance database file and register it as a workspace."""
+    """Register a workspace and create its empty finance database file.
+    Raises WorkspaceLimitReached, before any file exists."""
     os.makedirs(WORKSPACES_DIR, exist_ok=True)
     db_file = os.path.join(WORKSPACES_DIR, f"{uuid.uuid4().hex}.db")
-    _manager_for(db_file)   # creates the file and the full schema
-    return auth.create_workspace(owner_id, name, db_file)
+    ws_id = auth.create_workspace(owner_id, name, db_file)
+    try:
+        _manager_for(db_file)   # creates the file and the full schema
+    except Exception:
+        auth.delete_workspace(ws_id)
+        raise
+    return ws_id
 
 
 def _discard_workspace_file(db_file: str) -> None:
-    """Move a workspace database into the _deleted folder (never hard-deleted)."""
+    """Move a workspace database into the _deleted folder. accounts_auth erases it
+    from there after DELETED_KEEP_DAYS."""
     _close_manager(db_file)
     if os.path.abspath(db_file) == os.path.abspath(DB_PATH) or not os.path.exists(db_file):
         return
     os.makedirs(DELETED_DIR, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     shutil.move(db_file, os.path.join(DELETED_DIR, f"{stamp}_{os.path.basename(db_file)}"))
-
-
-def _validate_password(password: str) -> str | None:
-    if len(password) < 6:
-        return "Password must be at least 6 characters"
-    return None
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    error = None
-    if request.method == "POST":
-        username = (request.form.get("username") or "").strip()
-        password = request.form.get("password") or ""
-        user = auth.verify_login(username, password)
-        if user:
-            session.clear()
-            session["user_id"] = user["id"]
-            session.permanent = True
-            return redirect(_safe_next(request.args.get("next")))
-        error = "Wrong username or password"
-    return render_template("login.html", error=error)
-
-
-@app.route("/logout", methods=["POST"])
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-
-@app.route("/account")
-def account():
-    return render_template("account.html")
-
-
-@app.route("/api/account/password", methods=["POST"])
-def api_account_password():
-    data = request.get_json() or {}
-    current = data.get("current") or ""
-    new = data.get("new") or ""
-    if not auth.verify_login(g.user["username"], current):
-        return jsonify({"ok": False, "error": "Current password is wrong"}), 400
-    problem = _validate_password(new)
-    if problem:
-        return jsonify({"ok": False, "error": problem}), 400
-    auth.set_password(g.user["id"], new)
-    return jsonify({"ok": True})
 
 
 @app.route("/api/account/themes")
@@ -4940,56 +4944,6 @@ def api_account_life_plan():
     return jsonify({"ok": True, "enabled": enabled})
 
 
-@app.route("/api/users")
-def api_users():
-    denied = _require_admin()
-    if denied:
-        return denied
-    return jsonify(rows_to_list(auth.list_users()))
-
-
-@app.route("/api/users", methods=["POST"])
-def api_users_add():
-    denied = _require_admin()
-    if denied:
-        return denied
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    if not username or any(ch.isspace() for ch in username):
-        return jsonify({"ok": False, "error": "Username is required and cannot contain spaces"}), 400
-    problem = _validate_password(password)
-    if problem:
-        return jsonify({"ok": False, "error": problem}), 400
-    if auth.get_user_by_name(username):
-        return jsonify({"ok": False, "error": "Username already exists"}), 400
-    user_id = auth.create_user(username, password, is_admin=bool(data.get("is_admin")))
-    if data.get("with_workspace", True):
-        ws_id = _new_workspace(user_id, "My Finances")
-        auth.set_active_workspace(user_id, ws_id)
-    return jsonify({"ok": True, "id": user_id})
-
-
-@app.route("/api/users/<int:user_id>", methods=["DELETE"])
-def api_users_delete(user_id):
-    denied = _require_admin()
-    if denied:
-        return denied
-    if user_id == g.user["id"]:
-        return jsonify({"ok": False, "error": "You cannot delete yourself"}), 400
-    user = auth.get_user(user_id)
-    if not user:
-        return jsonify({"ok": False, "error": "Not found"}), 404
-    owned = auth.workspaces_owned_by(user_id)
-    if any(os.path.abspath(ws["db_file"]) == os.path.abspath(DB_PATH) for ws in owned):
-        return jsonify({"ok": False, "error": "This user owns the Main database"}), 400
-    for ws in owned:
-        auth.delete_workspace(ws["id"])
-        _discard_workspace_file(ws["db_file"])
-    auth.delete_user(user_id)
-    return jsonify({"ok": True})
-
-
 @app.route("/api/workspaces")
 def api_workspaces():
     active_id = g.workspace["id"] if g.workspace else None
@@ -4998,6 +4952,7 @@ def api_workspaces():
         ws["active"] = ws["id"] == active_id
         ws["is_owner"] = ws["owner_id"] == g.user["id"]
         ws["members"] = rows_to_list(auth.list_members(ws["id"]))
+        ws["invites"] = rows_to_list(auth.invites_sent(ws["id"])) if ws["is_owner"] else []
         result.append(ws)
     return jsonify(result)
 
@@ -5006,7 +4961,15 @@ def api_workspaces():
 def api_workspaces_add():
     data = request.get_json() or {}
     name = (data.get("name") or "").strip() or f"Fresh – {today()}"
-    ws_id = _new_workspace(g.user["id"], name[:80])
+    if auth.workspace_limit(g.user) is not None:
+        wait = auth.throttle([(f"ws-create:{g.user['id']}", 20, 3600, 3600, 86400)])
+        if wait:
+            return accounts_auth.too_many(wait)
+    try:
+        ws_id = _new_workspace(g.user["id"], name[:80])
+    except WorkspaceLimitReached as full:
+        return jsonify({"ok": False, "error": f"You have {full.owned} of {full.limit} databases. Delete one you "
+                        "don't need, or ask the person who runs this server for more."}), 422
     auth.set_active_workspace(g.user["id"], ws_id)
     return jsonify({"ok": True, "id": ws_id})
 
@@ -5043,23 +5006,6 @@ def api_workspaces_delete(ws_id):
     return jsonify({"ok": True})
 
 
-@app.route("/api/workspaces/<int:ws_id>/members", methods=["POST"])
-def api_workspaces_share(ws_id):
-    ws, error = _require_owner(ws_id)
-    if error:
-        return error
-    username = ((request.get_json() or {}).get("username") or "").strip()
-    user = auth.get_user_by_name(username)
-    if not user:
-        return jsonify({"ok": False, "error": "No user with that username"}), 404
-    if user["id"] == g.user["id"]:
-        return jsonify({"ok": False, "error": "You already own this database"}), 400
-    auth.add_member(ws_id, user["id"])
-    if not user["active_workspace_id"]:
-        auth.set_active_workspace(user["id"], ws_id)
-    return jsonify({"ok": True})
-
-
 @app.route("/api/workspaces/<int:ws_id>/members/<int:user_id>", methods=["DELETE"])
 def api_workspaces_unshare(ws_id, user_id):
     ws = auth.get_workspace(ws_id)
@@ -5084,8 +5030,13 @@ features.register_all(app, SimpleNamespace(
         bank_summaries=bank_summaries, card_summaries=card_summaries,
         generate_csv_response=generate_csv_response,
     ),
+    files=SimpleNamespace(   # used by accounts_auth
+        data_dir=DATA_DIR, main_db=DB_PATH, auth_db=AUTH_DB_PATH, secret_key=SECRET_KEY_PATH,
+        workspaces_dir=WORKSPACES_DIR, deleted_dir=DELETED_DIR,
+        new_workspace=_new_workspace, discard=_discard_workspace_file, require_owner=_require_owner,
+    ),
 ))
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5050, debug=False)
+    accounts_auth.serve(app)

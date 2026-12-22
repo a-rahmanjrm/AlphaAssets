@@ -305,6 +305,7 @@ function renderDiscEquation() {
         "Purchases + card installment months (billed and the next statement's), less any credit. Card installments count only here. After a statement, the next one's installments wait for your paycheck or pay day."),
     row("−", "Budget items unpaid", d.budget_unpaid, "Unticked items above. Tick an item once it's paid, by bank or by card."),
     row("−", "Installments not on a card", d.installments, "This cycle's month, until you mark it paid."),
+    d.loans ? row("−", "Loan payments", d.loans, `This cycle's payment, until you record it on <a href="/loans">Loans</a>.`) : "",
     row("−", "Donation left", d.donation),
     `<div style="display:grid;grid-template-columns:16px 1fr auto;gap:8px;padding:6px 0 0;font-weight:700">
        <span>=</span><span>DISC</span>

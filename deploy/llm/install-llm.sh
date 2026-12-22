@@ -6,7 +6,7 @@
 #   sudo bash deploy/llm/install-llm.sh                   install or update
 #   sudo bash deploy/llm/install-llm.sh --fallback        the smaller, faster model
 #   sudo bash deploy/llm/install-llm.sh --bin-dir DIR     use llama-server and llama-quantize built on
-#                                                         another PC (a build here takes hours)
+#                                                         another PC (a build here takes an hour or two)
 #   sudo bash deploy/llm/install-llm.sh --model-file F    use a GGUF file you copied over
 #   sudo bash deploy/llm/install-llm.sh --build-only DIR  only build the programs into DIR (no root needed)
 #   sudo bash deploy/llm/install-llm.sh --remove          stop and remove it
@@ -60,6 +60,7 @@ if [ $REMOVE = 1 ]; then
   rm -f /etc/systemd/system/$SERVICE.service
   systemctl daemon-reload
   rm -rf "$BASE"
+  userdel $SERVICE 2>/dev/null || true
   say "Removed. The app keeps working: messages it can't read wait for you."
   exit 0
 fi
@@ -90,7 +91,7 @@ if [ -z "$BIN_DIR" ] && ! [ -x "$BASE/bin/llama-server" -a "$(cat "$BASE/bin/sou
 fi
 NEED_MB=$((MODEL_MB + 600 + WILL_BUILD * 2500))
 [ "$DISK" -ge $NEED_MB ] || die "$NEED_MB MB of disk space is needed"
-if [ $WILL_BUILD = 1 ]; then say "It will build llama.cpp here. On a Core 2 PC allow several hours."; fi
+if [ $WILL_BUILD = 1 ]; then say "It will build llama.cpp here. On a Core 2 PC allow an hour or two."; fi
 if [ $CHECK = 1 ]; then say "This PC can run it."; exit 0; fi
 
 # ── build ────────────────────────────────────────────────────────────────────
@@ -195,7 +196,7 @@ User=$SERVICE
 Group=$SERVICE
 WorkingDirectory=$BASE
 # One message at a time. --cache-ram 0: the default would keep up to 8 GB of old prompts.
-ExecStart=$BASE/bin/llama-server -m $MODEL --host 127.0.0.1 --port $PORT -c 2048 -np 1 -t $THREADS -b 128 -ub 64 -ctk q8_0 -ctv q8_0 -fa on --cache-ram 0 --no-ui --no-slots --reasoning off --log-verbosity 0
+ExecStart=$BASE/bin/llama-server -m $MODEL --host 127.0.0.1 --port $PORT -c 1280 -np 1 -t $THREADS -b 128 -ub 64 -ctk q8_0 -ctv q8_0 -fa on --cache-ram 0 --no-ui --no-slots --reasoning off --log-verbosity 0
 Restart=on-failure
 RestartSec=30
 # The website always goes first: this only gets CPU and disk time nobody else wants.
@@ -233,7 +234,7 @@ done
 [ "${ready:-0}" = 1 ] || die "it didn't start: journalctl -u $SERVICE -n 50"
 say "It runs. The app finds it by itself within 5 minutes (Bank SMS shows \"Reader ready\")."
 if [ $SKIP_TEST = 0 ]; then
-  say "Testing it on 25 invented messages. That can take an hour on this PC; Ctrl+C stops the test only."
+  say "Testing it on 25 invented messages. That takes 15 to 50 minutes on a Core 2 PC; Ctrl+C stops the test only."
   WFA_LLM_URL=http://127.0.0.1:$PORT python3 "$(dirname "$(realpath "$0")")/llm_selftest.py" \
     || say "Test not passed: read the lines above before relying on it."
 fi

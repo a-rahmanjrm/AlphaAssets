@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import features
+from features import spending as ledger
 from marriage_template import MARRIAGE_TEMPLATE
 
 # Balance keys of the original accounts. The desktop app reads and writes these
@@ -136,6 +137,7 @@ class DatabaseManager:
         self._initialize_schema()
         features.migrate_all(self._get_connection())
         self._get_connection().commit()
+        ledger.prepare(self)   # fills the spending ledger the first time
 
     # ------------------------------------------------------------------
     # Connection helpers
@@ -1109,6 +1111,7 @@ class DatabaseManager:
 
     def delete_transaction(self, row_id: int) -> None:
         self._execute("DELETE FROM transactions WHERE id = ?", (row_id,))
+        ledger.card_txn_removed(self, row_id)
 
     # ==================================================================
     # BUDGET ITEMS
@@ -1163,6 +1166,7 @@ class DatabaseManager:
                 row_id,
             ),
         )
+        ledger.sync_budget(self, row_id, edited=any(v is not None for v in (category, description, amount)))
 
     # ==================================================================
     # NEXT MONTH PLAN
@@ -1232,6 +1236,7 @@ class DatabaseManager:
             "UPDATE budget_items SET is_checked = ? WHERE id = ?",
             (int(checked), row_id),
         )
+        ledger.sync_budget(self, row_id)
 
     def toggle_budget_item_checked(self, row_id: int) -> None:
         """Flip the is_checked flag for the given budget item."""
@@ -1239,6 +1244,7 @@ class DatabaseManager:
             "UPDATE budget_items SET is_checked = ((is_checked + 1) % 2) WHERE id = ?",
             (row_id,),
         )
+        ledger.sync_budget(self, row_id)
 
     def log_budget_event(
         self,
@@ -1490,10 +1496,12 @@ class DatabaseManager:
           'Got'   — I received money from them   (I owe THEM → negative balance)
         """
         txn_date = txn_date or str(date.today())
-        return self._execute(
+        row_id = self._execute(
             "INSERT INTO debt_transactions (uid, txn_type, amount, txn_date, description) VALUES (?, ?, ?, ?, ?)",
             (uid.upper().strip(), txn_type, amount, txn_date, description or ""),
         )
+        ledger.sync_transfers(self, amount, txn_date)
+        return row_id
 
     def get_all_debt_transactions(self) -> list[sqlite3.Row]:
         return self._execute(
@@ -1515,7 +1523,10 @@ class DatabaseManager:
         )
 
     def delete_debt_transaction(self, row_id: int) -> None:
+        row = self._execute("SELECT * FROM debt_transactions WHERE id = ?", (row_id,), fetch="one")
         self._execute("DELETE FROM debt_transactions WHERE id = ?", (row_id,))
+        if row:
+            ledger.sync_transfers(self, row["amount"], row["txn_date"])
 
     def get_person_balance(self, uid: str) -> float:
         """
@@ -1927,6 +1938,7 @@ class DatabaseManager:
             " VALUES (?, ?, ?, ?, ?)",
             (txn_id, card["id"], bank_id, amount, paid_on),
         )
+        ledger.sync_transfers(self, amount, paid_on)
         left = round(amount, 2)
         covered, blocked = [], set()
 
@@ -1983,7 +1995,10 @@ class DatabaseManager:
                 if inst and inst["last_paid_month"] == c["paid_through"]:
                     self.unpay_installment_month(c["installment_id"])
         self._execute("DELETE FROM statement_payment_covers WHERE txn_id = ?", (txn_id,))
+        payment = self.get_statement_payment(txn_id)
         self._execute("DELETE FROM statement_payments WHERE txn_id = ?", (txn_id,))
+        if payment:
+            ledger.sync_transfers(self, payment["amount"], payment["paid_on"])
 
     def get_last_statement_payment_date(self, inst_id: int) -> str:
         """Date of the statement payment that last covered *inst_id*, or ''."""
@@ -2021,6 +2036,11 @@ class DatabaseManager:
             (str(date.today()), self.get_budget_period()),
             fetch="all",
         )
+
+    def get_this_month_loans(self) -> list[dict]:
+        """Unpaid loan payments of the current budget cycle: {id, name, amount}."""
+        from features import loans   # here, because that module uses this one
+        return loans.month_items(self)
 
     def get_cc_installments_amount_on_hold(self, card: dict) -> float:
         """Return the balance the bank holds for *card*'s active installments.
@@ -2237,7 +2257,8 @@ class DatabaseManager:
                                                months wait for payday after a statement)
               - Total I Owe                 (payables)
               - Active Expenses             (unpaid budget + this cycle's installments
-                                               not on a card + remaining donation target)
+                                               not on a card + this cycle's loan payments
+                                               + remaining donation target)
 
         Each card's stored balance is the *available* credit remaining.
         Card installment months are counted once, in their card's statement, and
@@ -2296,6 +2317,7 @@ class DatabaseManager:
         budget_checked = budget_row["total_checked"] if budget_row else 0.0
         unpaid_budget = max(budget_total - budget_checked, 0.0)
         monthly_installments = self.get_total_active_installments_monthly()
+        monthly_loans = round(sum(i["amount"] for i in self.get_this_month_loans()), 2)
         try:
             donation_target = float(self.get_setting("monthly_donation_target", "0"))
         except ValueError:
@@ -2303,7 +2325,7 @@ class DatabaseManager:
         donated_so_far = self.get_current_period_donations_total()
         donation_remaining = max(donation_target - donated_so_far, 0.0)
         amount_left_necessities = round(
-            unpaid_budget + monthly_installments + donation_remaining, 2
+            unpaid_budget + monthly_installments + monthly_loans + donation_remaining, 2
         )
 
         discretionary = (
@@ -2326,6 +2348,7 @@ class DatabaseManager:
             "total_payables":              round(total_payables, 2),
             "unpaid_budget":               round(unpaid_budget, 2),
             "monthly_installments":        round(monthly_installments, 2),
+            "monthly_loans":               monthly_loans,
             "donation_remaining":          round(donation_remaining, 2),
             "amount_left_necessities":     round(amount_left_necessities, 2),
             "discretionary":               round(discretionary, 2),
@@ -2366,10 +2389,13 @@ class DatabaseManager:
             for r in self.get_this_month_installments()
         ]
         installments_total = self.get_total_active_installments_monthly()
-        donation_left = round(disc["amount_left_necessities"] - budget_unpaid - installments_total, 2)
+        loans = self.get_this_month_loans()
+        loans_total = disc["monthly_loans"]
+        donation_left = round(
+            disc["amount_left_necessities"] - budget_unpaid - installments_total - loans_total, 2)
         card_owed = disc["card_statements"]
         to_pay_total = round(
-            budget_unpaid + installments_total + donation_left + card_owed, 2
+            budget_unpaid + installments_total + loans_total + donation_left + card_owed, 2
         )
         # Shown, not subtracted: next-statement installment months waiting for payday.
         card_held = []
@@ -2401,6 +2427,8 @@ class DatabaseManager:
                 "budget_total": budget_unpaid,
                 "installments": installments,
                 "installments_total": installments_total,
+                "loans": loans,
+                "loans_total": loans_total,
                 "donation": donation_left,
                 "card_owed": card_owed,
                 "card_held": card_held,
@@ -2477,6 +2505,7 @@ class DatabaseManager:
         if sets:
             self._execute(f"UPDATE bank_messages SET {', '.join(sets)} WHERE id = ?",
                           (*params, msg_id))
+            ledger.sync_sms(self, msg_id)
 
     def latest_bank_figure_at(self, account_id: int, exclude_id: int | None = None) -> str:
         """When the newest applied SMS set this account's balance to the bank's

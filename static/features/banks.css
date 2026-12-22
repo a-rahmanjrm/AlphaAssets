@@ -1,0 +1,41 @@
+/* Banks: picker, account form figures, fee calendar, card cost panel. Theme variables only. */
+.bk-q { margin: 0 0 8px; font-weight: 700; font-size: 1rem; color: var(--text); }
+.bk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; max-height: 46vh; overflow-y: auto; }
+.bk-tile, .bk-type {
+  display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 10px; width: 100%;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: start; cursor: pointer;
+}
+.bk-tile[hidden] { display: none; }
+.bk-tile.active, .bk-type.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.bk-tile span span { display: block; }
+.bk-tile small { display: block; text-align: left; color: var(--muted); font-weight: 500; font-size: 11px; }
+.bk-mono {
+  flex: 0 0 38px; height: 38px; border-radius: var(--dashboard-chip-radius); display: grid; place-items: center;
+  background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 800; letter-spacing: -.01em;
+}
+.bk-type { margin-bottom: 8px; min-height: 48px; font-size: 14px; }
+.bk-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.bk-head .list-item-title { font-weight: 700; }
+.bk-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 12px; background: var(--surface2); border-radius: 12px; font-size: 13px; }
+.bk-line > span:nth-last-child(2) { flex: 1; min-width: 0; }
+.bk-ask { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; background: var(--surface2); font-size: 12px; color: var(--muted); }
+.bk-low { margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: var(--dashboard-negative-bg); color: var(--text); font-size: 13px; }
+.bk-note { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.bk-note a, .bk-src a, .bk-field label a, .bk-costs .ps-table a, .bk-costs p a { color: var(--accent-text); text-decoration: underline; }
+.bk-field { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; align-items: center; }
+.bk-field label { grid-column: 1 / -1; margin: 0; }
+.bk-field select { width: auto; max-width: 46vw; }
+.bk-unit { font-size: 13px; color: var(--muted); }
+.bk-src { grid-column: 1 / -1; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.bk-rows { padding: 0; overflow: hidden; }
+.bk-fee { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.bk-fee:last-child { border-bottom: 0; }
+.bk-fee-top { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+.bk-fee-top span:last-child { white-space: nowrap; }
+.bk-fee .ws-actions { margin-top: 8px; }
+.bk-done { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 2px; font-size: 13px; }
+.bk-costs p { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+.bk-costs .ps-table { margin-top: 8px; }
+.bk-costs .form-group { margin: 12px 0 0; }
+.bk-costs .ps-line.bk-riba > span, .bk-costs .ps-line.bk-riba a { color: var(--red); }

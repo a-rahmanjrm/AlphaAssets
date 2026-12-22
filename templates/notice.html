@@ -1,0 +1,10 @@
+{% extends "_auth_base.html" %}
+{% block title %}{{ title }} — AlphaAssets{% endblock %}
+
+{% block content %}
+<div class="card auth-card">
+  <div class="section-title" style="margin-top:0">{{ title }}</div>
+  <p>{{ text }}</p>
+  <a class="btn btn-secondary btn-full" href="/login">Back to sign in</a>
+</div>
+{% endblock %}

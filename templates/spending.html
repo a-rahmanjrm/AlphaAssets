@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}Spending — AlphaAssets{% endblock %}
+{% block page_title %}Spending{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=1">{% endblock %}
+
+{% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
+
+{% block content %}
+<div class="sp-month">
+  <button class="btn btn-secondary" id="prevMonth" aria-label="Previous month">‹</button>
+  <strong id="monthName" aria-live="polite">—</strong>
+  <button class="btn btn-secondary" id="nextMonth" aria-label="Next month">›</button>
+</div>
+
+<div class="card">
+  <div class="card-title">Spent</div>
+  <div class="sp-total" id="spTotal">—</div>
+  <div class="small muted" id="spCompare"></div>
+  <div class="sp-bar" id="spBar" aria-hidden="true"></div>
+  <div class="mm-legend" id="spLegend"></div>
+</div>
+
+<div id="byCatBox" hidden>
+  <div class="mm-section-head"><h2 class="section-title">By category</h2><span id="catHint"></span></div>
+  <div class="card" style="padding:0;overflow:hidden" id="byCat"></div>
+</div>
+
+<div class="mm-section-head"><h2 class="section-title">Everything you spent</h2><span id="listSum"></span></div>
+<div class="tab-bar" id="needTabs">
+  <button class="tab-btn active" data-need="">All</button>
+  <button class="tab-btn" data-need="need">Needs</button>
+  <button class="tab-btn" data-need="want">Wants</button>
+  <button class="tab-btn" data-need="unsorted">Not sorted</button>
+</div>
+<div class="card" style="padding:0;overflow:hidden" id="list"></div>
+<div class="empty" id="listEmpty" hidden></div>
+
+<details class="sp-more" id="skippedBox" hidden>
+  <summary id="skippedTitle"></summary>
+  <div class="card" style="padding:0;overflow:hidden" id="skipped"></div>
+</details>
+<details class="sp-more">
+  <summary>What counts here?</summary>
+  <div class="planner-note">
+    <span>Card charges, bank messages, budget items you paid, and what you add yourself. A bill paid by card counts once.</span>
+    <span>Not counted: paying the card's bill, moving money between your accounts, savings, loans to people, and charges someone else owes you. Installment months and donations stay on their own pages.</span>
+  </div>
+</details>
+
+<!-- Quick add -->
+<div class="modal-overlay" id="addSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('addSheet')">✕</button>
+  <div class="modal-title">Add spending</div>
+  <div class="form-group"><label for="addAmount">Amount (EGP)</label><input type="number" id="addAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group"><label for="addWhat">What was it?</label><input type="text" id="addWhat" maxlength="80" placeholder="e.g. Vegetables"></div>
+  <div class="row-2">
+    <div class="form-group"><label for="addCat">Category</label><select id="addCat"></select></div>
+    <div class="form-group"><label for="addDay">Day</label><input type="date" id="addDay"></div>
+  </div>
+  <div class="form-group"><label for="addFrom">Paid from</label><select id="addFrom"></select></div>
+  <label class="sp-check" id="takeOffBox" hidden><input type="checkbox" id="takeOff"><span id="takeOffText"></span></label>
+  <p class="sp-help" id="addHelp"></p>
+  <button class="btn btn-primary btn-full" id="saveAdd">Save</button>
+</div></div>
+
+<!-- One entry -->
+<div class="modal-overlay" id="rowSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('rowSheet')">✕</button>
+  <div class="modal-title sp-clip" id="rowTitle"></div>
+  <p class="sp-lines" id="rowInfo"></p>
+  <div id="rowCovers"></div>
+  <div class="form-group"><label for="rowCat">Category</label><select id="rowCat"></select></div>
+  <label class="sp-check" id="alwaysBox"><input type="checkbox" id="always"><span id="alwaysText"></span></label>
+  <button class="btn btn-primary btn-full" id="saveRow">Save</button>
+  <div class="sp-actions">
+    <button class="btn btn-secondary btn-sm" id="rowSame">Same as a card charge</button>
+    <button class="btn btn-secondary btn-sm" id="rowSkip">Not spending</button>
+    <button class="btn btn-danger btn-sm" id="rowDelete">Delete</button>
+  </div>
+</div></div>
+
+<div class="modal-overlay" id="sameSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('sameSheet')">✕</button>
+  <div class="modal-title">Which charge paid it?</div>
+  <p class="sp-help">Only the charge will count, so it isn't spent twice.</p>
+  <div id="sameList"></div>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = (id) => document.getElementById(id);
+const NEEDS = { need: "Needs", want: "Wants", unsorted: "Not sorted" };
+const SOURCES = { card: "Card", sms: "Bank message", budget: "Budget", cash: "Cash", manual: "Added by you", loan: "Loan" };
+const REASONS = { opening: "Owed before you started here", user: "You marked it as not spending" };
+let data = null, month = new URLSearchParams(location.search).get("month") || "", need = "", category = "", row = null;
+
+const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const monthName = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+const moveMonth = (m, by) => { const [y, n] = m.split("-").map(Number), i = y * 12 + n - 1 + by;
+  return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}`; };
+const net = (items) => items.reduce((t, i) => t + (i.direction === "refund" ? -i.amount : i.amount), 0);
+
+async function load() {
+  const got = await call(`/api/spending${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+  if (!got) return;
+  data = got; month = got.month;
+  if (category && !(category in data.by_category)) category = "";
+  render();
+}
+
+function render() {
+  const thisMonth = data.today.slice(0, 7);
+  $("monthName").textContent = monthName(month);
+  $("nextMonth").disabled = month >= thisMonth;
+  $("prevMonth").disabled = !data.first_day || month <= data.first_day.slice(0, 7);
+  $("spTotal").textContent = egp(data.total);
+  $("spCompare").textContent = data.prev_total > 0
+    ? `${monthName(moveMonth(month, -1))}: ${egp(data.prev_total)}${month === thisMonth ? " for the whole month" : ""}` : "";
+
+  const parts = Object.keys(NEEDS).map(k => [k, data.by_need[k] || 0]).filter(([, v]) => v > 0);
+  const sum = parts.reduce((t, [, v]) => t + v, 0);
+  $("spBar").hidden = !sum;
+  $("spBar").innerHTML = parts.map(([k, v]) => `<span class="sp-${k}" style="width:${v / sum * 100}%"></span>`).join("");
+  $("spLegend").innerHTML = parts.map(([k, v]) => `<span><i class="sp-${k}"></i>${NEEDS[k]} ${fmtAmount(v)}</span>`).join("");
+
+  const cats = Object.entries(data.by_category).sort((a, b) => b[1] - a[1]), top = Math.max(...cats.map(([, v]) => v), 1);
+  $("byCatBox").hidden = !cats.length;
+  $("catHint").textContent = category ? "Tap again to show all" : "Tap one to filter";
+  $("byCat").innerHTML = cats.map(([name, v]) => `
+    <button type="button" class="sp-cat${name === category ? " active" : ""}" data-cat="${esc(name)}" aria-pressed="${name === category}">
+      <span class="sp-cat-line"><span>${esc(name === "Uncategorised" ? "Not sorted yet" : name)}</span><b>${fmtAmount(v)}</b></span>
+      <span class="progress-wrap" style="display:block"><span class="progress-bar" style="display:block;width:${Math.max(v, 0) / top * 100}%"></span></span>
+    </button>`).join("");
+  renderList();
+}
+
+function rowHtml(i, attr) {
+  const refund = i.direction === "refund";
+  const sub = [i.category === "Uncategorised" ? "Not sorted" : i.category, i.account || SOURCES[i.source] || ""];
+  if (i.covers.some(c => c.source === "budget")) sub.push("budget item");
+  return `<button type="button" class="sp-row" ${attr}>
+    <span class="list-item-body"><span class="list-item-title" style="display:block" dir="auto">${esc(i.label)}</span>
+      <span class="list-item-sub sp-clip" style="display:block">${esc(sub.filter(Boolean).join(" · "))}</span></span>
+    <span class="list-item-right${refund ? " sp-refund" : ""}">${refund ? "+" : ""}${fmtAmount(i.amount)}</span></button>`;
+}
+
+function renderList() {
+  const items = data.items.filter(i => (!need || i.need === need) && (!category || i.category === category));
+  $("listSum").textContent = items.length && (need || category) ? fmtAmount(net(items)) : "";
+  let day = "";
+  $("list").innerHTML = items.map(i => {
+    const head = i.day === day ? "" : `<div class="sp-day">${dayName(i.day)}</div>`;
+    day = i.day;
+    return head + rowHtml(i, `data-id="${i.id}"`);
+  }).join("");
+  $("list").hidden = !items.length;
+  $("listEmpty").hidden = !!items.length;
+  $("listEmpty").textContent = data.items.length ? "Nothing here with this filter."
+    : "Nothing spent this month yet. Tap + Add, or let your bank messages fill it in.";
+  $("skippedBox").hidden = !data.skipped.length;
+  $("skippedTitle").textContent = `Not counted (${data.skipped.length})`;
+  $("skipped").innerHTML = data.skipped.map((i, n) => rowHtml({ ...i, account: REASONS[i.reason] || "" }, `data-skipped="${n}"`)).join("");
+}
+
+$("prevMonth").onclick = () => { month = moveMonth(month, -1); load(); };
+$("nextMonth").onclick = () => { month = moveMonth(month, 1); load(); };
+$("needTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-need]");
+  if (!btn || !data) return;
+  document.querySelectorAll("#needTabs .tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+  need = btn.dataset.need;
+  renderList();
+});
+$("byCat").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-cat]");
+  if (!btn) return;
+  category = category === btn.dataset.cat ? "" : btn.dataset.cat;
+  render();
+});
+
+const catOptions = (picked, none) => `<option value="">${none}</option>` + data.categories.map(c =>
+  `<option value="${esc(c.name)}"${c.name === picked ? " selected" : ""}>${esc(c.name)}</option>`).join("");
+
+/* ── quick add ── */
+$("openAdd").onclick = () => {
+  if (!data) return;
+  $("addAmount").value = $("addWhat").value = "";
+  $("addCat").innerHTML = catOptions("", "Work it out");
+  $("addDay").value = $("addDay").max = data.today;
+  $("addFrom").innerHTML = `<option value="cash">Cash</option>` + data.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+  paidFrom();
+  openModal("addSheet");
+};
+function paidFrom() {
+  const bank = data.banks.find(b => String(b.id) === $("addFrom").value);
+  $("takeOffBox").hidden = !bank;
+  $("takeOff").checked = !!bank && !bank.sms;
+  if (bank) $("takeOffText").textContent = `Take it off the ${bank.name} balance (${egp(bank.balance)} now)`;
+  $("addHelp").textContent = !bank ? "This only records it. Recount your cash on the dashboard so your balance stays right."
+    : bank.sms ? "If your bank sends a message for this, it takes the money off and records it by itself."
+    : "Leave it off if the balance already shows this.";
+}
+$("addFrom").onchange = paidFrom;
+$("saveAdd").onclick = async () => {
+  const amount = parseFloat($("addAmount").value);
+  if (!(amount > 0)) { toast("Enter the amount", true); return; }
+  const cash = $("addFrom").value === "cash";
+  const body = { amount, merchant: $("addWhat").value.trim(), category: $("addCat").value, day: $("addDay").value,
+                 source: cash ? "cash" : "bank", account_id: cash ? null : Number($("addFrom").value),
+                 take_off: !cash && $("takeOff").checked };
+  $("saveAdd").disabled = true;
+  let res = await call("/api/spending", "POST", body);
+  if (res && res.same) {
+    const other = await confirmAction(`Is this another one?\n${res.same.label || "A charge"} for ${egp(amount)} on ${dayName(res.same.day)} is already here.`,
+                                      { confirmText: "Yes, add it too" });
+    res = other ? await call("/api/spending", "POST", { ...body, anyway: true }) : null;
+    if (!other) closeModal("addSheet");
+  }
+  $("saveAdd").disabled = false;
+  if (!res) return;
+  closeModal("addSheet");
+  toast(res.recount_cash ? "Saved. Recount your cash when you can" : "Saved");
+  month = body.day.slice(0, 7);
+  load();
+};
+
+/* ── one entry ── */
+$("list").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-id]");
+  if (!btn) return;
+  row = data.items.find(i => i.id === Number(btn.dataset.id));
+  $("rowTitle").textContent = row.label;
+  $("rowInfo").textContent = [`${row.direction === "refund" ? "Refund of " : ""}${egp(row.amount)}`, dayName(row.day),
+    SOURCES[row.source], row.account].filter(Boolean).join(" · ") + (row.note ? `\n${row.note}` : "");
+  $("rowInfo").style.whiteSpace = "pre-line";
+  $("rowCovers").innerHTML = row.covers.map((c, n) => `<div class="planner-note sp-same"><span>Also pays <strong dir="auto">${esc(c.label)}</strong> (${esc(SOURCES[c.source] || "")}), counted once</span>
+    <button class="btn btn-secondary btn-sm" data-cover="${n}">Count both</button></div>`).join("");
+  $("rowCat").innerHTML = catOptions(row.category, "Not sorted");
+  $("alwaysBox").hidden = !row.can_learn;
+  $("always").checked = false;
+  $("alwaysText").textContent = `Always use this for ${row.merchant}`;
+  $("rowSame").hidden = row.direction === "refund" || ["sms", "card_txn", "card_gap"].includes(row.ref_kind);
+  $("rowDelete").hidden = row.ref_kind !== "manual";
+  openModal("rowSheet");
+});
+$("rowCovers").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-cover]");
+  if (!btn) return;
+  const c = row.covers[Number(btn.dataset.cover)];
+  if (await call("/api/spending/separate", "POST", { kind: c.kind, ref: c.ref })) done("Both count now");
+});
+$("saveRow").onclick = async () => {
+  const res = await call(`/api/spending/${row.id}`, "PUT", { category: $("rowCat").value, always: row.can_learn && $("always").checked });
+  if (res) done(res.also ? `Saved, and ${res.also} more changed` : "Saved");
+};
+$("rowSkip").onclick = async () => {
+  if (await call(`/api/spending/${row.id}/skip`, "POST")) done("Moved to Not counted");
+};
+$("rowDelete").onclick = async () => {
+  let putBack = false;
+  if (row.bank_moved && row.put_back) {
+    putBack = await confirmAction(`Put ${egp(row.amount)} back on ${row.account}?\nIt came off the balance when you added this.`,
+                                  { confirmText: "Put it back and delete" });
+    if (!putBack) return;
+  } else if (!await confirmAction(row.bank_moved ? `Delete this entry?\n${row.account} was checked since, so its balance stays as it is.` : "Delete this entry?",
+                                  { confirmText: "Delete", danger: true })) return;
+  if (await call(`/api/spending/${row.id}`, "DELETE", { put_back: putBack })) done("Deleted");
+};
+$("rowSame").onclick = async () => {
+  const res = await call(`/api/spending/${row.id}/charges`);
+  if (!res) return;
+  $("sameList").innerHTML = res.charges.map(c => `<button type="button" class="sp-row" data-charge="${c.id}">
+    <span class="list-item-body"><span class="list-item-title" style="display:block" dir="auto">${esc(c.label)}</span>
+    <span class="list-item-sub">${dayName(c.day)}</span></span><span class="list-item-right">${fmtAmount(c.amount)}</span></button>`).join("")
+    || `<div class="empty">No card or bank charge around that day.</div>`;
+  openModal("sameSheet");
+};
+$("sameList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-charge]");
+  if (btn && await call(`/api/spending/${row.id}/same-as`, "POST", { id: Number(btn.dataset.charge) })) done("Counted once now");
+});
+$("skipped").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-skipped]");
+  if (!btn) return;
+  const i = data.skipped[Number(btn.dataset.skipped)];
+  if (!await confirmAction(`Count this as spending?\n${i.label}, ${egp(i.amount)}`, { confirmText: "Count it" })) return;
+  if (await call("/api/spending/restore", "POST", { kind: i.ref_kind, ref: i.ref_id })) done("Counted");
+});
+function done(message) {
+  ["sameSheet", "rowSheet"].forEach(closeModal);
+  toast(message);
+  load();
+}
+load();
+</script>
+{% endblock %}

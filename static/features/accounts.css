@@ -1,0 +1,32 @@
+/* Sign-in, sign-up, account, people and legal pages (features/accounts_auth.py) */
+a.btn { text-decoration: none; }
+.auth-card p { font-size: .9rem; line-height: 1.5; margin-bottom: 12px; }
+.auth-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 14px; }
+.auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.auth-links a, .legal a, .agree-row a, .planner-note a { color: var(--accent-text); font-size: .88rem; font-weight: 600; }
+.auth-done { color: var(--green); font-size: .88rem; margin-bottom: 12px; }
+.pw-field { position: relative; }
+.pw-field input { padding-right: 68px; }
+.pw-show {
+  position: absolute; right: 2px; top: 0; bottom: 0; min-width: 60px;
+  background: none; border: 0; color: var(--accent-text); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer;
+}
+.pw-rules { font-size: .8rem; color: var(--muted); margin: -4px 0 12px; line-height: 1.45; }
+.agree-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; margin-bottom: 10px; font-size: .88rem; line-height: 1.45; color: var(--text); cursor: pointer; }
+.agree-row input { width: 22px; height: 22px; flex-shrink: 0; margin: 0; }
+.code-list {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; padding: 12px; list-style: none;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+  font-family: ui-monospace, monospace; font-size: .84rem; text-align: center; user-select: all; -webkit-user-select: all;
+}
+@media (max-width: 360px) { .code-list { grid-template-columns: 1fr; } }
+.legal { line-height: 1.6; font-size: .93rem; }
+.legal h2 { font-size: 1rem; margin: 22px 0 6px; }
+.legal p, .legal ul { margin: 0 0 10px; }
+.legal ul { padding-inline-start: 20px; }
+.legal li { margin-bottom: 6px; }
+.legal [lang="ar"] { font-size: 1rem; line-height: 1.9; }
+.reset-url { word-break: break-all; user-select: all; -webkit-user-select: all; font-size: .85rem; padding: 10px; border-radius: 8px; background: var(--surface2); border: 1px solid var(--border); margin-bottom: 12px; }
+.account-note { font-size: .85rem; line-height: 1.5; color: var(--muted); margin: 6px 0 10px; }
+.member-row > span { min-width: 0; overflow-wrap: anywhere; }
+.log-row { font-size: .82rem; padding: 6px 0; color: var(--muted); overflow-wrap: anywhere; }

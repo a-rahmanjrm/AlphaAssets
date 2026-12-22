@@ -541,3 +541,15 @@ def test_the_short_form_the_model_fills(L):
     e = L.validate({"kind": "instapay_in", "amount": "700", "digits": None, "name": "SAMPLE FRIEND", "balance": None,
                     "category": "other"}, text, TODAY)
     assert (e["counterparty"], e["ref"], e["event_at"], e["currency"]) == ("SAMPLE FRIEND", "12ab9012", "2026-12-10 14:05", "EGP")
+
+
+def test_android_without_a_sender(ready, llama, clock):
+    """An app that doesn't name the sender: the one bank it reads, or nobody's when there are several."""
+    a = ready
+    a.token = a.post("/api/bank-sms/token", {"device": "android"})["token"]
+    text = "SAMPLEBANK: {} EGP taken, acct 9999"
+    ingest(a, text.format(5))
+    first = inbox(a)[0] if inbox(a) else inbox(a, "ignored")[0]
+    assert first["bank"] == "CIB"
+    ingest(a, text.format(6), sender="SAMPLEBANK")
+    assert any(m["bank"] == "SAMPLEBANK" for m in inbox(a) + inbox(a, "ignored"))

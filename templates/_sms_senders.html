@@ -1,0 +1,18 @@
+{# Android app only: tells the phone whose SMS it may read (the banks in the user's accounts).
+   Included after the page's own scripts on Accounts and Bank SMS. #}
+<script>
+window.pushSmsSenders = async () => {
+  const app = window.AlphaAssetsApp;
+  if (!app || typeof app.setSmsSenders !== "function") return;   // a browser, or an app version that reads CIB only
+  try {
+    const r = await api("/api/bank-sms/senders");
+    if (r.phone_linked) app.setSmsSenders(JSON.stringify(r.senders));
+  } catch { /* the phone keeps its last list */ }
+};
+(() => {
+  // Linking the phone ends in onPhoneSms: send the list then too.
+  const before = window.onPhoneSms;
+  window.onPhoneSms = (...args) => { before?.(...args); window.pushSmsSenders(); };
+  window.pushSmsSenders();
+})();
+</script>

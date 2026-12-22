@@ -278,6 +278,10 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { if (!isDestroyed) askSmsPermission() }
         }
 
+        /** The senders the phone may read: a JSON array of the user's banks' SMS names. */
+        @JavascriptInterface
+        fun setSmsSenders(json: String) = SmsLink.setSenders(applicationContext, json)
+
         @JavascriptInterface
         fun disconnectSms() {
             SmsLink.setToken(applicationContext, null)

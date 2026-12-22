@@ -1,0 +1,70 @@
+{% extends "_auth_base.html" %}
+{% block title %}Privacy policy — AlphaAssets{% endblock %}
+{% block page_title %}Privacy policy{% endblock %}
+
+{% block content %}
+<div class="card legal">
+  <p class="small muted">Version {{ version }}</p>
+  <p><strong>In short:</strong> your financial information is kept on the server you are using now. It is not sold or used for ads. The person who runs this server could technically read it, so only sign up if you trust them. You can download it or delete it yourself.</p>
+
+  <div lang="ar" dir="rtl">
+    <h2>باختصار</h2>
+    <p>بياناتك المالية، ومنها الأرصدة ونصوص رسائل البنك، محفوظة على هذا الخادم. لا نبيعها ولا نستخدمها في الإعلانات. الشخص الذي يدير الخادم يستطيع تقنيًا الاطلاع عليها، فلا تسجّل إلا إذا كنت تثق به. يمكنك في أي وقت تنزيل بياناتك أو حذف حسابك من صفحة Account. تُمحى قواعد البيانات المحذوفة نهائيًا بعد {{ deleted_keep_days }} يومًا، وقد تبقى مدة أطول في النسخ الاحتياطية.</p>
+  </div>
+
+  <h2>Who is responsible</h2>
+  <p>AlphaAssets is an app that people run on their own servers. The person who runs this server is responsible for the data on it. To reach them: {% if contact %}<strong>{{ contact }}</strong>{% else %}ask the person who told you about this server{% endif %}.</p>
+
+  <h2>What is stored</h2>
+  <ul>
+    <li><strong>Your account:</strong> username, your password and recovery codes in a scrambled form that can't be turned back, your role, when you joined, and which version of this page you accepted and when.</li>
+    <li><strong>What you enter:</strong> account and card balances, card and account last digits, budget, spending, debts and the names of people in them, loans, installments, donations, savings, goals and plans.</li>
+    <li><strong>Bank SMS, if you use that feature:</strong> the full text of each message you paste or your phone sends, and what was read from it. The Android app sends only messages whose sender is a bank it knows. An iPhone Shortcut sends what you set it to send.</li>
+    <li><strong>Signed-in devices:</strong> a short name such as “Chrome on Android”, and when it signed in and was last used.</li>
+    <li><strong>Security records:</strong> failed sign-in counts in a scrambled form, for up to two days after the last one. A list of account actions, such as sign-ups, approvals and deletions, with usernames, for one year.</li>
+    <li><strong>The server's own log:</strong> network (IP) addresses, pages opened and technical errors. The person who runs the server decides how long it is kept.</li>
+  </ul>
+  <p>The app never asks for your bank password, PIN, full card number or one-time codes. Please don't enter them or paste messages that contain them.</p>
+
+  <h2>What it is used for</h2>
+  <p>To show you your own money, keep your records up to date, give you reports and tips, and keep accounts safe. Nothing else.</p>
+
+  <h2>Reading bank SMS</h2>
+  <p>Fixed rules read the messages. {% if reader == "elsewhere" %}On this server, an AI reader may also read them. It runs on another computer that the person who runs this server chose, so the message text is sent there.{% else %}If the AI reader is switched on, it runs on this same server. Your messages are not sent to an outside AI company.{% endif %} Reading can go wrong, so check what was recorded.</p>
+
+  <h2>Who can see it</h2>
+  <ul>
+    <li><strong>You.</strong></li>
+    <li><strong>People you share a database with,</strong> after they accept. They can see and change everything in it until you remove them. Everyone in it can see the others' usernames.</li>
+    <li><strong>The person who runs the server.</strong> The app gives them and their admins no page with your figures. Still, the files are on their machine and the app does not encrypt them, so they could open them. Admins see your username, when you joined, how many databases you have, and whether your account is waiting, active or paused. They can also make a link that sets a new password for you.</li>
+  </ul>
+  <p>Your data is not sold, rented or given to advertisers, and there is no tracking or analytics. One thing leaves the server: your browser loads the page's font from Google Fonts, so Google sees your IP address, but not your data.</p>
+
+  <h2>Cookies</h2>
+  <p>One cookie keeps you signed in. Another remembers that this device has signed in to your account before, so that someone else guessing your password can't lock you out. No other cookies are used.</p>
+
+  <h2>How long it is kept</h2>
+  <ul>
+    <li>Your data, bank SMS included, stays until you delete it or your account.</li>
+    <li>A deleted database disappears from the app at once. Its file is kept for {{ deleted_keep_days }} days in case it was a mistake, and is then erased the next time the app is used.</li>
+    <li>The person who runs the server may keep backups. The app's own backup tool keeps the last 14 copies, so deleted data can remain in those until newer copies replace them.</li>
+  </ul>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li><strong>See and correct</strong> your data in the app.</li>
+    <li><strong>Download</strong> all databases you own on the Account page.</li>
+    <li><strong>Delete</strong> a database or your whole account on the Account page. You need your password to delete the account.</li>
+    <li><strong>Stop</strong> bank SMS on the Bank SMS page, and sign out any device on the Account page.</li>
+    <li><strong>Ask or complain</strong> to the person who runs this server. You may also have the right to complain to the data protection authority in your country.</li>
+  </ul>
+  <p>If you save other people's names, for example in debts, do it only for your own records.</p>
+
+  <h2>How it is protected</h2>
+  <p>Passwords are never stored as you typed them, repeated wrong guesses are slowed down, and changing your password signs out your other devices. {% if request.is_secure %}The connection between you and this server is encrypted (https).{% else %}<strong>You are using a connection that is not encrypted by the app (http).</strong> Use it only on a network you trust, or through a private network such as Tailscale.{% endif %} No system is perfectly safe.</p>
+
+  <h2>Changes</h2>
+  <p>If this page changes in an important way, you will be asked to accept it again.</p>
+  <p><a href="/terms">Read the terms</a> · <a href="/login">Sign in</a></p>
+</div>
+{% endblock %}
