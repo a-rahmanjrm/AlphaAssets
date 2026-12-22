@@ -5,6 +5,7 @@ Runs on port 5050.  Uses the same finance.db as the desktop app.
 """
 
 import calendar
+import functools
 import json
 import math
 import ntpath
@@ -34,6 +35,7 @@ from db_manager import (  # noqa: E402
     prev_period,
 )
 from auth_store import AuthStore  # noqa: E402
+import categories  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
 import themes  # noqa: E402
@@ -163,6 +165,8 @@ def load_user_and_workspace():
             return jsonify({"ok": False, "error": "no_workspace"}), 409
         return redirect(url_for("account"))
     if g.workspace is not None:
+        if not _lock_for_write():
+            return jsonify({"ok": False, "error": "Another change is still being saved. Try again."}), 503
         try:
             _auto_bill_cards()   # opens the workspace database
         except Exception:
@@ -175,22 +179,52 @@ def load_user_and_workspace():
     return None
 
 
+_write_locks: dict[str, threading.RLock] = {}
+WRITE_LOCK_SECONDS = 30
+
+
+def _lock_for_write() -> bool:
+    """One change at a time per database. Most actions read a balance and write it
+    back, so two at once would lose one. Bank SMS has its own lock (_sms_lock), as
+    reading a message can take a while. False if another change won't finish."""
+    if request.method in ("GET", "HEAD", "OPTIONS") or request.path.startswith("/api/bank-sms"):
+        return True
+    with _db_lock:
+        lock = _write_locks.setdefault(g.workspace["db_file"], threading.RLock())
+    if not lock.acquire(timeout=WRITE_LOCK_SECONDS):
+        return False
+    g.write_lock = lock
+    return True
+
+
+@app.teardown_request
+def _release_write_lock(_error=None):
+    lock = g.pop("write_lock", None)
+    if lock:
+        lock.release()
+
+
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
-    """Log the traceback; API callers get JSON with the cause instead of a bare 500 page."""
+    """Log the traceback under a reference; the person gets the reference, never the
+    internal message."""
     from werkzeug.exceptions import HTTPException
     if isinstance(error, HTTPException):
+        if request.path.startswith("/api/") and error.code and error.code >= 400:
+            text = {404: "Not found"}.get(error.code) or error.description or error.name
+            return jsonify({"ok": False, "error": text}), error.code
         return error
-    app.logger.error("Unhandled error on %s %s\n%s", request.method, request.path,
+    ref = secrets.token_hex(4)
+    app.logger.error("Unhandled error %s on %s %s\n%s", ref, request.method, request.path,
                      "".join(traceback.format_exception(error)))
-    message = f"Server error: {type(error).__name__}: {error}"
+    message = f"Something went wrong on our side. Please try again. Reference: {ref}"
     if request.path.startswith("/api/"):
         return jsonify({"ok": False, "error": message}), 500
     return message, 500
 
 
 # ── automatic CC installment billing ─────────────────────────────────────────
-_autobill_lock = threading.Lock()
+_autobill_lock = threading.RLock()
 AUTOBILL_SETTING = "cc_autobill_ran_on"
 AUTOBILL_VERSION = "4"   # bump to rerun billing today after a logic change
 
@@ -229,6 +263,19 @@ def _auto_bill_cards() -> None:
                               f"{len(billed)} CC installment month(s) billed")
         # A statement day starts a hold and a pay day ends it: log the DISC change.
         _sync_card_hold_log()
+
+
+def atomic(action):
+    """Decorator: every write of *action* is kept, or none if it fails half-way.
+
+    Takes the billing lock before the database's, the same order as a page load, so
+    the two can't wait for each other. Don't use it around _sms_lock (take that one
+    first) or around anything slow."""
+    @functools.wraps(action)
+    def run(*args, **kwargs):
+        with _autobill_lock, db.transaction():
+            return action(*args, **kwargs)
+    return run
 
 
 # ── next card bill waiting for payday ────────────────────────────────────────
@@ -292,10 +339,23 @@ def inject_account():
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
         "theme": theme,
-        "nav_items": _nav_items_for_life_plan(),
+        "nav_items": _nav_items_for_user(),
+        "nav_groups": themes.group_nav(_nav_items_for_user()),
         "nav_pins": _nav_pins_for(user),
         "life_plan": _life_plan_on(),
+        "marriage_plan": _marriage_plan_on(),
     }
+
+
+def _marriage_plan_on() -> bool:
+    """The marriage planner's switch for this database (off unless it was used)."""
+    if g.get("workspace") is None:
+        return False
+    try:
+        return db.get_setting("marriage_plan", "0") == "1"
+    except Exception:   # the account page must open even when the database won't
+        app.logger.exception("Could not read the marriage plan switch")
+        return False
 
 
 def _life_plan_on() -> bool:
@@ -306,16 +366,24 @@ def _life_plan_on() -> bool:
     return bool(user and user["life_plan"])
 
 
-def _nav_items_for_life_plan() -> list[tuple]:
-    """With the Life plan off, the Life page keeps savings, paychecks and
-    assets only, so its nav entry reads "Savings"."""
-    if _life_plan_on():
-        return themes.NAV_ITEMS
-    return [(key, href, "Savings" if key == "life" else label, icon)
-            for key, href, label, icon in themes.NAV_ITEMS]
+def _nav_items_for_user() -> list[tuple]:
+    """The pages this person sees. With the Life plan off, the Life page keeps
+    savings, paychecks and assets only, so its nav entry reads "Savings". The
+    marriage planner is listed only where it is turned on."""
+    life, marriage = _life_plan_on(), _marriage_plan_on()
+    return [(key, href, "Savings" if key == "life" and not life else label, icon)
+            for key, href, label, icon in themes.NAV_ITEMS
+            if key != "marriage" or marriage]
 
 
 def _nav_pins_for(user) -> list[str]:
+    pins = _stored_nav_pins(user)
+    if "marriage" in pins and not _marriage_plan_on():
+        pins = themes.fill_nav_pins([p for p in pins if p != "marriage"])
+    return pins
+
+
+def _stored_nav_pins(user) -> list[str]:
     if user and user["nav_pins"]:
         try:
             pins = themes.valid_nav_pins(themes.migrate_nav_pins(json.loads(user["nav_pins"])))
@@ -342,12 +410,101 @@ def today() -> str:
     return date.today().isoformat()
 
 
-def get_account_or_404(account_id, kind: str) -> dict:
-    """Return the given account, or the primary one when *account_id* is empty."""
+# ── checking what the user sent ──────────────────────────────────────────────
+MAX_AMOUNT = 1e9
+TEXT_NAME, TEXT_DESCRIPTION, TEXT_NOTE = 80, 200, 500
+
+
+class InputError(ValueError):
+    """A field failed its check; answered with a 400 and this message."""
+
+
+@app.errorhandler(InputError)
+def handle_input_error(error):
+    return jsonify({"ok": False, "error": str(error)}), 400
+
+
+def body() -> dict:
+    """The request's JSON object ({} for any other JSON)."""
+    data = request.get_json()
+    return data if isinstance(data, dict) else {}
+
+
+def amount_in(value, label: str = "amount", zero: bool = False, negative: bool = False) -> float:
+    """A money figure rounded to the piaster. *zero* / *negative* allow those too."""
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        amount = float(value)
+        if not math.isfinite(amount):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise InputError(f"Enter a valid {label}") from None
+    if abs(amount) > MAX_AMOUNT:
+        raise InputError(f"This {label} is too large")
+    amount = round(amount, 2)
+    if (amount < 0 and not negative) or (amount == 0 and not (zero or negative)):
+        raise InputError(f"The {label} can't be negative" if zero else f"Enter {_a(label)} above zero")
+    return amount + 0.0   # never −0
+
+
+def _a(label: str) -> str:
+    return ("an " if label[:1] in "aeiou" else "a ") + label
+
+
+def whole_in(value, label: str, low: int, high: int) -> int:
+    try:
+        number = float(value)
+        if isinstance(value, bool) or not math.isfinite(number) or number != int(number):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise InputError(f"The {label} must be a whole number") from None
+    if not low <= number <= high:
+        raise InputError(f"The {label} must be between {low} and {high}")
+    return int(number)
+
+
+def text_in(value, label: str, limit: int = TEXT_DESCRIPTION, required: bool = False) -> str:
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise InputError(f"The {label} must be text")
+    value = value.strip()
+    if required and not value:
+        raise InputError(f"Enter {_a(label)}")
+    if len(value) > limit:
+        raise InputError(f"The {label} can have up to {limit} characters")
+    return value
+
+
+def day_in(value, label: str = "date") -> str:
+    """An ISO date; today when empty."""
+    if value in (None, ""):
+        return today()
+    try:
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise InputError(f"Enter a valid {label}") from None
+
+
+def not_found(what: str = "This item"):
+    return jsonify({"ok": False, "error": f"{what} no longer exists"}), 404
+
+
+def disc_now() -> float:
+    return db.get_discretionary_balance()["discretionary"]
+
+
+def get_account_or_404(account_id, kind: str, archived_ok: bool = False) -> dict:
+    """Return the given account, or the primary one when *account_id* is empty. A
+    removed account takes no new money: its balance counts nowhere."""
     if not account_id:
         return db.get_primary_account(kind)
-    account = db.get_account(int(account_id))
-    if account is None or account["kind"] != kind:
+    try:
+        account = db.get_account(int(account_id))
+    except (TypeError, ValueError, OverflowError):
+        account = None
+    if account is None or account["kind"] != kind or (account["is_archived"] and not archived_ok):
         abort(404)
     return account
 
@@ -409,7 +566,23 @@ def bank_summaries() -> list[dict]:
 
 
 def card_summaries() -> list[dict]:
-    return [db.get_card_state(c) for c in db.get_accounts("card")]
+    return [{**db.get_card_state(c), "unused": _card_unused(c)} for c in db.get_accounts("card")]
+
+
+def _card_unused(card: dict) -> bool:
+    """The "Credit Card" row every database starts with, never touched: pages leave
+    it out so a new user isn't warned about a card they don't have."""
+    if (card["balance_key"] != PRIMARY_CARD_KEY or card["name"] != PRIMARY_CARD_KEY
+            or card["credit_limit"] or card["last_verified"] or card.get("sms_digits")
+            or card.get("bank_code")):
+        return False
+    row = db._execute(
+        "SELECT EXISTS(SELECT 1 FROM transactions WHERE card_id IS NULL OR card_id = ?)"
+        " OR EXISTS(SELECT 1 FROM installments WHERE is_cc_installment = 1"
+        "           AND (card_id IS NULL OR card_id = ?))"
+        " OR EXISTS(SELECT 1 FROM balances WHERE balance_type = ? AND amount != 0) AS used",
+        (card["id"], card["id"], card["balance_key"]), fetch="one")
+    return not row["used"]
 
 
 def fmt(amount) -> str:
@@ -489,7 +662,7 @@ def marriage():
 
 @app.route("/disc-log")
 def disc_log():
-    return render_template("disc_log.html")
+    return render_template("disc_log.html", old_drafts=_drafts_to_offer())
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -522,8 +695,18 @@ def api_dashboard():
         "disc":                disc["discretionary"],
         "disc_breakdown":      db.get_disc_breakdown(),
         "life":                _life_summary() if _life_plan_on() else None,
+        "paycheck_account_id": _paycheck_account_id(),
         "overview":            _dashboard_overview(disc),
     })
+
+
+def _paycheck_account_id() -> int:
+    """The bank account "Add paycheck" opens: the one the last paycheck went to."""
+    runs = db.get_paycheck_runs(limit=1)
+    last = db.get_account(runs[0]["account_id"]) if runs and runs[0]["account_id"] else None
+    if last and not last["is_archived"]:
+        return last["id"]
+    return db.get_primary_account("bank")["id"]
 
 
 def _dashboard_overview(disc: dict) -> dict:
@@ -572,7 +755,7 @@ def _dashboard_overview(disc: dict) -> dict:
             "card_name": inst["card_name"],
         })
 
-    marriage = db.get_marriage_plan()["summary"]
+    marriage = db.get_marriage_plan()["summary"] if _marriage_plan_on() else None
     bucket = db.get_all_bucketlist_items()
     log_today = db._execute("SELECT COUNT(*) AS n FROM disc_log WHERE logged_at LIKE ?",
                             (f"{today()}%",), fetch="one")["n"]
@@ -582,13 +765,14 @@ def _dashboard_overview(disc: dict) -> dict:
         "budget": {"paid": paid_items, "total": len(items), "unpaid": disc["unpaid_budget"]},
         "donation": {"target": round(donation_target, 2),
                      "given": round(db.get_current_period_donations_total(), 2)},
-        "next_month": {"needed": plan["needed"], "expected": plan["expected"], "period": plan["period"]},
+        "next_month": {"needed": plan["needed"], "expected": plan["expected"], "period": plan["period"],
+                       "planned": bool(plan["items"] or plan["installments"] or plan["expected"])},
         "installments": {
             "plans": plans,
             "monthly": round(sum(p["amount"] for p in plans), 2),
             "held": round(sum(c["amount_on_hold"] for c in cards), 2),
         },
-        "marriage": {
+        "marriage": marriage and {
             "target": db.get_setting("marriage_target_month", ""),
             "fund": marriage["current_fund"],
             "monthly": _float_setting("marriage_monthly_saving"),
@@ -606,7 +790,6 @@ def _dashboard_overview(disc: dict) -> dict:
         },
         "people": {"owed_to_me": round(sum(owed_to_me), 2), "owed_to_me_count": len(owed_to_me),
                    "i_owe": round(sum(i_owe), 2), "i_owe_count": len(i_owe)},
-        "drafts": len(db.get_draft_transactions()),
         "bank_sms_waiting": db.count_pending_bank_messages(),
         "log_today": log_today,
     }
@@ -617,7 +800,7 @@ def _set_card_available(card: dict, new_balance: float, description: str,
     """Set a card's available balance, logging the difference as a Debit (spent)
     or Credit (payment/refund) transaction, and mark the balance verified.
     Returns the difference's transaction id (None when nothing changed)."""
-    diff = new_balance - db.get_card_state(card)["available"]   # positive = credit/payment; negative = debit/spent
+    diff = round(new_balance - db.get_card_state(card)["available"], 2)   # positive = credit/payment; negative = debit/spent
     txn_id = None
     if diff != 0:
         txn_type = "Credit" if diff > 0 else "Debit"
@@ -639,12 +822,14 @@ def _set_card_available(card: dict, new_balance: float, description: str,
 
 
 @app.route("/api/dashboard/cc-balance", methods=["POST"])
+@atomic
 def api_update_cc_balance():
     """Update CC available balance directly (e.g. after reviewing statement)."""
-    data = request.get_json()
+    data = body()
     card = get_account_or_404(data.get("card_id"), "card")
-    _set_card_available(card, float(data["balance"]), data.get("description", ""),
-                        data.get("date", today()))
+    balance = amount_in(data.get("balance"), "balance", negative=True)   # over the limit is real
+    _set_card_available(card, balance, text_in(data.get("description"), "description"),
+                        day_in(data.get("date")))
     return jsonify({"ok": True})
 
 
@@ -660,6 +845,7 @@ def _set_bank_balance(account: dict, amount: float, description: str = "") -> No
 
 
 @app.route("/api/dashboard/payroll", methods=["POST"])
+@atomic
 def api_update_payroll():
     """Update a bank balance, or add a paycheck.
 
@@ -669,16 +855,11 @@ def api_update_payroll():
     donation and Life split, and the balance is saved as typed (it may also
     reflect spending that was never logged).
     """
-    data = request.get_json() or {}
+    data = body()
     account = get_account_or_404(data.get("account_id"), "bank")
-    description = (data.get("description") or "").strip()
+    description = text_in(data.get("description"), "description")
     if data.get("mode") != "paycheck":
-        try:
-            amount = float(data.get("amount", 0))
-            if not math.isfinite(amount):
-                raise ValueError
-        except (TypeError, ValueError):
-            return jsonify({"error": "Enter a valid balance"}), 400
+        amount = amount_in(data.get("amount"), "balance", negative=True)   # overdrafts are real
         _set_bank_balance(account, amount, description)
         return jsonify({"ok": True, "paycheck_detected": False})
 
@@ -686,9 +867,9 @@ def api_update_payroll():
         paycheck_amount = round(float(data.get("paycheck_amount")), 2)
         balance_after = round(float(data.get("balance_after")), 2)
         if (not math.isfinite(paycheck_amount) or not math.isfinite(balance_after)
-                or paycheck_amount <= 0 or balance_after < 0):
+                or not 0 < paycheck_amount <= MAX_AMOUNT or not 0 <= balance_after <= MAX_AMOUNT):
             raise ValueError
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Enter the paycheck amount and the balance after it"}), 400
     if db.has_paycheck_recorded_on(account["id"], today()) and not data.get("confirm_same_day"):
         return jsonify({"error": "A paycheck was already added today.", "same_day": True}), 422
@@ -704,7 +885,7 @@ def api_update_payroll():
         blockers = _readiness_blockers(account, confirmed)
         if blockers:
             return jsonify({
-                "error": "Some DISC inputs still need checking before the paycheck.",
+                "error": "A few figures still need checking before the paycheck.",
                 "blockers": blockers,
             }), 422
 
@@ -736,23 +917,40 @@ def api_update_payroll():
 
 
 @app.route("/api/dashboard/cash", methods=["POST"])
+@atomic
 def api_update_cash():
-    data = request.get_json()
-    denominations = data.get("denominations", {})
-    db.set_setting("cash_denominations", json.dumps(denominations))
+    """Save the banknotes counted. Counting always sets the whole wallet."""
+    sent = body().get("denominations")
+    if not isinstance(sent, dict):
+        raise InputError("Enter how many of each banknote you have")
+    counts = {}
+    for note, count in sent.items():
+        if note not in CASH_NOTES:
+            raise InputError("One of the banknotes isn't one we know")
+        counts[note] = whole_in(count or 0, f"number of {note} notes", 0, 1_000_000)
+    before = db.get_discretionary_balance()
+    db.set_setting("cash_denominations", json.dumps(counts))
     db.set_setting("cash_verified_at", today())
-    return jsonify({"ok": True})
+    after = db.get_discretionary_balance()
+    old_cash, new_cash = before["cash_balance"], after["cash_balance"]
+    note = f"Counted: EGP {old_cash:,.2f} → EGP {new_cash:,.2f}"
+    db.log_disc_event("Cash", before["discretionary"], after["discretionary"], note)
+    if old_cash != new_cash:
+        db.log_event("Cash", "counted", entity_name="Cash", description=note, amount=new_cash)
+    return jsonify({"ok": True, "cash": new_cash})
+
+
+CASH_NOTES = {"200", "100", "50", "20", "10", "5", "1", "0.5", "0.25"}
 
 
 @app.route("/api/dashboard/cash")
 def api_get_cash():
     raw = db.get_setting("cash_denominations", "")
-    if raw:
-        try:
-            return jsonify(json.loads(raw))
-        except Exception:
-            pass
-    return jsonify({})
+    try:
+        counts = json.loads(raw or "{}")
+    except ValueError:
+        counts = {}
+    return jsonify(counts if isinstance(counts, dict) else {})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -775,15 +973,17 @@ def _marriage_amount(value) -> float:
         amount = float(value)
     except (TypeError, ValueError):
         raise MarriageInputError("Amounts must be numbers") from None
-    if not math.isfinite(amount) or amount < 0:
+    if not math.isfinite(amount) or not 0 <= amount <= MAX_AMOUNT:
         raise MarriageInputError("Amounts must be zero or more")
-    return amount
+    return round(amount, 2)
 
 
 def _marriage_month(value, required=False) -> str:
     month = str(value or "").strip()
     if month and not MONTH_RE.fullmatch(month):
         raise MarriageInputError("Month must be YYYY-MM")
+    if month and abs(int(month[:4]) - date.today().year) > 20:
+        raise MarriageInputError("Choose a month within the next 20 years")
     if required and not month:
         raise MarriageInputError("Month required")
     return month
@@ -793,6 +993,8 @@ def _marriage_text(value, label) -> str:
     text = str(value or "").strip()
     if not text:
         raise MarriageInputError(f"{label} required")
+    if len(text) > TEXT_NAME:
+        raise MarriageInputError(f"{label} can have up to {TEXT_NAME} characters")
     return text
 
 
@@ -800,7 +1002,7 @@ def _marriage_purchase_fields(data: dict) -> dict:
     """Validated purchase fields, for the keys present in *data*."""
     parsers = {
         "category": lambda v: _marriage_text(v, "Category"),
-        "room": lambda v: str(v or "").strip(),
+        "room": lambda v: str(v or "").strip()[:TEXT_NAME],
         "name": lambda v: _marriage_text(v, "Name"),
         "estimate": lambda v: _marriage_amount(v or 0),
         "actual": lambda v: None if v in (None, "") else _marriage_amount(v),
@@ -824,9 +1026,20 @@ def api_marriage():
     return jsonify(db.get_marriage_plan())
 
 
+@app.route("/api/marriage/plan", methods=["POST"])
+def api_marriage_plan():
+    """Show or hide the marriage planner in this database. Nothing is deleted."""
+    enabled = body().get("enabled")
+    if not isinstance(enabled, bool):
+        raise InputError("enabled must be true or false")
+    db.set_setting("marriage_plan", "1" if enabled else "0")
+    db.log_event("Marriage", "turned_on" if enabled else "turned_off", entity_name="Marriage plan")
+    return jsonify({"ok": True, "enabled": enabled})
+
+
 @app.route("/api/marriage/settings", methods=["POST"])
 def api_marriage_settings():
-    data = request.get_json() or {}
+    data = body()
     settings = {}
     if "target" in data:
         settings["marriage_target_month"] = _marriage_month(data["target"])
@@ -842,7 +1055,7 @@ def api_marriage_settings():
 
 @app.route("/api/marriage/purchases", methods=["POST"])
 def api_marriage_add_purchase():
-    data = request.get_json() or {}
+    data = body()
     fields = _marriage_purchase_fields({
         "category": data.get("category"), "room": data.get("room"), "name": data.get("name"),
         "estimate": data.get("estimate"), "planned_month": data.get("planned_month"),
@@ -856,7 +1069,7 @@ def api_marriage_add_purchase():
 
 @app.route("/api/marriage/purchases/<int:item_id>", methods=["PUT"])
 def api_marriage_update_purchase(item_id):
-    fields = _marriage_purchase_fields(request.get_json() or {})
+    fields = _marriage_purchase_fields(body())
     if not fields:
         return jsonify({"ok": False, "error": "No changes"}), 400
     db.update_marriage_purchase(item_id, **fields)
@@ -865,7 +1078,7 @@ def api_marriage_update_purchase(item_id):
 
 @app.route("/api/marriage/purchases/<int:item_id>/purchase", methods=["POST"])
 def api_marriage_purchase(item_id):
-    data = request.get_json() or {}
+    data = body()
     db.set_marriage_purchased(item_id, _marriage_amount(data.get("actual")))
     return jsonify({"ok": True})
 
@@ -884,7 +1097,7 @@ def api_marriage_delete_purchase(item_id):
 
 @app.route("/api/marriage/contributions", methods=["POST"])
 def api_marriage_add_contribution():
-    data = request.get_json() or {}
+    data = body()
     fields = _marriage_contribution_fields({
         "name": data.get("name"), "amount": data.get("amount"),
         "expected_month": data.get("expected_month"),
@@ -895,7 +1108,7 @@ def api_marriage_add_contribution():
 
 @app.route("/api/marriage/contributions/<int:contribution_id>", methods=["PUT"])
 def api_marriage_update_contribution(contribution_id):
-    fields = _marriage_contribution_fields(request.get_json() or {})
+    fields = _marriage_contribution_fields(body())
     if not fields:
         return jsonify({"ok": False, "error": "No changes"}), 400
     db.update_marriage_contribution(contribution_id, **fields)
@@ -917,7 +1130,7 @@ def api_marriage_delete_contribution(contribution_id):
 @app.route("/api/marriage/savings/<month>", methods=["PUT"])
 def api_marriage_month_saving(month):
     month = _marriage_month(month, required=True)
-    amount = (request.get_json() or {}).get("amount")
+    amount = (body()).get("amount")
     db.set_marriage_month_saving(month, None if amount in (None, "") else _marriage_amount(amount))
     return jsonify({"ok": True})
 
@@ -939,13 +1152,16 @@ def api_cc_balance():
 
 
 @app.route("/api/cc/transaction", methods=["POST"])
+@atomic
 def api_cc_add_transaction():
-    data = request.get_json()
+    data = body()
     card = get_account_or_404(data.get("card_id"), "card")
-    amount = float(data["amount"])
-    txn_type = data["type"]   # 'Debit' or 'Credit'
-    description = data.get("description", "")
-    txn_date = data.get("date", today())
+    amount = amount_in(data.get("amount"))
+    txn_type = data.get("type")
+    if txn_type not in ("Debit", "Credit"):
+        raise InputError("Choose spent (Debit) or paid back (Credit)")
+    description = text_in(data.get("description"), "description")
+    txn_date = day_in(data.get("date"))
 
     old_disc = db.get_discretionary_balance()["discretionary"]
     current_balance = db.get_card_state(card)["available"]
@@ -966,6 +1182,7 @@ def api_cc_add_transaction():
 
 
 @app.route("/api/cc/pay-statement", methods=["POST"])
+@atomic
 def api_cc_pay_statement():
     """Pay the card's statement in one step.
 
@@ -973,16 +1190,11 @@ def api_cc_pay_statement():
     covers those first (oldest first), then card spending. The card gets a Credit,
     the bank (if chosen) goes down by the same amount, and DISC does not move.
     """
-    data = request.get_json() or {}
+    data = body()
     card = get_account_or_404(data.get("card_id"), "card")
-    try:
-        amount = round(float(data.get("amount")), 2)
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "Enter the amount you paid"}), 400
-    if amount <= 0:
-        return jsonify({"ok": False, "error": "Enter the amount you paid"}), 400
+    amount = amount_in(data.get("amount"), "amount you paid")
     bank = get_account_or_404(data["bank_id"], "bank") if data.get("bank_id") else None
-    paid = _pay_card_statement(card, amount, bank, data.get("date") or today())
+    paid = _pay_card_statement(card, amount, bank, day_in(data.get("date")))
     state = db.get_card_state(card)
     return jsonify({
         "ok": True,
@@ -1036,11 +1248,12 @@ def _reverse_card_txn(card: dict, txn: dict) -> None:
 
 
 @app.route("/api/cc/transaction/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_cc_undo_transaction(row_id):
     txn = row_to_dict(db.get_transaction(row_id))
     if not txn:
         return jsonify({"ok": False, "error": "Not found"}), 404
-    card = get_account_or_404(txn["card_id"], "card")
+    card = get_account_or_404(txn["card_id"], "card", archived_ok=True)
     _undo_card_txn(card, txn)
     return jsonify({"ok": True})
 
@@ -1073,13 +1286,13 @@ def _undo_card_txn(card: dict, txn: dict, note: str = "") -> None:
 
 def _parse_account_fields(data: dict) -> tuple[dict | None, str | None]:
     """Validate an account form. Returns (fields, error)."""
-    name = (data.get("name") or "").strip()
-    if not name:
-        return None, "Name required"
+    name = text_in(data.get("name"), "name", TEXT_NAME, required=True)
     try:
-        credit_limit = float(data.get("credit_limit") or 0)
+        credit_limit = amount_in(data.get("credit_limit") or 0, "limit", zero=True)
         cutoff_day = int(data.get("cutoff_day") or 0)
-    except (TypeError, ValueError):
+    except InputError:
+        raise
+    except (TypeError, ValueError, OverflowError):
         return None, "Enter valid numbers"
     if credit_limit < 0:
         return None, "Limit can't be negative"
@@ -1218,10 +1431,7 @@ def api_accounts_add():
     fields, error = _parse_account_fields(data)
     if error:
         return jsonify({"ok": False, "error": error}), 400
-    try:
-        balance = float(data.get("balance") or 0)
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "Enter a valid balance"}), 400
+    balance = amount_in(data.get("balance") or 0, "balance", negative=True)
     sms_digits, error = _parse_sms_digits(data.get("sms_digits"), None)
     if error:
         return jsonify({"ok": False, "error": error}), 400
@@ -1249,7 +1459,9 @@ def api_accounts_update(account_id):
     account = db.get_account(account_id)
     if account is None:
         return jsonify({"ok": False, "error": "Not found"}), 404
-    data = request.get_json() or {}
+    data = body()
+    if account["kind"] == "card":   # a field that wasn't sent stays as it is
+        data = {"credit_limit": account["credit_limit"], "cutoff_day": account["cutoff_day"], **data}
     fields, error = _parse_account_fields(data)
     if not error:
         fields["sms_digits"], error = _parse_sms_digits(data.get("sms_digits"), account_id)
@@ -1558,7 +1770,7 @@ def _sms_bank_preview(msg: dict, account: dict, bank_already: bool | None = None
 
 
 def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict:
-    """Find the Subscriptions budget item this charge pays (NETFLIX.COM → Netflix)
+    """Find the subscription budget item this charge pays (NETFLIX.COM → Netflix)
     and mark it paid, so DISC doesn't count it twice. A charge from before the
     budget's last reset belongs to an earlier cycle and is left alone."""
     reset = db.get_setting("budget_last_reset_date", "")
@@ -1572,7 +1784,7 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict
     first = norm(words[0]) if words else ""
     best = None
     for item in db.get_all_budget_items():
-        if item["category"] != "Subscriptions":
+        if not (item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS):
             continue
         name = norm(item["description"])
         if len(name) < 3:
@@ -1717,6 +1929,7 @@ def _sms_card_check(msg: dict, card: dict) -> dict | None:
     return {"bank_says": bank, "app_has": app_has}
 
 
+@atomic
 def _apply_sms(msg: dict, opts: dict) -> dict:
     """Do what the message says. Raises SmsError when it can't.
     opts: auto (no one is asked), amount (EGP, for a foreign charge), already
@@ -1772,7 +1985,10 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
             db.log_event("CreditCard", txn_type.lower(), entity_name=card["name"],
                          description=f"{description} (SMS)", amount=amount)
         if kind == "card_charge":
+            old_disc = _sms_disc()
             result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"]))
+            db.log_disc_event("Budget", old_disc, _sms_disc(),
+                              f"{result.get('sub_name', '')} paid (card SMS)")
 
     elif kind == "card_payment":
         card = account
@@ -1885,6 +2101,7 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
     return result
 
 
+@atomic
 def _undo_sms(msg: dict) -> None:
     """Reverse an applied message and put it back in the waiting list, where it
     stays until the user applies it again."""
@@ -2210,7 +2427,7 @@ def api_bank_sms():
 @app.route("/api/bank-sms/paste", methods=["POST"])
 def api_bank_sms_paste():
     data = request.get_json() or {}
-    texts = bank_sms.split_messages(data.get("text") or "")
+    texts = bank_sms.split_messages(text_in(data.get("text"), "message", 100_000))
     if not texts:
         return jsonify({"ok": False, "error": "Paste one or more CIB messages"}), 400
     if len(texts) > 200:
@@ -2455,10 +2672,7 @@ def api_bank_sms_ingest():
 def api_budget():
     items = rows_to_list(db.get_all_budget_items())
     period = db.get_budget_period()
-    try:
-        donation_target = float(db.get_setting("monthly_donation_target", "0"))
-    except ValueError:
-        donation_target = 0.0
+    donation_target = _float_setting("monthly_donation_target")
     donation_amount = max(
         donation_target - db.get_current_period_donations_total(), 0.0
     )
@@ -2467,7 +2681,7 @@ def api_budget():
         if item["last_paid_month"] == period
         or (
             item["status"] == "active"
-            and item["end_date"] >= today()
+            and (item["end_date"] >= today() or not item["is_cc_installment"])
             and item["remaining_months"] > 0
         )
     ]
@@ -2523,12 +2737,10 @@ def api_budget():
 
 
 @app.route("/api/budget/donation/pay", methods=["POST"])
+@atomic
 def api_budget_donation_pay():
     """Record the remaining donation target from the budget checklist."""
-    try:
-        donation_target = float(db.get_setting("monthly_donation_target", "0"))
-    except ValueError:
-        donation_target = 0.0
+    donation_target = _float_setting("monthly_donation_target")
     amount = round(
         max(donation_target - db.get_current_period_donations_total(), 0.0), 2
     )
@@ -2544,99 +2756,171 @@ def api_budget_donation_pay():
     return jsonify({"ok": True, "recorded": True, "amount": amount})
 
 
+@app.route("/api/categories")
+def api_categories():
+    """Every category this database can use, each with its kind, icon and presets."""
+    return jsonify([
+        {**c, "presets": [{"name": name, "subscription": c["name"] == categories.SUBSCRIPTIONS
+                           or name in categories.AUTO_PAID_PRESETS} for name in c["presets"]]}
+        for c in categories.all_for(db)
+    ])
+
+
+@app.route("/api/categories", methods=["POST"])
+def api_categories_add():
+    data = body()
+    name = text_in(data.get("name"), "name for the category", 40, required=True)
+    need = data.get("need")
+    if need not in categories.NEEDS:
+        raise InputError("Choose need, want or savings")
+    if categories.is_reserved(name):
+        raise InputError(f"“{name}” is worked out by the app. Pick another name")
+    known = next((c for c in categories.all_for(db)
+                  if c["known"] and c["name"].lower() == name.lower()), None)
+    if known:
+        raise InputError(f"You already have “{known['name']}”")
+    category_id = db.add_own_category(name, need)
+    db.log_event("Budget", "category_added", entity_name=name, description=need)
+    return jsonify({"ok": True, "id": category_id, "name": name})
+
+
+@app.route("/api/categories/<int:category_id>", methods=["DELETE"])
+def api_categories_delete(category_id):
+    own = next((c for c in db.get_own_categories() if c["id"] == category_id), None)
+    if not own:
+        return not_found("This category")
+    if any(name.lower() == own["name"].lower() for name in db.get_categories_in_use()):
+        raise InputError(f"Items still use “{own['name']}”. Move them to another category first")
+    db.delete_own_category(category_id)
+    db.log_event("Budget", "category_deleted", entity_name=own["name"])
+    return jsonify({"ok": True})
+
+
+def _category_in(value, current: str | None = None) -> str:
+    """A category name for an item. *current* is the item's own, always accepted.
+    Spelling follows the known one, so "groceries" doesn't start a second group."""
+    name = text_in(value, "category", TEXT_NAME, required=True)
+    if name == current:
+        return name
+    if categories.is_reserved(name):
+        raise InputError(f"“{name}” is worked out by the app. Pick another category")
+    return next((c["name"] for c in categories.all_for(db) if c["name"].lower() == name.lower()), name)
+
+
+def _log_budget_tick(item, action: str) -> None:
+    db.log_budget_event(item_id=item["id"], description=item["description"] or "",
+                        category=item["category"] or "", amount=item["amount"], action=action)
+
+
 @app.route("/api/budget", methods=["POST"])
+@atomic
 def api_budget_add():
-    data = request.get_json()
-    amount = float(data["amount"])
-    category = data["category"]
-    description = data.get("description", "")
-    old_disc = db.get_discretionary_balance()["discretionary"]
-    db.add_budget_item(
-        category=category,
-        description=description,
-        amount=amount,
-        billing_day=int(data.get("billing_day", 0)),
-    )
-    new_disc = db.get_discretionary_balance()["discretionary"]
-    db.log_disc_event("Budget Add", old_disc, new_disc,
+    data = body()
+    amount = amount_in(data.get("amount"))
+    category = _category_in(data.get("category"))
+    description = text_in(data.get("description"), "description")
+    billing_day = whole_in(data.get("billing_day") or 0, "billing day", 0, 31)
+    old_disc = disc_now()
+    item_id = db.add_budget_item(category=category, description=description, amount=amount,
+                                 billing_day=billing_day,
+                                 is_subscription=data.get("is_subscription") is True)
+    db.log_disc_event("Budget Add", old_disc, disc_now(),
                       f"[{category}] {description} EGP {amount:,.2f}")
     db.log_event("Budget", "item_added", entity_name=category,
                  description=description, amount=amount)
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "id": item_id})
 
 
 @app.route("/api/budget/<int:row_id>/check", methods=["POST"])
+@atomic
 def api_budget_check(row_id):
-    db.toggle_budget_item_checked(row_id)
+    """Tick an item paid, or untick it. A part payment made earlier stays, unless it
+    covered the whole item: then unticking means nothing was paid."""
     item = db.get_budget_item(row_id)
-    if item:
-        action = "checked" if item["is_checked"] == 1 else "unchecked"
-        db.log_budget_event(
-            item_id=row_id,
-            description=item["description"] or "",
-            category=item["category"] or "",
-            amount=item["amount"],
-            action=action,
-        )
-    return jsonify({"ok": True})
+    if not item:
+        return not_found()
+    old_disc = disc_now()
+    checked = not item["is_checked"]
+    full = float(item["paid_amount"] or 0) >= float(item["amount"])
+    db.update_budget_item(row_id, is_checked=checked,
+                          paid_amount=0.0 if full and not checked else None)
+    _log_budget_tick(item, "checked" if checked else "unchecked")
+    name = item["description"] or item["category"]
+    db.log_disc_event("Budget", old_disc, disc_now(),
+                      f"{name}: marked {'paid' if checked else 'unpaid'}, EGP {item['amount']:,.2f}")
+    return jsonify({"ok": True, "is_checked": checked})
 
 
 @app.route("/api/budget/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_budget_delete(row_id):
     item = db.get_budget_item(row_id)
-    old_disc = db.get_discretionary_balance()["discretionary"]
+    if not item:
+        return not_found()
+    old_disc = disc_now()
     db.delete_budget_item(row_id)
-    new_disc = db.get_discretionary_balance()["discretionary"]
-    if item:
-        note = f"[{item['category']}] {item['description'] or ''} EGP {item['amount']:,.2f}"
-        db.log_disc_event("Budget Delete", old_disc, new_disc, note)
-        db.log_event("Budget", "item_deleted", entity_name=item["category"] or "",
-                     description=item["description"] or "", amount=item["amount"])
+    note = f"[{item['category']}] {item['description'] or ''} EGP {item['amount']:,.2f}"
+    db.log_disc_event("Budget Delete", old_disc, disc_now(), note)
+    db.log_event("Budget", "item_deleted", entity_name=item["category"] or "",
+                 description=item["description"] or "", amount=item["amount"])
     return jsonify({"ok": True})
 
 
 @app.route("/api/budget/<int:row_id>", methods=["PUT"])
+@atomic
 def api_budget_update(row_id):
-    data = request.get_json()
-    amount = data.get("amount")
-    category = data.get("category")
-    description = data.get("description")
-    billing_day = data.get("billing_day")
-    paid_amount = data.get("paid_amount")
-    
-    if amount is not None: amount = float(amount)
-    if billing_day is not None: billing_day = int(billing_day)
-    if paid_amount is not None: paid_amount = float(paid_amount)
-    
-    old_disc = db.get_discretionary_balance()["discretionary"]
-    db.update_budget_item(
-        row_id,
-        category=category,
-        description=description,
-        amount=amount,
-        billing_day=billing_day,
-        paid_amount=paid_amount
-    )
-    new_disc = db.get_discretionary_balance()["discretionary"]
-    db.log_disc_event("Budget Update", old_disc, new_disc, f"Updated item #{row_id}")
+    """Change the fields that were sent; the rest stay as they are."""
+    data = body()
+    item = db.get_budget_item(row_id)
+    if not item:
+        return not_found()
+    fields = {}
+    if data.get("amount") is not None:
+        fields["amount"] = amount_in(data["amount"])
+    if data.get("category") is not None:
+        fields["category"] = _category_in(data["category"], item["category"])
+    if data.get("description") is not None:
+        fields["description"] = text_in(data["description"], "description")
+    if data.get("billing_day") is not None:
+        fields["billing_day"] = whole_in(data["billing_day"], "billing day", 0, 31)
+    if data.get("paid_amount") is not None:
+        fields["paid_amount"] = amount_in(data["paid_amount"], "paid amount", zero=True)
+    if isinstance(data.get("is_subscription"), bool):
+        fields["is_subscription"] = data["is_subscription"]
+    old_disc = disc_now()
+    db.update_budget_item(row_id, **fields)
+    _tick_if_fully_paid(row_id)
+    db.log_disc_event("Budget Update", old_disc, disc_now(),
+                      f"{fields.get('description', item['description']) or item['category']} changed")
     return jsonify({"ok": True})
 
 
 @app.route("/api/budget/<int:row_id>/pay", methods=["POST"])
+@atomic
 def api_budget_pay(row_id):
-    data = request.get_json()
-    added_amount = float(data.get("amount", 0.0))
+    """Record a part payment. A bill can come higher than planned, so paying more
+    than what's left is accepted; it never counts toward another item."""
+    added = amount_in(body().get("amount"))
     item = db.get_budget_item(row_id)
     if not item:
-        return jsonify({"ok": False}), 404
-    
-    current_paid = float(item["paid_amount"]) if "paid_amount" in item.keys() else 0.0
-    new_paid = current_paid + added_amount
-    old_disc = db.get_discretionary_balance()["discretionary"]
-    db.update_budget_item(row_id, paid_amount=new_paid)
-    new_disc = db.get_discretionary_balance()["discretionary"]
-    db.log_disc_event("Budget Partial Pay", old_disc, new_disc, f"Added EGP {added_amount} to '{item['description']}'")
-    return jsonify({"ok": True})
+        return not_found()
+    old_disc = disc_now()
+    db.update_budget_item(row_id, paid_amount=round(float(item["paid_amount"] or 0) + added, 2))
+    done = _tick_if_fully_paid(row_id)
+    db.log_disc_event("Budget Partial Pay", old_disc, disc_now(),
+                      f"{item['description'] or item['category']}: paid EGP {added:,.2f}")
+    db.log_event("Budget", "part_paid", entity_name=item["category"] or "",
+                 description=item["description"] or "", amount=added)
+    return jsonify({"ok": True, "completed": done})
+
+
+def _tick_if_fully_paid(row_id: int) -> bool:
+    item = db.get_budget_item(row_id)
+    if item["is_checked"] or float(item["paid_amount"] or 0) < float(item["amount"]) - 0.005:
+        return False
+    db.set_budget_item_checked(row_id, True)
+    _log_budget_tick(item, "checked")
+    return True
 
 
 # A pay day on or after this day of the month pays for next month's budget cycle
@@ -2705,9 +2989,12 @@ def _reset_budget_items() -> int:
 
 
 @app.route("/api/budget/reset", methods=["POST"])
+@atomic
 def api_budget_reset():
     """Reset (uncheck) all budget items."""
+    old_disc = disc_now()
     reset_count = _reset_budget_items()
+    db.log_disc_event("Budget", old_disc, disc_now(), f"{reset_count} item(s) marked unpaid again")
     db.log_event("Budget", "reset", description=f"{reset_count} items unchecked")
     return jsonify({"ok": True})
 
@@ -2725,8 +3012,11 @@ def _start_budget_cycle() -> dict:
 
 
 @app.route("/api/budget/start-cycle", methods=["POST"])
+@atomic
 def api_budget_start_cycle():
+    old_disc = disc_now()
     cycle = _start_budget_cycle()
+    db.log_disc_event("Budget", old_disc, disc_now(), f"New budget month {cycle['period']}")
     return jsonify({"ok": True, **cycle, "donation": _donation_month_defaults()})
 
 
@@ -2759,7 +3049,7 @@ def _next_month_installments() -> list[dict]:
             on_next_statement.update(m["id"] for m in card["statement_installments"])
     result = []
     for inst in installments_to_list(db.get_all_installments()):
-        if inst["status"] != "active" or inst["end_date"] < today():
+        if inst["status"] != "active" or (inst["is_cc_installment"] and inst["end_date"] < today()):
             continue
         if inst["is_cc_installment"]:
             counted = 1 if inst["id"] in on_next_statement else 0
@@ -2800,7 +3090,7 @@ def _next_month_plan() -> dict:
         item["replaced_by_split"] = item["category"].strip().lower() == "donations"
     # DISC already nets out everything still owed this month, so what is left
     # (positive or negative) is what carries over into next month.
-    disc = round(db.get_discretionary_balance()["discretionary"], 2)
+    disc = round(disc_now(), 2) + 0.0
     stored = db.get_setting("next_month_expected_income", "")
     try:
         expected = float(stored) if stored else _float_setting("last_paycheck_amount")
@@ -2810,7 +3100,7 @@ def _next_month_plan() -> dict:
                             if i["is_included"] and not i["replaced_by_auto"]
                             and not i["replaced_by_split"]), 2)
     installments_total = round(sum(i["amount"] for i in installments), 2)
-    expenses_needed = round(items_total + installments_total - disc, 2)
+    expenses_needed = round(items_total + installments_total - disc, 2) + 0.0   # never −0
     # The paycheck is split before it pays expenses: donation off the top, then
     # the Life share of the rest. Gross the expenses up so the remainder covers them.
     settings = _life_settings()
@@ -2839,7 +3129,7 @@ def _next_month_plan() -> dict:
         "life_plan": _life_plan_on(),
         "expected": round(expected, 2),
         "expected_source": "set" if stored else "last_paycheck",
-        "new_disc": round(expected_expenses - expenses_needed, 2),
+        "new_disc": round(expected_expenses - expenses_needed, 2) + 0.0,
     }
 
 
@@ -2859,57 +3149,54 @@ def api_next_month_copy_budget():
     return jsonify({"ok": True, "count": len(items)})
 
 
-def _next_month_fields(data):
-    try:
-        amount = float(data.get("amount"))
-    except (TypeError, ValueError):
-        return None
-    category = (data.get("category") or "").strip()
-    if not category or amount < 0:
-        return None
-    return category, (data.get("description") or "").strip(), amount
+def _next_month_fields(current: str | None = None) -> tuple[str, str, float]:
+    data = body()
+    if data.get("category") == "Installments":
+        current = "Installments"   # plans from before installments were automatic
+    return (_category_in(data.get("category"), current),
+            text_in(data.get("description"), "description"),
+            amount_in(data.get("amount"), zero=True))
+
+
+def _next_month_item(row_id: int):
+    return next((i for i in db.get_all_next_month_items() if i["id"] == row_id), None)
 
 
 @app.route("/api/next-month", methods=["POST"])
 def api_next_month_add():
-    fields = _next_month_fields(request.get_json() or {})
-    if not fields:
-        return jsonify({"ok": False, "error": "Enter a category and a valid amount."}), 400
-    category, description, amount = fields
+    category, description, amount = _next_month_fields()
     db.add_next_month_item(category=category, description=description, amount=amount)
     return jsonify({"ok": True})
 
 
 @app.route("/api/next-month/<int:row_id>", methods=["PUT"])
 def api_next_month_update(row_id):
-    fields = _next_month_fields(request.get_json() or {})
-    if not fields:
-        return jsonify({"ok": False, "error": "Enter a category and a valid amount."}), 400
-    db.update_next_month_item(row_id, *fields)
+    item = _next_month_item(row_id)
+    if not item:
+        return not_found()
+    db.update_next_month_item(row_id, *_next_month_fields(item["category"]))
     return jsonify({"ok": True})
 
 
 @app.route("/api/next-month/<int:row_id>/toggle", methods=["POST"])
 def api_next_month_toggle(row_id):
+    if not _next_month_item(row_id):
+        return not_found()
     db.toggle_next_month_item(row_id)
     return jsonify({"ok": True})
 
 
 @app.route("/api/next-month/<int:row_id>", methods=["DELETE"])
 def api_next_month_delete(row_id):
+    if not _next_month_item(row_id):
+        return not_found()
     db.delete_next_month_item(row_id)
     return jsonify({"ok": True})
 
 
 @app.route("/api/next-month/expected", methods=["POST"])
 def api_next_month_expected():
-    try:
-        expected = float((request.get_json() or {}).get("amount"))
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "Enter a valid amount."}), 400
-    if expected < 0:
-        return jsonify({"ok": False, "error": "Enter a valid amount."}), 400
-    db.set_setting("next_month_expected_income", str(expected))
+    db.set_setting("next_month_expected_income", str(amount_in(body().get("amount"), zero=True)))
     return jsonify({"ok": True})
 
 
@@ -2932,15 +3219,14 @@ def api_budget_settings():
 @app.route("/api/budget/auto-reset-day", methods=["POST"])
 def api_budget_set_auto_reset():
     """Set the auto-reset day."""
-    data = request.get_json()
-    day = int(data.get("day", 0))
-    if day < 0 or day > 31:
-        return jsonify({"ok": False, "error": "Day must be 0-31"}), 400
+    day = whole_in(body().get("day"), "day", 0, 31)
     db.set_setting("budget_auto_reset_day", str(day))
+    db.set_setting("budget_auto_reset_since", today())
     return jsonify({"ok": True})
 
 
 @app.route("/api/budget/check-auto-reset", methods=["POST"])
+@atomic
 def api_budget_check_auto_reset():
     """Check if auto-reset should happen and perform it if needed."""
     auto_reset_day_str = db.get_setting("budget_auto_reset_day", "0")
@@ -2952,31 +3238,36 @@ def api_budget_check_auto_reset():
     if auto_reset_day == 0:
         return jsonify({"reset_performed": False, "reason": "Auto-reset disabled"})
     
-    today_day = date.today().day
-    last_reset_str = db.get_setting("budget_last_reset_date", "")
-    
-    # Check if reset has already happened today
-    if last_reset_str == date.today().isoformat():
-        return jsonify({"reset_performed": False, "reason": "Already reset today"})
-    
+    # Due on the chosen day, or on the month's last day when the month is shorter. If
+    # nobody opened the budget that day, the first visit later that month does it.
+    now = date.today()
+    due = now.replace(day=min(auto_reset_day, calendar.monthrange(now.year, now.month)[1]))
+    since = db.get_setting("budget_auto_reset_since", "")
+    if not since:   # chosen before catching up existed: start from now, nothing retroactive
+        since = today()
+        db.set_setting("budget_auto_reset_since", since)
+    if not since <= due.isoformat() <= today():
+        return jsonify({"reset_performed": False, "reason": "Not reset day"})
+    if db.get_setting("budget_last_reset_date", "") >= due.isoformat():
+        return jsonify({"reset_performed": False, "reason": "Already reset"})
+
     # A recent paycheck already started this cycle; resetting again would wipe
     # items paid since then.
     last_paycheck_str = db.get_setting("budget_last_paycheck_date", "")
     if last_paycheck_str:
         try:
-            days_since = (date.today() - date.fromisoformat(last_paycheck_str)).days
+            days_since = (due - date.fromisoformat(last_paycheck_str)).days
         except ValueError:
             days_since = None
-        if days_since is not None and 0 <= days_since < PAYCHECK_AUTO_RESET_GRACE_DAYS:
+        if days_since is not None and days_since < PAYCHECK_AUTO_RESET_GRACE_DAYS:
             return jsonify({"reset_performed": False, "reason": "Paycheck reset recently"})
 
-    # Check if today is the auto-reset day
-    if today_day == auto_reset_day:
-        reset_count = _reset_budget_items()
-        db.log_event("Budget", "auto_reset", description=f"{reset_count} items unchecked")
-        return jsonify({"reset_performed": True, "message": "Auto-reset executed"})
-    
-    return jsonify({"reset_performed": False, "reason": "Not reset day"})
+    old_disc = disc_now()
+    reset_count = _reset_budget_items()
+    db.log_disc_event("Budget", old_disc, disc_now(),
+                      f"Automatic new month: {reset_count} item(s) unpaid again")
+    db.log_event("Budget", "auto_reset", description=f"{reset_count} items unchecked")
+    return jsonify({"reset_performed": True, "message": "Auto-reset executed"})
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -2990,18 +3281,55 @@ def api_persons():
     return jsonify(balances)
 
 
+def _new_uid(name: str) -> str:
+    """A free 3-letter code for a new person. The database needs one; the user never
+    has to think of it. Tries the initials and the name's letters first."""
+    latin = re.sub(r"[^A-Z ]", "", name.translate(_AR_LATIN).upper())
+    words = latin.split()
+    letters = "".join(words)
+    taken = {p["uid"] for p in db.get_all_persons()}
+    tries = [letters[:3], "".join(w[0] for w in words)[:3]]
+    if len(words) > 1:
+        tries.append(words[0][:2] + words[-1][0])
+    tries += [letters[:2] + c for c in letters[2:]]
+    stem = (letters + "X")[:1]
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    tries += [stem + a + b for a in alphabet for b in alphabet]
+    tries += [a + b + c for a in alphabet for b in alphabet for c in alphabet]
+    return next(uid for uid in tries if len(uid) == 3 and uid not in taken)
+
+
+def _person_named(name: str) -> dict | None:
+    """The person already saved under *name*, ignoring case and extra spaces."""
+    key = " ".join(name.split()).casefold()
+    matches = [dict(p) for p in db.get_all_persons()
+               if " ".join(p["full_name"].split()).casefold() == key]
+    return min(matches, key=lambda p: p["is_archived"]) if matches else None
+
+
+def _add_person(full_name: str, uid: str = "") -> str:
+    uid = uid or _new_uid(full_name)
+    db.add_person(uid, full_name)
+    db.log_event("Person", "added", entity_name=full_name, description=f"UID: {uid}")
+    return uid
+
+
 @app.route("/api/persons", methods=["POST"])
 def api_persons_add():
-    data = request.get_json()
-    uid = data["uid"].upper()
-    full_name = data["full_name"]
-    try:
-        db.add_person(uid, full_name)
-        db.log_event("Person", "added", entity_name=full_name,
-                     description=f"UID: {uid}")
-        return jsonify({"ok": True})
-    except Exception as e:
-        return jsonify({"ok": False, "error": str(e)}), 400
+    """Add a person by name. The 3-letter uid is worked out here unless one is sent."""
+    data = body()
+    full_name = text_in(data.get("full_name"), "name", TEXT_NAME, required=True)
+    uid = text_in(data.get("uid"), "code", 3).upper()
+    if uid:
+        if not re.fullmatch(r"[A-Z0-9]{3}", uid):
+            raise InputError("The code must be 3 letters")
+        if db.get_person(uid):
+            raise InputError(f"{uid} is already used by {db.get_person(uid)['full_name']}")
+    else:
+        known = _person_named(full_name)
+        if known:
+            raise InputError(f"{known['full_name']} is already in your list")
+    return jsonify({"ok": True, "uid": _add_person(full_name, uid), "full_name": full_name})
 
 
 @app.route("/api/persons/<uid>")
@@ -3028,8 +3356,7 @@ def api_person_archive(uid):
     person = row_to_dict(db.get_person(uid.upper()))
     if not person:
         return jsonify({"ok": False, "error": "not found"}), 404
-    data = request.get_json()
-    archived = data.get("archived", True)
+    archived = body().get("archived", True)
     if not isinstance(archived, bool):
         return jsonify({"ok": False, "error": "Archived must be true or false"}), 400
     db.set_person_archived(uid, archived)
@@ -3041,6 +3368,7 @@ def api_person_archive(uid):
 
 
 @app.route("/api/persons/<uid>", methods=["DELETE"])
+@atomic
 def api_person_delete(uid):
     person = row_to_dict(db.get_person(uid.upper()))
     if not person:
@@ -3065,11 +3393,8 @@ def _record_person_payment(uid: str, amount: float, action: str):
         return jsonify({"ok": False, "error": "not found"}), 404
     balance = db.get_person_balance(uid)
     outstanding = abs(balance)
-    if amount <= 0 or amount > outstanding:
-        return jsonify({
-            "ok": False,
-            "error": f"Amount must be greater than 0 and no more than {outstanding:.2f}",
-        }), 400
+    if amount > outstanding + 0.005:
+        raise InputError(f"Only EGP {outstanding:,.2f} is left between you")
 
     txn_type = "Got" if balance > 0 else "Gave"
     description = "Debt settled" if action == "settled" else "Partial debt payment"
@@ -3087,16 +3412,13 @@ def _record_person_payment(uid: str, amount: float, action: str):
 
 
 @app.route("/api/persons/<uid>/pay", methods=["POST"])
+@atomic
 def api_person_pay(uid):
-    data = request.get_json()
-    try:
-        amount = float(data.get("amount", 0))
-    except (TypeError, ValueError):
-        return jsonify({"ok": False, "error": "Enter a valid amount"}), 400
-    return _record_person_payment(uid, amount, "partially_paid")
+    return _record_person_payment(uid, amount_in(body().get("amount")), "partially_paid")
 
 
 @app.route("/api/persons/<uid>/settle", methods=["POST"])
+@atomic
 def api_person_settle(uid):
     if not db.get_person(uid.upper()):
         return jsonify({"ok": False, "error": "not found"}), 404
@@ -3107,32 +3429,48 @@ def api_person_settle(uid):
 
 
 @app.route("/api/debt-transaction", methods=["POST"])
+@atomic
 def api_debt_transaction():
-    data = request.get_json()
-    uid = data["uid"].upper()
-    txn_type = data["type"]   # 'Gave' or 'Got'
-    amount = float(data["amount"])
-    txn_date = data.get("date", today())
-    description = data.get("description", "")
+    """Money given to or got from someone: *uid* for a saved person, or just *name*
+    (saved on the way when new)."""
+    data = body()
+    txn_type = data.get("type")
+    if txn_type not in ("Gave", "Got"):
+        raise InputError("Choose whether you gave or got the money")
+    amount = amount_in(data.get("amount"))
+    txn_date = day_in(data.get("date"))
+    description = text_in(data.get("description"), "note")
+    uid = text_in(data.get("uid"), "person", 3).upper()
+    if not uid:
+        full_name = text_in(data.get("name"), "name", TEXT_NAME, required=True)
+        known = _person_named(full_name)
+        uid = known["uid"] if known else _add_person(full_name)
+    person = row_to_dict(db.get_person(uid))
+    if not person:
+        return not_found("This person")
+    if person["is_archived"]:
+        db.set_person_archived(uid, False)   # money moves again: back on the list
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.add_debt_transaction(uid=uid, txn_type=txn_type,
                             amount=amount, txn_date=txn_date,
                             description=description)
     new_disc = db.get_discretionary_balance()["discretionary"]
-    person = row_to_dict(db.get_person(uid))
-    name = person["full_name"] if person else uid
+    name = person["full_name"]
     note = f"{txn_type} EGP {amount:,.2f}" + (f" — {description}" if description else "")
     db.log_disc_event(name, old_disc, new_disc, note)
     db.log_event("Debt", txn_type.lower(), entity_name=name,
                  description=description, amount=amount)
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "uid": uid, "balance": db.get_person_balance(uid)})
 
 
 @app.route("/api/debt-transaction/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_debt_transaction_delete(row_id):
     # Fetch before deleting so we can log it
     rows = rows_to_list(db.get_all_debt_transactions())
     txn = next((r for r in rows if r["id"] == row_id), None)
+    if not txn:
+        return not_found("This entry")
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.delete_debt_transaction(row_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3156,24 +3494,33 @@ def api_installments():
 
 
 @app.route("/api/installments", methods=["POST"])
+@atomic
 def api_installments_add():
-    data = request.get_json()
-    product = data["product"]
-    total_amount = float(data["total_amount"])
-    months = int(data["months"])
-    is_cc = bool(data.get("is_cc", False))
+    data = body()
+    product = text_in(data.get("product"), "name for the plan", TEXT_NAME, required=True)
+    total_amount = amount_in(data.get("total_amount"), "total amount")
+    months = whole_in(data.get("months"), "number of months", 1, 120)
+    plan_type = data.get("plan_type")
+    if plan_type not in ("triple_zero", "with_fees"):
+        raise InputError("Choose a plan with or without fees")
+    fee_amount = amount_in(data.get("fee_amount") or 0, "fee", zero=True)
+    start_date = day_in(data.get("start_date"), "start date")
+    payment_day = whole_in(data.get("payment_day") or 1, "payment day", 1, 28)
+    paid_ahead = amount_in(data.get("amount_paid_advance") or 0, "amount paid ahead", zero=True)
+    months_ahead = whole_in(data.get("months_paid_advance") or 0, "months already paid", 0, months)
+    is_cc = data.get("is_cc") is True
     card_id = get_account_or_404(data.get("card_id"), "card")["id"] if is_cc else None
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.add_installment(
         product=product,
         total_amount=total_amount,
         months=months,
-        plan_type=data["plan_type"],
-        fee_amount=float(data.get("fee_amount", 0)),
-        start_date=data.get("start_date", today()),
-        payment_day=int(data.get("payment_day", 1)),
-        amount_paid_advance=float(data.get("amount_paid_advance", 0)),
-        months_paid_advance=int(data.get("months_paid_advance", 0)),
+        plan_type=plan_type,
+        fee_amount=fee_amount,
+        start_date=start_date,
+        payment_day=payment_day,
+        amount_paid_advance=paid_ahead,
+        months_paid_advance=months_ahead,
         is_cc_installment=is_cc,
         card_id=card_id,
     )
@@ -3194,8 +3541,7 @@ def api_installment_note(row_id):
     )
     if not inst:
         return jsonify({"ok": False, "error": "Not found"}), 404
-    data = request.get_json()
-    note = data.get("note")
+    note = body().get("note")
     if not isinstance(note, str):
         return jsonify({"ok": False, "error": "Note must be text"}), 400
     if len(note) > 2000:
@@ -3210,10 +3556,13 @@ def api_installment_note(row_id):
 
 
 @app.route("/api/installments/<int:row_id>/settle", methods=["POST"])
+@atomic
 def api_installments_settle(row_id):
     inst = row_to_dict(db._execute(
         "SELECT * FROM installments WHERE id = ?", (row_id,), fetch="one"
     ))
+    if not inst:
+        return not_found("This plan")
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.settle_installment(row_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3225,6 +3574,7 @@ def api_installments_settle(row_id):
 
 
 @app.route("/api/installments/<int:row_id>/pay-month", methods=["POST"])
+@atomic
 def api_installments_pay_month(row_id):
     """Record this month's payment of an installment paid straight from the bank.
 
@@ -3251,6 +3601,7 @@ def api_installments_pay_month(row_id):
 
 
 @app.route("/api/installments/<int:row_id>/unpay-month", methods=["POST"])
+@atomic
 def api_installments_unpay_month(row_id):
     """Undo the latest recorded month of an installment that was ticked by mistake.
 
@@ -3302,10 +3653,13 @@ def api_installments_unpay_month(row_id):
 
 
 @app.route("/api/installments/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_installments_delete(row_id):
     inst = row_to_dict(db._execute(
         "SELECT * FROM installments WHERE id = ?", (row_id,), fetch="one"
     ))
+    if not inst:
+        return not_found("This plan")
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.delete_installment(row_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3324,19 +3678,16 @@ def api_installments_delete(row_id):
 def api_donations():
     rows = rows_to_list(db.get_all_donations())
     monthly_total = db.get_current_period_donations_total()
-    target_str = db.get_setting("monthly_donation_target", "0")
-    try:
-        target = float(target_str)
-    except ValueError:
-        target = 0.0
+    target = _float_setting("monthly_donation_target")
     return jsonify({"donations": rows, "monthly_total": monthly_total, "target": target})
 
 
 def _float_setting(key: str, default: float = 0.0) -> float:
     try:
-        return float(db.get_setting(key, "") or default)
+        value = float(db.get_setting(key, "") or default)
     except ValueError:
         return default
+    return value if math.isfinite(value) else default
 
 
 def _donation_month_defaults() -> dict:
@@ -3360,31 +3711,30 @@ def api_donations_start_month_defaults():
 
 
 @app.route("/api/donations/start-month", methods=["POST"])
+@atomic
 def api_donations_start_month():
     """Open a new donation month. The new base is either a fixed amount or a
     percentage of an income; the previous month's leftover is added on top."""
-    data = request.get_json() or {}
+    data = body()
     mode = data.get("mode", "fixed")
-    try:
-        if mode == "percent":
-            percent = float(data.get("percent", 0))
-            income = float(data.get("income", 0))
-            if not (0 <= percent <= 100) or income < 0:
-                raise ValueError
-            new_target = round(income * percent / 100, 2)
-        elif mode == "fixed":
-            new_target = float(data.get("target", 0))
-            if new_target < 0:
-                raise ValueError
-        else:
-            raise ValueError
-    except (TypeError, ValueError):
-        return jsonify({"error": "Invalid donation target"}), 400
+    if mode == "percent":
+        percent = amount_in(data.get("percent"), "percentage", zero=True)
+        if percent > 100:
+            raise InputError("The percentage can't be above 100")
+        income = amount_in(data.get("income"), "income", zero=True)
+        new_target = round(income * percent / 100, 2)
+    elif mode == "fixed":
+        new_target = amount_in(data.get("target"), "target", zero=True)
+    else:
+        raise InputError("Choose a fixed amount or a percentage")
 
+    old_disc = disc_now()
     if mode == "percent":
         result = _start_donation_month(mode, new_target, percent=percent, income=income)
     else:
         result = _start_donation_month(mode, new_target)
+    db.log_disc_event("Donation", old_disc, disc_now(),
+                      f"New donation month: target EGP {result['compounded_target']:,.2f}")
     return jsonify({"ok": True, **result})
 
 
@@ -3403,6 +3753,7 @@ def _start_donation_month(mode: str, new_target: float,
         db.set_setting("donation_target_percent", str(percent))
         db.set_setting("last_paycheck_amount", str(income))
     db.set_setting("donation_start_date", str(date.today()))
+    db.set_setting("donation_start_id", str(db.get_last_donation_id()))
 
     basis = f"{percent:g}% of EGP {income:,.2f}" if mode == "percent" else "fixed"
     db.log_event("Donation", "started_new_month",
@@ -3413,11 +3764,12 @@ def _start_donation_month(mode: str, new_target: float,
 
 
 @app.route("/api/donations", methods=["POST"])
+@atomic
 def api_donations_add():
-    data = request.get_json()
-    amount = float(data["amount"])
-    description = data.get("description", "")
-    don_date = data.get("date", today())
+    data = body()
+    amount = amount_in(data.get("amount"))
+    description = text_in(data.get("description"), "description")
+    don_date = day_in(data.get("date"))
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.add_donation(amount=amount, description=description, donation_date=don_date)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3427,17 +3779,21 @@ def api_donations_add():
 
 
 @app.route("/api/donations/target", methods=["POST"])
+@atomic
 def api_donations_set_target():
-    data = request.get_json()
-    db.set_setting("monthly_donation_target", str(float(data.get("target", 0))))
+    target = amount_in(body().get("target"), "target", zero=True)
+    old_disc = disc_now()
+    db.set_setting("monthly_donation_target", str(target))
+    db.log_disc_event("Donation", old_disc, disc_now(), f"Monthly target set to EGP {target:,.2f}")
     return jsonify({"ok": True})
 
 
 @app.route("/api/donations/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_donations_delete(row_id):
     don = row_to_dict(db.get_donation(row_id))
     if not don:
-        return jsonify({"ok": False}), 404
+        return not_found("This donation")
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.delete_donation(row_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3459,13 +3815,13 @@ def api_bucketlist():
 
 @app.route("/api/bucketlist", methods=["POST"])
 def api_bucketlist_add():
-    data = request.get_json()
-    item_name = data["item_name"]
-    cost = float(data.get("cost", 0))
+    data = body()
+    item_name = text_in(data.get("item_name"), "name", TEXT_NAME, required=True)
+    cost = amount_in(data.get("cost", 0), "cost", zero=True)
     db.add_bucketlist_item(
         item_name=item_name,
         cost=cost,
-        is_acquired=bool(data.get("is_acquired", False)),
+        is_acquired=data.get("is_acquired") is True,
     )
     db.log_event("BucketList", "added", entity_name=item_name, amount=cost)
     return jsonify({"ok": True})
@@ -3474,22 +3830,21 @@ def api_bucketlist_add():
 @app.route("/api/bucketlist/<int:row_id>/toggle", methods=["POST"])
 def api_bucketlist_toggle(row_id):
     item = row_to_dict(db.get_bucketlist_item(row_id))
+    if not item:
+        return not_found()
     db.toggle_acquired(row_id)
-    if item:
-        updated = row_to_dict(db.get_bucketlist_item(row_id))
-        action = "acquired" if updated and updated["is_acquired"] else "unacquired"
-        db.log_event("BucketList", action, entity_name=item["item_name"],
-                     amount=item["cost"])
+    db.log_event("BucketList", "unacquired" if item["is_acquired"] else "acquired",
+                 entity_name=item["item_name"], amount=item["cost"])
     return jsonify({"ok": True})
 
 
 @app.route("/api/bucketlist/<int:row_id>", methods=["DELETE"])
 def api_bucketlist_delete(row_id):
     item = row_to_dict(db.get_bucketlist_item(row_id))
+    if not item:
+        return not_found()
     db.delete_bucketlist_item(row_id)
-    if item:
-        db.log_event("BucketList", "deleted", entity_name=item["item_name"],
-                     amount=item["cost"])
+    db.log_event("BucketList", "deleted", entity_name=item["item_name"], amount=item["cost"])
     return jsonify({"ok": True})
 
 
@@ -3524,7 +3879,7 @@ LIFE_DEFAULTS = {
 # Settings a paycheck changes, saved on its run so Undo can put them back.
 PAYCHECK_RESTORE_KEYS = (
     "monthly_donation_target", "donation_base_target", "donation_target_mode",
-    "donation_target_percent", "donation_start_date", "last_paycheck_amount",
+    "donation_target_percent", "donation_start_date", "donation_start_id", "last_paycheck_amount",
     "budget_cycle_period", "budget_last_paycheck_date",
 )
 
@@ -3643,23 +3998,29 @@ def _paycheck_readiness(account: dict) -> list[dict]:
     for bank in db.get_accounts("bank"):
         if bank["id"] == account["id"]:
             continue   # its balance after the paycheck is typed with the paycheck
+        if bank["is_primary"] and not bank["last_verified"] and not db.get_account_balance(bank):
+            continue   # the ready-made "Payroll" row, never used
         rows.append({"key": f"bank:{bank['id']}", "kind": "bank", "id": bank["id"],
-                     "label": bank["name"], "amount": round(db.get_account_balance(bank), 2),
+                     "label": bank["name"], "amount": db.get_account_balance(bank),
                      "verified": bank["last_verified"], "status": freshness(bank["last_verified"])})
     for card in card_summaries():
+        if card["unused"]:
+            continue
         rows.append({"key": f"card:{card['id']}", "kind": "card", "id": card["id"],
                      "label": f"{card['name']} available", "amount": round(card["available"], 2),
                      "verified": card["last_verified"], "status": freshness(card["last_verified"])})
 
     disc = db.get_discretionary_balance()
     cash_verified = db.get_setting("cash_verified_at", "")
-    rows.append({"key": "cash", "kind": "cash", "label": "Cash on hand",
-                 "amount": disc["cash_balance"], "verified": cash_verified,
-                 "status": freshness(cash_verified)})
+    if disc["cash_balance"] or cash_verified:   # never used: nothing to confirm
+        rows.append({"key": "cash", "kind": "cash", "label": "Cash on hand",
+                     "amount": disc["cash_balance"], "verified": cash_verified,
+                     "status": freshness(cash_verified)})
     debts_verified = db.get_setting("debts_verified_at", "")
-    rows.append({"key": "debts", "kind": "debts", "label": "People (owed to me − I owe)",
-                 "amount": round(disc["total_receivables"] - disc["total_payables"], 2),
-                 "verified": debts_verified, "status": freshness(debts_verified)})
+    if db.get_all_persons() or debts_verified:
+        rows.append({"key": "debts", "kind": "debts", "label": "People (owed to me − I owe)",
+                     "amount": round(disc["total_receivables"] - disc["total_payables"], 2),
+                     "verified": debts_verified, "status": freshness(debts_verified)})
 
     unpaid = []
     for item in db.get_all_budget_items():
@@ -3687,7 +4048,7 @@ def _apply_precheck(account: dict, precheck: dict) -> set[str]:
     Returns the keys the user confirmed. Raises ValueError on bad input."""
     banks = {int(k): float(v) for k, v in (precheck.get("banks") or {}).items()}
     cards = {int(k): float(v) for k, v in (precheck.get("cards") or {}).items()}
-    if any(not math.isfinite(v) or v < 0 for v in [*banks.values(), *cards.values()]):
+    if any(not 0 <= v <= MAX_AMOUNT for v in [*banks.values(), *cards.values()]):
         raise ValueError("negative or invalid amount")
     confirmed = {str(key) for key in (precheck.get("confirmed") or [])}
 
@@ -3735,7 +4096,7 @@ def api_paycheck_readiness():
 def api_paycheck_split():
     try:
         amount = float(request.args.get("amount", ""))
-        if not math.isfinite(amount) or amount < 0:
+        if not 0 <= amount <= MAX_AMOUNT:
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid amount"}), 400
@@ -3763,17 +4124,18 @@ def _add_paycheck_donation(share: float, cycle_total: float) -> dict:
 
 
 @app.route("/api/paycheck/apply", methods=["POST"])
+@atomic
 def api_paycheck_apply():
     """Run the waterfall. The cycle's first paycheck unchecks the whole budget,
     opens the new cycle and a new donation month; any later paycheck in the same
     cycle only adds its donation share and moves its Life share."""
-    data = request.get_json() or {}
+    data = body()
     run = _paycheck_run_or_none(data.get("run_id"))
     if not run or run["status"] == "applied":
         return jsonify({"error": "This paycheck was already handled"}), 400
     try:
         paycheck = round(float(data.get("amount")), 2)
-        if not math.isfinite(paycheck) or paycheck <= 0:
+        if not 0 < paycheck <= MAX_AMOUNT:
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({"error": "Enter a valid paycheck amount"}), 400
@@ -3844,6 +4206,7 @@ def api_paycheck_skip(run_id):
 
 
 @app.route("/api/paycheck/<int:run_id>/undo", methods=["POST"])
+@atomic
 def api_paycheck_undo(run_id):
     """Reverse the latest applied paycheck: give the Life share back to the
     paycheck account and restore the donation and cycle settings. Budget items
@@ -3901,12 +4264,12 @@ def api_life():
 @app.route("/api/life/backup", methods=["POST"])
 def api_life_backup():
     """Set the off-record backup fund by hand (a correction or an emergency withdrawal)."""
-    data = request.get_json() or {}
+    data = body()
     try:
         amount = round(float(data.get("amount")), 2)
-        if not math.isfinite(amount) or amount < 0:
+        if not 0 <= amount <= MAX_AMOUNT:
             raise ValueError
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Enter a valid amount"}), 400
     db.update_backup_balance(amount)
     # Off record: the event log notes the change but not the amount.
@@ -3915,21 +4278,22 @@ def api_life_backup():
 
 
 @app.route("/api/life/settings", methods=["POST"])
+@atomic
 def api_life_settings():
-    data = request.get_json() or {}
+    data = body()
     current = _life_settings()
     try:
         values = {key: float(data.get(key, current[key])) for key in LIFE_DEFAULTS}
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Settings must be numbers"}), 400
     if not all(math.isfinite(v) for v in values.values()):
         return jsonify({"error": "Settings must be numbers"}), 400
     if not all(0 <= values[k] <= 100 for k in ("paycheck_donation_percent", "paycheck_life_percent")):
         return jsonify({"error": "Percentages must be between 0 and 100"}), 400
-    if not 0 < values["life_backup_min_multiple"] <= values["life_backup_max_multiple"]:
+    if not 0 < values["life_backup_min_multiple"] <= values["life_backup_max_multiple"] <= 1000:
         return jsonify({"error": "Backup multiples need 0 < minimum ≤ maximum"}), 400
-    if values["life_invest_target"] < 0:
-        return jsonify({"error": "The invest target can't be negative"}), 400
+    if not 0 <= values["life_invest_target"] <= MAX_AMOUNT:
+        return jsonify({"error": "The invest target can't be negative or above a billion"}), 400
     if not 0 <= values["paycheck_fresh_days"] <= 31:
         return jsonify({"error": "Freshness must be 0 to 31 days"}), 400
     values["paycheck_fresh_days"] = float(int(values["paycheck_fresh_days"]))
@@ -3957,9 +4321,9 @@ def api_savings():
 
 
 @app.route("/api/savings", methods=["POST"])
+@atomic
 def api_savings_update():
-    data = request.get_json()
-    amount = float(data["amount"])
+    amount = amount_in(body().get("amount"), "savings balance", zero=True)
     prev_row = db.get_latest_balance("Savings_Account")
     prev_amount = float(prev_row["amount"]) if prev_row else 0.0
     db.update_savings_balance(amount)
@@ -3971,15 +4335,23 @@ def api_savings_update():
 
 
 @app.route("/api/assets", methods=["POST"])
+@atomic
 def api_assets_add():
-    data = request.get_json()
-    asset_name = data["asset_name"]
-    value = float(data["value"])
+    data = body()
+    asset_name = text_in(data.get("asset_name"), "name", TEXT_NAME, required=True)
+    value = amount_in(data.get("value"), "value", zero=True)
+    unit = text_in(data.get("unit"), "unit", 20, required=True)
+    try:   # grams of gold: more than two decimals matter
+        quantity = float(data.get("quantity"))
+        if isinstance(data.get("quantity"), bool) or not 0 < quantity <= MAX_AMOUNT:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise InputError("Enter a quantity above zero") from None
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.add_asset(
         asset_name=asset_name,
-        quantity=float(data["quantity"]),
-        unit=data["unit"],
+        quantity=quantity,
+        unit=unit,
         estimated_value_egp=value,
     )
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -3989,8 +4361,11 @@ def api_assets_add():
 
 
 @app.route("/api/assets/<int:row_id>", methods=["DELETE"])
+@atomic
 def api_assets_delete(row_id):
     asset = row_to_dict(db._execute("SELECT * FROM assets WHERE id = ?", (row_id,), fetch="one"))
+    if not asset:
+        return not_found("This asset")
     old_disc = db.get_discretionary_balance()["discretionary"]
     db._execute("DELETE FROM assets WHERE id = ?", (row_id,))
     new_disc = db.get_discretionary_balance()["discretionary"]
@@ -4140,14 +4515,22 @@ def api_log_events():
 # REPORTS / EXPORT
 # ══════════════════════════════════════════════════════════════════
 
+def csv_cell(value):
+    """Text that a spreadsheet would run as a formula gets a leading apostrophe.
+    Numbers are left alone, so negative amounts stay numbers."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r", "\n"):
+        return "'" + value
+    return value
+
+
 def generate_csv_response(filename, header, rows):
     si = io.StringIO()
     cw = csv.writer(si)
-    cw.writerow(header)
-    cw.writerows(rows)
-    output = si.getvalue()
+    if header:
+        cw.writerow(header)
+    cw.writerows([csv_cell(cell) for cell in row] for row in rows)
     return Response(
-        output,
+        "\ufeff" + si.getvalue(),   # the mark that makes Excel read Arabic correctly
         mimetype="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
@@ -4161,20 +4544,20 @@ def export_dashboard():
 
     header = ["Metric", "Value"]
     rows = [
-        ["Discretionary", disc.get("discretionary", 0)],
+        ["Free to spend", disc.get("discretionary", 0)],
         ["Active Expenses", disc.get("amount_left_necessities", 0)],
         *[[a["name"], a["balance"]] for a in bank_summaries()],
         ["Cash", disc.get("cash_balance", 0)],
         ["Savings", savings],
         ["Assets Total", assets_total],
-        ["Card Statements (in DISC)", disc.get("card_statements", 0)],
+        ["Card Statements (set aside)", disc.get("card_statements", 0)],
         ["CC Owed Now", disc.get("outstanding_cc", 0)],
         ["CC Amount on Hold", disc.get("cc_amount_on_hold", 0)],
         *[row for c in card_summaries() for row in (
             [f"{c['name']} Available", c["available"]],
             [f"{c['name']} Limit", c["credit_limit"]],
             [f"{c['name']} Next Cutoff", c["next_cutoff"]],
-        )],
+        ) if not c["unused"]],
         ["Receivables", disc.get("total_receivables", 0)],
         ["Payables", disc.get("total_payables", 0)]
     ]
@@ -4190,8 +4573,8 @@ def export_cc():
 @app.route("/api/export/budget")
 def export_budget():
     items = rows_to_list(db.get_all_budget_items())
-    header = ["ID", "Category", "Description", "Allocated Amount", "Paid Amount", "Billing Day", "Checked"]
-    rows = [[t["id"], t["category"], t.get("description", ""), t["amount"], t.get("paid_amount", 0.0), t["billing_day"], "Yes" if t["is_checked"] else "No"] for t in items]
+    header = ["ID", "Category", "Description", "Allocated Amount", "Paid Amount", "Billing Day", "Checked", "Subscription"]
+    rows = [[t["id"], t["category"], t.get("description", ""), t["amount"], t.get("paid_amount", 0.0), t["billing_day"], "Yes" if t["is_checked"] else "No", "Yes" if t["is_subscription"] else "No"] for t in items]
     return generate_csv_response(f"budget_report_{today()}.csv", header, rows)
 
 @app.route("/api/export/debts")
@@ -4211,75 +4594,58 @@ def export_donations():
 @app.route("/api/export/bucketlist")
 def export_bucketlist():
     items = rows_to_list(db.get_all_bucketlist_items())
-    header = ["ID", "Category", "Item Name", "Target Amount", "Saved Amount", "Monthly Allocation", "Achieved"]
-    rows = [[t["id"], t["category"], t.get("item_name", ""), t["target_amount"], t["saved_amount"], t["monthly_allocation"], "Yes" if t["is_achieved"] else "No"] for t in items]
+    header = ["ID", "Item", "Estimated Cost", "Acquired"]
+    rows = [[t["id"], t["item_name"], t["cost"], "Yes" if t["is_acquired"] else "No"] for t in items]
     return generate_csv_response(f"bucket_list_report_{today()}.csv", header, rows)
 
 @app.route("/api/export/savings")
 def export_savings():
     """Savings balance history and the assets inventory. The backup fund is off
     record, so it is left out."""
-    si = io.StringIO()
-    cw = csv.writer(si)
-    cw.writerow(["--- Savings balance ---"])
-    cw.writerow(["ID", "Date", "Amount"])
-    cw.writerows([[r["id"], r["record_date"], r["amount"]] for r in db.get_savings_history()])
-    cw.writerow([])
-    cw.writerow(["--- Assets ---"])
-    cw.writerow(["ID", "Name", "Quantity", "Unit", "Value (EGP)", "Date Added"])
-    cw.writerows([[a["id"], a["asset_name"], a["quantity"], a["unit"], a["estimated_value_egp"],
-                   a["date_added"]] for a in db.get_all_assets()])
-    return Response(si.getvalue(), mimetype="text/csv", headers={
-        "Content-Disposition": f"attachment; filename=savings_assets_report_{today()}.csv"})
+    rows = [["Savings balance"], ["ID", "Date", "Amount"]]
+    rows += [[r["id"], r["record_date"], r["amount"]] for r in db.get_savings_history()]
+    rows += [[], ["Assets"], ["ID", "Name", "Quantity", "Unit", "Value (EGP)", "Date Added"]]
+    rows += [[a["id"], a["asset_name"], a["quantity"], a["unit"], a["estimated_value_egp"],
+              a["date_added"]] for a in db.get_all_assets()]
+    return generate_csv_response(f"savings_assets_report_{today()}.csv", None, rows)
 
 @app.route("/api/export/disclog")
 def export_disclog():
-    rows_data = rows_to_list(db._execute("SELECT * FROM discretionary_log ORDER BY logged_at DESC LIMIT 2000", fetch="all"))
-    header = ["ID", "Timestamp", "Event", "Old Balance", "New Balance", "Note"]
-    rows = [[t["id"], t["logged_at"], t["event"], t["old_balance"], t["new_balance"], t.get("note", "")] for t in rows_data]
-    return generate_csv_response(f"discretionary_log_{today()}.csv", header, rows)
+    header = ["ID", "Timestamp", "Changed by", "Note", "Before", "After", "Change"]
+    rows = [[t["id"], t["logged_at"], t["entity"], t["description"], t["balance_before"],
+             t["balance_after"], round(t["balance_after"] - t["balance_before"], 2)]
+            for t in rows_to_list(db.get_disc_log(limit=20000))]
+    return generate_csv_response(f"free_to_spend_log_{today()}.csv", header, rows)
 
 
-# ══════════════════════════════════════════════════════════════════
-# DRAFTS / NOTES
-# ══════════════════════════════════════════════════════════════════
+# Drafts were removed. The rows people wrote stay in the database; the Log page
+# offers them once as a file (until "Hide").
+DRAFTS_HIDDEN_SETTING = "drafts_offer_hidden"
+
 
 @app.route("/drafts")
 def drafts_page():
-    return render_template("drafts.html")
+    return redirect(url_for("dashboard"))
 
-@app.route("/api/drafts", methods=["GET"])
-def api_get_drafts():
-    return jsonify(rows_to_list(db.get_draft_transactions()))
 
-@app.route("/api/drafts", methods=["POST"])
-def api_add_draft():
-    data = request.json
-    db.add_draft_transaction(
-        amount=float(data["amount"]),
-        description=data["description"],
-        entity_label=data["entity_label"],
-        note=data.get("note", ""),
-        txn_date=data.get("txn_date")
-    )
-    return jsonify({"success": True})
+def _drafts_to_offer() -> int:
+    if db.get_setting(DRAFTS_HIDDEN_SETTING, ""):
+        return 0
+    return len(db.get_draft_transactions())
 
-@app.route("/api/drafts/<int:draft_id>", methods=["DELETE"])
-def api_delete_draft(draft_id):
-    db.delete_draft_transaction(draft_id)
-    return jsonify({"success": True})
 
-@app.route("/api/drafts/<int:draft_id>", methods=["PUT"])
-def api_update_draft(draft_id):
-    data = request.json
-    db.update_draft_transaction(
-        draft_id=draft_id,
-        amount=float(data["amount"]),
-        description=data["description"],
-        entity_label=data["entity_label"],
-        note=data.get("note", "")
-    )
-    return jsonify({"success": True})
+@app.route("/api/export/drafts")
+def export_drafts():
+    header = ["ID", "Date", "Description", "Label", "Note", "Amount"]
+    rows = [[d["id"], d["txn_date"], d["description"], d["entity_label"], d["note"], d["amount"]]
+            for d in db.get_draft_transactions()]
+    return generate_csv_response(f"old_drafts_{today()}.csv", header, rows)
+
+
+@app.route("/api/export/drafts/hide", methods=["POST"])
+def api_drafts_hide():
+    db.set_setting(DRAFTS_HIDDEN_SETTING, today())
+    return jsonify({"ok": True})
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -4508,7 +4874,7 @@ def api_workspaces():
 @app.route("/api/workspaces", methods=["POST"])
 def api_workspaces_add():
     data = request.get_json() or {}
-    name = (data.get("name") or "").strip() or f"Fresh – {today()}"
+    name = text_in(data.get("name"), "name", TEXT_NAME) or f"Fresh – {today()}"
     ws_id = _new_workspace(g.user["id"], name[:80])
     auth.set_active_workspace(g.user["id"], ws_id)
     return jsonify({"ok": True, "id": ws_id})
@@ -4585,7 +4951,10 @@ features.register_all(app, SimpleNamespace(
     helpers=SimpleNamespace(
         today=today, row_to_dict=row_to_dict, rows_to_list=rows_to_list,
         bank_summaries=bank_summaries, card_summaries=card_summaries,
-        generate_csv_response=generate_csv_response,
+        generate_csv_response=generate_csv_response, csv_cell=csv_cell,
+        # checking input: bad values raise InputError, answered as {"error": ...} 400
+        InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
+        text_in=text_in, day_in=day_in, not_found=not_found,
     ),
 ))
 

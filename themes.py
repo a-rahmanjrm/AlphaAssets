@@ -93,7 +93,7 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
     ("dashboard", "/dashboard", "Dashboard",
      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
      '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
-    ("credit-card", "/credit-card", "CC",
+    ("credit-card", "/credit-card", "Cards",
      '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>'),
     ("accounts", "/accounts", "Accounts",
      '<path d="M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"/>'),
@@ -112,7 +112,7 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
     ("donations", "/donations", "Donate",
      '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06'
      'L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>'),
-    ("bucket-list", "/bucket-list", "Bucket",
+    ("bucket-list", "/bucket-list", "Bucket List",
      '<path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27'
      'l6.91-1.01L12 2z"/>'),
     ("life", "/life", "Life",
@@ -122,8 +122,6 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
      '<path d="M12 21s-8-4.35-8-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 8 3.6C20 16.65 12 21 12 21Z"/>'),
     ("disc-log", "/disc-log", "Log",
      '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'),
-    ("drafts", "/drafts", "Drafts",
-     '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>'),
     ("bank-sms", "/bank-sms", "Bank SMS",
      '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'
      '<line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="13" y2="13"/>'),
@@ -139,23 +137,51 @@ NAV_PINS_MAX = 5
 # Pages folded into another one: a stored pin follows its page.
 LEGACY_NAV_KEYS = {"savings-assets": "life", "net-worth": "life"}
 
+# The "More" sheet's sections. A page that isn't listed goes to Plan, and an empty
+# section is left out, so a new feature page needs no change here.
+NAV_GROUPS: list[tuple[str, tuple[str, ...]]] = [
+    ("Money", ("dashboard", "accounts", "credit-card", "debts", "installments", "loans", "bank-sms")),
+    ("Plan", ("budget", "next-month", "life", "savings", "goals", "bucket-list", "donations", "marriage")),
+    ("Insights", ("reports", "spending", "insights", "alerts", "limits", "disc-log")),
+    ("Settings", ("moods", "account")),
+]
+
+
+def group_nav(items: Iterable[tuple]) -> list[tuple[str, list[tuple]]]:
+    """*items* (nav tuples) sorted into the sections of the More sheet."""
+    items = list(items)
+    group_of = {key: name for name, keys in NAV_GROUPS for key in keys}
+    grouped = []
+    for name, keys in NAV_GROUPS:
+        found = [item for item in items if group_of.get(item[0], "Plan") == name]
+        found.sort(key=lambda item: keys.index(item[0]) if item[0] in keys else len(keys))
+        if found:
+            grouped.append((name, found))
+    return grouped
+
+
+def fill_nav_pins(pins: list) -> list:
+    """Add default pages until there are enough pins."""
+    pins = list(pins)
+    for pin in DEFAULT_NAV_PINS:
+        if len(pins) >= NAV_PINS_MIN:
+            break
+        if pin not in pins:
+            pins.append(pin)
+    return pins
+
 
 def migrate_nav_pins(pins: Any) -> Any:
-    """Map pins of retired pages to their new page, dropping duplicates. When
-    that leaves too few pins, the next default pages fill the gap."""
-    if not isinstance(pins, list) or not any(p in LEGACY_NAV_KEYS for p in pins):
+    """Follow pins of moved pages and drop pins of removed ones (Drafts, or a page
+    this version doesn't have), keeping the rest of the person's bar as it is."""
+    if not isinstance(pins, list) or all(p in NAV_KEYS for p in pins):
         return pins
     migrated: list = []
     for pin in pins:
-        pin = LEGACY_NAV_KEYS.get(pin, pin)
-        if pin not in migrated:
+        pin = LEGACY_NAV_KEYS.get(pin, pin) if isinstance(pin, str) else None
+        if pin in NAV_KEYS and pin not in migrated:
             migrated.append(pin)
-    for pin in DEFAULT_NAV_PINS:
-        if len(migrated) >= NAV_PINS_MIN:
-            break
-        if pin not in migrated:
-            migrated.append(pin)
-    return migrated
+    return fill_nav_pins(migrated)
 
 
 def valid_nav_pins(pins: Any) -> list[str] | None:

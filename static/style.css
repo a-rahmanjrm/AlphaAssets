@@ -1,5 +1,6 @@
 /* ── Reset & Base ─────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 
 :root {
   --bg:       var(--dashboard-bg);
@@ -31,7 +32,7 @@
   --dashboard-nav: color-mix(in srgb, color-mix(in srgb, var(--t2) 26%, var(--t1)) 96%, #ffffff);
   --dashboard-border: color-mix(in srgb, var(--dashboard-text) 14%, var(--dashboard-surface));
   --dashboard-secondary: color-mix(in srgb, var(--dashboard-text) 70%, var(--t1));
-  --dashboard-tertiary: color-mix(in srgb, var(--dashboard-text) 56%, var(--t1));
+  --dashboard-tertiary: color-mix(in srgb, var(--dashboard-text) 64%, var(--t1));
   --dashboard-accent: var(--t3);
   --accent-text: color-mix(in srgb, var(--t3) 78%, var(--dashboard-text));
   --on-accent: var(--t3-ink);
@@ -61,9 +62,12 @@
   --dashboard-border: color-mix(in srgb, var(--dashboard-text) 16%, var(--dashboard-surface));
   --accent-text: color-mix(in srgb, var(--t3) 45%, var(--dashboard-text));
   --on-semantic: #ffffff;
-  --dashboard-negative: #C0392B;
-  --dashboard-positive: #0F8A5F;
-  --dashboard-savings: #B7791F;
+  --dashboard-negative: #A52A1C;
+  --dashboard-positive: #0A6143;
+  --dashboard-savings: #7A4E0A;
+  --dashboard-negative-bg: color-mix(in srgb, var(--dashboard-negative) 10%, var(--t1));
+  --dashboard-positive-bg: color-mix(in srgb, var(--dashboard-positive) 10%, var(--t1));
+  --dashboard-savings-bg: color-mix(in srgb, var(--dashboard-savings) 10%, var(--t1));
   --dashboard-overlay: color-mix(in srgb, var(--dashboard-text) 45%, transparent);
 }
 
@@ -273,8 +277,10 @@ td.right, th.right { text-align: right; }
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   border-radius: 14px; padding: 10px 18px; font-size: .88rem;
   pointer-events: none; opacity: 0; transition: opacity .2s;
-  z-index: 999; white-space: nowrap;
+  z-index: 999; width: max-content; max-width: calc(100vw - 32px); text-align: center;
 }
+/* Above an open sheet, so it never covers the sheet's buttons. */
+body:has(.modal-overlay.open) #toast { top: calc(env(safe-area-inset-top) + 12px); bottom: auto; }
 #toast.show { opacity: 1; }
 #toast.error { border-color: var(--red); color: var(--red); }
 
@@ -315,9 +321,9 @@ td.right, th.right { text-align: right; }
 .person-action-menu {
   position: relative;
   z-index: 1;
-  flex: 0 0 36px;
-  width: 36px;
-  height: 36px;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
 }
 .person-action-menu.is-open {
   z-index: 220;
@@ -328,8 +334,8 @@ td.right, th.right { text-align: right; }
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -340,7 +346,7 @@ td.right, th.right { text-align: right; }
 .person-action-item {
   position: static;
   width: 100%;
-  height: 36px;
+  height: 44px;
   justify-content: flex-start;
   gap: 10px;
   padding: 0 10px;
@@ -354,8 +360,8 @@ td.right, th.right { text-align: right; }
   transition: background .18s ease, color .18s ease;
 }
 .person-action-trigger {
-  top: 2px;
-  left: 2px;
+  top: 0;
+  left: 0;
   z-index: 2;
   background: var(--surface2);
 }
@@ -1140,7 +1146,10 @@ label { font-weight: 600; }
 }
 .nav-sheet-item svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nav-sheet-item.active { color: var(--accent-text); border-color: var(--accent); }
-.nav-sheet-edit { display: block; margin-top: 14px; text-align: center; text-decoration: underline; }
+.modal .nav-sheet-title { margin-block: 16px 8px; clear: both; }
+.modal .modal-title + .nav-sheet-title { margin-top: 0; }
+.nav-sheet-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-top: 10px; }
+.nav-sheet-links a { padding-block: 12px; color: var(--muted); font-size: .8rem; }
 
 /* ── Account: theme picker + bottom bar picker ───────────────────────── */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -1336,6 +1345,135 @@ label { font-weight: 600; }
 }
 .mm-link-tile svg { width: 20px; height: 20px; }
 
+/* ── Rows, tap targets and shared pieces ──────────────────────────────────── */
+.row-card { padding: 0; overflow: hidden; }
+.row-pad { padding: 10px 12px; }
+.row-amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+.list-item-title, .list-item-sub { overflow-wrap: anywhere; }
+/* The switch looks 40×22 but answers taps over 44 px. */
+.toggle::before { content: ""; position: absolute; inset: -11px -6px; }
+.list-item > .toggle { margin-inline-end: 6px; margin-bottom: 0; }
+@media (pointer: coarse) {
+  .btn, .tab-btn, .link-btn { min-height: 44px; }
+}
+.field-label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.link-btn {
+  display: inline-flex; align-items: center;
+  padding: 10px 0; border: 0; background: none; cursor: pointer; text-align: start;
+  color: var(--accent-text); font: inherit; font-size: 13px; font-weight: 800; text-decoration: none;
+}
+.section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 18px 0 10px; }
+.section-head .section-title { margin: 0; }
+.section-head .section-note { font-size: 12px; color: var(--muted); text-align: end; }
+.section-head .section-note a { display: inline-block; padding: 12px 4px; margin-block: -12px; color: var(--accent-text); }
+.top-figures { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.page-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.page-links .btn { flex: 1 1 auto; text-decoration: none; }
+
+.person-open {
+  min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit;
+  text-align: start; cursor: pointer;
+}
+
+/* Categories: icon chip, form field, picker sheet */
+.cat-chip {
+  flex: 0 0 36px; width: 36px; height: 36px; border-radius: var(--dashboard-chip-radius);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--dashboard-assets-bg); color: var(--accent-text);
+}
+.cat-chip svg, .cat-tile svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.cat-field {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 12px 7px 8px;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface2);
+  color: var(--text); font: inherit; font-weight: 600; text-align: start; cursor: pointer;
+}
+.cat-field.empty-choice { color: var(--muted); }
+.cat-field.invalid { border-color: var(--red); }
+.cat-field small { margin-inline-start: auto; color: var(--muted); font-weight: 600; }
+.cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cat-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 76px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface2); color: var(--text); font: inherit; font-size: 12px; font-weight: 700;
+  line-height: 1.25; text-align: center; overflow-wrap: anywhere; cursor: pointer;
+}
+.cat-tile svg { color: var(--accent-text); }
+.cat-tile.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.cat-own { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.cat-own summary { cursor: pointer; font-weight: 700; padding: 8px 0; color: var(--accent-text); }
+.choice-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
+.choice {
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  min-height: 52px; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface2); color: var(--text); font-size: .85rem; font-weight: 700; cursor: pointer;
+}
+.choice small { font-weight: 500; color: var(--muted); }
+.choice input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip-row:empty { display: none; }
+.chip-btn {
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--text); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer;
+}
+@media (pointer: coarse) { .chip-btn { min-height: 44px; } }
+.chip-btn.active { border-color: var(--accent); color: var(--accent-text); }
+.cat-tile:focus-visible, .cat-field:focus-visible, .chip-btn:focus-visible, .link-btn:focus-visible,
+.bg-group summary:focus-visible, .setup-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Budget: one collapsible card per category */
+.seg-need { background: var(--dashboard-secondary); }
+.seg-want { background: var(--dashboard-savings); }
+.seg-save { background: var(--dashboard-positive); }
+.bg-split { margin-top: 12px; }
+.bg-group { padding: 0; margin-bottom: 8px; overflow: hidden; }
+.bg-group summary {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 9px 12px;
+  list-style: none; cursor: pointer;
+}
+.bg-group summary::-webkit-details-marker { display: none; }
+.bg-group[open] summary { border-bottom: 1px solid var(--border); }
+.bg-group summary > span:nth-child(2) { flex: 1; min-width: 0; }
+.bg-group summary b { display: block; font-size: .95rem; font-weight: 700; }
+.bg-group summary small { display: block; font-size: .76rem; color: var(--muted); }
+.bg-group .bg-sum { text-align: end; font-variant-numeric: tabular-nums; }
+.bg-group.done .cat-chip { background: var(--dashboard-positive-bg); color: var(--green); }
+.bg-paid .list-item-title { text-decoration: line-through; color: var(--muted); }
+.bg-paid .row-amount { color: var(--muted); }
+.eq-toggle {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer;
+}
+.eq-toggle b { font-weight: 800; }
+.eq-toggle small { display: block; text-align: start; color: var(--muted); }
+
+/* Dashboard: first steps, and rings with nothing to measure yet */
+.setup-card { margin: 0; }
+.setup-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.setup-head h2 { font-size: 16px; font-weight: 800; }
+.setup-step {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 0;
+  border: 0; border-top: 1px solid var(--border); background: none; color: var(--text);
+  font: inherit; text-align: start; text-decoration: none; cursor: pointer;
+}
+.setup-step:first-of-type { margin-top: 8px; }
+.setup-step b { display: block; font-size: 14px; font-weight: 700; }
+.setup-step small { display: block; font-size: 12px; color: var(--muted); }
+.setup-step > span:nth-child(2) { flex: 1; min-width: 0; }
+.setup-mark {
+  flex: 0 0 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 800;
+}
+.setup-step.done { cursor: default; }
+.setup-step.done .setup-mark { border-color: transparent; background: var(--dashboard-positive-bg); color: var(--green); }
+.setup-step.done b { color: var(--muted); font-weight: 600; }
+.mm-ring.unset .mm-ring-chart > span { color: var(--dashboard-tertiary); }
+.disc-sub { margin-top: -8px; font-size: 13px; color: var(--dashboard-secondary); }
+
 /* ── App keypad and in-app sheets (static/sheets.js) ──────────────────────
    One bottom sheet for every number field (keypad + calculator), Yes/No and text
    prompts. Flat style: plain keys on the sheet split by hairlines, colour only on
@@ -1344,9 +1482,10 @@ label { font-weight: 600; }
   position: fixed; inset: 0; z-index: 700;
   display: flex; align-items: flex-end; justify-content: center;
   background: var(--dashboard-overlay);
-  opacity: 0; pointer-events: none; transition: opacity .2s;
+  opacity: 0; visibility: hidden; pointer-events: none;   /* hidden: out of the Tab order */
+  transition: opacity .2s, visibility 0s .24s;
 }
-.np-overlay.open { opacity: 1; pointer-events: auto; }
+.np-overlay.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s; }
 .np-sheet {
   width: 100%; max-width: 470px; max-height: 96dvh; overflow-y: auto;
   display: grid; gap: 14px;

@@ -89,7 +89,7 @@ def _named(name: str) -> str:
 
 
 CARD_CHARGE = re.compile(
-    r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,4})\s+was\s+charged\s+for\s+"
+    r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,6})\s+was\s+charged\s+for\s+"
     r"(?P<cur>[A-Z]{3})\s*" + _named("amount") +
     r"\s+at\s+(?P<merchant>.+?)\s+on\s+(?P<d>\d{1,2})/(?P<m>\d{1,2})/(?P<y>\d{2,4})"
     r"(?:\s+at\s+(?P<hh>\d{1,2}):(?P<mm>\d{2}))?",
@@ -97,18 +97,18 @@ CARD_CHARGE = re.compile(
 )
 CARD_AVAILABLE = re.compile(r"available\s+limit\s+is\s+(?:EGP\s*)?" + NUM, re.I)
 CARD_REFUND = re.compile(
-    r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,4}).{0,40}?"
+    r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,6}).{0,40}?"
     r"(?:credited|refunded|reversed)\s+(?:for|with|by)\s+(?P<cur>[A-Z]{3})\s*" + _named("amount"),
     re.I | re.S,
 )
 CARD_PAYMENT = re.compile(
     r"تم\s+سداد\s+مبلغ\s+" + _named("amount") +
-    r".{0,40}?بطاق.{0,40}?المنتهي[ةه]?\s*بـ?\s*\**\s*(?P<digits>\d{3,4})"
+    r".{0,40}?بطاق.{0,40}?المنتهي[ةه]?\s*بـ?\s*\**\s*(?P<digits>\d{3,6})"
     r"(?:.{0,20}?بتاريخ\s*(?P<a>\d{1,4})-(?P<b>\d{1,2})-(?P<c>\d{1,4}))?",
     re.S,
 )
 ACCOUNT_MOVE = re.compile(
-    r"account\s+ending\s+with\s+\**\s*(?P<digits>\d{3,4})\s+is\s+(?P<dir>debited|credited)\s+"
+    r"account\s+ending\s+with\s+\**\s*(?P<digits>\d{3,6})\s+is\s+(?P<dir>debited|credited)\s+"
     r"with\s+amount\s+(?P<cur>[A-Z]{3})\s*" + _named("amount") +
     r"\s*(?:DR|CR)?\s*(?:On\s+(?P<d>\d{1,2})\s+(?P<mon>[A-Za-z]{3})[A-Za-z]*\s+(?P<y>\d{4}))?"
     r"(?:\s+with\s+(?P<detail>[^.]+))?",
@@ -129,7 +129,7 @@ INSTAPAY = re.compile(
     r"\s*(?:جم|جنيه|EGP)?\s+(?P<dir>من|إلى|الى|إلي|الي)\s+حسابك",
     re.S,
 )
-_ENDING_DIGITS = re.compile(r"المنتهي[ةه]?\s*بـ?\s*#?\s*\**\s*(\d{3,4})")
+_ENDING_DIGITS = re.compile(r"المنتهي[ةه]?\s*بـ?\s*#?\s*\**\s*(\d{3,6})")
 _BALANCE = re.compile(r"الرصيد\s*المتاح\s*:?\s*(?:EGP|جم)?\s*" + NUM)
 _HYPHEN_DATE = re.compile(r"(?<![\d-])(\d{1,4})-(\d{1,2})-(\d{1,4})(?![\d-])(?:\s+(\d{1,2}):(\d{2}))?")
 
@@ -278,7 +278,7 @@ def parse(text: str) -> dict:
     if m:
         out = _base("debit_card")
         out.update(amount=_amount(m["amount"]), currency=(m["cur"] or m["cur2"] or "EGP").upper())
-        digits = _ENDING_DIGITS.search(t) or re.search(r"\*+\s*(\d{3,4})|(\d{3,4})\s*\*+", t)
+        digits = _ENDING_DIGITS.search(t) or re.search(r"\*+\s*(\d{3,6})|(\d{3,6})\s*\*+", t)
         if digits:
             out["digits"] = next(g for g in digits.groups() if g)
         merchant = re.search(r"عند\s+(.+?)\s+ف" + _YA + r"\s+\d", t)
@@ -315,14 +315,14 @@ def parse(text: str) -> dict:
         incoming = m["dir"] != "من"
         out = _base("instapay_in" if incoming else "instapay_out")
         out["amount"] = _amount(m["amount"])
-        digits = re.search(r"\*+\s*(\d{3,4})", t[m.end():])
+        digits = re.search(r"\*+\s*(\d{3,6})", t[m.end():])
         if digits:
             out["digits"] = digits.group(1)
         ref = re.search(r"مرجع" + _YA + r"\s+([0-9A-Za-z]+)", t)
         if ref:
             out["ref"] = ref.group(1)
         if incoming:
-            name = re.search(r"\*+\s*\d{3,4}\s+من\s+(.+?)\s+برقم", t)
+            name = re.search(r"\*+\s*\d{3,6}\s+من\s+(.+?)\s+برقم", t)
             if name:
                 out["counterparty"] = name.group(1).strip()
         when = re.search(r"بتاريخ\s*(.{0,40})", t)

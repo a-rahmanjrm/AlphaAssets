@@ -1,7 +1,24 @@
 /* ── Shared utilities ───────────────────────────────────────────────────── */
 
-const egp = (n) => `EGP ${Number(n ?? 0).toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const fmtAmount = (n) => Number(n ?? 0).toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Rounded to the piaster first, so a leftover like -0.001 never shows as "-0.00".
+const fmtAmount = (n) => (Math.round(Number(n ?? 0) * 100) / 100 || 0)
+  .toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const egp = (n) => `EGP ${fmtAmount(n)}`;
+
+// Small helpers for every page. On window (not const), so a page that still has its
+// own copy under the same name keeps working.
+Object.assign(window, {
+  // Today in the person's own time zone (toISOString() is UTC: yesterday until 2-3 am here).
+  localToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  },
+  shortDay: (iso) => iso
+    ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "",
+  monthLabel: (period) => period
+    ? new Date(`${period}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "",
+  pctOf: (part, whole) => whole > 0 ? Math.max(0, Math.min(100, part / whole * 100)) : 0,
+});
 
 let toastTimer = null;
 function toast(msg, isError = false) {
@@ -94,6 +111,54 @@ function applyTheme(c1, c2, c3) {
 }
 
 /* confirmAction(), askAmount() and askText() live in static/sheets.js (in-app sheets). */
+
+/* ── List rows and their ⋯ menus ─────────────────────────────────────────── */
+const ROW_ICONS = {
+  add: "M12 5v14M5 12h14",
+  pay: "M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h3",
+  edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+  settle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12l2.5 2.5L16 9",
+  archive: "M3 4h18v4H3zM5 8v12h14V8M12 17v-5m-3 3 3-3 3 3",
+  restore: "M3 4h18v4H3zM5 8v12h14V8M12 12v5m-3-3 3 3 3-3",
+  undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  delete: "M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6",
+};
+
+// A row's ⋯ menu. `actions`: [{act, label, icon, disabled}]. Opening and closing is
+// handled here; the page listens for clicks on [data-act], with data-row = `id`.
+function rowMenu(name, id, actions) {
+  return `<div class="person-action-menu" data-row-menu>
+    <button class="person-action-trigger" type="button" aria-label="Actions for ${esc(name)}" aria-haspopup="true" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+    </button>
+    <div class="person-action-flyout" aria-label="Actions for ${esc(name)}">
+      ${actions.filter(Boolean).map(a => `<button class="person-action-item action-${a.icon}" type="button" data-act="${a.act}" data-row="${esc(id)}" ${a.disabled ? "disabled" : ""}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ROW_ICONS[a.icon]}"/></svg><span>${esc(a.label)}</span></button>`).join("")}
+    </div>
+  </div>`;
+}
+
+// One record as a list row that never needs sideways scrolling. Texts are escaped
+// here; `menu` is markup from rowMenu(). `tone`: good | bad | "".
+function recordRow({ title, sub = "", amount = "", amountSub = "", tone = "", menu = "" }) {
+  return `<div class="list-item row-pad">
+    <div class="list-item-body">
+      <div class="list-item-title">${esc(title)}</div>
+      ${sub ? `<div class="list-item-sub">${esc(sub)}</div>` : ""}
+    </div>
+    <div class="list-item-right"><div class="row-amount ${tone ? "tone-" + tone : ""}">${esc(amount)}</div>
+      ${amountSub ? `<div class="list-item-sub">${esc(amountSub)}</div>` : ""}</div>
+    ${menu}
+  </div>`;
+}
+
+document.addEventListener("click", (event) => {
+  const menu = event.target.closest("[data-row-menu]");
+  if (!menu) return;
+  const open = !!event.target.closest(".person-action-trigger") && !menu.classList.contains("is-open");
+  document.querySelectorAll(".person-action-menu.is-open").forEach((m) => setPersonMenuOpen(m, false));
+  if (open) setPersonMenuOpen(menu, true);
+});
 
 /* ── Action flyout menus (⋯) ─────────────────────────────────────────────── */
 function setPersonMenuOpen(menu, open) {

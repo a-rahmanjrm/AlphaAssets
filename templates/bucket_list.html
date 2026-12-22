@@ -4,15 +4,12 @@
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" onclick="openModal('addBLModal')">+ Add</button>
-  <a href="/api/export/bucketlist" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
 {% endblock %}
 
 {% block content %}
 
 <div class="metric-grid" style="grid-template-columns:1fr 1fr 1fr">
-  <div class="card" style="grid-column:span 1"><div class="card-title">Total Items</div><div class="card-value" id="blTotal">—</div></div>
+  <div class="card" style="grid-column:span 1"><div class="card-title">Items</div><div class="card-value" id="blTotal">—</div></div>
   <div class="card"><div class="card-title">Acquired</div><div class="card-value green" id="blAcq">—</div></div>
   <div class="card"><div class="card-title">Remaining</div><div class="card-value yellow" id="blRem">—</div></div>
 </div>
@@ -24,19 +21,20 @@
 </div>
 
 <div id="blList" class="card" style="padding:8px 12px"></div>
-<div class="empty" id="blEmpty" style="display:none">Nothing on the bucket list yet.</div>
+<div class="empty" id="blEmpty" style="display:none">Nothing here yet. Add something you'd love to do or buy one day.</div>
+<a class="link-btn" href="/api/export/bucketlist" download>Download as CSV</a>
 
 <!-- Add Modal -->
 <div class="modal-overlay" id="addBLModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('addBLModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('addBLModal')">✕</button>
     <div class="modal-title">Add Bucket List Item</div>
     <div class="form-group">
-      <label>Item Name</label>
-      <input type="text" id="blName" placeholder="e.g. Visit Japan">
+      <label for="blName">What is it?</label>
+      <input type="text" id="blName" maxlength="80" placeholder="e.g. Visit Japan">
     </div>
     <div class="form-group">
-      <label>Estimated Cost (EGP)</label>
+      <label for="blCost">Estimated cost (EGP)</label>
       <input type="number" id="blCost" placeholder="0.00" step="0.01" min="0" value="0">
     </div>
     <button class="btn btn-primary btn-full" id="submitBL">Add Item</button>
@@ -67,21 +65,22 @@ function renderBL() {
     : blFilter === "acquired" ? blItems.filter(i => i.is_acquired)
     : blItems.filter(i => !i.is_acquired);
 
+  list.hidden = !filtered.length;
   if (!filtered.length) { list.innerHTML = ""; empty.style.display = "block"; return; }
   empty.style.display = "none";
 
   list.innerHTML = filtered.map(item => `
     <div class="list-item">
       <label class="toggle">
-        <input type="checkbox" ${item.is_acquired ? "checked" : ""} data-id="${item.id}">
+        <input type="checkbox" aria-label="${esc(item.item_name)} acquired" ${item.is_acquired ? "checked" : ""} data-id="${item.id}">
         <div class="toggle-track"></div>
         <div class="toggle-thumb"></div>
       </label>
       <div class="list-item-body">
-        <div class="list-item-title" style="${item.is_acquired ? 'text-decoration:line-through;color:var(--muted)' : ''}">${item.item_name}</div>
+        <div class="list-item-title" style="${item.is_acquired ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(item.item_name)}</div>
         <div class="list-item-sub">${item.cost > 0 ? egp(item.cost) : "No estimate"}</div>
       </div>
-      <button class="btn btn-danger btn-sm" data-del="${item.id}" style="padding:4px 8px">✕</button>
+      ${rowMenu(item.item_name, item.id, [{ act: "delete", label: "Delete", icon: "delete" }])}
     </div>
   `).join("");
 }
@@ -98,25 +97,26 @@ document.querySelector(".tab-bar").addEventListener("click", (e) => {
 document.getElementById("blList").addEventListener("change", async (e) => {
   const cb = e.target.closest("[data-id]");
   if (!cb) return;
-  await api(`/api/bucketlist/${cb.dataset.id}/toggle`, "POST");
+  await call(`/api/bucketlist/${cb.dataset.id}/toggle`, "POST");
   loadBL();
 });
 
 document.getElementById("blList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-del]");
+  const btn = e.target.closest("[data-act]");
   if (!btn) return;
   if (!await confirmAction("Delete this item?", { confirmText: "Delete", danger: true })) return;
-  await api(`/api/bucketlist/${btn.dataset.del}`, "DELETE");
-  toast("Deleted"); loadBL();
+  if (await call(`/api/bucketlist/${btn.dataset.row}`, "DELETE")) toast("Deleted");
+  loadBL();
 });
 
 document.getElementById("submitBL").addEventListener("click", async () => {
   const name = document.getElementById("blName").value.trim();
   if (!name) { toast("Enter item name", true); return; }
-  await api("/api/bucketlist", "POST", {
+  const saved = await call("/api/bucketlist", "POST", {
     item_name: name,
     cost: parseFloat(document.getElementById("blCost").value) || 0
   });
+  if (!saved) return;
   toast("Item added");
   document.getElementById("blName").value = "";
   document.getElementById("blCost").value = "0";

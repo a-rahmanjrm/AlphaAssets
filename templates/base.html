@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261222-phonesms">
+  <link rel="stylesheet" href="/static/style.css?v=20261222-core">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -45,25 +45,31 @@
 
   <div class="modal-overlay" id="navMoreSheet">
     <div class="modal">
-      <button class="modal-close" onclick="closeModal('navMoreSheet')">✕</button>
+      <button class="modal-close" aria-label="Close" onclick="closeModal('navMoreSheet')">✕</button>
       <div class="modal-title">All pages</div>
+      {% for group, items in nav_groups %}
+      <h2 class="section-title nav-sheet-title">{{ group }}</h2>
       <div class="nav-sheet-grid">
-        {% for key, href, label, icon in nav_items %}
+        {% for key, href, label, icon in items %}
         <a href="{{ href }}" class="nav-sheet-item" data-nav="{{ key }}">
-          <svg viewBox="0 0 24 24">{{ icon|safe }}</svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
           {{ label }}
         </a>
         {% endfor %}
       </div>
-      <a href="/account#bottom-bar" class="small muted nav-sheet-edit">Customize bottom bar</a>
+      {% endfor %}
+      <div class="nav-sheet-links">
+        <a href="/account#bottom-bar">Customize bottom bar</a>
+        {% if current_workspace and not marriage_plan %}<a href="/marriage">Planning a marriage?</a>{% endif %}
+      </div>
     </div>
   </div>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script>const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20261222-phonesms"></script>
-  <script src="/static/sheets.js?v=20261222-phonesms"></script>
+  <script src="/static/app.js?v=20261222-core"></script>
+  <script src="/static/sheets.js?v=20261222-core"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

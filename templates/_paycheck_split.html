@@ -1,7 +1,7 @@
 <!-- ── PAYCHECK SPLIT (shared: dashboard paycheck + Life page) ─────────────── -->
 <div class="modal-overlay" id="paycheckSplitModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('paycheckSplitModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('paycheckSplitModal')">✕</button>
     <div class="modal-title">Split this paycheck</div>
     <p class="small muted" style="margin-bottom:14px" id="psIntro">
       Check the paycheck amount. Applying starts a new budget cycle and donation month{% if life_plan %},
@@ -39,16 +39,20 @@ function _psRender(s) {
   // With the person's Life plan off (s.life_plan false) there is no Life step.
   const later = s.cycle && !s.cycle.first;
   const life = Boolean(s.life_plan);
+  const gives = s.donation_percent > 0;
   document.getElementById("psIntro").textContent = later
-    ? `Paycheck ${s.cycle.count + 1} this month. Applying adds its donation share to this donation month` +
-      (life ? " and moves its Life share off the paycheck account" : "") + ". Your budget list stays as it is."
+    ? `Paycheck ${s.cycle.count + 1} this month. ` +
+      (gives || life ? "Applying " + [gives ? "adds its donation share to this donation month" : "",
+        life ? "moves its Life share off the paycheck account" : ""].filter(Boolean).join(" and ") + ". " : "") +
+      "Your budget list stays as it is."
     : "Check the paycheck amount. Applying starts the new budget month (every budget item unticked) " +
-      "and a new donation month" + (life ? ", and moves the Life share off the paycheck account" : "") +
+      (gives ? "and a new donation month" : "") + (life ? ", and moves the Life share off the paycheck account" : "") +
       ", all in one step.";
   const rows = [
     line("Paycheck <small>100%</small>", fmtAmount(s.paycheck), "ps-strong"),
-    line(`Donation <small>${s.donation_percent}%, ${later ? "added to this donation month" : "opens a new donation month"}</small>`,
-         minus(s.donation)),
+    // No donation share chosen: no line for it.
+    ...(s.donation_percent > 0 ? [line(`Donation <small>${s.donation_percent}%, ${later ? "added to this donation month" : "opens a new donation month"}</small>`,
+         minus(s.donation))] : []),
   ];
   if (life) {
     rows.push(line("Rest <small>the new 100%</small>", fmtAmount(s.rest), "ps-sub"));

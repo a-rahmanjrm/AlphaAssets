@@ -27,7 +27,7 @@
 <!-- Backup fund: off record -->
 <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
   <span>Backup fund</span>
-  <span class="pill pill-blue">Off record · not in DISC</span>
+  <span class="pill pill-blue">Off record · not in Free to spend</span>
 </div>
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
@@ -56,7 +56,7 @@
 
 <!-- Paycheck history: DISC right before and right after each paycheck -->
 <div class="section-title">Paychecks</div>
-<p class="small muted" style="margin:-4px 0 10px">For each paycheck: DISC right before it landed and after the split. A month's first paycheck shows what was left of last month.</p>
+<p class="small muted" style="margin:-4px 0 10px">For each paycheck: what was free to spend right before it landed and after the split. A month's first paycheck shows what was left of last month.</p>
 <div id="runs"></div>
 <div class="empty" id="runsEmpty" hidden>No paychecks yet. On the dashboard, tap your Payroll balance and choose Add paycheck.</div>
 
@@ -273,7 +273,7 @@ function runHtml(run, isLatest) {
         <div>
           <div class="run-title">${shortDay(run.created_at)} · ${fmtAmount(run.paycheck_amount)}</div>
           <div class="run-sub">${later
-            ? `DISC ${fmtAmount(run.disc_before)} → ${afterDisc}`
+            ? `Free to spend ${fmtAmount(run.disc_before)} → ${afterDisc}`
             : `Left from last month ${fmtAmount(run.disc_before)} → starts with ${afterDisc}`}</div>
           ${cycleNote ? `<div class="run-sub">${esc(cycleNote)}</div>` : ""}
         </div>
@@ -288,7 +288,7 @@ function runHtml(run, isLatest) {
           ${compareRow("Installments", bt.installments_total, applied ? at.installments_total : null)}
           ${compareRow("Donation still to give", bt.donation, applied ? at.donation : null)}
           ${compareRow("Card statement", bt.card_owed, applied ? at.card_owed : null)}
-          ${compareRow("<strong>DISC</strong>", run.disc_before, applied ? run.disc_after : null)}
+          ${compareRow("<strong>Free to spend</strong>", run.disc_before, applied ? run.disc_after : null)}
         </tbody>
       </table>
       ${run.status === "undone" ? `<p class="small muted">Undone: ${hadLife ? "the Life share went back to the paycheck account" : "the donation month was restored"}. Budget items stayed unchecked.</p>` : ""}

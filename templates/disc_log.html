@@ -3,7 +3,7 @@
 {% block page_title %}Log & History{% endblock %}
 
 {% block top_right %}
-  <a href="/api/export/disclog" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
+  <a href="/api/export/disclog" class="btn btn-secondary btn-sm export-btn" download title="Download the free to spend history (CSV)" aria-label="Download the free to spend history as CSV" style="margin-left: 8px;">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
   </a>
 {% endblock %}
@@ -13,117 +13,54 @@
 <!-- ── Main Log Content ─────────────────────────────────────────────────── -->
 <div id="logContent">
 
-  <!-- Tab bar -->
-  <div class="tab-bar">
-    <button class="tab-btn active" data-tab="disc">Disc Balance</button>
-    <button class="tab-btn" data-tab="cc">Credit Card</button>
-    <button class="tab-btn" data-tab="budget">Budget</button>
-    <button class="tab-btn" data-tab="debts">Debts</button>
-    <button class="tab-btn" data-tab="donations">Donations</button>
-    <button class="tab-btn" data-tab="savings">Savings</button>
-    <button class="tab-btn" data-tab="events">All Events</button>
+  {% if old_drafts %}
+  <div class="planner-note" id="oldDrafts">
+    <strong>Drafts have been removed</strong>
+    You have {{ old_drafts }} old draft{{ "" if old_drafts == 1 else "s" }}. Download them once if you still need them.
+    <div class="page-links" style="margin:8px 0 0">
+      <a class="btn btn-secondary btn-sm" href="/api/export/drafts" download>Download CSV</a>
+      <button class="btn btn-secondary btn-sm" type="button" id="hideDrafts">Hide</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="tab-bar" role="group" aria-label="Which history">
+    <button type="button" class="tab-btn active" data-tab="disc">Free to spend</button>
+    <button type="button" class="tab-btn" data-tab="cc">Cards</button>
+    <button type="button" class="tab-btn" data-tab="budget">Budget</button>
+    <button type="button" class="tab-btn" data-tab="debts">Debts</button>
+    <button type="button" class="tab-btn" data-tab="donations">Donations</button>
+    <button type="button" class="tab-btn" data-tab="savings">Savings</button>
+    <button type="button" class="tab-btn" data-tab="events">Everything</button>
   </div>
 
-  <!-- ── Tab: Disc Balance ─────────────────────────────────────────────── -->
   <div id="tab-disc">
-    <div class="section-title">Event Log</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date / Time</th><th>Entity</th><th>Note</th>
-          <th class="right">Before</th><th class="right">After</th><th class="right">Δ</th>
-        </tr></thead>
-        <tbody id="tbody-disc"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-disc" style="display:none">No log entries yet.</div>
+    <div class="card row-card" id="list-disc" hidden></div>
+    <div class="empty" id="empty-disc" hidden>No changes yet.</div>
   </div>
-
-  <!-- ── Tab: Credit Card ──────────────────────────────────────────────── -->
-  <div id="tab-cc" style="display:none">
-    <div class="section-title">Transactions</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date</th><th>Card</th><th>Type</th><th class="right">Amount</th><th>Description</th>
-        </tr></thead>
-        <tbody id="tbody-cc"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-cc" style="display:none">No transactions yet.</div>
+  <div id="tab-cc" hidden>
+    <div class="card row-card" id="list-cc" hidden></div>
+    <div class="empty" id="empty-cc" hidden>No card transactions yet.</div>
   </div>
-
-  <!-- ── Tab: Budget ───────────────────────────────────────────────────── -->
-  <div id="tab-budget" style="display:none">
-    <div class="section-title">Budget Events</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date / Time</th><th>Category</th><th>Item</th>
-          <th class="right">Amount</th><th>Action</th>
-        </tr></thead>
-        <tbody id="tbody-budget"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-budget" style="display:none">No budget events yet.</div>
+  <div id="tab-budget" hidden>
+    <div class="card row-card" id="list-budget" hidden></div>
+    <div class="empty" id="empty-budget" hidden>Nothing ticked yet.</div>
   </div>
-
-  <!-- ── Tab: Debts ────────────────────────────────────────────────────── -->
-  <div id="tab-debts" style="display:none">
-    <div class="section-title">Debt Transactions</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date</th><th>Person</th><th>Type</th>
-          <th class="right">Amount</th><th>Description</th>
-        </tr></thead>
-        <tbody id="tbody-debts"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-debts" style="display:none">No debt transactions yet.</div>
+  <div id="tab-debts" hidden>
+    <div class="card row-card" id="list-debts" hidden></div>
+    <div class="empty" id="empty-debts" hidden>No debts recorded yet.</div>
   </div>
-
-  <!-- ── Tab: Donations ────────────────────────────────────────────────── -->
-  <div id="tab-donations" style="display:none">
-    <div class="section-title">Donations</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date</th><th class="right">Amount</th><th>Description</th>
-        </tr></thead>
-        <tbody id="tbody-donations"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-donations" style="display:none">No donations yet.</div>
+  <div id="tab-donations" hidden>
+    <div class="card row-card" id="list-donations" hidden></div>
+    <div class="empty" id="empty-donations" hidden>No donations yet.</div>
   </div>
-
-  <!-- ── Tab: Savings ──────────────────────────────────────────────────── -->
-  <div id="tab-savings" style="display:none">
-    <div class="section-title">Savings Snapshots</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date</th><th class="right">Balance</th><th class="right">Δ</th>
-        </tr></thead>
-        <tbody id="tbody-savings"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-savings" style="display:none">No savings records yet.</div>
+  <div id="tab-savings" hidden>
+    <div class="card row-card" id="list-savings" hidden></div>
+    <div class="empty" id="empty-savings" hidden>No savings records yet.</div>
   </div>
-
-  <!-- ── Tab: All Events ───────────────────────────────────────────────── -->
-  <div id="tab-events" style="display:none">
-    <div class="section-title">System Event Log</div>
-    <div class="table-wrap">
-      <table>
-        <thead><tr>
-          <th>Date / Time</th><th>Type</th><th>Entity</th>
-          <th>Action</th><th>Description</th><th class="right">Amount</th>
-        </tr></thead>
-        <tbody id="tbody-events"></tbody>
-      </table>
-    </div>
-    <div class="empty" id="empty-events" style="display:none">No events yet.</div>
+  <div id="tab-events" hidden>
+    <div class="card row-card" id="list-events" hidden></div>
+    <div class="empty" id="empty-events" hidden>Nothing yet.</div>
   </div>
 
 </div><!-- #logContent -->
@@ -136,8 +73,6 @@
 const tabData        = {};
 const TAB_NAMES      = ["disc", "cc", "budget", "debts", "donations", "savings", "events"];
 
-loadTab("disc");
-
 /* ── Tab switching ──────────────────────────────────────────────────────── */
 function loadTab(name) {
   // Update active tab button
@@ -146,7 +81,7 @@ function loadTab(name) {
   });
   // Show/hide content divs
   TAB_NAMES.forEach(n => {
-    document.getElementById("tab-" + n).style.display = (n === name) ? "block" : "none";
+    document.getElementById("tab-" + n).hidden = n !== name;
   });
   // Load data (use cache if already fetched)
   if (tabData[name]) {
@@ -171,166 +106,54 @@ async function fetchAndRender(name) {
   }
 }
 
-function renderTab(name) {
-  renderTabTable(name);
+/* ── One row per record: what, when, how much. Nothing scrolls sideways ──── */
+const when = (stamp) => `${shortDay(stamp)} ${String(stamp).slice(0, 4)}${stamp.length > 10 ? " " + stamp.slice(11, 16) : ""}`;
+const join = (...parts) => parts.filter(Boolean).join(" · ");
+const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtAmount(Math.abs(n));
+
+const ROWS = {
+  disc: (r) => {
+    const change = Math.round((r.balance_after - r.balance_before) * 100) / 100;
+    return { title: r.entity, sub: join(when(r.logged_at), r.description), amount: signed(change),
+             amountSub: `then ${fmtAmount(r.balance_after)}`, tone: change >= 0 ? "good" : "bad" };
+  },
+  cc: (r) => {
+    const spent = r.txn_type === "Debit";
+    return { title: r.description || (spent ? "Purchase" : "Payment or refund"), sub: join(when(r.txn_date), r.card_name),
+             amount: signed(spent ? -r.amount : r.amount), tone: spent ? "bad" : "good" };
+  },
+  budget: (r) => ({ title: r.item_description || r.category || "Item", sub: join(when(r.logged_at), r.category),
+                    amount: fmtAmount(r.amount), amountSub: r.action === "checked" ? "paid" : "unpaid again" }),
+  debts: (r) => ({ title: r.full_name || r.uid, sub: join(when(r.txn_date), r.description),
+                   amount: fmtAmount(r.amount), amountSub: r.txn_type === "Gave" ? "you gave" : "you got" }),
+  donations: (r) => ({ title: r.description || "Donation", sub: when(r.donation_date), amount: fmtAmount(r.amount) }),
+  savings: (r) => ({ title: fmtAmount(r.amount), sub: when(r.record_date), amount: signed(r.delta),
+                     tone: r.delta >= 0 ? "good" : "bad" }),
+  events: (r) => ({ title: join(r.entity_type, r.entity_name), sub: join(when(r.logged_at), r.action.replaceAll("_", " "), r.description),
+                    amount: r.amount != null ? fmtAmount(r.amount) : "" }),
+};
+const PAGE = 100;
+
+function renderTab(name, shown = PAGE) {
+  const rows = [...(tabData[name].rows || [])];
+  if (name === "savings") rows.reverse();   // the server sends oldest first
+  const list = document.getElementById("list-" + name);
+  document.getElementById("empty-" + name).hidden = rows.length > 0;
+  list.hidden = !rows.length;
+  list.innerHTML = rows.slice(0, shown).map(r => recordRow(ROWS[name](r))).join("") +
+    (rows.length > shown ? `<div class="row-pad"><button type="button" class="btn btn-secondary btn-full" data-more="${shown + PAGE}">Show more</button></div>` : "");
 }
 
-/* ── Generic Table Renderer ─────────────────────────────────────────────── */
-function renderTable(tbodyId, emptyId, rowData) {
-  const tbody = document.getElementById(tbodyId);
-  const empty = document.getElementById(emptyId);
-  if (!tbody || !empty) return;
-  
-  tbody.innerHTML = "";
-  if (!rowData || rowData.length === 0) {
-    empty.style.display = "block";
-    return;
-  }
-  empty.style.display = "none";
-  
-  rowData.forEach(r => {
-    const tr = document.createElement("tr");
-    r.cells.forEach(c => {
-      const td = document.createElement("td");
-      if (c.right) td.classList.add("right");
-      if (c.muted) td.classList.add("muted", "small");
-      if (c.color) td.style.color = c.color;
-      
-      if (c.pill) {
-        const span = document.createElement("span");
-        span.className = "pill " + (c.pillColor || "");
-        span.textContent = c.text;
-        td.appendChild(span);
-      } else {
-        td.textContent = c.text;
-      }
-      tr.appendChild(td);
-    });
-    tbody.appendChild(tr);
-  });
-}
+document.getElementById("logContent").addEventListener("click", (e) => {
+  const more = e.target.closest("[data-more]");
+  if (more) renderTab(more.closest("[id^=list-]").id.slice(5), Number(more.dataset.more));
+});
 
-/* ── Per-tab table renderers ────────────────────────────────────────────── */
-function renderTabTable(name) {
-  const data = tabData[name];
-  if (!data) return;
-  const month = null;
+document.getElementById("hideDrafts")?.addEventListener("click", async () => {
+  if (!await confirmAction("Hide this for good?\nDownload the file first if you want to keep your drafts.", { confirmText: "Hide" })) return;
+  if (await call("/api/export/drafts/hide", "POST")) document.getElementById("oldDrafts").hidden = true;
+});
 
-  if (name === "disc") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.logged_at.startsWith(month));
-    const cells = rows.map(r => {
-      const delta = parseFloat(r.balance_after) - parseFloat(r.balance_before);
-      return { cells: [
-        { text: r.logged_at.slice(0, 16) },
-        { text: r.entity },
-        { text: r.description || "—", muted: true },
-        { text: egp(r.balance_before), right: true },
-        { text: egp(r.balance_after),  right: true },
-        { text: (delta >= 0 ? "+" : "") + egp(delta), right: true,
-          color: delta >= 0 ? "var(--green)" : "var(--red)" }
-      ]};
-    });
-    renderTable("tbody-disc", "empty-disc", cells);
-  }
-
-  else if (name === "cc") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.txn_date.startsWith(month));
-    const cells = rows.map(r => ({
-      cells: [
-        { text: r.txn_date },
-        { text: r.card_name },
-        { text: r.txn_type, pill: true,
-          pillColor: r.txn_type === "Credit" ? "pill-green" : "pill-red" },
-        { text: egp(r.amount), right: true },
-        { text: r.description || "—", muted: true }
-      ]
-    }));
-    renderTable("tbody-cc", "empty-cc", cells);
-  }
-
-  else if (name === "budget") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.logged_at.startsWith(month));
-    const cells = rows.map(r => ({
-      cells: [
-        { text: r.logged_at.slice(0, 16) },
-        { text: r.category || "—" },
-        { text: r.item_description || "—" },
-        { text: egp(r.amount), right: true },
-        { text: r.action, pill: true,
-          pillColor: r.action === "checked" ? "pill-green" : "pill-yellow" }
-      ]
-    }));
-    renderTable("tbody-budget", "empty-budget", cells);
-  }
-
-  else if (name === "debts") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.txn_date.startsWith(month));
-    const cells = rows.map(r => ({
-      cells: [
-        { text: r.txn_date },
-        { text: r.full_name || r.uid || "—" },
-        { text: r.txn_type, pill: true,
-          pillColor: r.txn_type === "Gave" ? "pill-red" : "pill-green" },
-        { text: egp(r.amount), right: true },
-        { text: r.description || "—", muted: true }
-      ]
-    }));
-    renderTable("tbody-debts", "empty-debts", cells);
-  }
-
-  else if (name === "donations") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.donation_date.startsWith(month));
-    const cells = rows.map(r => ({
-      cells: [
-        { text: r.donation_date },
-        { text: egp(r.amount), right: true },
-        { text: r.description || "—", muted: true }
-      ]
-    }));
-    renderTable("tbody-donations", "empty-donations", cells);
-  }
-
-  else if (name === "events") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.logged_at.startsWith(month));
-    const TYPE_COLORS = {
-      CreditCard: "pill-blue", Installment: "pill-yellow", Asset: "pill-blue",
-      Savings: "pill-green", Budget: "pill-yellow", Debt: "pill-red",
-      Donation: "pill-purple", BucketList: "pill-blue", Person: "pill-blue",
-      Payroll: "pill-green", Account: "pill-blue"
-    };
-    const cells = rows.map(r => ({
-      cells: [
-        { text: r.logged_at.slice(0, 16) },
-        { text: r.entity_type, pill: true, pillColor: TYPE_COLORS[r.entity_type] || "" },
-        { text: r.entity_name || "—" },
-        { text: r.action },
-        { text: r.description || "—", muted: true },
-        { text: r.amount != null ? egp(r.amount) : "—", right: true }
-      ]
-    }));
-    renderTable("tbody-events", "empty-events", cells);
-  }
-
-  else if (name === "savings") {
-    let rows = data.rows || [];
-    if (month) rows = rows.filter(r => r.record_date.slice(0, 7) === month);
-    const cells = rows.map(r => {
-      const delta = parseFloat(r.delta ?? 0);
-      return { cells: [
-        { text: r.record_date },
-        { text: egp(r.amount), right: true },
-        { text: (delta >= 0 ? "+" : "") + egp(delta), right: true,
-          color: delta >= 0 ? "var(--green)" : "var(--red)" }
-      ]};
-    });
-    renderTable("tbody-savings", "empty-savings", cells);
-  }
-}
+loadTab("disc");
 </script>
 {% endblock %}

@@ -3,10 +3,18 @@
 {% block page_title %}Marriage Planner{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" id="addItemBtn" type="button">+ Add item</button>
+  {% if marriage_plan %}<button class="btn btn-primary btn-sm" id="addItemBtn" type="button">+ Add item</button>{% else %}<span></span>{% endif %}
 {% endblock %}
 
 {% block content %}
+{% if not marriage_plan %}
+<div class="card">
+  <h2 style="font-size:18px;font-weight:800;margin-bottom:6px">Planning a marriage?</h2>
+  <p class="muted" style="margin-bottom:14px">Turn on a planner with a ready checklist for the home, a month by month schedule and
+    the help you expect from family. It's separate from your daily money, and you can hide it any time.</p>
+  <button class="btn btn-primary btn-full" type="button" data-marriage-plan="on">Turn on the marriage plan</button>
+</div>
+{% else %}
 <div id="marriageRoot">
   <div class="tab-bar" id="marriageTabs">
     <button class="tab-btn active" data-tab="planner" type="button">Planner</button>
@@ -79,7 +87,7 @@
 
 <div class="modal-overlay" id="itemModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('itemModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('itemModal')">✕</button>
     <div class="modal-title" id="itemModalTitle">Add item</div>
     <input type="hidden" id="itemId">
     <div class="form-group">
@@ -118,7 +126,7 @@
 
 <div class="modal-overlay" id="buyModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('buyModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('buyModal')">✕</button>
     <div class="modal-title" id="buyModalTitle">Mark as bought</div>
     <input type="hidden" id="buyId">
     <div class="form-group">
@@ -131,7 +139,7 @@
 
 <div class="modal-overlay" id="giftModal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('giftModal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('giftModal')">✕</button>
     <div class="modal-title" id="giftModalTitle">Add contribution</div>
     <input type="hidden" id="giftId">
     <div class="form-group">
@@ -151,9 +159,20 @@
     <button class="btn btn-primary btn-full" id="saveGiftBtn" type="button">Save</button>
   </div>
 </div>
+<button class="link-btn" type="button" data-marriage-plan="off">Hide the marriage plan</button>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
+<script>
+// The planner's switch, for this database. Hiding it deletes nothing.
+document.querySelector("[data-marriage-plan]").addEventListener("click", async (e) => {
+  const enabled = e.currentTarget.dataset.marriagePlan === "on";
+  if (!enabled && !await confirmAction("Hide the marriage plan?\nEverything in it is kept. You can turn it back on from More.", { confirmText: "Hide" })) return;
+  if (await call("/api/marriage/plan", "POST", { enabled })) location.href = enabled ? "/marriage" : "/dashboard";
+});
+</script>
+{% if marriage_plan %}
 <script>
 const marriage = { plan: null, filter: "all", openGroups: new Set() };
 
@@ -544,4 +563,5 @@ document.getElementById("saveGiftBtn").addEventListener("click", saveGift);
 
 loadMarriage();
 </script>
+{% endif %}
 {% endblock %}
