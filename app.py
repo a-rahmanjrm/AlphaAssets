@@ -252,19 +252,23 @@ AUTOBILL_SETTING = "cc_autobill_ran_on"
 AUTOBILL_VERSION = "4"   # bump to rerun billing today after a logic change
 
 
-def _auto_bill_cards() -> None:
+def _auto_bill_cards(log_disc: bool = True) -> None:
     """Bill CC installment months whose statement day has arrived, like the bank.
 
     Runs on the first request of each day per workspace (and again after anything
     that changes the result clears the marker); missed statement days are caught up.
+    What the date alone changed since the last visit (a statement day, a new month's
+    installments, a pay day) is logged from the last logged figure, so the log stays
+    one unbroken line. *log_disc* False: the caller logs the whole change itself.
     """
     today_str = f"{date.today().isoformat()}|{AUTOBILL_VERSION}"
     if db.get_setting(AUTOBILL_SETTING, "") == today_str:
         return
     with _money_change():
-        if db.get_setting(AUTOBILL_SETTING, "") == today_str:
+        ran_on = db.get_setting(AUTOBILL_SETTING, "")
+        if ran_on == today_str:
             return
-        old_disc = db.get_discretionary_balance()["discretionary"]
+        old_disc = disc_now()
         undone = db.undo_early_cc_bills()
         billed = db.bill_due_cc_installments()
         db.set_setting(AUTOBILL_SETTING, today_str)
@@ -272,20 +276,24 @@ def _auto_bill_cards() -> None:
             db.log_event("Installment", "unbilled_early_month", entity_name=month["product"],
                          description=f"{month['period']} (marked billed before its statement day)",
                          amount=month["amount"])
-        if undone:
-            db.log_disc_event("Installment Early Bill Undone", old_disc,
-                              db.get_discretionary_balance()["discretionary"],
-                              f"{len(undone)} CC installment month(s) back on hold")
-            old_disc = db.get_discretionary_balance()["discretionary"]
-        if billed:
-            for month in billed:
-                db.log_event("Installment", "auto_billed_month", entity_name=month["product"],
-                             description=month["period"], amount=month["amount"])
-            new_disc = db.get_discretionary_balance()["discretionary"]
-            db.log_disc_event("Installment Auto-Billed", old_disc, new_disc,
-                              f"{len(billed)} CC installment month(s) billed")
+        for month in billed:
+            db.log_event("Installment", "auto_billed_month", entity_name=month["product"],
+                         description=month["period"], amount=month["amount"])
+        if not log_disc:
+            _save_card_hold_state()
+            return
+        last = db.get_disc_log(1)
+        flips, cards = _card_hold_flips()
+        notes = [f"{len(undone)} CC installment month(s) back on hold"] if undone else []
+        notes += [f"{len(billed)} CC installment month(s) billed"] if billed else []
+        if ran_on and ran_on[:7] < today_str[:7]:
+            notes.append("a new month: its installments and loan payments count now")
+        db.log_disc_event("Installment Auto-Billed" if billed else "Installment Early Bill Undone" if undone
+                          else "New month" if notes else "Catching up",
+                          last[0]["balance_after"] if last else old_disc, disc_now() - sum(e for _, e in flips),
+                          ", ".join(notes) or "Changed since the last visit: a date passed, or a change made outside this app")
         # A statement day starts a hold and a pay day ends it: log the DISC change.
-        _sync_card_hold_log()
+        _log_card_hold(flips, cards)
 
 
 @contextmanager
@@ -335,17 +343,27 @@ def _save_card_hold_state(cards: list[dict] | None = None) -> None:
 def _sync_card_hold_log() -> None:
     """Log the DISC change when a card's next-bill installments start or stop
     waiting for payday, then save the new state."""
+    _log_card_hold(*_card_hold_flips())
+
+
+def _card_hold_flips() -> tuple[list[tuple[dict, float]], list[dict]]:
+    """The cards whose hold differs from the saved state, each with its DISC effect
+    (held → DISC goes up, counted → it goes down), and every card."""
     try:
         saved = json.loads(db.get_setting(CARD_HOLD_SETTING, "") or "{}")
     except ValueError:
         saved = {}
     cards = card_summaries()
-    flips = []   # (card, DISC effect): held → DISC goes up, counted → it goes down
+    flips = []
     for card in cards:
         was_held = bool(saved.get(str(card["id"]), False))
         amount = card["statement_installments_total"]
         if was_held != card["installments_held"] and amount > 0:
             flips.append((card, amount if card["installments_held"] else -amount))
+    return flips, cards
+
+
+def _log_card_hold(flips: list[tuple[dict, float]], cards: list[dict]) -> None:
     if flips:
         running = db.get_discretionary_balance()["discretionary"] - sum(e for _, e in flips)
         for card, effect in flips:
@@ -360,10 +378,11 @@ def _sync_card_hold_log() -> None:
     _save_card_hold_state(cards)
 
 
-def _rerun_auto_billing() -> None:
-    """Something changed what is due: bill again now instead of waiting for tomorrow."""
+def _rerun_auto_billing(log_disc: bool = True) -> None:
+    """Something changed what is due: bill again now instead of waiting for tomorrow.
+    *log_disc* False: in the middle of an action that logs its whole change itself."""
     db.set_setting(AUTOBILL_SETTING, "")
-    _auto_bill_cards()
+    _auto_bill_cards(log_disc)
 
 
 @app.context_processor
@@ -1319,7 +1338,7 @@ def _undo_card_txn(card: dict, txn: dict, note: str = "") -> None:
             db.set_account_balance(bank, db.get_account_balance(bank) + payment["amount"])
     _reverse_card_txn(card, txn)
     if payment:
-        _rerun_auto_billing()   # a month paid early whose statement day has passed bills again
+        _rerun_auto_billing(log_disc=False)   # a month paid early whose statement day has passed bills again
     new_disc = db.get_discretionary_balance()["discretionary"]
     note = note or f"Reversed txn #{row_id}: {txn.get('description', '')}"
     db.log_disc_event("CC Undo", old_disc, new_disc, note)
@@ -1541,7 +1560,7 @@ def _accounts_update(account_id):
     db.update_account(account, **fields)
     bank_terms.save(db, account_id, bank_columns)
     if account["kind"] == "card":
-        _rerun_auto_billing()   # a new statement day can bring a billing forward
+        _rerun_auto_billing(log_disc=False)   # a new statement day can bring a billing forward
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event(fields["name"], old_disc, new_disc, "Account updated")
     db.log_event("Account", "updated", entity_name=fields["name"])
@@ -4101,7 +4120,7 @@ def api_installments_add():
         card_id=card_id,
     )
     if is_cc:
-        _rerun_auto_billing()   # a purchase before a past statement day is already billed
+        _rerun_auto_billing(log_disc=False)   # a purchase before a past statement day is already billed
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("Installment Add", old_disc, new_disc,
                       f"{product} EGP {total_amount:,.2f} / {months}mo")
