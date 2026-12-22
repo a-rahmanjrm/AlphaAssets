@@ -1,129 +1,233 @@
 {% extends "base.html" %}
-{% block title %}Bucket List — AlphaAssets{% endblock %}
-{% block page_title %}Bucket List{% endblock %}
+{% block title %}Goals — AlphaAssets{% endblock %}
+{% block page_title %}Goals{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=1">{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" onclick="openModal('addBLModal')">+ Add</button>
-  <a href="/api/export/bucketlist" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" style="margin-left: 8px;">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <span class="gl-top">
+    <a href="/api/export/bucketlist" class="btn btn-secondary btn-sm export-btn" download title="Download goals as CSV" aria-label="Download goals as CSV">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;vertical-align:text-bottom"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </a>
+    <button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>
+  </span>
 {% endblock %}
 
 {% block content %}
-
-<div class="metric-grid" style="grid-template-columns:1fr 1fr 1fr">
-  <div class="card" style="grid-column:span 1"><div class="card-title">Total Items</div><div class="card-value" id="blTotal">—</div></div>
-  <div class="card"><div class="card-title">Acquired</div><div class="card-value green" id="blAcq">—</div></div>
-  <div class="card"><div class="card-title">Remaining</div><div class="card-value yellow" id="blRem">—</div></div>
-</div>
-
-<div class="tab-bar">
-  <button class="tab-btn active" data-filter="all">All</button>
-  <button class="tab-btn" data-filter="pending">Pending</button>
-  <button class="tab-btn" data-filter="acquired">Acquired</button>
-</div>
-
-<div id="blList" class="card" style="padding:8px 12px"></div>
-<div class="empty" id="blEmpty" style="display:none">Nothing on the bucket list yet.</div>
-
-<!-- Add Modal -->
-<div class="modal-overlay" id="addBLModal">
-  <div class="modal">
-    <button class="modal-close" onclick="closeModal('addBLModal')">✕</button>
-    <div class="modal-title">Add Bucket List Item</div>
-    <div class="form-group">
-      <label>Item Name</label>
-      <input type="text" id="blName" placeholder="e.g. Visit Japan">
-    </div>
-    <div class="form-group">
-      <label>Estimated Cost (EGP)</label>
-      <input type="number" id="blCost" placeholder="0.00" step="0.01" min="0" value="0">
-    </div>
-    <button class="btn btn-primary btn-full" id="submitBL">Add Item</button>
+<div class="card">
+  <div class="ps-table" style="margin:0">
+    <div class="ps-line"><span>Your savings <small>Kept up to date on <a href="/life">{{ "Life" if life_plan else "Savings" }}</a></small></span><span id="gSavings">—</span></div>
+    <div class="ps-line"><span>Set aside for goals</span><span id="gAside">—</span></div>
+    <div class="ps-line ps-total"><span>Not set aside yet</span><span id="gFree">—</span></div>
   </div>
+  <p class="small muted" style="margin:10px 0 0">Setting money aside is a label on your savings. It moves nothing and never changes Free to spend.</p>
 </div>
+<div class="card card-warning" id="gShort" hidden></div>
 
+<div id="emergency"></div>
+
+<div class="tab-bar" id="typeTabs">
+  <button class="tab-btn active" data-type="">All</button>
+  <button class="tab-btn" data-type="goal">Goals</button>
+  <button class="tab-btn" data-type="treat">Treats</button>
+  <button class="tab-btn" data-type="needed">Needed</button>
+  <button class="tab-btn" data-type="emergency">Emergency</button>
+  <button class="tab-btn" data-type="done">Done</button>
+</div>
+<div id="goals"></div>
+<div class="empty" id="goalsEmpty" hidden></div>
+
+<!-- Add / edit -->
+<div class="modal-overlay" id="goalSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('goalSheet')">✕</button>
+  <div class="modal-title" id="goalTitle">Add a goal</div>
+  <div class="form-group"><label for="fName">Name</label><input type="text" id="fName" maxlength="80" placeholder="e.g. Weekend in Dahab"></div>
+  <div class="row-2">
+    <div class="form-group"><label for="fType">Type</label>
+      <select id="fType"><option value="goal">Goal</option><option value="treat">Treat</option><option value="needed">Needed purchase</option><option value="emergency">Emergency fund</option></select></div>
+    <div class="form-group"><label for="fPriority">Priority</label>
+      <select id="fPriority"><option value="1">High</option><option value="2">Normal</option><option value="3">Low</option></select></div>
+  </div>
+  <div class="row-2">
+    <div class="form-group"><label for="fTarget">Cost (EGP)</label><input type="number" id="fTarget" step="0.01" min="0" placeholder="0.00"></div>
+    <div class="form-group"><label for="fDate">Planned for</label><input type="date" id="fDate"></div>
+  </div>
+  <div class="form-group"><label for="fNote">Note</label><input type="text" id="fNote" maxlength="500"></div>
+  <button class="btn btn-primary btn-full" id="saveGoal">Save</button>
+</div></div>
+
+<!-- Bought -->
+<div class="modal-overlay" id="buySheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('buySheet')">✕</button>
+  <div class="modal-title sp-clip" id="buyTitle"></div>
+  <div class="row-2">
+    <div class="form-group"><label for="bAmount">What it cost (EGP)</label><input type="number" id="bAmount" step="0.01" min="0"></div>
+    <div class="form-group"><label for="bDay">Day</label><input type="date" id="bDay"></div>
+  </div>
+  <div class="form-group"><label for="bFrom">Paid from</label><select id="bFrom"></select></div>
+  <label class="sp-check" id="bTakeBox" hidden><input type="checkbox" id="bTake" checked><span id="bTakeText"></span></label>
+  <p class="sp-help" id="bHelp"></p>
+  <div class="form-group"><label for="bCat">Category</label><select id="bCat"></select></div>
+  <button class="btn btn-primary btn-full" id="saveBuy">Save</button>
+</div></div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-let blItems = [];
-let blFilter = "all";
+const $ = (id) => document.getElementById(id);
+const STATES = { ready: ["green", "Ready"], on_track: ["green", "On track"], behind: ["yellow", "Behind"] };
+let data = null, type = "", editing = null, buying = null;
+const dateText = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-async function loadBL() {
-  blItems = await api("/api/bucketlist");
-  const total = blItems.length;
-  const acq   = blItems.filter(i => i.is_acquired).length;
-  document.getElementById("blTotal").textContent = total;
-  document.getElementById("blAcq").textContent   = acq;
-  document.getElementById("blRem").textContent   = total - acq;
-  renderBL();
+async function load() {
+  data = await call("/api/goals") || data;
+  if (data) render();
 }
 
-function renderBL() {
-  const list  = document.getElementById("blList");
-  const empty = document.getElementById("blEmpty");
-  const filtered = blFilter === "all" ? blItems
-    : blFilter === "acquired" ? blItems.filter(i => i.is_acquired)
-    : blItems.filter(i => !i.is_acquired);
-
-  if (!filtered.length) { list.innerHTML = ""; empty.style.display = "block"; return; }
-  empty.style.display = "none";
-
-  list.innerHTML = filtered.map(item => `
-    <div class="list-item">
-      <label class="toggle">
-        <input type="checkbox" ${item.is_acquired ? "checked" : ""} data-id="${item.id}">
-        <div class="toggle-track"></div>
-        <div class="toggle-thumb"></div>
-      </label>
-      <div class="list-item-body">
-        <div class="list-item-title" style="${item.is_acquired ? 'text-decoration:line-through;color:var(--muted)' : ''}">${item.item_name}</div>
-        <div class="list-item-sub">${item.cost > 0 ? egp(item.cost) : "No estimate"}</div>
-      </div>
-      <button class="btn btn-danger btn-sm" data-del="${item.id}" style="padding:4px 8px">✕</button>
-    </div>
-  `).join("");
+function advice(g) {
+  if (g.state === "ready") return g.type === "emergency" ? "Fully covered. Well done." : "The money is there. Enjoy it when the day comes.";
+  if (!g.target) return "Add a cost to see what to set aside.";
+  if (!g.planned_date) return `${egp(g.left)} to go. Add a date to get a monthly amount.`;
+  if (g.planned_date <= data.today) return `The date has passed with ${egp(g.left)} to go. Pick a new date when it suits you.`;
+  return `${egp(g.monthly)} a month gets you there${g.months_left > 1 ? ` in ${g.months_left} months` : ""}.`;
 }
 
-document.querySelector(".tab-bar").addEventListener("click", (e) => {
-  const btn = e.target.closest(".tab-btn");
+function goalHtml(g) {
+  const sub = [g.type_label, g.planned_date && !g.done ? dateText(g.planned_date) : "", g.priority === 1 && !g.done ? "High priority" : ""];
+  if (g.done) return `<div class="card gl-card" data-goal="${g.id}">
+    <div class="gl-head"><div><div class="gl-name" dir="auto">${esc(g.name)}</div>
+      <div class="gl-sub">${esc(g.bought ? `${g.type_label} · bought ${dateText(g.bought.day)} for ${egp(g.bought.amount)}` : `${g.type_label}${g.target ? ` · ${egp(g.target)}` : ""}`)}</div></div>
+      <span class="pill pill-green">Done</span></div>
+    <div class="sp-actions"><button class="btn btn-secondary btn-sm" data-act="unbuy">Not done yet</button>
+      <button class="btn btn-danger btn-sm" data-act="delete">Delete</button></div></div>`;
+  const [colour, word] = STATES[g.state] || ["", ""];
+  const pct = g.target > 0 ? Math.min(g.saved / g.target * 100, 100) : 0;
+  return `<div class="card gl-card" data-goal="${g.id}">
+    <div class="gl-head"><div><div class="gl-name" dir="auto">${esc(g.name)}</div><div class="gl-sub">${esc(sub.filter(Boolean).join(" · "))}</div></div>
+      ${word ? `<span class="pill pill-${colour}">${word}</span>` : ""}</div>
+    ${g.target > 0 ? `<div class="progress-wrap" role="progressbar" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="Set aside"><div class="progress-bar${pct >= 100 ? " complete" : ""}" style="width:${pct}%"></div></div>` : ""}
+    <div class="gl-line"><span>${egp(g.saved)} set aside</span><span class="muted">${g.target > 0 ? `of ${egp(g.target)}` : ""}</span></div>
+    <p class="gl-advice">${esc(advice(g))}</p>
+    ${g.note ? `<p class="gl-note" dir="auto">${esc(g.note)}</p>` : ""}
+    <div class="sp-actions"><button class="btn btn-primary btn-sm" data-act="aside">Set aside</button>
+      ${g.type === "emergency" ? "" : `<button class="btn btn-secondary btn-sm" data-act="buy">Bought it</button>`}
+      <button class="btn btn-secondary btn-sm" data-act="edit">Edit</button>
+      <button class="btn btn-secondary btn-sm" data-act="delete">Delete</button></div></div>`;
+}
+
+function render() {
+  $("gSavings").textContent = egp(data.savings);
+  $("gAside").textContent = egp(data.set_aside);
+  $("gFree").textContent = egp(Math.max(data.free, 0));
+  $("gShort").hidden = data.free >= 0;
+  $("gShort").textContent = `Your savings are ${egp(-data.free)} less than what you set aside. Lower one of the goals, or update your savings.`;
+  const has = data.goals.some(g => g.type === "emergency" && !g.done), e = data.emergency;
+  $("emergency").innerHTML = has && !e.enough ? "" : `<div class="planner-note"><strong>Emergency fund</strong>${e.enough
+    ? `<span>Your needs cost about ${egp(e.monthly_needs)} a month (last ${e.months} full months). Three months of that is ${egp(e.amount)}.</span>
+       ${e.monthly_unsorted > 0 ? `<span>Another ${egp(e.monthly_unsorted)} a month isn't sorted, so it may be low. <a href="/spending">Sort it</a></span>` : ""}
+       ${has ? "" : `<button class="btn btn-secondary btn-sm" id="startEmergency" style="align-self:flex-start;margin-top:8px">Start it</button>`}`
+    : `<span>${e.reason === "months" ? "Not enough data yet to suggest an amount. It needs two full months of spending." : "Not enough of your spending is sorted into needs to suggest an amount."} <a href="/spending">See spending</a></span>`}</div>`;
+  const shown = data.goals.filter(g => type === "done" ? g.done : !g.done && (!type || g.type === type));
+  const done = !type ? data.goals.filter(g => g.done) : [];
+  $("goals").innerHTML = shown.map(goalHtml).join("") + (done.length
+    ? `<details class="sp-more"><summary>Done (${done.length})</summary>${done.map(goalHtml).join("")}</details>` : "");
+  $("goalsEmpty").hidden = shown.length > 0 || done.length > 0;
+  $("goalsEmpty").textContent = data.goals.length ? "Nothing here." : "No goals yet. Add something to look forward to, or something you need.";
+}
+
+$("typeTabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-type]");
+  if (!btn || !data) return;
+  document.querySelectorAll("#typeTabs .tab-btn").forEach(b => b.classList.toggle("active", b === btn));
+  type = btn.dataset.type;
+  render();
+});
+
+function openGoal(g, preset = {}) {
+  editing = g;
+  const v = g || { name: "", type: ["", "done"].includes(type) ? "goal" : type, priority: 2, target: "", planned_date: "", note: "", ...preset };
+  $("goalTitle").textContent = g ? "Edit" : "Add a goal";
+  $("fName").value = v.name; $("fType").value = v.type; $("fPriority").value = v.priority;
+  $("fTarget").value = v.target || ""; $("fDate").value = v.planned_date; $("fNote").value = v.note;
+  openModal("goalSheet");
+}
+$("openAdd").onclick = () => openGoal(null);
+$("emergency").addEventListener("click", (e) => {
+  if (e.target.id === "startEmergency") openGoal(null, { name: "Emergency fund", type: "emergency", priority: 1, target: data.emergency.amount });
+});
+$("saveGoal").onclick = async () => {
+  const body = { name: $("fName").value.trim(), type: $("fType").value, priority: Number($("fPriority").value),
+                 target: parseFloat($("fTarget").value) || 0, planned_date: $("fDate").value, note: $("fNote").value.trim() };
+  if (!body.name) { toast("Enter a name", true); return; }
+  if (await call(editing ? `/api/goals/${editing.id}` : "/api/goals", editing ? "PUT" : "POST", body)) {
+    closeModal("goalSheet"); toast("Saved"); load();
+  }
+};
+
+$("goals").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-  btn.classList.add("active");
-  blFilter = btn.dataset.filter;
-  renderBL();
+  const g = data.goals.find(x => x.id === Number(btn.closest("[data-goal]").dataset.goal)), act = btn.dataset.act;
+  if (act === "edit") openGoal(g);
+  if (act === "buy") openBuy(g);
+  if (act === "delete") {
+    if (!await confirmAction(`Delete ${g.name}?\n${g.bought ? "What you spent on it stays in Spending." : g.saved > 0 ? "The money set aside stays in your savings." : ""}`,
+                             { confirmText: "Delete", danger: true })) return;
+    if (await call(`/api/goals/${g.id}`, "DELETE")) { toast("Deleted"); load(); }
+  }
+  if (act === "unbuy") {
+    if (!await confirmAction(`Put ${g.name} back on the list?\n${g.bought ? "Its spending entry and any balance change are undone." : ""}`, { confirmText: "Put it back" })) return;
+    const res = await call(`/api/goals/${g.id}/unbuy`, "POST");
+    if (res) { toast(res.note || "Back on the list"); load(); }
+  }
+  if (act === "aside") {
+    const room = Math.max(Math.round((data.free + g.saved) * 100) / 100, 0);
+    if (!room && !g.saved) { toast(data.savings > 0 ? "All your savings are already set aside" : "Add your savings balance first", true); return; }
+    const next = Math.min(room, Math.round((g.saved + (g.monthly || 0)) * 100) / 100);
+    const chips = g.target > 0 && g.target <= room ? [{ label: `All of it ${fmtAmount(g.target)}`, value: g.target }] : [];
+    if (g.monthly && next > g.saved && next !== g.target) chips.unshift({ label: `Add this month ${fmtAmount(next)}`, value: next });
+    const amount = await askAmount({
+      title: "Set aside", subtitle: `${g.name} · up to ${fmtAmount(room)}`, value: g.saved, min: 0, max: Math.max(room, g.saved), chips,
+      maxMsg: `Your savings have ${fmtAmount(room)} for this`,
+      hint: (v) => ({ text: g.target > v ? `${egp(g.target - v)} to go` : "Covers it", tone: g.target > v ? "" : "good" }), confirmText: "Save" });
+    if (amount !== null && await call(`/api/goals/${g.id}/set-aside`, "POST", { amount })) { toast("Saved"); load(); }
+  }
 });
 
-document.getElementById("blList").addEventListener("change", async (e) => {
-  const cb = e.target.closest("[data-id]");
-  if (!cb) return;
-  await api(`/api/bucketlist/${cb.dataset.id}/toggle`, "POST");
-  loadBL();
-});
-
-document.getElementById("blList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-del]");
-  if (!btn) return;
-  if (!await confirmAction("Delete this item?", { confirmText: "Delete", danger: true })) return;
-  await api(`/api/bucketlist/${btn.dataset.del}`, "DELETE");
-  toast("Deleted"); loadBL();
-});
-
-document.getElementById("submitBL").addEventListener("click", async () => {
-  const name = document.getElementById("blName").value.trim();
-  if (!name) { toast("Enter item name", true); return; }
-  await api("/api/bucketlist", "POST", {
-    item_name: name,
-    cost: parseFloat(document.getElementById("blCost").value) || 0
-  });
-  toast("Item added");
-  document.getElementById("blName").value = "";
-  document.getElementById("blCost").value = "0";
-  closeModal("addBLModal");
-  loadBL();
-});
-
-loadBL();
+/* ── bought ── */
+function openBuy(g) {
+  buying = g;
+  $("buyTitle").textContent = `Bought: ${g.name}`;
+  $("bAmount").value = g.target || "";
+  $("bDay").value = $("bDay").max = data.today;
+  $("bFrom").innerHTML = (data.savings > 0 ? `<option value="savings">Savings (${egp(data.savings)})</option>` : "")
+    + data.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("")
+    + `<option value="card">Credit card</option><option value="cash">Cash</option>`;
+  $("bCat").innerHTML = `<option value="">Work it out</option>` + data.categories.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+  paidFrom();
+  openModal("buySheet");
+}
+function paidFrom() {
+  const from = $("bFrom").value, bank = data.banks.find(b => String(b.id) === from);
+  $("bTakeBox").hidden = !bank;
+  $("bTake").checked = !!bank;
+  if (bank) $("bTakeText").textContent = `Take it off the ${bank.name} balance (${egp(bank.balance)} now)`;
+  $("bHelp").textContent = bank ? "Untick it if the balance already shows this."
+    : from === "savings" ? "Your savings go down by what it cost."
+    : from === "card" ? "The card's own charge is matched to this, so it counts once. Your card balance isn't changed here."
+    : "Recount your cash on the dashboard so your balance stays right.";
+}
+$("bFrom").onchange = paidFrom;
+$("saveBuy").onclick = async () => {
+  const from = $("bFrom").value, bank = data.banks.find(b => String(b.id) === from), amount = parseFloat($("bAmount").value);
+  if (!(amount > 0)) { toast("Enter what it cost", true); return; }
+  const res = await call(`/api/goals/${buying.id}/buy`, "POST", {
+    amount, day: $("bDay").value, paid_from: bank ? "bank" : from, account_id: bank ? bank.id : null,
+    take_off: !!bank && $("bTake").checked, category: $("bCat").value });
+  if (!res) return;
+  closeModal("buySheet");
+  toast(res.recount_cash ? "Enjoy it! Recount your cash when you can" : "Enjoy it!");
+  load();
+};
+load();
 </script>
 {% endblock %}

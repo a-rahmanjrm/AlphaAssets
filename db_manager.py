@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import features
+from features import spending as ledger
 from marriage_template import MARRIAGE_TEMPLATE
 
 # Balance keys of the original accounts. The desktop app reads and writes these
@@ -136,6 +137,7 @@ class DatabaseManager:
         self._initialize_schema()
         features.migrate_all(self._get_connection())
         self._get_connection().commit()
+        ledger.prepare(self)   # fills the spending ledger the first time
 
     # ------------------------------------------------------------------
     # Connection helpers
@@ -1109,6 +1111,7 @@ class DatabaseManager:
 
     def delete_transaction(self, row_id: int) -> None:
         self._execute("DELETE FROM transactions WHERE id = ?", (row_id,))
+        ledger.card_txn_removed(self, row_id)
 
     # ==================================================================
     # BUDGET ITEMS
@@ -1163,6 +1166,7 @@ class DatabaseManager:
                 row_id,
             ),
         )
+        ledger.sync_budget(self, row_id, edited=any(v is not None for v in (category, description, amount)))
 
     # ==================================================================
     # NEXT MONTH PLAN
@@ -1232,6 +1236,7 @@ class DatabaseManager:
             "UPDATE budget_items SET is_checked = ? WHERE id = ?",
             (int(checked), row_id),
         )
+        ledger.sync_budget(self, row_id)
 
     def toggle_budget_item_checked(self, row_id: int) -> None:
         """Flip the is_checked flag for the given budget item."""
@@ -1239,6 +1244,7 @@ class DatabaseManager:
             "UPDATE budget_items SET is_checked = ((is_checked + 1) % 2) WHERE id = ?",
             (row_id,),
         )
+        ledger.sync_budget(self, row_id)
 
     def log_budget_event(
         self,
@@ -1490,10 +1496,12 @@ class DatabaseManager:
           'Got'   — I received money from them   (I owe THEM → negative balance)
         """
         txn_date = txn_date or str(date.today())
-        return self._execute(
+        row_id = self._execute(
             "INSERT INTO debt_transactions (uid, txn_type, amount, txn_date, description) VALUES (?, ?, ?, ?, ?)",
             (uid.upper().strip(), txn_type, amount, txn_date, description or ""),
         )
+        ledger.sync_transfers(self, amount, txn_date)
+        return row_id
 
     def get_all_debt_transactions(self) -> list[sqlite3.Row]:
         return self._execute(
@@ -1515,7 +1523,10 @@ class DatabaseManager:
         )
 
     def delete_debt_transaction(self, row_id: int) -> None:
+        row = self._execute("SELECT * FROM debt_transactions WHERE id = ?", (row_id,), fetch="one")
         self._execute("DELETE FROM debt_transactions WHERE id = ?", (row_id,))
+        if row:
+            ledger.sync_transfers(self, row["amount"], row["txn_date"])
 
     def get_person_balance(self, uid: str) -> float:
         """
@@ -1927,6 +1938,7 @@ class DatabaseManager:
             " VALUES (?, ?, ?, ?, ?)",
             (txn_id, card["id"], bank_id, amount, paid_on),
         )
+        ledger.sync_transfers(self, amount, paid_on)
         left = round(amount, 2)
         covered, blocked = [], set()
 
@@ -1983,7 +1995,10 @@ class DatabaseManager:
                 if inst and inst["last_paid_month"] == c["paid_through"]:
                     self.unpay_installment_month(c["installment_id"])
         self._execute("DELETE FROM statement_payment_covers WHERE txn_id = ?", (txn_id,))
+        payment = self.get_statement_payment(txn_id)
         self._execute("DELETE FROM statement_payments WHERE txn_id = ?", (txn_id,))
+        if payment:
+            ledger.sync_transfers(self, payment["amount"], payment["paid_on"])
 
     def get_last_statement_payment_date(self, inst_id: int) -> str:
         """Date of the statement payment that last covered *inst_id*, or ''."""
@@ -2476,6 +2491,7 @@ class DatabaseManager:
         if sets:
             self._execute(f"UPDATE bank_messages SET {', '.join(sets)} WHERE id = ?",
                           (*params, msg_id))
+            ledger.sync_sms(self, msg_id)
 
     def latest_bank_figure_at(self, account_id: int, exclude_id: int | None = None) -> str:
         """When the newest applied SMS set this account's balance to the bank's
