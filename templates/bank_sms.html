@@ -2,7 +2,7 @@
 {% block title %}Bank SMS — AlphaAssets{% endblock %}
 {% block page_title %}Bank SMS{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261222">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261222-one">{% endblock %}
 
 {% block content %}
 
@@ -172,6 +172,9 @@ function accountOptions(kind, selected) {
     .map(a => `<option value="${a.id}" ${a.id === selected ? "selected" : ""}>${esc(a.name)}</option>`).join("");
 }
 
+// With several accounts nothing is picked for the user: a tap on "record" must not guess whose money moved.
+const pickFirst = (kind) => smsData.accounts.filter(a => a.kind === kind).length > 1 ? '<option value="">Choose…</option>' : "";
+
 function previewLine(m, pv) {
   const name = esc(pv.bank_name || m.account_name);
   if (pv.included) return `${name} stays at ${egp(pv.before)}: it already includes this.`;
@@ -236,7 +239,7 @@ function pendingControls(m) {
   if (!m.account_id && !NOTHING.includes(m.kind)) {
     parts.push(`<div class="form-group sms-field">
       <label for="acc-${m.id}">${m.account_kind === "card" ? "Card" : "Account"} ending ${esc(m.digits || "?")}</label>
-      <select id="acc-${m.id}">${accountOptions(m.account_kind, null)}</select>
+      <select id="acc-${m.id}">${pickFirst(m.account_kind)}${accountOptions(m.account_kind, null)}</select>
       <label class="check-row" style="margin-top:6px"><input type="checkbox" id="remember-${m.id}" checked> Remember ${esc(m.digits || "this number")} for this ${m.account_kind === "card" ? "card" : "account"}</label>
       ${m.ask_whose ? `<label for="holder-${m.id}" class="rd-whose">Who uses this card?</label>
         <select id="holder-${m.id}"><option value="">Me</option>${smsData.persons.map(p => `<option value="${esc(p.uid)}">${esc(p.full_name)}</option>`).join("")}</select>
@@ -338,7 +341,8 @@ function effectLines(m) {
     const u = r.sub_update;
     lines.push(u.done
       ? `Updated ${esc(r.sub_name)} to ${egp(u.amount_new)}, day ${u.day_new}.`
-      : `<span class="sms-warn">Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; the bank charged ${egp(u.amount_new)} on day ${u.day_new}.</span>
+      : `<span class="sms-warn">${u.amount_old === u.amount_new ? `Budget has ${esc(r.sub_name)} on day ${u.day_old || "0"}; the bank charged it on day ${u.day_new}.`
+        : `Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; the bank charged ${egp(u.amount_new)} on day ${u.day_new}.`}</span>
          <button class="btn btn-secondary btn-sm" onclick="updateSub(${m.id})">Update ${esc(r.sub_name)}</button>`);
   }
   if (m.tags.includes("cash")) lines.push(`Took out cash? <a href="/dashboard">Update your cash</a> so it still counts.`);
@@ -560,7 +564,7 @@ async function applyMsg(id) {
   const body = {};
   const acc = document.getElementById(`acc-${id}`);
   if (acc) {
-    if (!acc.value) { toast("Add this account on the Accounts page first", true); return; }
+    if (!acc.value) { toast(acc.options.length ? "Pick which account it is" : "Add this account on the Accounts page first", true); return; }
     body.account_id = Number(acc.value);
     body.remember = document.getElementById(`remember-${id}`).checked;
     const holder = document.getElementById(`holder-${id}`);

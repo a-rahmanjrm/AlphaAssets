@@ -26,8 +26,9 @@
     if (!box) return;
     box.hidden = !top;
     if (!top) return;
+    box.dataset.unread = unread;
     box.className = `al-strip ${top.level}`;
-    box.innerHTML = `<a href="/alerts"><strong dir="auto">${esc(top.title)}</strong><span dir="auto">${esc(top.text)}</span>
+    box.innerHTML = `<a href="/alerts"><strong>${esc(top.title)}</strong><span>${esc(top.text)}</span>
       ${unread > 1 ? `<em>and ${unread - 1} more</em>` : ""}</a>
       <button type="button" aria-label="Mark as read">✕</button>`;
     box.querySelector("button").onclick = () => call(`/api/alerts/${top.id}/read`, "POST", {});

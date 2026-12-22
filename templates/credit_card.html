@@ -19,11 +19,11 @@
 <!-- Balance card -->
 <div class="card">
   <div style="display:flex;align-items:flex-start;justify-content:space-between">
-    <div class="card-title">Available Balance</div>
+    <div class="card-title">Available</div>
     <button class="btn btn-secondary btn-sm" onclick="openCCBalModal()" style="margin-top:-2px">✎ Edit</button>
   </div>
   <div class="card-value green" id="ccBalance">—</div>
-  <div class="mt8 small muted">Limit: <span id="ccLimit">—</span> &nbsp;|&nbsp; Utilisation: <span id="ccUtil">—</span></div>
+  <div class="mt8 small muted">Limit: <span id="ccLimit">—</span> &nbsp;|&nbsp; Used: <span id="ccUtil">—</span></div>
   <div class="progress-wrap mt8"><div class="progress-bar" id="ccBar" style="width:0%"></div></div>
   <div class="small" id="ccWarning" style="margin-top:8px;color:var(--yellow)" hidden></div>
 </div>
@@ -178,7 +178,7 @@ async function loadCC() {
   document.getElementById("ccAmountOnHold").textContent = egp(amountOnHold);
   document.getElementById("ccCutoffNext").textContent = cutoffDue(_card);
   document.getElementById("ccCutoffRule").textContent = cutoffLabel(_card.cutoff_day);
-  document.getElementById("ccStatement").textContent = _card.statement_period;
+  document.getElementById("ccStatement").textContent = monthLabel(_card.statement_period);
   document.getElementById("ccCutoffHint").hidden = !!_card.cutoff_day;
   const warn = document.getElementById("ccWarning");
   warn.hidden = !_card.warning;
@@ -273,10 +273,10 @@ function statementLines() {
   const due = _card.statement_due;
   return [
     ...due.installments.map(m => ({ kind: "billed", ...m,
-      label: `${esc(m.product)} <span class="muted">(${m.period} · billed)</span>` })),
+      label: `${esc(m.product)} <span class="muted">(${monthLabel(m.period)} · billed)</span>` })),
     ...(due.spending > 0 ? [{ kind: "spending", amount: due.spending, label: "Purchases on the card" }] : []),
     ...(_card.statement_installments || []).map(m => ({ kind: "upcoming", ...m, period: _card.statement_period,
-      label: `${esc(m.product)} <span class="muted">(${_card.statement_period} · bills on the statement day)</span>` })),
+      label: `${esc(m.product)} <span class="muted">(${monthLabel(_card.statement_period)} · bills on the statement day)</span>` })),
   ];
 }
 
@@ -319,7 +319,7 @@ function updatePayPreview() {
   const rows = [
     `Available after payment: <strong>${egp(_card.available + amount)}</strong>`,
     `Left to pay now: <strong>${egp(Math.max(total - amount, 0))}</strong>`,
-    covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${m.period})`).join(", ")}` : "",
+    covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${monthLabel(m.period)})`).join(", ")}` : "",
     bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
     left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--yellow)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
     `<span class="muted">What you're free to spend stays the same: this money was already set aside.</span>`,
@@ -346,7 +346,7 @@ document.getElementById("savePay").addEventListener("click", async () => {
     date: document.getElementById("payDate").value,
   });
   if (!r) return;
-  const months = r.installments.length ? ` · covered ${r.installments.map(m => `${m.product} (${m.period})`).join(", ")}` : "";
+  const months = r.installments.length ? ` · covered ${r.installments.map(m => `${m.product} (${monthLabel(m.period)})`).join(", ")}` : "";
   toast(`Paid ${egp(r.amount)}${months}` +
         (r.statement_left > 0 ? ` · ${egp(r.statement_left)} left on the statement` : " · statement fully paid"));
   closeModal("payModal");

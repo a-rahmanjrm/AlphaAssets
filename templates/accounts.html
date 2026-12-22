@@ -2,7 +2,7 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=1">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20261222-one">{% endblock %}
 
 {% block content %}
 
@@ -33,6 +33,10 @@
       <label for="accName">Name</label>
       <input type="text" id="accName" maxlength="40" placeholder="e.g. CIB Visa">
     </div>
+    <div class="form-group" id="accBalanceRow">
+      <label for="accBalance">Balance today (EGP)</label>
+      <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
+    </div>
     <div class="form-group">
       <label for="accSms">Numbers in bank SMS (last 4 digits)</label>
       <input type="text" id="accSms" maxlength="60" autocomplete="off" placeholder="e.g. 1234, 5678">
@@ -43,17 +47,13 @@
       <p class="small muted" style="margin:0 0 8px" id="accHoldersHint"></p>
       <div id="accHolders"></div>
     </div>
-    <div class="form-group" id="accBalanceRow">
-      <label for="accBalance">Current Balance (EGP)</label>
-      <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
-    </div>
     <div id="accCardFields">
       <div class="form-group">
-        <label for="accLimit">Credit Limit (EGP)</label>
+        <label for="accLimit">Credit limit (EGP)</label>
         <input type="number" id="accLimit" placeholder="e.g. 50000" step="0.01" min="0">
       </div>
       <div class="form-group">
-        <label for="accCutoff">Statement Day</label>
+        <label for="accCutoff">Statement day</label>
         <select id="accCutoff"></select>
       </div>
       <p class="small muted" style="margin-bottom:12px">Purchases up to and including this day go on that month's statement. In shorter months, the cutoff moves to the last day.</p>
@@ -67,11 +67,12 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/banks.js?v=1"></script>
+<script src="/static/features/banks.js?v=20261222-one"></script>
 <script>
 let accounts = { banks: [], cards: [] };
 let editing = null;   // account being edited, or null when adding
 let addingKind = "bank";
+let filling = false;  // adding the first bank or card: it takes the empty row a new database starts with
 
 const cutoffSelect = document.getElementById("accCutoff");
 cutoffSelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
@@ -79,15 +80,17 @@ cutoffSelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
 
 async function loadAccounts() {
   accounts = await call("/api/accounts") || accounts;
-  document.getElementById("bankList").innerHTML = accounts.banks.map(a => `
+  const banks = accounts.banks.filter(a => !a.unused), cards = accounts.cards.filter(c => !c.unused);
+  const none = (text) => `<div class="empty" style="padding:14px 0 18px">${text}</div>`;
+  document.getElementById("bankList").innerHTML = banks.map(a => `
     <div class="card" style="margin-bottom:10px">
       ${BankForm.head(a)}
       <div class="list-item-sub">${egp(a.balance)}</div>
       ${smsLine(a)}
       ${BankForm.notes(a)}
       ${accountActions(a)}
-    </div>`).join("");
-  document.getElementById("cardList").innerHTML = accounts.cards.map(c => `
+    </div>`).join("") || none("No bank account yet.");
+  document.getElementById("cardList").innerHTML = cards.map(c => `
     <div class="card" style="margin-bottom:10px">
       ${BankForm.head(c)}
       <div class="list-item-sub">${egp(c.available)} available of ${egp(c.credit_limit)}</div>
@@ -96,7 +99,7 @@ async function loadAccounts() {
       ${BankForm.notes(c)}
       ${c.warning ? `<div class="small" style="color:var(--yellow);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
       ${accountActions(c)}
-    </div>`).join("");
+    </div>`).join("") || none("No credit card yet.");
   BankForm.loadFees();
 }
 
@@ -205,10 +208,12 @@ function findAccount(id) {
 }
 
 function openAccountModal(kind, id = null, pickBank = false) {
+  const starter = id ? null : accounts[kind === "card" ? "cards" : "banks"].find(a => a.unused);
+  filling = !!starter;
   editing = id ? findAccount(id) : null;
   addingKind = kind;
   const isCard = kind === "card";
-  const noun = isCard ? "Credit Card" : "Bank Account";
+  const noun = isCard ? "credit card" : "bank account";
   document.getElementById("accountModalTitle").textContent = `${editing ? "Edit" : "Add"} ${noun}`;
   document.getElementById("accName").value = editing ? editing.name : "";
   document.getElementById("accSms").value = editing ? (editing.sms_digits || "").split(",").filter(Boolean).join(", ") : "";
@@ -236,13 +241,18 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
       digits: d, uid: holderState[d].uid, label: holderState[d].label.trim(), backfill: holderState[d].backfill,
     })),
   };
-  const saved = editing
-    ? await call(`/api/accounts/${editing.id}`, "PUT", body)
+  const opening = parseFloat(document.getElementById("accBalance").value) || 0;
+  const starter = filling && accounts[addingKind === "card" ? "cards" : "banks"].find(a => a.unused);
+  const saved = editing || starter
+    ? await call(`/api/accounts/${(editing || starter).id}`, "PUT", body)
     : await call("/api/accounts", "POST", {
         ...body, kind: addingKind,
-        balance: parseFloat(document.getElementById("accBalance").value) || 0,
+        balance: opening,
       });
   if (!saved) return;
+  if (starter && addingKind === "bank") {
+    await call("/api/dashboard/payroll", "POST", { account_id: starter.id, amount: opening });
+  }
   const added = saved.backfilled;
   window.pushSmsSenders?.();
   toast(added && added.count

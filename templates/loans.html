@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Loans — AlphaAssets{% endblock %}
 {% block page_title %}Loans{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261222-1">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261222-one">{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add debt</button>
+  <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add loan</button>
 {% endblock %}
 
 {% block content %}
 <div id="totals" class="metric-grid"></div>
 <div id="nextStep"></div>
 <div id="loanList"></div>
-<div class="empty" id="loanEmpty" hidden>No debts here. If you have a loan, financing or a card balance you carry, add it and we'll plan the way out together.</div>
+<div class="empty" id="loanEmpty" hidden>No loans here. If you have a loan, financing or a card balance you carry, add it and we'll plan the way out together.</div>
 
 <!-- Payoff planner -->
 <section id="planner" hidden>
@@ -83,7 +83,7 @@
 <!-- Add or edit a debt -->
 <div class="modal-overlay" id="formModal"><div class="modal">
   <button class="modal-close" aria-label="Close" onclick="closeModal('formModal')">✕</button>
-  <div class="modal-title" id="formTitle">Add a debt</div>
+  <div class="modal-title" id="formTitle">Add a loan</div>
   <form id="loanForm" novalidate>
     <div class="form-group"><label for="fKind">What is it?</label>
       <select id="fKind">{% for key, kind in kinds.items() %}<option value="{{ key }}">{{ kind[0] }}</option>{% endfor %}</select></div>
@@ -197,7 +197,7 @@ async function load() {
   const s = data.summary, active = loans.filter(l => l.status === "active");
   $("totals").innerHTML = !loans.length ? "" : `
     <div class="card"><div class="card-title">Left to pay</div><div class="card-value ${s.total_owed ? "red" : "green"}">${egp(s.total_owed)}</div>
-      <div class="small muted">${active.length} open debt${active.length === 1 ? "" : "s"}</div></div>
+      <div class="small muted">${active.length} open loan${active.length === 1 ? "" : "s"}</div></div>
     <div class="card"><div class="card-title">Due this month</div><div class="card-value">${egp(active.reduce((t, l) => t + l.due, 0))}</div>
       <div class="small muted">${fmtAmount(s.monthly_due)} counted in Free to spend</div></div>`;
   $("loanEmpty").hidden = !!loans.length;
@@ -340,7 +340,7 @@ function openForm(loan = null) {
   if (!data) return;
   editing = loan;
   $("loanForm").reset();
-  $("formTitle").textContent = loan ? "Edit terms" : "Add a debt";
+  $("formTitle").textContent = loan ? "Edit terms" : "Add a loan";
   $("fCard").innerHTML = data.cards.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
   bankOptions($("fBank"), loan ? loan.account_id : data.banks.length === 1 ? data.banks[0].id : "");
   $("fKind").value = loan?.kind || "bank";

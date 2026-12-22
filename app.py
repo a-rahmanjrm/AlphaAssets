@@ -31,7 +31,7 @@ from werkzeug.local import LocalProxy
 # Allow importing WFA/db_manager from either the WFA folder or the project root
 sys.path.insert(0, os.path.dirname(__file__))
 from db_manager import (  # noqa: E402
-    PRIMARY_CARD_KEY, DatabaseManager, cc_last_statement_period, cc_latest_closed_period,
+    PRIMARY_BANK_KEY, PRIMARY_CARD_KEY, DatabaseManager, cc_last_statement_period, cc_latest_closed_period,
     cc_month_amount, cc_next_cutoff, cc_remaining_balance, cc_statement_period, next_period,
     prev_period,
 )
@@ -367,6 +367,7 @@ def inject_account():
     return {
         "current_user": user,
         "current_workspace": workspace,
+        "shared_by": _shared_by(user, workspace),
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
         "theme": theme,
@@ -376,6 +377,14 @@ def inject_account():
         "life_plan": _life_plan_on(),
         "marriage_plan": _marriage_plan_on(),
     }
+
+
+def _shared_by(user, workspace) -> str:
+    """Whose database is open, when it isn't the person's own: most are called "My Finances"."""
+    if not user or not workspace or workspace["owner_id"] in (None, user["id"]):
+        return ""
+    owner = auth.get_user(workspace["owner_id"])
+    return owner["username"] if owner else ""
 
 
 def _marriage_plan_on() -> bool:
@@ -593,7 +602,15 @@ def installments_to_list(rows):
 
 
 def bank_summaries() -> list[dict]:
-    return [{**a, "balance": db.get_account_balance(a)} for a in db.get_accounts("bank")]
+    return [{**a, "balance": (balance := db.get_account_balance(a)), "unused": _bank_unused(a, balance)}
+            for a in db.get_accounts("bank")]
+
+
+def _bank_unused(bank: dict, balance: float) -> bool:
+    """The "Payroll" row every database starts with, never touched: adding the first
+    bank account fills it in, so nobody is left with an empty account beside theirs."""
+    return (bank["balance_key"] == bank["name"] == PRIMARY_BANK_KEY and not balance
+            and not (bank["last_verified"] or bank.get("bank_code") or bank.get("sms_digits")))
 
 
 def card_summaries() -> list[dict]:
@@ -631,7 +648,9 @@ def index():
 
 @app.route("/dashboard")
 def dashboard():
-    return render_template("dashboard.html")
+    is_admin = g.user["role"] in ("owner", "admin")
+    return render_template("dashboard.html", invites=auth.invites_for(g.user["id"]),
+                           waiting=auth.pending_count() if is_admin else 0)
 
 
 @app.route("/credit-card")
@@ -1487,6 +1506,7 @@ def api_accounts_add():
         db.set_account_sms_digits(account_id, sms_digits)
     if kind == "bank" and balance:
         db.set_account_balance(db.get_account(account_id), balance)
+        db.mark_account_verified(account_id)   # typed just now
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event(fields["name"], old_disc, new_disc, "Account added")
     db.log_event("Account", "added", entity_name=fields["name"], amount=balance or None)
@@ -2605,6 +2625,7 @@ def _sms_take_reading(msg_id: int, reading: dict | None) -> None:
         if reading["kind"] not in SMS_NOTHING:
             tags = list(dict.fromkeys(p.get("tags", []) + reading["tags"]))
             sms_reader.save_tags(db, msg_id, {**p, "tags": tags, "category": p.get("category") or reading["category"]})
+            ledger.sync_sms(db, msg_id)
         sms_reader.set_state(db, msg_id, sms_reader.DONE, info)
         return
     if reading["kind"] in ("ad", "notice"):
@@ -3460,7 +3481,9 @@ def api_budget_add():
                       f"[{category}] {description} EGP {amount:,.2f}")
     db.log_event("Budget", "item_added", entity_name=category,
                  description=description, amount=amount)
-    return jsonify({"ok": True, "id": item_id})
+    # A bill added after its day was often paid before the app was: the page asks.
+    past_due = bool(billing_day) and f"{db.get_budget_period()}-{billing_day:02d}" < today()
+    return jsonify({"ok": True, "id": item_id, "past_due": past_due})
 
 
 @app.route("/api/budget/<int:row_id>/check", methods=["POST"])

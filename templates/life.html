@@ -59,14 +59,14 @@
 <div class="section-title">Paychecks</div>
 <p class="small muted" style="margin:-4px 0 10px">For each paycheck: what was free to spend right before it landed and after the split. A month's first paycheck shows what was left of last month.</p>
 <div id="runs"></div>
-<div class="empty" id="runsEmpty" hidden>No paychecks yet. On the dashboard, tap your Payroll balance and choose Add paycheck.</div>
+<div class="empty" id="runsEmpty" hidden>No paychecks yet. On the dashboard, tap + Add paycheck.</div>
 
 <!-- Assets inventory (moved from Savings & Assets) -->
 <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
   <span>Assets · <span id="assetsTotal">—</span></span>
   <button class="btn btn-primary btn-sm" onclick="openModal('addAssetModal')">+ Asset</button>
 </div>
-<div class="table-wrap">
+<div class="table-wrap" id="assetsTable">
   <table>
     <thead><tr>
       <th>Name</th><th>Qty</th><th>Unit</th><th class="right">Value (EGP)</th><th>Date</th><th></th>
@@ -254,7 +254,7 @@ function runHtml(run, isLatest) {
   const bt = b.to_pay || {}, at = a.to_pay || {};
   const later = Boolean(s.cycle && s.cycle.additional);
   const cycleNote = applied && s.cycle
-    ? (later ? `Paycheck ${s.cycle.number} of the ${s.cycle.period} cycle` : `Opened the ${s.cycle.period} cycle`)
+    ? (later ? `Paycheck ${s.cycle.number} for ${monthLabel(s.cycle.period)}` : `Started ${monthLabel(s.cycle.period)}`)
     : "";
   // Backup and Savings lines only for runs that had a Life share (Life plan on).
   const hadLife = (s.life || 0) > 0;
@@ -325,6 +325,7 @@ document.getElementById("runs").addEventListener("click", async (e) => {
 function renderAssets(assets, total) {
   document.getElementById("assetsTotal").textContent = egp(total);
   document.getElementById("assetsEmpty").hidden = assets.length > 0;
+  document.getElementById("assetsTable").hidden = !assets.length;
   document.getElementById("assetsBody").innerHTML = assets.map(a => `
     <tr>
       <td>${esc(a.asset_name)}</td>

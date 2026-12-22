@@ -106,8 +106,8 @@ document.getElementById("psApply").addEventListener("click", async (e) => {
   const r = await call("/api/paycheck/apply", "POST", { run_id: _ps.runId, amount });
   applyBtn.disabled = false;
   if (!r) return;
-  toast(r.additional ? `Paycheck split · added to the ${r.period} cycle`
-                     : `Paycheck split · budget cycle ${r.period} started`);
+  toast(r.additional ? `Paycheck split · added to ${monthLabel(r.period)}`
+                     : `Paycheck split · ${monthLabel(r.period)} started`);
   closeModal("paycheckSplitModal");
   if (_ps.onDone) _ps.onDone(r);
 });
