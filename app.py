@@ -36,6 +36,7 @@ from db_manager import (  # noqa: E402
 from auth_store import AuthStore  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
+from features import spending as ledger  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -627,6 +628,7 @@ def _set_card_available(card: dict, new_balance: float, description: str,
         txn_id = db.add_transaction(amount=amount, txn_type=txn_type,
                                     description=description, txn_date=txn_date or today(),
                                     card_id=card["id"])
+        ledger.card_txn_added(db, txn_id, balance_update=True)
         new_disc = db.get_discretionary_balance()["discretionary"]
         db.log_disc_event("CC Balance Update", old_disc, new_disc, description)
         db.log_event("CreditCard", "balance_updated",
@@ -956,8 +958,9 @@ def api_cc_add_transaction():
         new_balance = current_balance + amount
 
     db.set_account_balance(card, new_balance)
-    db.add_transaction(amount=amount, txn_type=txn_type,
-                       description=description, txn_date=txn_date, card_id=card["id"])
+    txn_id = db.add_transaction(amount=amount, txn_type=txn_type,
+                                description=description, txn_date=txn_date, card_id=card["id"])
+    ledger.card_txn_added(db, txn_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("CC Transaction", old_disc, new_disc, description)
     db.log_event("CreditCard", txn_type.lower(), entity_name=card["name"],
@@ -1818,6 +1821,9 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                 if not person:
                     raise SmsError("Choose the person")
         old_disc = _sms_disc()
+        if (already is None and p.get("bank_balance") is None and kind not in SMS_MONEY_IN
+                and ledger.already_taken_off(db, account["id"], amount, when)):
+            already = True   # typed on the Spending page and taken off the balance there
         preview = _sms_bank_preview(msg, account, already)
         result.update(bank_id=account["id"], before=preview["before"], after=preview["after"],
                       included=preview["included"], figure=preview["figure"])
@@ -2687,6 +2693,7 @@ def _cycle_paychecks() -> dict:
 def _reset_budget_items() -> int:
     """Uncheck every budget item and clear partial payments. Returns the count reset."""
     reset_count = 0
+    ledger.new_budget_cycle(db)   # first, so unticking below isn't taken for an undo
     for item in db.get_all_budget_items():
         paid_amount = float(item["paid_amount"]) if "paid_amount" in item.keys() else 0.0
         if item["is_checked"] or paid_amount > 0:
@@ -4211,8 +4218,8 @@ def export_donations():
 @app.route("/api/export/bucketlist")
 def export_bucketlist():
     items = rows_to_list(db.get_all_bucketlist_items())
-    header = ["ID", "Category", "Item Name", "Target Amount", "Saved Amount", "Monthly Allocation", "Achieved"]
-    rows = [[t["id"], t["category"], t.get("item_name", ""), t["target_amount"], t["saved_amount"], t["monthly_allocation"], "Yes" if t["is_achieved"] else "No"] for t in items]
+    header = ["ID", "Name", "Type", "Target Amount", "Set Aside", "Planned Date", "Done"]
+    rows = [[t["id"], t["item_name"], t["goal_type"], t["cost"], t["saved_amount"], t["planned_date"], "Yes" if t["is_acquired"] else "No"] for t in items]
     return generate_csv_response(f"bucket_list_report_{today()}.csv", header, rows)
 
 @app.route("/api/export/savings")
