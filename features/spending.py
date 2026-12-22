@@ -1199,6 +1199,8 @@ def bank_checked_since(db, account: dict, created_at: str) -> bool:
 def _month(value) -> tuple[str, str, str]:
     try:
         first = date.fromisoformat(f"{value}-01") if value else date.today().replace(day=1)
+        if not 2000 <= first.year <= 2100:
+            raise ValueError
     except ValueError:
         raise InputError("Enter a valid month") from None
     last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
@@ -1439,6 +1441,6 @@ def register(app, ctx) -> None:
     @json_errors
     def api_spending_same_as(row_id):
         other = json_body().get("id")
-        if not isinstance(other, int) or not _same_as(db, row_id, other):
+        if not isinstance(other, int) or abs(other) > 2**53 or not _same_as(db, row_id, other):
             raise InputError("Those two can't be the same spend")
         return jsonify({"ok": True})

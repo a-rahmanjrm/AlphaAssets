@@ -117,6 +117,7 @@ direction: none
 - **Account:** found from `digits` (each account lists its numbers). An unknown number is linked when only one account fits the bank's own figures.
 - **Card holders:** a number set to someone in Debts (e.g. a supplementary card) puts every charge on their debts, and refunds come off.
 - **Applied right away:** anything older than the account's last balance check is recorded as already counted. Only account credits (they may be a paycheck), foreign currency, unknown numbers, undated pastes, new shapes and messages the user undid wait.
+- **Held for one tap (`features/sms_guard.py`):** sender names can be faked, so a message a phone sends in waits when the bank's figure is over EGP 1,000 and over 10% from what is expected, when an amount over EGP 5,000 has no fitting figure and is over 3 times the largest of its kind in 180 days (with fewer than 5 to compare: more than the account holds), or when it is dated in the future. Smaller gaps are still taken over from the bank. Held ones that a later SMS explains record themselves. On by default, per database (`hold_unusual` on `/api/bank-sms/reader`). Pastes aren't checked.
 
 ## Sending messages
 
