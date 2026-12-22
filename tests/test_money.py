@@ -339,7 +339,9 @@ class World:
         text = self.sms_text()
         self.done.append(("text", text))
         i = self.new("bank_messages", lambda: self.ingest(text), "status = 'applied'")
-        if i is None:
+        # A card payment and the debit that paid it are one: undoing the debit can take back both,
+        # and the pair stays a card payment (not spending) while its message waits.
+        if i is None or table(self.a, "SELECT pair_id FROM bank_messages WHERE id = ?", i)[0]["pair_id"]:
             return None
         return lambda: self.a.post(f"/api/bank-sms/{i}/undo"), "any"
 
