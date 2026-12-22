@@ -2,6 +2,8 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=1">{% endblock %}
+
 {% block content %}
 
 <div class="section-title">Bank accounts</div>
@@ -12,11 +14,21 @@
 <div id="cardList"></div>
 <button class="btn btn-secondary btn-full" onclick="openAccountModal('card')">+ Add credit card</button>
 
+<div id="feeSection" hidden>
+  <div class="mm-section-head"><h2 class="section-title">Expected bank fees</h2></div>
+  <div class="card bk-rows" id="feeList"></div>
+  <p class="small muted">Dates are estimates: each bank picks its own day. If the bank's SMS already recorded a fee, don't record it again here.</p>
+  <div id="feeDone"></div>
+</div>
+
 <!-- Add / edit modal -->
 <div class="modal-overlay" id="accountModal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('accountModal')">✕</button>
     <div class="modal-title" id="accountModalTitle"></div>
+    {% include "_bank_picker.html" %}
+    <div id="accForm">
+    <div id="accBankLine"></div>
     <div class="form-group">
       <label for="accName">Name</label>
       <input type="text" id="accName" maxlength="40" placeholder="e.g. CIB Visa">
@@ -46,13 +58,16 @@
       </div>
       <p class="small muted" style="margin-bottom:12px">Purchases up to and including this day go on that month's statement. In shorter months, the cutoff moves to the last day.</p>
     </div>
+    <div id="accTerms"></div>
     <button class="btn btn-primary btn-full" id="saveAccount">Save</button>
+    </div>
   </div>
 </div>
 
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/features/banks.js?v=1"></script>
 <script>
 let accounts = { banks: [], cards: [] };
 let editing = null;   // account being edited, or null when adding
@@ -66,20 +81,23 @@ async function loadAccounts() {
   accounts = await call("/api/accounts") || accounts;
   document.getElementById("bankList").innerHTML = accounts.banks.map(a => `
     <div class="card" style="margin-bottom:10px">
-      <div class="list-item-title" style="font-weight:700">${esc(a.name)}</div>
+      ${BankForm.head(a)}
       <div class="list-item-sub">${egp(a.balance)}</div>
       ${smsLine(a)}
+      ${BankForm.notes(a)}
       ${accountActions(a)}
     </div>`).join("");
   document.getElementById("cardList").innerHTML = accounts.cards.map(c => `
     <div class="card" style="margin-bottom:10px">
-      <div class="list-item-title" style="font-weight:700">${esc(c.name)}</div>
+      ${BankForm.head(c)}
       <div class="list-item-sub">${egp(c.available)} available of ${egp(c.credit_limit)}</div>
       <div class="list-item-sub">Statement day: ${cutoffLabel(c.cutoff_day)} · next ${cutoffDue(c)} · est. ${egp(c.statement_estimate)}</div>
       ${smsLine(c)}
+      ${BankForm.notes(c)}
       ${c.warning ? `<div class="small" style="color:var(--yellow);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
       ${accountActions(c)}
     </div>`).join("");
+  BankForm.loadFees();
 }
 
 function smsLine(a) {
@@ -186,7 +204,7 @@ function findAccount(id) {
   return [...accounts.banks, ...accounts.cards].find(a => a.id === id);
 }
 
-function openAccountModal(kind, id = null) {
+function openAccountModal(kind, id = null, pickBank = false) {
   editing = id ? findAccount(id) : null;
   addingKind = kind;
   const isCard = kind === "card";
@@ -194,9 +212,6 @@ function openAccountModal(kind, id = null) {
   document.getElementById("accountModalTitle").textContent = `${editing ? "Edit" : "Add"} ${noun}`;
   document.getElementById("accName").value = editing ? editing.name : "";
   document.getElementById("accSms").value = editing ? (editing.sms_digits || "").split(",").filter(Boolean).join(", ") : "";
-  document.getElementById("accSmsHint").textContent = isCard
-    ? "Every number CIB uses for this card in its SMS (one card can have several)."
-    : "The account number and debit card numbers CIB uses in its SMS.";
   document.getElementById("accBalance").value = "";
   document.getElementById("accLimit").value = editing && isCard ? editing.credit_limit : "";
   cutoffSelect.value = editing && isCard ? editing.cutoff_day : "0";
@@ -204,6 +219,7 @@ function openAccountModal(kind, id = null) {
   document.getElementById("accBalanceRow").hidden = isCard || !!editing;   // balances change from the dashboard
   holderState = Object.fromEntries((editing?.holders || []).map(h => [h.digits, { uid: h.uid, label: h.label || "", backfill: false }]));
   renderHolders();
+  BankForm.start(kind, editing, pickBank);
   openModal("accountModal");
 }
 
@@ -211,6 +227,7 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
   const name = document.getElementById("accName").value.trim();
   if (!name) { toast("Enter a name", true); return; }
   const body = {
+    ...BankForm.values(),
     name,
     credit_limit: parseFloat(document.getElementById("accLimit").value) || 0,
     cutoff_day: parseInt(cutoffSelect.value),
@@ -227,6 +244,7 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
       });
   if (!saved) return;
   const added = saved.backfilled;
+  window.pushSmsSenders?.();
   toast(added && added.count
     ? `Saved · ${added.count} earlier ${added.count === 1 ? "charge" : "charges"} (${egp(added.total)}) added to debts`
     : "Saved");
@@ -243,6 +261,7 @@ async function removeAccount(id) {
   }
 }
 
-loadAccounts();
+BankForm.ready.then(loadAccounts);
 </script>
+{% include "_sms_senders.html" %}
 {% endblock %}
