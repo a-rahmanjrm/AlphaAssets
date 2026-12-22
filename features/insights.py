@@ -657,6 +657,11 @@ def _stored(f: dict) -> dict:
 
 def store(db, rows: list[dict]) -> int:
     """Write the closed periods whose facts are new or changed. Returns how many."""
+    with db.transaction():   # one save for two years of periods
+        return _store(db, rows)
+
+
+def _store(db, rows: list[dict]) -> int:
     old = {(r["kind"], r["period"]): r for r in _rows(db, "SELECT * FROM month_facts")}
     written = 0
     for f in rows:

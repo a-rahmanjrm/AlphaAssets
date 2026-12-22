@@ -363,6 +363,7 @@ def _keywords() -> list[tuple[str, str]]:
     return _KEYWORDS
 
 
+@functools.lru_cache(maxsize=1024)
 def _brand(norm: str) -> tuple[str, str]:
     """(brand, slot) of a known merchant inside *norm*, or ('', '')."""
     padded = f" {norm} "

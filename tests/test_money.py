@@ -831,3 +831,71 @@ def test_the_accounts_page_counts_unclaimed_card_sms(admin):
         a.app.app.test_client().post("/api/bank-sms/ingest", headers={"Authorization": f"Bearer {token}"},
                                      json={"text": "Your credit card ending with" + text})
     assert a.card()["unclaimed"] == {"2222": {"count": 3, "total": 100.5}, "1111": {"count": 1, "total": 5}}
+
+
+# ── the calendar ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("start,pay_day,cutoff", [((2027, 12, 20), 31, 31), ((2028, 1, 25), 29, 0), ((2027, 1, 20), 30, 30)],
+                         ids=["leap year, 31st", "leap day", "short February"])
+def test_every_day_for_three_months(admin, whole_clock, start, pay_day, cutoff):
+    """Month ends, 29 February, a pay day and a statement day of 31: each day is opened once,
+    every page agrees, the log stays unbroken, and what should be billed or due is, once."""
+    a, clock = admin, whole_clock
+    clock.set(*start)
+    first = clock.now.date()
+    a.bank(50000)
+    a.post("/api/life/settings", {"pay_day": pay_day})
+    card = a.setup_card(limit=40000, cutoff_day=cutoff)
+    a.charge(100)
+    a.post("/api/installments", {"product": "Phone", "total_amount": 1200, "months": 12, "plan_type": "triple_zero",
+                                 "is_cc": True, "card_id": card, "start_date": first.isoformat()})
+    a.post("/api/installments", {"product": "Sofa", "total_amount": 1200, "months": 12, "plan_type": "triple_zero",
+                                 "start_date": first.isoformat(), "payment_day": 28})
+    a.post("/api/loans", {"kind": "qard", "name": "Qard", "principal": 6000, "months": 12, "due_day": 31})
+    a.budget(300, "Gas", "Utility Bills", billing_day=31)
+    a.post("/api/budget/auto-reset-day", {"day": 31})
+    a.post("/api/alerts/limits", {"kind": "category_spend", "target": "Groceries", "amount": 100, "period": "cycle"})
+    last_id = max(r["id"] for r in table(a, "SELECT id FROM disc_log"))
+    at, resets = a.disc, 0
+    for n in range(1, 100):
+        clock.now += dt.timedelta(days=1)
+        disc = disc_everywhere(a)
+        for row in table(a, "SELECT * FROM disc_log WHERE id > ? ORDER BY id", last_id):
+            assert near(row["balance_before"], at, 0.011), (clock.now, row)
+            at, last_id = row["balance_after"], row["id"]
+        assert near(at, disc, 0.011), (clock.now, "not in the log")
+        for path in ("/api/reports", "/api/bank-fees", "/api/goals", "/api/paycheck/readiness", "/api/life"):
+            a.get(path)
+        resets += a.post("/api/budget/check-auto-reset")["reset_performed"]
+        phone = table(a, "SELECT * FROM installments WHERE product = 'Phone'")[0]
+        ends = [d for d in (first + dt.timedelta(days=i) for i in range(1, n + 1))
+                if cutoff and d.day == min(cutoff, ((d.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)).day)]
+        if cutoff:
+            assert 12 - phone["remaining_months"] in (len(ends), len(ends) - 1), clock.now   # billed on or right after the day
+    month_ends = [d for d in (first + dt.timedelta(days=i) for i in range(1, 100)) if (d + dt.timedelta(days=1)).day == 1]
+    assert resets == len(month_ends)
+    # The clock set back by a day (a wrong clock corrected) and forward again changes nothing.
+    before = fingerprint(a)
+    clock.now -= dt.timedelta(days=1)
+    disc_everywhere(a)
+    clock.now += dt.timedelta(days=1)
+    assert fingerprint(a) == before
+
+
+def test_no_date_comes_from_sqlites_utc_clock(admin, whole_clock):
+    """DATE('now') is UTC: just after midnight in Cairo it is still yesterday. Rows get their
+    day from the app's clock instead."""
+    a = admin
+    whole_clock.set(2030, 5, 6, 0, 30)
+    a.bank(100)
+    a.charge(5)
+    a.post("/api/donations", {"amount": 5})
+    a.post("/api/persons", {"uid": "SAM", "full_name": "Sample"})
+    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5})
+    a.post("/api/persons/SAM/pay", {"amount": 2})
+    a.post("/api/savings", {"amount": 5})
+    a.post("/api/life/backup", {"amount": 5})
+    a.post("/api/installments", {"product": "X", "total_amount": 5, "months": 1, "plan_type": "triple_zero"})
+    for name, column in (("transactions", "txn_date"), ("donations", "donation_date"), ("debt_transactions", "txn_date"),
+                         ("installments", "start_date"), ("balances", "record_date")):
+        assert {r["d"] for r in table(a, f"SELECT {column} AS d FROM {name}")} == {"2030-05-06"}, name
