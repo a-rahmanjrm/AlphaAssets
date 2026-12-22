@@ -313,7 +313,7 @@ def test_the_thread_works_while_requests_come_in(ready, llama, monkeypatch):
         ingest(a, qnb(f"{i}.00", "SHOP", f"10:{i}", f"{9000 - i}.00"), sender="QNB")
     threads = [threading.Thread(target=send, args=(i,)) for i in range(10, 20)]
     [t.start() for t in threads], [t.join() for t in threads]
-    for _ in range(100):
+    for _ in range(400):
         rows = inbox(a)
         if len(rows) == 10 and all(m["check_reading"] for m in rows):
             break
@@ -475,3 +475,69 @@ def test_migration_is_repeatable(ready):
     conn = sqlite3.connect(path)
     sms_reader.migrate(conn), sms_reader.migrate(conn)
     conn.close()
+
+
+# ── F-05: undo in any order ──────────────────────────────────────────────────
+
+def cib_debit(amount, balance, at):
+    return (f"تم خصم EGP {amount:.2f} من بطاقة الخصم المباشر # **4321 عند SAMPLE MART في 10/12/26 {at} "
+            f"الرصيد المتاح EGP{balance:.2f}.")
+
+
+@pytest.mark.parametrize("arrive", [(0, 1, 2), (2, 1, 0), (1, 2, 0)], ids=str)
+@pytest.mark.parametrize("undo", [(0, 1, 2), (2, 1, 0), (1, 0, 2), (1, 2, 0), (0, 2, 1), (2, 0, 1)], ids=str)
+def test_undo_in_any_order_gives_the_first_balance_back(ready, arrive, undo):
+    a = ready
+    texts = [cib_debit(100, 9900, "11:00"), cib_debit(50, 9850, "11:30"), cib_debit(30, 9820, "11:50")]
+    ids = {}
+    for i in arrive:
+        ingest(a, texts[i])
+        ids[i] = max(m["id"] for m in inbox(a, "applied"))
+    assert a.bank_balance() == 9820
+    for i in undo:
+        a.post(f"/api/bank-sms/{ids[i]}/undo")
+    assert a.bank_balance() == 10000
+    assert_disc_adds_up(a)
+
+
+def test_undo_record_again_undo(ready):
+    a = ready
+    for text in (cib_debit(100, 9900, "11:00"), cib_debit(50, 9850, "11:30")):
+        ingest(a, text)
+    first, second = sorted(m["id"] for m in inbox(a, "applied"))
+    a.post(f"/api/bank-sms/{first}/undo")
+    a.post(f"/api/bank-sms/{first}/apply")
+    assert a.bank_balance() == 9850
+    a.post(f"/api/bank-sms/{second}/undo")
+    assert a.bank_balance() == 9900                 # the first one still counts
+    a.post(f"/api/bank-sms/{first}/undo")
+    assert a.bank_balance() == 10000
+
+
+# ── CIB formats the parser used to miss ──────────────────────────────────────
+
+@pytest.mark.parametrize("text,expected", [
+    ("The transaction on your credit card #1111 from SAMPLE SHOP with EUR .93 on 10/12/26 at 11:30 has been refunded",
+     ("card_refund", 0.93, "EUR", "SAMPLE SHOP", "2026-12-10 11:30")),
+    ("The transaction on your credit card ending with#1111 from SAMPLE SHOP with EGP 100.00 on 10/12/26 at 11:30 has been refunded.",
+     ("card_refund", 100, "EGP", "SAMPLE SHOP", "2026-12-10 11:30")),
+    ("Your credit card ending with#1111 was charged for EUR .93 at SAMPLE SHOP on 10/12/26 at 11:30.",
+     ("card_charge", 0.93, "EUR", "SAMPLE SHOP", "2026-12-10 11:30")),
+])
+def test_cib_formats_once_missed(wfa, text, expected):
+    import bank_sms
+    e = bank_sms.parse(text)
+    assert (e["kind"], e["amount"], e["currency"], e["merchant"], e["event_at"]) == expected and e["digits"] == "1111"
+
+
+def test_the_short_form_the_model_fills(L):
+    """The grammar and the examples hold the same fields, and the rest is read by code."""
+    import json
+    assert all(tuple(json.loads(answer)) == L.FIELDS for _, answer in L.EXAMPLES)
+    assert all(f'\\"{f}\\":' in L.GRAMMAR for f in L.FIELDS)
+    for sms, answer in L.EXAMPLES:
+        assert L.validate(json.loads(answer), sms, date(2026, 2, 5)), sms
+    text = "You received EGP 700 from SAMPLE FRIEND via InstaPay, ref 12ab9012 on 10/12/26 14:05"
+    e = L.validate({"kind": "instapay_in", "amount": "700", "digits": None, "name": "SAMPLE FRIEND", "balance": None,
+                    "category": "other"}, text, TODAY)
+    assert (e["counterparty"], e["ref"], e["event_at"], e["currency"]) == ("SAMPLE FRIEND", "12ab9012", "2026-12-10 14:05", "EGP")

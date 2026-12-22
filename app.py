@@ -1568,6 +1568,21 @@ def _sms_bank_covered(account: dict, event_at: str, exclude_id: int) -> bool:
     return bool(latest) and latest >= event_at
 
 
+def _sms_shift_later_figure(account: dict, msg: dict, amount: float) -> bool:
+    """The first bank figure after *msg* keeps the balance undoing it goes back
+    to. When *msg* is recorded or undone under that figure, the balance stays
+    but that stored balance moves by *amount*, so undoing works in any order."""
+    later = min((m for m in db.list_bank_messages("applied", limit=1000)
+                 if m["account_id"] == account["id"] and m["balance_set"] and m["id"] != msg["id"]
+                 and m["event_at"] >= msg["event_at"]),
+                key=lambda m: (m["event_at"], m["id"]), default=None)
+    if later is None or later["result"].get("before") is None:
+        return False
+    db.update_bank_message(later["id"], result={
+        **later["result"], "before": round(later["result"]["before"] + amount, 2)})
+    return True
+
+
 def _sms_later_moves(account: dict, event_at: str, exclude_id: int) -> float:
     """Changes made by applied messages after *event_at* that didn't come from a
     bank figure: a bank figure from earlier doesn't include them yet."""
@@ -1879,6 +1894,9 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                       included=preview["included"], figure=preview["figure"])
         if preview["included"]:
             result["verified"] = account.get("last_verified") or ""
+            if (not _sms_older_than_check(msg, account) and _sms_bank_covered(account, msg["event_at"], msg["id"])
+                    and _sms_shift_later_figure(account, msg, _sms_signed_amount(msg))):
+                result["shifted"] = _sms_signed_amount(msg)
         if preview["after"] != preview["before"]:
             db.set_account_balance(account, preview["after"])
         if preview["figure"]:
@@ -1981,19 +1999,13 @@ def _undo_sms(msg: dict) -> None:
     else:
         account = _sms_account(msg)
         old_disc = _sms_disc()
-        moved = round(r.get("after", 0) - r.get("before", 0), 2)
+        moved = round(r["shifted"] if "shifted" in r else r.get("after", 0) - r.get("before", 0), 2)
         if account and moved and not _sms_bank_covered(account, msg["event_at"], msg["id"]):
             db.set_account_balance(account, round(db.get_account_balance(account) - moved, 2))
         elif account and moved:
-            # A later bank figure covers this one, so the balance stays. Undoing
+            # A later bank figure covers this one, so the balance stays, but undoing
             # that figure must then go back past this message too.
-            later = min((m for m in db.list_bank_messages("applied", limit=500)
-                         if m["account_id"] == account["id"] and m["balance_set"] and m["id"] != msg["id"]
-                         and m["event_at"] >= msg["event_at"]),
-                        key=lambda m: (m["event_at"], m["id"]), default=None)
-            if later and later["result"].get("before") is not None:
-                db.update_bank_message(later["id"], result={
-                    **later["result"], "before": round(later["result"]["before"] - moved, 2)})
+            _sms_shift_later_figure(account, msg, -moved)
         if r.get("debt_txn_id"):
             db.delete_debt_transaction(r["debt_txn_id"])
         if r.get("sub_checked") and r.get("sub_item_id"):
@@ -2426,7 +2438,8 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
     account = accounts.get(msg["account_id"])
     amount = p.get("amount")
     title = {
-        "card_charge": p.get("merchant"), "debit_card": p.get("merchant"),
+        "card_charge": p.get("merchant"),
+        "debit_card": p.get("merchant") or ("Cash withdrawal" if "cash" in p.get("tags", []) else ""),
         "card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
         "debit_card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
         "instapay_out": "InstaPay transfer",

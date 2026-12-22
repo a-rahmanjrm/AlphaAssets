@@ -32,9 +32,10 @@ import bank_sms
 URL_ENV = "WFA_LLM_URL"                 # empty = this server has no reader
 DEFAULT_URL = "http://127.0.0.1:8081"
 MAX_CHARS = bank_sms.MAX_SMS_CHARS
-# An old CPU may need a minute or two for the first message (it reads the
-# instructions once and keeps them); later ones are much shorter.
-TIMEOUT = float(os.environ.get("WFA_LLM_TIMEOUT") or 240)
+# On the Core 2 server a message is expected to take 40 seconds to 2 minutes
+# (audit estimate, not measured), and the first one longer: the instructions are
+# read once and kept. The wait is long because a cut-off answer is lost work.
+TIMEOUT = float(os.environ.get("WFA_LLM_TIMEOUT") or 480)
 MAX_REPLY_BYTES = 64 * 1024
 
 
@@ -60,8 +61,9 @@ MODEL_KINDS = {
 }
 CATEGORIES = ("groceries", "food", "transport", "bills", "shopping", "health", "education",
               "entertainment", "travel", "subscription", "other")
-FIELDS = ("kind", "amount", "currency", "digits", "merchant", "person", "balance", "limit", "date",
-          "time", "ref", "category")
+# Every token the model writes costs up to a second, so it only fills what needs
+# reading. Code finds the currency, date, time and reference (see _validate).
+FIELDS = ("kind", "amount", "digits", "name", "balance", "category")
 
 SYSTEM = (
     "You read one bank SMS and fill a form. Copy text exactly as written in the SMS; "
@@ -70,24 +72,22 @@ SYSTEM = (
     "cash_withdrawal (debit card); transfer_out, transfer_in, instapay_out, instapay_in; "
     "ad, notice (no money moved: declined, reminder, code), unknown.\n"
     "amount: the money that moved, not the balance or limit. digits: last digits of the card or account. "
-    "balance: account balance after. limit: card available limit after."
+    "name: the shop or person. balance: balance or limit left after."
 )
 
 
-def _form(kind, amount=None, currency=None, digits=None, merchant=None, person=None, balance=None,
-          limit=None, date_=None, time=None, ref=None, category="other") -> str:
-    values = (kind, amount, currency, digits, merchant, person, balance, limit, date_, time, ref, category)
-    return json.dumps(dict(zip(FIELDS, values)), ensure_ascii=False, separators=(",", ":"))
+def _form(*values) -> str:
+    return json.dumps(dict(zip(FIELDS, values, strict=True)), ensure_ascii=False, separators=(",", ":"))
 
 
 # Invented messages. Kept few: every token here is read once per start.
 EXAMPLES = (
     ("Purchase of EGP 85.50 at SAMPLE CAFE with card **1234 on 03/02/26 10:15. Available balance EGP 900.00",
-     _form("debit_purchase", "85.50", "EGP", "1234", "SAMPLE CAFE", balance="900.00", date_="03/02/26",
-           time="10:15", category="food")),
+     _form("debit_purchase", "85.50", "1234", "SAMPLE CAFE", "900.00", "food")),
     ("تم ايداع مبلغ 7000 جنيه في حسابكم رقم 5678 بتاريخ 01-02-2026 والرصيد 7900 جنيه",
-     _form("transfer_in", "7000", "جنيه", "5678", balance="7900", date_="01-02-2026")),
-    ("تم رفض عملية شراء بمبلغ 300 جم ببطاقة 1234 لعدم كفاية الرصيد", _form("notice")),
+     _form("transfer_in", "7000", "5678", None, "7900", "other")),
+    ("تم رفض عملية شراء بمبلغ 300 جم ببطاقة 1234 لعدم كفاية الرصيد",
+     _form("notice", None, None, None, None, "other")),
 )
 
 _STR = r'"\"" [^"\\\x00-\x1F]{1,%d} "\""'
@@ -97,9 +97,7 @@ def _grammar() -> str:
     """GBNF: exactly the form above, short values, nothing else."""
     kinds = " | ".join(f'"\\"{k}\\""' for k in MODEL_KINDS)
     cats = " | ".join(f'"\\"{c}\\""' for c in CATEGORIES)
-    kind_of = {"kind": "kind", "category": "cat", "merchant": "text", "person": "text", "amount": "num",
-               "balance": "num", "limit": "num", "currency": "word", "digits": "dig", "date": "word",
-               "time": "word", "ref": "word"}
+    kind_of = {"kind": "kind", "category": "cat", "name": "text", "amount": "num", "balance": "num", "digits": "dig"}
     parts = []
     for i, name in enumerate(FIELDS):
         parts.append(f'"{"{" if i == 0 else ","}\\"{name}\\":" {kind_of[name]}')
@@ -109,7 +107,6 @@ def _grammar() -> str:
         f"cat ::= {cats}",
         'num ::= "null" | "\\"" [0-9.,]{1,15} "\\""',
         'dig ::= "null" | "\\"" [0-9]{1,16} "\\""',
-        'word ::= "null" | ' + _STR % 24,
         'text ::= "null" | ' + _STR % 60,
     ]) + "\n"
 
@@ -131,7 +128,7 @@ def build_request(text: str, hints: dict | None = None) -> dict:
     messages.append({"role": "user", "content": (f"From {sender}. " if sender else "") + "SMS: "
                      + clean(text)[:MAX_CHARS]})
     return {
-        "messages": messages, "grammar": GRAMMAR, "temperature": 0, "max_tokens": 320,
+        "messages": messages, "grammar": GRAMMAR, "temperature": 0, "max_tokens": 160,
         "cache_prompt": True, "stream": False,
         "chat_template_kwargs": {"enable_thinking": False},   # ignored by models without it
     }
@@ -258,6 +255,9 @@ _ONLY_OUT = re.compile(r"debited|charged\s+for|withdrawn|deducted|you\s+(?:have\
 _ONLY_IN = re.compile(r"(?<!account )\bcredited|deposited|refunded|you\s+(?:have\s+)?received|تم\s+[اإأ]?يداع|تم\s+إيداع|تم\s+[اأإ]ضاف|[إا]ل[ىي]\s+حسابك|استرداد", re.I)
 _CREDIT_CARD = re.compile(r"credit\s*card|\bcredit\b(?!ed)|ائتمان|بطاقة\s*الا?ئتمان", re.I)
 _DEBIT_CARD = re.compile(r"debit\s*card|الخصم\s+المباشر|بطاقة\s+الخصم|بطاقة\s+خصم", re.I)
+
+_REF = re.compile(r"(?:\bref(?:erence)?\b\.?|رقم\s+(?:ال)?مرجع[ىي]?|برقم\s+مرجع[ىي]|رقم\s+العملية)\s*(?:no\.?|number|is|هو)?\s*[:#]?\s*"
+                  r"(?=[0-9A-Za-z]*\d)([0-9A-Za-z]{4,40})(?![0-9A-Za-z])", re.I)
 
 # Tags that change what the user is told come from the message's own words.
 _TAG_WORDS = {
@@ -464,8 +464,10 @@ def _validate(form: dict, text: str, today: date, by_user: bool) -> dict | None:
         return None
 
     # Names first, so a number inside a shop's name is never taken for money.
-    merchant = _text_field(form.get("merchant"))
-    person = _text_field(form.get("person"))
+    at_shop = kind in ("card_charge", "card_refund", "debit_card", "debit_card_refund")
+    name = _text_field(form.get("name"))
+    merchant = _text_field(form.get("merchant")) or (name if at_shop else "")
+    person = _text_field(form.get("person")) or ("" if at_shop else name)
     holes = []
     for name in (merchant, person):
         if not name:
@@ -474,7 +476,7 @@ def _validate(form: dict, text: str, today: date, by_user: bool) -> dict | None:
         if at < 0 or re.fullmatch(r"[\d\W_]+", name):
             return None
         holes.append((at, at + len(name)))
-    if kind in ("card_charge", "card_refund", "debit_card", "debit_card_refund"):
+    if at_shop:
         event["merchant"] = t[holes[0][0]:holes[0][1]] if merchant else ""
     elif person or merchant:
         event["counterparty"] = t[holes[-1][0]:holes[-1][1]]
@@ -524,6 +526,9 @@ def _validate(form: dict, text: str, today: date, by_user: bool) -> dict | None:
                 rf"(?<![0-9A-Za-z]){re.escape(ref)}(?![0-9A-Za-z])", t, re.I):
             return None
         event["ref"] = ref
+    else:
+        stated = _REF.search(t)
+        event["ref"] = stated[1] if stated else ""
 
     day, clock = form.get("date"), form.get("time")
     if day not in (None, ""):

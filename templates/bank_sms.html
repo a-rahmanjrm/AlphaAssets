@@ -211,7 +211,7 @@ function tagPills(m) {
 // The reading of a new kind of message, for the user to confirm.
 function readingBox(m) {
   if (!m.check_reading) return "";
-  const rows = [["What", (KIND_CHOICES.find(k => k[0] === m.kind) || ["", m.kind_label])[1]],
+  const rows = [["What", m.tags.includes("cash") && m.kind === "debit_card" ? "Cash withdrawn" : (KIND_CHOICES.find(k => k[0] === m.kind) || ["", m.kind_label])[1]],
     ["Amount", `${m.currency === "EGP" ? "EGP" : m.currency} ${fmtAmount(m.amount)}`],
     ["Number", m.digits ? "•" + m.digits : "not stated"],
     [m.account_kind === "card" ? "Limit left" : "Balance after", (m.card_available ?? m.bank_balance) != null ? egp(m.card_available ?? m.bank_balance) : "not stated"]];
@@ -453,7 +453,7 @@ function renderReader() {
     off: "Off: CIB's messages and kinds you confirmed are still read. Others wait for you.",
     offline: "It isn't answering now. Messages keep their place and are read when it's back. CIB's messages, and kinds you confirmed, still record themselves.",
     missing: "CIB's messages and kinds you confirmed are read. Others wait for you.",
-  }[rd.state] || `It takes about ${rd.seconds ? `${rd.seconds} seconds` : "a minute"} a message.`) + known;
+  }[rd.state] || `It takes about ${rd.seconds ? `${rd.seconds} seconds` : "a minute or two"} a message${n > 1 && rd.seconds ? `, so about ${Math.ceil(n * rd.seconds / 60)} minutes for the ${n} waiting` : ""}. Until then, record any message yourself if you like.`) + known;
 }
 
 function openReader() { renderReader(); openModal("readerModal"); }
@@ -518,7 +518,7 @@ function renderSubs() {
   if (!subs.length) { box.innerHTML = ""; return; }
   const fresh = subs.filter(s => !s.budget_item).length;
   box.innerHTML = `<details class="card rd-subs" ${box.querySelector("details")?.open ? "open" : ""}>
-    <summary><span class="card-title">Monthly charges found</span><span class="small muted">${subs.length}${fresh ? ` · ${fresh} not in your budget` : ""}</span></summary>
+    <summary><span class="card-title">Monthly charges found</span><span class="small muted">${fresh ? `${fresh} not in your budget` : `${subs.length} in your budget`}</span></summary>
     ${subs.map((s, i) => `<div class="list-item">
       <div class="list-item-body"><div class="list-item-title" dir="auto">${esc(s.name)}</div>
         <div class="list-item-sub">${s.currency === "EGP" ? egp(s.charged) : `${esc(s.currency)} ${fmtAmount(s.charged)}`} · day ${s.day}
