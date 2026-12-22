@@ -1,10 +1,10 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-22   **Last synced commit:** the 2026-12-22 workspace-path fix commit on `main` (history squashed for the public repo on 2026-11-22; old commits on local tag `backup/before-public-squash`)   **Branch:** main
+**Last updated:** 2026-12-22   **Last synced commit:** the 2026-12-22 "go live" merge on `main`   **Branch:** main
 
 ## 1. Purpose
-WFA ("Web Finance App") is a personal-finance web app for one main user (the admin), with optional extra users. Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
+WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
 
 Core flows:
 - **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
@@ -12,7 +12,9 @@ Core flows:
 - **Bank SMS (CIB)**: alerts arrive from the Android app's SMS receiver or an iPhone Shortcut (token, no session), or are pasted. `bank_sms.py` reads every CIB format seen so far (card charge/refund/payment, account debit/credit, debit card purchase/refund, InstaPay out/in) and sorts the rest into ads, notices (no money) and unknown. Almost everything applies on its own; each SMS records only what it states (a card payment the card side, its account debit the bank side). Anything older than the account's last balance check is recorded as already counted. Bank balances follow the bank's figure, and cards follow CIB's available limit, which catches fees with no SMS. **Card holders:** a number set to someone in Debts (a supplementary card) puts every charge on their debts, and refunds come off. Money in from someone who owes the user pays their debt. Unknown numbers link themselves when only one account fits CIB's figures. Only account credits (maybe the paycheck), foreign currency, unknown numbers, undated pastes and undone messages wait. Subscription charges mark their budget item paid.
 - **Paycheck → budget cycle → Life waterfall**: the user types the paycheck and the real balance after it. The first paycheck of a cycle runs a DISC pre-check, unchecks the budget and opens a donation month. The split runs donation % → Life % (backup up to 3×, then 6× the paycheck, then savings) → expenses. Paychecks can be undone.
 - **Life plan is opt-in per user** (Account page switch, `users.life_plan`, off by default). Off: the split is donation → expenses, the backup fund is hidden, and the Life page shows as "Savings" (savings, paychecks, assets, paycheck settings).
-- Budget checklist, next-month plan, debts by person, installments, donations, bucket list, marriage planner, logs, drafts, CSV exports.
+- Budget checklist, next-month plan, debts by person, installments, donations, goals (URL still `/bucket-list`), marriage planner (opt-in), logs, CSV exports.
+- **Added 2026-12-22, one module each (read `docs/modules/<name>.md` before touching one):** spending ledger and goals, loans with a payoff plan and riba education, bank picker with sourced fees, local LLM bank message reader, alerts with the israf guard and "Can I buy this?", reports with success data, five dashboard moods.
+- Users see DISC as **"Free to spend"**; code keeps `disc`.
 - Several workspaces (separate SQLite files) per user, with sharing, custom themes and a pinnable bottom nav.
 
 **Current priorities** (from the user): paycheck and budget cycle correctness; card and installment accuracy; code cleanup (leftover files, splitting the large files, `.gitignore`).
@@ -23,10 +25,11 @@ Core flows:
 | Frontend | Jinja templates + vanilla JS, one CSS file | n/a | Each page template carries its own `<script>`; shared helpers are in `static/app.js` |
 | Backend | Flask | 3.1.x (`flask>=3.0`) | Runs locally on Python 3.14 (README says 3.10+). One process, threaded dev server, port 5050 |
 | Database | SQLite (stdlib `sqlite3`) | n/a | One shared connection per DB file, guarded by a lock; schema is created and migrated in code |
-| Auth | Werkzeug password hashes + Flask signed cookie session | n/a | `auth.db`; sessions last 31 days |
+| Auth | Werkzeug password hashes + server-side sessions table | n/a | `auth.db`; cookie holds a session id; roles owner/admin/user |
+| LLM (optional) | llama.cpp server on 127.0.0.1:8081, Qwen3-0.6B Q4_0 | n/a | Installed by `deploy/llm/install-llm.sh`; the app works without it |
 | Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
 | Fonts | Google Fonts (Manrope) | n/a | Linked in `base.html` |
-| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI, no tests. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets` (Tailscale host). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
+| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI. Tests: `python3 -m pytest tests -q`. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets`; for anything that migrates data use `deploy/go-live.sh` (backup, rehearsal on a copy, deploy, rollback). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
 
 ## 3. Architecture
 ```
@@ -50,6 +53,17 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 
 | If the task involves… | Open these | Notes |
 |---|---|---|
+| **Feature modules** | `features/<name>.py` (`migrate(conn)`, `register(app, ctx)`, `NAV`), `features/__init__.py` (`MODULE_NAMES`, order matters), `templates/<name>.html`, `static/features/<name>.css`, `tests/test_<name>.py`, `docs/modules/<name>.md` | New areas go here, never into `app.py`. Modules never import `app.py` |
+| Sign-up, approval, roles, sessions, reset, legal pages, export, delete account | `features/accounts_auth.py`, `auth_store.py`; `docs/modules/auth.md` | `TERMS_VERSION` bump asks everyone again |
+| Spending ledger, goals | `features/spending.py`, `features/goals.py`; `docs/modules/spending.md` | Hooks use a savepoint inside `db.transaction()`; never commit there |
+| Loans, compounding, payoff, riba wording | `features/loans.py`, `loan_math.py`, `loan_texts.py`; `docs/fiqh.md` | Religious text only from `docs/fiqh.md` |
+| Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
+| LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
+| Alerts, limits, "Can I buy this?" | `features/alerts.py` | One central hook |
+| Reports, score, success data | `features/reports.py`, `features/insights.py`; `docs/success-data.md` | `month_plans` can't be recomputed: never drop it |
+| Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
+| Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
+| Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
 | Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
 | Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
 | **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
@@ -70,7 +84,6 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Marriage planner | `app.py` "JSON API – MARRIAGE PLANNER"; `db_manager` `get_marriage_plan()` and the `*marriage*` methods; `marriage_template.py`; `templates/marriage.html` | Standalone: never feeds DISC; seeded once per DB |
 | Bucket list | `app.py` "JSON API – BUCKET LIST"; `db_manager` "BUCKET LIST"; `templates/bucket_list.html` | |
 | Logs, history, CSV exports | `app.py` "DISC LOG", "LOG ENDPOINTS", `/api/export/*` (`generate_csv_response()`); `templates/disc_log.html` | Tables: `disc_log`, `event_log`, `budget_history` |
-| Drafts and notes | `app.py` `/drafts`, `/api/drafts*`; `db_manager` "DRAFT TRANSACTIONS"; `templates/drafts.html` | |
 | **Bank SMS (CIB alerts)** | `bank_sms.py` (parser, no DB: `parse()`, `split_messages()`, `text_hash()`, `EVENT_FIELDS`/`KINDS` = the event contract, also in `docs/bank-sms-events.md`); `app.py` "JSON API – BANK SMS": `_ingest_sms()`, `_apply_sms()`, `_undo_sms()`, `_sms_pair()`, `_sms_guess_account()`, `_sms_money_in_plan()` + `_sms_person_for()` (name matching), `_sms_bank_preview()`, `_sms_card_check()` + `_sms_absorb()`/`_sms_unabsorb()` (follow CIB's card figure), `_paste_date_hints()`, `_sms_match_subscription()`, `_sms_view()`, `api_bank_sms_ingest()`; `db_manager` "BANK SMS"; `auth_store` "Bank SMS tokens"; `templates/bank_sms.html`; `_parse_sms_digits()` + `templates/accounts.html` (numbers field) | Uses the shared `_pay_card_statement()`, `_undo_card_txn()` and `_set_card_available()`. All SMS writes hold `_sms_lock`. `_sms_clock()`/`_sms_today()` are the time seam for replay tests |
 | Themes, bottom nav | `themes.py` (presets, `NAV_ITEMS`, pin rules); `templates/base.html`; `static/app.js` `applyTheme()`; `/api/account/theme(s)`, `/api/account/nav` | `app.js` mirrors the luminance math in `themes.py` |
 | Shared JS helpers | `static/app.js`: `api()`, `call()`, `toast()`, `egp()`, `esc()`, modals, ⋯ flyout menus | |
@@ -79,7 +92,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | PWA | `static/manifest.webmanifest`, `static/icons/` | |
 | Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge `AlphaAssetsApp`: theme/modal state, and `smsState`/`connectSms`/`disconnectSms`/`catchUp` for Bank SMS; SMS permission; downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); Bank SMS: `SmsLink.kt` (token, queue in SharedPreferences, POST to ingest, inbox catch-up, notifications; senders allow-list `SENDERS` = `CIB`), `SmsReceiver.kt` (SMS_RECEIVED), `SmsSendJob.kt` (JobScheduler retry when back online); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
 | DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
-| Tests | none in the repo; see the sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
+| Tests | `tests/` (pytest; `conftest.py` copies the code to a temp folder with made-up data); real-data checks: sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
 
 **Folder overview**
 - `templates/`: one Jinja page per screen, plus partials prefixed `_`.
@@ -89,7 +102,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
 - `bank_sms.py`: the CIB SMS parser (stdlib `re` only).
 - `__pycache__/`: should be git-ignored (see §11).
-- **Leftovers, not used by the app:** `templates/index.html`, `templates/submissions.html`, `static/script.js`, `static/submissions.js`, `QUICKSTART.md` (all from the old contact-form app), `append_methods.py`, `append_routes.py` (one-off patch scripts), `test_draft.db`.
+- `features/`, `data/`, `deploy/`, `tests/`, `docs/modules/`: see the Code Map.
 
 ## 5. Data Model
 All finance tables are created and migrated in `db_manager._initialize_schema()`. Auth tables are in `auth_store._initialize_schema()`.
@@ -117,7 +130,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 
 | Method | Path | Purpose | Section in `app.py` |
 |---|---|---|---|
-| GET | `/`, `/dashboard`, `/credit-card`, `/accounts`, `/budget`, `/next-month`, `/debts`, `/installments`, `/donations`, `/bucket-list`, `/life`, `/marriage`, `/disc-log`, `/drafts`, `/account` | Render pages (`/savings-assets` and `/net-worth` redirect to `/life`) | PAGE ROUTES |
+| GET | `/`, `/dashboard`, `/credit-card`, `/accounts`, `/budget`, `/next-month`, `/debts`, `/installments`, `/donations`, `/bucket-list` (Goals), `/life`, `/marriage`, `/disc-log`, `/account` | Render pages (`/savings-assets` and `/net-worth` redirect to `/life`) | PAGE ROUTES |
 | GET/POST | `/api/dashboard`, `/api/dashboard/cc-balance`, `/api/dashboard/payroll`, `/api/dashboard/cash` | Dashboard data; set a bank, card or cash balance; add a paycheck | DASHBOARD |
 | GET/POST | `/api/paycheck/readiness`, `/api/paycheck/split`, `/api/paycheck/apply`, `/api/paycheck/<id>/skip`, `/api/paycheck/<id>/undo` | Paycheck pre-check, split preview, apply, skip, undo | PAYCHECK → LIFE PLAN |
 | GET/POST | `/api/life`, `/api/life/backup`, `/api/life/settings` | Life waterfall, backup fund, plan settings | PAYCHECK → LIFE PLAN |
@@ -133,12 +146,12 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST/DELETE | `/api/savings`, `/api/assets[/<id>]` | Savings balance and assets | SAVINGS & ASSETS |
 | GET | `/api/disc-log`, `/api/log/{disc,cc,budget,debts,donations,savings,events}` | History feeds | DISC LOG / LOG ENDPOINTS |
 | GET | `/api/export/{dashboard,cc,budget,debts,donations,bucketlist,savings,disclog}` | CSV downloads | LOG ENDPOINTS |
-| GET/POST/PUT/DELETE | `/api/drafts[/<id>]` | Drafts and notes | (after exports) |
-| GET/POST/DELETE | `/bank-sms`, `/api/bank-sms`, `/paste`, `/<id>/apply` (`account_id`, `remember`, `amount`, `as`, `uid`, `already` = its account already has it, `bank_already` = a card payment's bank side), `/<id>/undo`, `/<id>/ignore`, `/<id>/restore`, `/ignore-older`, `/<id>/match-bank`, `/<id>/update-subscription`, `/token` (POST new, DELETE disconnect; `device` in the JSON or `?device=`, default `shortcut`). The list also returns `phone_token` and `newest_event_at` (the Android catch-up starts after it) | Bank SMS inbox | BANK SMS |
 | POST | `/api/bank-sms/ingest` | iPhone Shortcut or Android app: `Authorization: Bearer <token>` (or JSON `token`), JSON `{"text"}`; an `android` token may add `received_at` (epoch ms, the SMS arrival; used when within 60 days back and not in the future). Returns `status` + a one-line `summary`. In `PUBLIC_ENDPOINTS`: no session | BANK SMS |
 | GET/POST | `/login`, `/logout` | Session | end of file |
 | GET/POST/DELETE | `/api/account/password`, `/api/account/theme(s)[/<id>]`, `/api/account/nav`, `/api/account/life-plan` | Password, themes, bottom-nav pins, Life plan switch (`{"enabled": bool}`) | end of file |
 | GET/POST/PUT/DELETE | `/api/users[/<id>]` (admin), `/api/workspaces[/<id>]`, `/<id>/switch`, `/<id>/members[/<user_id>]` | Users, databases, sharing | end of file |
+
+Feature module routes are listed in `docs/modules/*.md`.
 
 **External APIs:** none. The only outside requests are the Google Fonts CSS and font files loaded by `base.html`.
 
@@ -196,10 +209,6 @@ Purchase checklist by category and room, contributions, monthly savings, project
 ### Log & History
 ![Log](docs/kibi/screenshots/disc-log.png)
 DISC change log and per-area histories; this shot is cropped to screen height. Rendered by `templates/disc_log.html`.
-
-### Drafts / Notes
-![Drafts](docs/kibi/screenshots/drafts.png)
-Quick notes of transactions to enter later. Rendered by `templates/drafts.html`.
 
 ### Bank SMS
 ![Bank SMS](docs/kibi/screenshots/bank-sms.png)
@@ -270,6 +279,10 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 There are no lint, build or migrate commands for the web app: schema migrations run automatically when a DB is opened.
 
 ## 11. Known Issues & Gotchas
+- **One web process only:** the write locks, the SMS worker thread and cached connections live in the process.
+- **Public access needs HTTPS** (`WFA_HTTPS=1` behind a proxy) and a lawyer's look at `/privacy` and `/terms` (Law 151/2020).
+- **Unmeasured:** the LLM's accuracy and speed on the server. Run `deploy/llm/llm_selftest.py` there first.
+- **Android:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK (Kotlin not compiled yet).
 - **Server file ownership:** the service runs as `dietpi` (`/opt/AlphaAssets`, systemd unit `alphaassets`). Files copied in as root must be `chown`ed to `dietpi`, or opening the DB fails with HTTP 500.
 - **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
 - **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
@@ -283,8 +296,6 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **Bank SMS duplicates:** the same text twice is one alert only when it names its own time or reference (or moves no money). CIB really does send identical untimed texts (two equal refunds on the same day), so a Shortcut that fired twice for an untimed alert would record it twice. A paste only adds copies beyond those already stored. An Android copy (it carries its arrival time) is the same SMS as a stored `shortcut`/`android` copy received within 3 minutes of it (`_sms_same_arrival`), so retries, catch-ups and both phones on one number don't double it.
 - **CIB fees have no SMS:** international card charges cost 3% more, charged later. That shows up as a gap at the next card figure, and the card follows CIB. A fee on a supplementary card's charge stays the user's (no SMS says which card it belongs to).
 - **Live finance.db migration pending (2026-12-20):** the next start of the live server creates `card_holders` (idempotent `CREATE TABLE IF NOT EXISTS`). Take dated backups first.
-- **Stale docs:** `QUICKSTART.md` describes the old contact-form app (port 5000, `forms.db`). The README was rewritten on 2026-11-22 and is current.
-- **Dangerous leftovers:** `append_methods.py` appends to `db_manager.py` unconditionally, so running it again would duplicate methods. `append_routes.py` is guarded but obsolete. Both have hard-coded absolute paths.
 - **Big files:** `app.py` (about 4.5k lines) and `db_manager.py` (about 2.8k) hold nearly all the logic; splitting them is on the cleanup list.
 - **Security posture:** plain HTTP; the server binds `0.0.0.0`. It is meant for a trusted LAN or Tailscale only. No credentials are in the code: the first admin comes from env vars or a printed random password (see §3).
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
