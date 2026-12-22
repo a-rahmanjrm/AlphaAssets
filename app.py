@@ -33,9 +33,10 @@ from db_manager import (  # noqa: E402
     cc_month_amount, cc_next_cutoff, cc_remaining_balance, cc_statement_period, next_period,
     prev_period,
 )
-from auth_store import AuthStore  # noqa: E402
+from auth_store import AuthStore, WorkspaceLimitReached  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
+from features import accounts_auth  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -57,15 +58,20 @@ def _load_secret_key() -> str:
         with open(SECRET_KEY_PATH, encoding="utf-8") as fh:
             return fh.read().strip()
     key = secrets.token_hex(32)
-    with open(SECRET_KEY_PATH, "w", encoding="utf-8") as fh:
+    fd = os.open(SECRET_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         fh.write(key)
     return key
+
+
+os.umask(0o077)   # everything the app creates (databases, key) is for its own OS user only
 
 
 # ── Flask setup ──────────────────────────────────────────────────────────────
 app = Flask(__name__)
 app.secret_key = _load_secret_key()
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+accounts_auth.configure(app)   # HTTPS behind a proxy, size limit, security headers
 
 auth = AuthStore(AUTH_DB_PATH)
 
@@ -97,6 +103,7 @@ def _relocate_workspace_files() -> None:
 
 _relocate_workspace_files()
 auth.seed_admin(DB_PATH)
+auth.ensure_owner(DB_PATH)
 
 # One DatabaseManager per workspace file, created on first use.
 _db_managers: dict[str, DatabaseManager] = {}
@@ -128,25 +135,33 @@ db = LocalProxy(get_db)
 
 
 # ── auth hooks ───────────────────────────────────────────────────────────────
-PUBLIC_ENDPOINTS = {"login", "static", "api_bank_sms_ingest"}   # the SMS Shortcut sends a token
-NO_WORKSPACE_PATHS = ("/account", "/logout", "/api/account", "/api/users", "/api/workspaces")
+PUBLIC_ENDPOINTS = {"static", "api_bank_sms_ingest",   # the SMS Shortcut sends a token
+                    *accounts_auth.PUBLIC_ENDPOINTS}
+NO_WORKSPACE_PATHS = ("/account", "/logout", "/agree", "/api/account", "/api/users", "/api/workspaces",
+                      "/api/invites")
 
 
 @app.before_request
 def load_user_and_workspace():
     g.user = None
     g.workspace = None
+    refused = accounts_auth.check_request()   # too big, or sent by another site
+    if refused:
+        return refused
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
 
-    user_id = session.get("user_id")
-    user = auth.get_user(user_id) if user_id else None
+    user = auth.session_user(session["sid"]) if session.get("sid") else None
     if user is None:
-        session.clear()
+        if session:   # leave a request that came without a cookie alone
+            session.clear()
         if request.path.startswith("/api/"):
             return jsonify({"ok": False, "error": "login_required"}), 401
         return redirect(url_for("login", next=request.full_path.rstrip("?")))
     g.user = user
+    unagreed = accounts_auth.terms_gate(user)
+    if unagreed:
+        return unagreed
 
     ws_id = user["active_workspace_id"]
     if ws_id and auth.is_member(ws_id, user["id"]):
@@ -177,14 +192,19 @@ def load_user_and_workspace():
 
 @app.errorhandler(Exception)
 def handle_unexpected_error(error):
-    """Log the traceback; API callers get JSON with the cause instead of a bare 500 page."""
+    """Log the traceback and give the person a reference to quote; the cause may
+    name tables or files, so it stays in the log. API callers always get JSON."""
     from werkzeug.exceptions import HTTPException
+    is_api = request.path.startswith("/api/")
     if isinstance(error, HTTPException):
+        if is_api and error.code and error.code >= 400:
+            return jsonify({"ok": False, "error": error.description}), error.code
         return error
-    app.logger.error("Unhandled error on %s %s\n%s", request.method, request.path,
+    ref = secrets.token_hex(3).upper()
+    app.logger.error("Unhandled error %s on %s %s\n%s", ref, request.method, request.path,
                      "".join(traceback.format_exception(error)))
-    message = f"Server error: {type(error).__name__}: {error}"
-    if request.path.startswith("/api/"):
+    message = f"Something went wrong on the server. Please try again. Reference: {ref}"
+    if is_api:
         return jsonify({"ok": False, "error": message}), 500
     return message, 500
 
@@ -4286,18 +4306,6 @@ def api_update_draft(draft_id):
 # ACCOUNT / USERS / WORKSPACES
 # ══════════════════════════════════════════════════════════════════
 
-def _safe_next(target: str | None) -> str:
-    if target and target.startswith("/") and not target.startswith("//"):
-        return target
-    return url_for("dashboard")
-
-
-def _require_admin():
-    if not g.user["is_admin"]:
-        return jsonify({"ok": False, "error": "Admin only"}), 403
-    return None
-
-
 def _require_owner(workspace_id: int):
     """Return (workspace, None) if the current user owns it, else (None, error response)."""
     ws = auth.get_workspace(workspace_id)
@@ -4309,68 +4317,28 @@ def _require_owner(workspace_id: int):
 
 
 def _new_workspace(owner_id: int, name: str) -> int:
-    """Create an empty finance database file and register it as a workspace."""
+    """Register a workspace and create its empty finance database file.
+    Raises WorkspaceLimitReached, before any file exists."""
     os.makedirs(WORKSPACES_DIR, exist_ok=True)
     db_file = os.path.join(WORKSPACES_DIR, f"{uuid.uuid4().hex}.db")
-    _manager_for(db_file)   # creates the file and the full schema
-    return auth.create_workspace(owner_id, name, db_file)
+    ws_id = auth.create_workspace(owner_id, name, db_file)
+    try:
+        _manager_for(db_file)   # creates the file and the full schema
+    except Exception:
+        auth.delete_workspace(ws_id)
+        raise
+    return ws_id
 
 
 def _discard_workspace_file(db_file: str) -> None:
-    """Move a workspace database into the _deleted folder (never hard-deleted)."""
+    """Move a workspace database into the _deleted folder. accounts_auth erases it
+    from there after DELETED_KEEP_DAYS."""
     _close_manager(db_file)
     if os.path.abspath(db_file) == os.path.abspath(DB_PATH) or not os.path.exists(db_file):
         return
     os.makedirs(DELETED_DIR, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     shutil.move(db_file, os.path.join(DELETED_DIR, f"{stamp}_{os.path.basename(db_file)}"))
-
-
-def _validate_password(password: str) -> str | None:
-    if len(password) < 6:
-        return "Password must be at least 6 characters"
-    return None
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    error = None
-    if request.method == "POST":
-        username = (request.form.get("username") or "").strip()
-        password = request.form.get("password") or ""
-        user = auth.verify_login(username, password)
-        if user:
-            session.clear()
-            session["user_id"] = user["id"]
-            session.permanent = True
-            return redirect(_safe_next(request.args.get("next")))
-        error = "Wrong username or password"
-    return render_template("login.html", error=error)
-
-
-@app.route("/logout", methods=["POST"])
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-
-@app.route("/account")
-def account():
-    return render_template("account.html")
-
-
-@app.route("/api/account/password", methods=["POST"])
-def api_account_password():
-    data = request.get_json() or {}
-    current = data.get("current") or ""
-    new = data.get("new") or ""
-    if not auth.verify_login(g.user["username"], current):
-        return jsonify({"ok": False, "error": "Current password is wrong"}), 400
-    problem = _validate_password(new)
-    if problem:
-        return jsonify({"ok": False, "error": problem}), 400
-    auth.set_password(g.user["id"], new)
-    return jsonify({"ok": True})
 
 
 @app.route("/api/account/themes")
@@ -4443,56 +4411,6 @@ def api_account_life_plan():
     return jsonify({"ok": True, "enabled": enabled})
 
 
-@app.route("/api/users")
-def api_users():
-    denied = _require_admin()
-    if denied:
-        return denied
-    return jsonify(rows_to_list(auth.list_users()))
-
-
-@app.route("/api/users", methods=["POST"])
-def api_users_add():
-    denied = _require_admin()
-    if denied:
-        return denied
-    data = request.get_json() or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    if not username or any(ch.isspace() for ch in username):
-        return jsonify({"ok": False, "error": "Username is required and cannot contain spaces"}), 400
-    problem = _validate_password(password)
-    if problem:
-        return jsonify({"ok": False, "error": problem}), 400
-    if auth.get_user_by_name(username):
-        return jsonify({"ok": False, "error": "Username already exists"}), 400
-    user_id = auth.create_user(username, password, is_admin=bool(data.get("is_admin")))
-    if data.get("with_workspace", True):
-        ws_id = _new_workspace(user_id, "My Finances")
-        auth.set_active_workspace(user_id, ws_id)
-    return jsonify({"ok": True, "id": user_id})
-
-
-@app.route("/api/users/<int:user_id>", methods=["DELETE"])
-def api_users_delete(user_id):
-    denied = _require_admin()
-    if denied:
-        return denied
-    if user_id == g.user["id"]:
-        return jsonify({"ok": False, "error": "You cannot delete yourself"}), 400
-    user = auth.get_user(user_id)
-    if not user:
-        return jsonify({"ok": False, "error": "Not found"}), 404
-    owned = auth.workspaces_owned_by(user_id)
-    if any(os.path.abspath(ws["db_file"]) == os.path.abspath(DB_PATH) for ws in owned):
-        return jsonify({"ok": False, "error": "This user owns the Main database"}), 400
-    for ws in owned:
-        auth.delete_workspace(ws["id"])
-        _discard_workspace_file(ws["db_file"])
-    auth.delete_user(user_id)
-    return jsonify({"ok": True})
-
-
 @app.route("/api/workspaces")
 def api_workspaces():
     active_id = g.workspace["id"] if g.workspace else None
@@ -4501,6 +4419,7 @@ def api_workspaces():
         ws["active"] = ws["id"] == active_id
         ws["is_owner"] = ws["owner_id"] == g.user["id"]
         ws["members"] = rows_to_list(auth.list_members(ws["id"]))
+        ws["invites"] = rows_to_list(auth.invites_sent(ws["id"])) if ws["is_owner"] else []
         result.append(ws)
     return jsonify(result)
 
@@ -4509,7 +4428,15 @@ def api_workspaces():
 def api_workspaces_add():
     data = request.get_json() or {}
     name = (data.get("name") or "").strip() or f"Fresh – {today()}"
-    ws_id = _new_workspace(g.user["id"], name[:80])
+    if auth.workspace_limit(g.user) is not None:
+        wait = auth.throttle([(f"ws-create:{g.user['id']}", 20, 3600, 3600, 86400)])
+        if wait:
+            return accounts_auth.too_many(wait)
+    try:
+        ws_id = _new_workspace(g.user["id"], name[:80])
+    except WorkspaceLimitReached as full:
+        return jsonify({"ok": False, "error": f"You have {full.owned} of {full.limit} databases. Delete one you "
+                        "don't need, or ask the person who runs this server for more."}), 422
     auth.set_active_workspace(g.user["id"], ws_id)
     return jsonify({"ok": True, "id": ws_id})
 
@@ -4546,23 +4473,6 @@ def api_workspaces_delete(ws_id):
     return jsonify({"ok": True})
 
 
-@app.route("/api/workspaces/<int:ws_id>/members", methods=["POST"])
-def api_workspaces_share(ws_id):
-    ws, error = _require_owner(ws_id)
-    if error:
-        return error
-    username = ((request.get_json() or {}).get("username") or "").strip()
-    user = auth.get_user_by_name(username)
-    if not user:
-        return jsonify({"ok": False, "error": "No user with that username"}), 404
-    if user["id"] == g.user["id"]:
-        return jsonify({"ok": False, "error": "You already own this database"}), 400
-    auth.add_member(ws_id, user["id"])
-    if not user["active_workspace_id"]:
-        auth.set_active_workspace(user["id"], ws_id)
-    return jsonify({"ok": True})
-
-
 @app.route("/api/workspaces/<int:ws_id>/members/<int:user_id>", methods=["DELETE"])
 def api_workspaces_unshare(ws_id, user_id):
     ws = auth.get_workspace(ws_id)
@@ -4587,8 +4497,13 @@ features.register_all(app, SimpleNamespace(
         bank_summaries=bank_summaries, card_summaries=card_summaries,
         generate_csv_response=generate_csv_response,
     ),
+    files=SimpleNamespace(   # used by accounts_auth
+        data_dir=DATA_DIR, main_db=DB_PATH, auth_db=AUTH_DB_PATH, secret_key=SECRET_KEY_PATH,
+        workspaces_dir=WORKSPACES_DIR, deleted_dir=DELETED_DIR,
+        new_workspace=_new_workspace, discard=_discard_workspace_file, require_owner=_require_owner,
+    ),
 ))
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5050, debug=False)
+    accounts_auth.serve(app)

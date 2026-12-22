@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}People — AlphaAssets{% endblock %}
+{% block page_title %}People{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-auth">{% endblock %}
+{% block top_right %}<a class="btn btn-secondary btn-sm" href="/account">Account</a>{% endblock %}
+
+{% block content %}
+<div class="section-title" id="pendingTitle">Waiting for approval</div>
+<div id="pendingList"><div class="empty">Loading…</div></div>
+<p class="account-note">People sign up themselves at <strong>{{ request.host_url }}signup</strong> and choose their own password.</p>
+
+<div class="section-title">Everyone</div>
+<div id="userList"></div>
+
+{% if current_user.role == "owner" %}
+<div class="section-title">Recent account actions</div>
+<div class="card" id="logList"><div class="empty">Loading…</div></div>
+{% endif %}
+
+{% include "_password_sheet.html" %}
+<div class="modal-overlay" id="linkSheet">
+  <div class="modal">
+    <button type="button" class="modal-close" aria-label="Close" onclick="closeModal('linkSheet')">✕</button>
+    <div class="modal-title">Reset link for <span id="linkName"></span></div>
+    <p class="account-note">Send this link to them privately. It works once, for one day, and lets whoever opens it set a new password. It is shown only now.</p>
+    <div class="reset-url" id="linkUrl"></div>
+    <button type="button" class="btn btn-primary btn-full" onclick="copyText(document.getElementById('linkUrl').textContent)">Copy link</button>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/features/accounts.js?v=20261222-auth"></script>
+<script>
+const IS_OWNER = {{ (current_user.role == "owner")|tojson }};
+const ME = {{ current_user.id }};
+let users = [];
+
+const find = (id) => users.find(u => u.id === id);
+
+function tags(u) {
+  return (u.role === "user" ? "" : `<span class="ws-tag active">${esc(u.role)}</span>`)
+    + (u.status === "suspended" ? '<span class="ws-tag">paused</span>' : "")
+    + (u.id === ME ? '<span class="ws-tag">you</span>' : "");
+}
+
+function pendingCard(u) {
+  return `<div class="card" style="margin-bottom:12px">
+    <div class="list-item-title">${esc(u.username)}</div>
+    <div class="list-item-sub">Signed up ${esc(u.created_at.slice(0, 16))}</div>
+    <div class="ws-actions">
+      <button class="btn btn-primary btn-sm" onclick="change(${u.id}, 'approve', 'Approved')">Approve</button>
+      <button class="btn btn-secondary btn-sm" onclick="reject(${u.id})">Reject</button>
+    </div></div>`;
+}
+
+function userCard(u) {
+  const places = u.limit === null ? `${u.owned} ${u.owned === 1 ? "database" : "databases"}, no limit` : `${u.owned} of ${u.limit} databases`;
+  const actions = !u.can_manage ? "" : `<div class="ws-actions">
+      ${u.role === "user" ? `<button class="btn btn-secondary btn-sm" onclick="setLimit(${u.id})">Limit</button>` : ""}
+      <button class="btn btn-secondary btn-sm" onclick="resetLink(${u.id})">Reset link</button>
+      ${IS_OWNER && u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="setRole(${u.id})">${u.role === "admin" ? "Remove admin" : "Make admin"}</button>` : ""}
+      ${u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="pause(${u.id})">Pause</button>`
+        : `<button class="btn btn-primary btn-sm" onclick="change(${u.id}, 'restore', 'Active again')">Resume</button>`}
+      <button class="btn btn-danger btn-sm" onclick="removeUser(${u.id})">Delete</button>
+    </div>`;
+  return `<div class="card" style="margin-bottom:12px">
+    <div class="list-item-title">${esc(u.username)} ${tags(u)}</div>
+    <div class="list-item-sub">${places} · joined ${esc(u.created_at.slice(0, 10))}</div>${actions}</div>`;
+}
+
+async function load() {
+  users = await call("/api/users") || [];
+  const waiting = users.filter(u => u.status === "pending");
+  document.getElementById("pendingTitle").textContent = `Waiting for approval (${waiting.length})`;
+  document.getElementById("pendingList").innerHTML = waiting.map(pendingCard).join("")
+    || '<div class="card"><div class="empty">Nobody is waiting.</div></div>';
+  document.getElementById("userList").innerHTML = users.filter(u => u.status !== "pending").map(userCard).join("");
+  if (!IS_OWNER) return;
+  const log = await call("/api/users/log") || [];
+  document.getElementById("logList").innerHTML = log.map(l => `<div class="log-row">
+    ${esc(new Date(l.at * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }))} ·
+    <strong>${esc(l.actor)}</strong> ${esc(l.action)}${l.target ? `: ${esc(l.target)}` : ""}</div>`).join("")
+    || '<div class="empty">Nothing yet.</div>';
+}
+
+async function change(id, action, done) {
+  if (await call(`/api/users/${id}/${action}`, "POST", {})) toast(done);
+  load();
+}
+
+async function reject(id) {
+  if (await confirmAction(`Reject ${find(id).username}?\nTheir sign-up is removed. They can sign up again.`, { confirmText: "Reject", danger: true }))
+    change(id, "reject", "Rejected");
+}
+
+async function pause(id) {
+  if (await confirmAction(`Pause ${find(id).username}?\nThey are signed out everywhere and their phone's bank SMS stop. Their data is kept until you resume or delete them.`, { confirmText: "Pause", danger: true }))
+    change(id, "suspend", "Paused");
+}
+
+async function setLimit(id) {
+  const u = find(id);
+  const n = await askAmount({ title: `Databases for ${u.username}`, subtitle: `They own ${u.owned} now. A lower limit doesn't delete any.`,
+    value: u.max_workspaces, min: 1, max: 50, unit: "", confirmText: "Save" });
+  if (n === null) return;
+  if (await call(`/api/users/${id}/limit`, "PUT", { max_workspaces: n })) { toast("Limit saved"); load(); }
+}
+
+async function resetLink(id) {
+  const name = find(id).username;
+  const password = await askPassword(`Make a reset link for ${name}?`, "Use this only when they forgot their password and asked you. Enter your own password to continue.", "Make link");
+  if (password === null) return;
+  const res = await call(`/api/users/${id}/reset-link`, "POST", { password });
+  if (!res) return;
+  document.getElementById("linkName").textContent = name;
+  document.getElementById("linkUrl").textContent = res.url;
+  openModal("linkSheet");
+  load();
+}
+
+async function setRole(id) {
+  const u = find(id), making = u.role !== "admin";
+  const password = await askPassword(making ? `Make ${u.username} an admin?` : `Remove ${u.username} as admin?`,
+    making ? "Admins can approve, pause and delete users, and make reset links for them. They can't make other admins."
+      : "They become an ordinary user and keep their databases.", making ? "Make admin" : "Remove admin", !making);
+  if (password === null) return;
+  if (await call(`/api/users/${id}/role`, "POST", { role: making ? "admin" : "user", password })) toast("Saved");
+  load();
+}
+
+async function removeUser(id) {
+  const u = find(id);
+  const password = await askPassword(`Delete ${u.username}?`,
+    "Their account and the databases they own are removed, also for people they shared them with, and erased for good after {{ deleted_keep_days }} days.", "Delete", true);
+  if (password === null) return;
+  if (await call(`/api/users/${id}`, "DELETE", { password })) toast("Deleted");
+  load();
+}
+
+load();
+</script>
+{% endblock %}
