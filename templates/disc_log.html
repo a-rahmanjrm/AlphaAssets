@@ -111,10 +111,22 @@ const when = (stamp) => `${shortDay(stamp)} ${String(stamp).slice(0, 4)}${stamp.
 const join = (...parts) => parts.filter(Boolean).join(" · ");
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtAmount(Math.abs(n));
 
+// The stored names stay (old rows, the CSV and the desktop app use them); these are what people read.
+const PLAIN = {
+  "Budget Add": "Bill added", "Budget Delete": "Bill deleted", "Budget Update": "Bill changed", "Budget Partial Pay": "Part payment",
+  "CC Transaction": "Card", "CC Undo": "Card entry undone", "CC Balance Update": "Card balance updated",
+  "CC Statement Payment": "Card statement paid", "Card Bill Hold": "Next card bill", "Asset Add": "Asset added", "Asset Delete": "Asset deleted",
+  "Installment Add": "Installment added", "Installment Delete": "Installment deleted", "Installment Pay": "Installment paid",
+  "Installment Undo": "Installment payment undone", "Installment Settle": "Installment settled", "Installment Auto-Billed": "Installment billed",
+  "Installment Early Bill Undone": "Installment billing undone", "Donation Reversed": "Donation undone", "Person Delete": "Person deleted",
+  BucketList: "Goal", Payroll: "Bank", CreditCard: "Card",
+};
+const plain = (name) => PLAIN[name] || name;
+
 const ROWS = {
   disc: (r) => {
     const change = Math.round((r.balance_after - r.balance_before) * 100) / 100;
-    return { title: r.entity, sub: join(when(r.logged_at), r.description), amount: signed(change),
+    return { title: plain(r.entity), sub: join(when(r.logged_at), r.description), amount: signed(change),
              amountSub: `then ${fmtAmount(r.balance_after)}`, tone: change >= 0 ? "good" : "bad" };
   },
   cc: (r) => {
@@ -129,7 +141,7 @@ const ROWS = {
   donations: (r) => ({ title: r.description || "Donation", sub: when(r.donation_date), amount: fmtAmount(r.amount) }),
   savings: (r) => ({ title: fmtAmount(r.amount), sub: when(r.record_date), amount: signed(r.delta),
                      tone: r.delta >= 0 ? "good" : "bad" }),
-  events: (r) => ({ title: join(r.entity_type, r.entity_name), sub: join(when(r.logged_at), r.action.replaceAll("_", " "), r.description),
+  events: (r) => ({ title: join(plain(r.entity_type), r.entity_name), sub: join(when(r.logged_at), r.action.replaceAll("_", " "), r.description),
                     amount: r.amount != null ? fmtAmount(r.amount) : "" }),
 };
 const PAGE = 100;

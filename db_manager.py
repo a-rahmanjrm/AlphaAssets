@@ -172,6 +172,7 @@ class DatabaseManager:
             self._connection = sqlite3.connect(self.db_path, check_same_thread=False)
             self._connection.row_factory = sqlite3.Row
             self._connection.execute("PRAGMA foreign_keys = ON")
+            self._connection.execute("PRAGMA secure_delete = ON")   # deleted rows are overwritten
         return self._connection
 
     def _execute(
@@ -2663,6 +2664,13 @@ class DatabaseManager:
             (account_id, event_at, exclude_id), fetch="one",
         )
         return row is not None
+
+    def applied_bank_messages_before(self, account_id: int, msg_id: int) -> list[dict]:
+        """Recorded messages of this account that arrived before *msg_id*, newest first."""
+        rows = self._execute(
+            "SELECT * FROM bank_messages WHERE account_id = ? AND status = 'applied' AND id < ?"
+            " ORDER BY id DESC LIMIT 500", (account_id, msg_id), fetch="all")
+        return [self._bank_message_dict(r) for r in rows]
 
     def get_card_txn_ids_after(self, card: dict, txn_id: int) -> list[int]:
         """Ids of *card*'s transactions created after transaction *txn_id*."""

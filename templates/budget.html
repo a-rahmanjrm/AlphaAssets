@@ -206,7 +206,7 @@ function renderCards() {
   };
   document.getElementById("cardsList").innerHTML = allCards.map(c => {
     const rows = [
-      ...c.billed.map(m => line(`${esc(m.product)} <span class="muted">(${m.period} · billed${planNote(m.id, p => p.billed_count)})</span>`, m.amount)),
+      ...c.billed.map(m => line(`${esc(m.product)} <span class="muted">(${monthLabel(m.period)} · billed${planNote(m.id, p => p.billed_count)})</span>`, m.amount)),
       ...c.upcoming.map(m => line(`${esc(m.product)} <span class="muted">(bills ${shortDay(c.next_cutoff)}${planNote(m.id, p => p.next_month_no)}${c.held > 0 ? " · counts from your paycheck" : ""})</span>`, m.amount, c.held > 0)),
       c.purchases > 0 ? line("Purchases on the card", c.purchases) : "",
     ].join("");
@@ -490,8 +490,14 @@ $("saveItem").addEventListener("click", async () => {
   if (!r) return;
   toast(editing ? "Item updated" : "Item added");
   closeModal("itemModal");
+  if (r.past_due && await confirmAction(`Did you already pay ${description} this month?\nIts day, the ${ordinal(fields.billing_day)}, has passed. Say no and it stays in what's left to pay.`,
+      { confirmText: "Yes, it's paid", cancelText: "Not yet" })) {
+    await call(`/api/budget/${r.id}/check`, "POST");
+  }
   loadBudget();
 });
+
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th");
 
 // ─── New month ───────────────────────────────────────────────────────────────
 $("resetBtn").addEventListener("click", async () => {

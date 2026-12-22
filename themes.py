@@ -109,7 +109,7 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
      '<path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
     ("installments", "/installments", "Installments",
      '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h2M14 14h2M8 18h2"/>'),
-    ("donations", "/donations", "Donate",
+    ("donations", "/donations", "Donations",
      '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06'
      'L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>'),
     ("bucket-list", "/bucket-list", "Goals",

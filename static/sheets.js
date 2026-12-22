@@ -161,7 +161,7 @@
       <div class="np-count" id="askCount"></div>
     </div>
     <div class="np-btns">
-      <button type="button" class="btn btn-secondary" data-np-close>Cancel</button>
+      <button type="button" class="btn btn-secondary" data-np-close id="askNo">Cancel</button>
       <button type="button" class="btn btn-primary" id="askYes">Confirm</button>
     </div>
   </div>
@@ -567,6 +567,7 @@
         if (o.maxLength) input.maxLength = o.maxLength; else input.removeAttribute("maxlength");
         updateCount();
       }
+      $("askNo").textContent = o.cancelText || "Cancel";
       const yes = $("askYes");
       yes.textContent = o.confirmText || (o.kind === "text" ? "Save" : "Confirm");
       yes.className = "btn " + (o.danger ? "btn-danger" : "btn-primary");

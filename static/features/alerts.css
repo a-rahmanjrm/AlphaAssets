@@ -19,7 +19,7 @@
 .al-tabs { display: grid; grid-template-columns: repeat(4, 1fr); }
 .al-tabs .tab-btn { padding-left: 4px; padding-right: 4px; min-height: 44px; }
 .al-panel[hidden] { display: none; }
-.al-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.al-head { margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .al-head h2 { margin-right: auto; }
 
 .al-item { padding: 14px; }

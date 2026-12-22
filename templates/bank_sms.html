@@ -2,7 +2,7 @@
 {% block title %}Bank SMS — AlphaAssets{% endblock %}
 {% block page_title %}Bank SMS{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261222">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261222-one">{% endblock %}
 
 {% block content %}
 
@@ -121,6 +121,9 @@
     <div class="life-row rd-switch"><span>Read messages from any bank</span>
       <label class="toggle"><input type="checkbox" id="readerOn" aria-label="Read messages from any bank" onchange="setReader({ enabled: this.checked })"><div class="toggle-track"></div><div class="toggle-thumb"></div></label></div>
     <p class="small muted rd-gap" id="readerDetail"></p>
+    <div class="life-row rd-switch"><span>Hold unusual messages</span>
+      <label class="toggle"><input type="checkbox" id="holdOn" aria-label="Hold unusual messages" onchange="setReader({ hold_unusual: this.checked })"><div class="toggle-track"></div><div class="toggle-thumb"></div></label></div>
+    <p class="small muted rd-gap">Anyone can send an SMS under your bank’s name. A message from your phone waits for one tap when its balance or limit is over EGP 1,000 and over 10% away from what is expected, when a large amount (over EGP 5,000) doesn’t fit the account, or when its date is in the future.</p>
     <ul class="sms-steps rd-list">
       <li>A small language model on your own server reads each message. Nothing is sent to anyone else.</li>
       <li>Every figure is checked against the message. The first one of a new kind waits for your tap; later ones record themselves.</li>
@@ -168,6 +171,9 @@ function accountOptions(kind, selected) {
   return smsData.accounts.filter(a => a.kind === kind)
     .map(a => `<option value="${a.id}" ${a.id === selected ? "selected" : ""}>${esc(a.name)}</option>`).join("");
 }
+
+// With several accounts nothing is picked for the user: a tap on "record" must not guess whose money moved.
+const pickFirst = (kind) => smsData.accounts.filter(a => a.kind === kind).length > 1 ? '<option value="">Choose…</option>' : "";
 
 function previewLine(m, pv) {
   const name = esc(pv.bank_name || m.account_name);
@@ -233,7 +239,7 @@ function pendingControls(m) {
   if (!m.account_id && !NOTHING.includes(m.kind)) {
     parts.push(`<div class="form-group sms-field">
       <label for="acc-${m.id}">${m.account_kind === "card" ? "Card" : "Account"} ending ${esc(m.digits || "?")}</label>
-      <select id="acc-${m.id}">${accountOptions(m.account_kind, null)}</select>
+      <select id="acc-${m.id}">${pickFirst(m.account_kind)}${accountOptions(m.account_kind, null)}</select>
       <label class="check-row" style="margin-top:6px"><input type="checkbox" id="remember-${m.id}" checked> Remember ${esc(m.digits || "this number")} for this ${m.account_kind === "card" ? "card" : "account"}</label>
       ${m.ask_whose ? `<label for="holder-${m.id}" class="rd-whose">Who uses this card?</label>
         <select id="holder-${m.id}"><option value="">Me</option>${smsData.persons.map(p => `<option value="${esc(p.uid)}">${esc(p.full_name)}</option>`).join("")}</select>
@@ -335,7 +341,8 @@ function effectLines(m) {
     const u = r.sub_update;
     lines.push(u.done
       ? `Updated ${esc(r.sub_name)} to ${egp(u.amount_new)}, day ${u.day_new}.`
-      : `<span class="sms-warn">Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; the bank charged ${egp(u.amount_new)} on day ${u.day_new}.</span>
+      : `<span class="sms-warn">${u.amount_old === u.amount_new ? `Budget has ${esc(r.sub_name)} on day ${u.day_old || "0"}; the bank charged it on day ${u.day_new}.`
+        : `Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; the bank charged ${egp(u.amount_new)} on day ${u.day_new}.`}</span>
          <button class="btn btn-secondary btn-sm" onclick="updateSub(${m.id})">Update ${esc(r.sub_name)}</button>`);
   }
   if (m.tags.includes("cash")) lines.push(`Took out cash? <a href="/dashboard">Update your cash</a> so it still counts.`);
@@ -446,6 +453,7 @@ function renderReader() {
   document.getElementById("readerText").textContent = text;
   document.getElementById("readerDot").className = "rd-dot " + rd.state;
   document.getElementById("readerOn").checked = rd.enabled;
+  document.getElementById("holdOn").checked = smsData.hold_unusual !== false;
   document.getElementById("readerAgain").hidden = !rd.enabled;
   document.getElementById("readerForget").hidden = !rd.learned;
   const known = rd.learned ? ` It knows ${rd.learned} kind${rd.learned === 1 ? "" : "s"} of message by heart.` : "";
@@ -556,7 +564,7 @@ async function applyMsg(id) {
   const body = {};
   const acc = document.getElementById(`acc-${id}`);
   if (acc) {
-    if (!acc.value) { toast("Add this account on the Accounts page first", true); return; }
+    if (!acc.value) { toast(acc.options.length ? "Pick which account it is" : "Add this account on the Accounts page first", true); return; }
     body.account_id = Number(acc.value);
     body.remember = document.getElementById(`remember-${id}`).checked;
     const holder = document.getElementById(`holder-${id}`);

@@ -248,30 +248,31 @@ def _attention(f: Facts, bills: dict, missed: list[dict]) -> list[dict]:
     late = [i for i in bills["items"] if i["overdue"]]
     if late:
         names = ", ".join(i["name"] for i in late[:3]) + (f" and {len(late) - 3} more" if len(late) > 3 else "")
-        rows.append({"level": "bad", "title": f"{_plural(len(late), 'payment is', 'payments are')} late: "
+        rows.append({"level": "warn", "title": f"{_plural(len(late), 'payment is', 'payments are')} late: "
                                               f"{_egp(sum(i['amount'] for i in late))}",
                      "text": f"{names}. Already paid? Mark it, so the figures are right.", "href": late[0]["href"]})
     for m in missed:
         rows.append({"level": "bad", "title": f"{m['name']}: {_plural(m['months'], 'earlier month has', 'earlier months have')} no payment",
                      "text": "If you paid, record it. If not, talk to them early.", "href": m["href"]})
     for low in banks.low_balances(f.db):
-        rows.append({"level": "warn", "title": f"{low['name']} is under the bank's minimum", "text": low["text"],
+        rows.append({"level": "bad", "title": f"{low['name']} is under the bank's minimum", "text": low["text"],
                      "href": "/accounts"})
     return rows
 
 
-def _told(f: Facts, bills: dict, missed: list[dict]) -> list[str]:
-    """Titles of open alerts that _attention() already says, so the page doesn't say them twice."""
+def _told(f: Facts, bills: dict, missed: list[dict]) -> tuple[list[str], int]:
+    """Titles of open alerts that _attention() already says, so the page doesn't say them
+    twice, and how many of those are unread."""
     keys = [f"{i['kind']}:{i['id']}" for i in bills["items"] if i["overdue"]] + [m["key"] for m in missed] \
         + [f"minimum:{low['account_id']}" for low in banks.low_balances(f.db)]
     if not keys:
-        return []
+        return [], 0
     try:
-        rows = f.db._execute(f"SELECT title FROM alerts WHERE resolved_at = '' AND key IN ({','.join('?' * len(keys))})",
+        rows = f.db._execute(f"SELECT title, read_at FROM alerts WHERE resolved_at = '' AND key IN ({','.join('?' * len(keys))})",
                              tuple(keys), fetch="all")
     except sqlite3.OperationalError:   # features/alerts.py isn't installed
-        return []
-    return [r["title"] for r in rows]
+        return [], 0
+    return [r["title"] for r in rows], sum(not r["read_at"] for r in rows)
 
 
 # ── "You can enjoy" ──────────────────────────────────────────────────────────
@@ -341,8 +342,10 @@ def _kept_back(f: Facts, missed: list[dict], treat: dict | None) -> list[dict]:
     # Money that has to stay: one pile can serve both the banks' minimums and the user's limits.
     limits = _limits(f.db)
     floors = {(lim["kind"], str(lim["target"])): lim["amount"] for lim in limits}
-    minimum = sum(max(a.get("min_balance") or 0, 0) for a in f.banks)
-    mine = sum(max(a.get("min_balance") or 0, floors.get(("bank_below", str(a["id"])), 0)) for a in f.banks)
+    # An account already under its minimum can only hold back what is in it, not other banks' money.
+    held_there = {a["id"]: max(min(a.get("min_balance") or 0, a["balance"]), 0) for a in f.banks}
+    minimum = sum(held_there.values())
+    mine = sum(max(held_there[a["id"]], floors.get(("bank_below", str(a["id"])), 0)) for a in f.banks)
     mine = max(mine + floors.get(("cash_below", ""), 0), floors.get(("free_below", ""), 0))
     add("minimum", "Your banks' minimum balance", minimum, "It has to stay in the account")
     add("limits", "Your own limits", mine - minimum, "You asked to keep at least this much")
@@ -355,7 +358,7 @@ def _enjoyed_today(f: Facts) -> float:
         SELECT SUM(CASE WHEN direction = 'refund' THEN -amount ELSE amount END) AS t FROM spending s
         WHERE day = ? AND need = 'want' AND source NOT IN ('budget', 'loan') AND ref_kind != 'goal'
           AND NOT EXISTS (SELECT 1 FROM spending_links l WHERE l.parent_kind = s.ref_kind
-                          AND l.parent_ref = s.ref_id AND l.child_kind = 'budget')""",
+                          AND l.parent_ref = s.ref_id AND l.child_kind IN ('budget', 'budget_item'))""",
                         (f.today.isoformat(),), fetch="one")
     return round(max(row["t"] or 0, 0), 2)
 
@@ -444,7 +447,9 @@ def _enjoy(f: Facts, bills: dict, missed: list[dict]) -> dict:
                 "href": "/alerts"}
     elif spent > 0 and pool >= 1 and f.days > 1 and rate <= spent + 1:
         name, changes = "used", f.today + timedelta(days=1)
-        text = f"You enjoyed {_egp(spent)} today, and that was today's share."
+        text = f"You enjoyed {_egp(spent)} today, and " + (
+            f"the {_egp(limit['amount'])} you allowed yourself for wants is used up."
+            if capped and limit["left"] < 0.005 else "that was today's share.")
         if capped:
             changes = limit["end"] + timedelta(days=1) if limit["left"] <= 0 or limit["end"] <= f.today else changes
         else:
@@ -532,7 +537,8 @@ def _debt(f: Facts) -> dict:
         "riba_owed": round(sum(r["owed"] for r in rows if r["riba"]), 2),
         "next_payoff": {"name": dated[0]["name"], "ends": dated[0]["ends"]} if dated else None,
         "ends": last, "months_left": _months_between(f.today.strftime("%Y-%m"), last) + 1 if last else None,
-        "never": never, "undated": [r["name"] for r in rows if not r["ends"] and r["name"] not in never],
+        "never": never, "undated": [r["name"] for r in rows if not r["ends"] and r["name"] not in never
+                                      and not r["kind"].startswith("Card")],   # a card is due on its statement
         "step": way_out["next_step"] if way_out else None,
     }
 
@@ -568,9 +574,25 @@ def figures(db, disc: dict, breakdown: dict) -> dict | None:
         return None
 
 
+def safe_until_pay_day(db, disc: dict) -> float | None:
+    """The part of Free to spend that isn't meant for anything yet, as "You can enjoy" has it:
+    "Can I buy this?" must not call more than this an easy yes."""
+    try:
+        f = Facts(db, disc, db.get_disc_breakdown())
+        kept = _kept_back(f, _missed(f), goals.next_treat(db))
+        return round(max(f.breakdown["disc"] - sum(k["amount"] for k in kept), 0), 2)
+    except Exception:
+        if STRICT:
+            raise
+        log.exception("The safe part of Free to spend failed")
+        return None
+
+
 def _figures(f: Facts) -> dict:
     bills, missed = _bills(f), _missed(f)
-    return {"attention": _attention(f, bills, missed), "told": _told(f, bills, missed), "bills": bills, "enjoy": _enjoy(f, bills, missed),
+    told, told_unread = _told(f, bills, missed)
+    return {"attention": _attention(f, bills, missed), "told": told, "told_unread": told_unread, "bills": bills,
+            "enjoy": _enjoy(f, bills, missed),
             "debt": _debt(f), "where": _where(f)}
 
 

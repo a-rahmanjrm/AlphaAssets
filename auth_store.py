@@ -362,8 +362,11 @@ class AuthStore:
         """'admin' or 'user'. The owner is chosen once, by ensure_owner()."""
         if role not in ("admin", "user"):
             raise ValueError(role)
-        self._execute("UPDATE users SET role = ?, is_admin = ? WHERE id = ? AND role != 'owner'",
-                      (role, int(role == "admin"), user_id))
+        with self._transaction() as conn:
+            conn.execute("UPDATE users SET role = ?, is_admin = ? WHERE id = ? AND role != 'owner'",
+                         (role, int(role == "admin"), user_id))
+            # A link an admin made for an ordinary user must not open an admin's account.
+            conn.execute("DELETE FROM reset_links WHERE user_id = ?", (user_id,))
 
     def set_status(self, user_id: int, was: str, status: str) -> bool:
         """False if the status isn't *was* any more (say, two admins approved at once)."""
