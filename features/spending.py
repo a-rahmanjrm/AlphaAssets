@@ -119,6 +119,7 @@ def migrate(conn) -> None:
             parent_kind TEXT NOT NULL,
             parent_ref  TEXT NOT NULL,
             row_json    TEXT NOT NULL DEFAULT '',
+            gave_json   TEXT NOT NULL DEFAULT '',   -- the parent's category before and after it
             PRIMARY KEY (child_kind, child_ref)
         );
         CREATE INDEX IF NOT EXISTS idx_spending_links_parent ON spending_links(parent_kind, parent_ref);
@@ -138,6 +139,8 @@ def migrate(conn) -> None:
             created_at   TEXT NOT NULL DEFAULT (DATETIME('now', 'localtime'))
         );
     """)
+    if "gave_json" not in {r[1] for r in conn.execute("PRAGMA table_info(spending_links)")}:
+        conn.execute("ALTER TABLE spending_links ADD COLUMN gave_json TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -360,6 +363,7 @@ def _keywords() -> list[tuple[str, str]]:
     return _KEYWORDS
 
 
+@functools.lru_cache(maxsize=1024)
 def _brand(norm: str) -> tuple[str, str]:
     """(brand, slot) of a known merchant inside *norm*, or ('', '')."""
     padded = f" {norm} "
@@ -491,21 +495,54 @@ def _best_match(c, row: dict, as_parent: bool) -> dict | None:
 
 def _attach(c, child: dict, parent: dict) -> None:
     """*child* is a second record of *parent*: take it out of the ledger, keeping its row."""
-    c.execute("INSERT OR REPLACE INTO spending_links VALUES (?, ?, ?, ?, ?)",
+    c.execute("INSERT OR REPLACE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref, row_json)"
+              " VALUES (?, ?, ?, ?, ?)",
               (child["ref_kind"], child["ref_id"], parent["ref_kind"], parent["ref_id"],
                json.dumps({f: child[f] for f in ROW_FIELDS}, ensure_ascii=False)))
     c.execute("UPDATE spending_links SET parent_kind = ?, parent_ref = ? WHERE parent_kind = ? AND parent_ref = ?",
               (parent["ref_kind"], parent["ref_id"], child["ref_kind"], child["ref_id"]))
     c.execute("DELETE FROM spending WHERE id = ?", (child["id"],))
-    _inherit(c, parent, child["category"], child["is_subscription"], child["category_locked"])
+    _inherit(c, parent, child["category"], child["is_subscription"], child["category_locked"],
+             (child["ref_kind"], child["ref_id"]))
 
 
-def _inherit(c, parent: dict, category: str, is_subscription, locked=0) -> None:
-    """The budget item or the user's own entry knows the category better than a guess."""
+_KNOWN = ("category", "need", "category_locked", "is_subscription")
+
+
+def _inherit(c, parent: dict, category: str, is_subscription, locked=0, child: tuple | None = None) -> None:
+    """The budget item or the user's own entry knows the category better than a guess.
+    *child*: its link, which keeps what the charge had before, for when the link goes."""
     fields = {"is_subscription": int(bool(parent["is_subscription"] or is_subscription))}
     if category != UNCATEGORISED and _need(c, category) != "save" and not parent["category_locked"]:
         fields.update(category=category, need=_need(c, category), category_locked=int(bool(locked)))
     _update(c, parent["id"], **fields)
+    if child:
+        was = [parent[k] for k in _KNOWN]
+        gave = [{**parent, **fields}[k] for k in _KNOWN]
+        c.execute("UPDATE spending_links SET gave_json = ? WHERE child_kind = ? AND child_ref = ?",
+                  (json.dumps([was, gave], ensure_ascii=False), *child))
+
+
+def _take_back(c, link: dict) -> None:
+    """The record that gave a charge its category is gone (its link already is): the charge
+    gets back what it had, unless the user chose something else since."""
+    row = _get(c, link["parent_kind"], link["parent_ref"])
+    if row is None:
+        return
+    if not link["gave_json"]:
+        _reguess(c, link["parent_kind"], link["parent_ref"])
+        return
+    was, gave = json.loads(link["gave_json"])
+    if was == gave:
+        return
+    for other in _children(c, link["parent_kind"], link["parent_ref"]):   # one that came after it
+        if other["gave_json"] and json.loads(other["gave_json"])[0] == gave:
+            c.execute("UPDATE spending_links SET gave_json = ? WHERE child_kind = ? AND child_ref = ?",
+                      (json.dumps([was, json.loads(other["gave_json"])[1]], ensure_ascii=False),
+                       other["child_kind"], other["child_ref"]))
+            return
+    if [row[k] for k in _KNOWN] == gave:
+        _update(c, row["id"], **dict(zip(_KNOWN, was)))
 
 
 def _detach_all(c, kind, ref) -> None:
@@ -599,7 +636,8 @@ def _upsert(c, *, day, amount, direction="out", category="", merchant="", note="
                       "category_locked": int(bool(category_locked)),
                       "bank_moved": int(bool(bank_moved)), "created_at": _now()})
     if not link:
-        c.execute("INSERT OR IGNORE INTO spending_links VALUES (?, ?, '', '', '')", (ref_kind, ref_id))
+        c.execute("INSERT OR IGNORE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref)"
+                  " VALUES (?, ?, '', '')", (ref_kind, ref_id))
         return row["id"]
     counted = _settle(c, row)
     return counted["id"] if counted else 0
@@ -612,7 +650,7 @@ def _remove(c, ref_kind, ref_id) -> None:
     link = _link_of(c, ref_kind, ref_id)
     c.execute("DELETE FROM spending_links WHERE child_kind = ? AND child_ref = ?", (ref_kind, ref_id))
     if link and link["parent_kind"]:
-        _reguess(c, link["parent_kind"], link["parent_ref"])
+        _take_back(c, link)
     _detach_all(c, ref_kind, ref_id)
 
 
@@ -732,7 +770,10 @@ def _sync_sms(c, msg_id: int) -> None:
     if counts and kind in TRANSFER_KINDS:
         counts = not _transfer_reason(c, msg, amount, day)
     if not counts:
-        if _get(c, "sms", msg_id) or _children(c, "sms", msg_id) or _one(
+        if applied and _one(c, "SELECT 1 FROM spending_skips WHERE ref_kind = 'sms' AND ref_id = ?"
+                               " AND reason = 'user'", (str(msg_id),)):
+            pass   # already out of the ledger, and the user's own choice outlives today's reason
+        elif _get(c, "sms", msg_id) or _children(c, "sms", msg_id) or _one(
                 c, "SELECT 1 FROM spending_skips WHERE ref_kind = 'sms' AND ref_id = ?", (str(msg_id),)):
             _remove(c, "sms", msg_id)
     else:
@@ -798,19 +839,29 @@ def _card_txn(c, txn_id: int, balance_update: bool) -> None:
             _upsert(c, day=txn["txn_date"], amount=txn["amount"], direction="refund", merchant=what,
                     source="card", account_id=card_id, ref_kind="card_txn", ref_id=txn_id)
         return
-    if balance_update and what in GAP_DESCRIPTIONS:
+    # The first balance known for a card says what was already owed, not a purchase. A bank
+    # SMS can bring it too: its own charge is then the only thing before it, and the gap
+    # is more than a fee on that charge.
+    first = balance_update and not _one(c, "SELECT 1 FROM transactions t WHERE t.id < ? AND (t.card_id = ? OR (t.card_id IS NULL AND ?))"
+                        " AND NOT EXISTS (SELECT 1 FROM bank_messages m WHERE m.account_id = ? AND m.status = 'applied'"
+                        " AND json_extract(m.result_json, '$.card_txn_id') = t.id"
+                        " AND json_extract(m.result_json, '$.check.txn_id') = ?"
+                        " AND ? > MAX(50, t.amount * 0.1))",
+                     (txn_id, card_id, card_id == _one(
+                         c, "SELECT id FROM accounts WHERE balance_key = 'Credit Card'")["id"], card_id, txn_id, txn["amount"]))
+    if balance_update and not first and what in GAP_DESCRIPTIONS:
         c.execute("INSERT OR IGNORE INTO spending_gaps VALUES (?, ?)", (txn_id, card_id))
         _sync_gaps(c, card_id)
         return
-    first = not _one(c, "SELECT 1 FROM transactions WHERE id < ? AND (card_id = ? OR (card_id IS NULL AND ?))",
-                     (txn_id, card_id, txn["card_id"] is None))
+    opening = first and not _get(c, "card_txn", txn_id)   # not one the user counts
+    if opening:     # an SMS's gap is only known as the first once the SMS is saved
+        c.execute("DELETE FROM spending_gaps WHERE txn_id = ?", (txn_id,))
+        _remove(c, "card_gap", txn_id)
     _upsert(c, day=txn["txn_date"], amount=txn["amount"], merchant=what, source="card",
-            account_id=card_id, ref_kind="card_txn", ref_id=txn_id)
-    if balance_update and first:
-        # The first balance on a card says what was already owed, not a purchase.
-        row = _get(c, "card_txn", txn_id)
-        if row:
-            _skip(c, row, "opening")
+            account_id=card_id, ref_kind="card_txn", ref_id=txn_id, link=not opening)
+    row = _get(c, "card_txn", txn_id) if opening else None
+    if row:
+        _skip(c, row, "opening")
 
 
 @_hook
@@ -850,7 +901,7 @@ def _sync_gaps(c, card_id: int) -> None:
                      (card_id, since, day))["t"]
         left = round(gap["amount"] - max(known, 0.0), 2)
         if left > 0:
-            from_bank = gap["description"] == GAP_DESCRIPTIONS[1]
+            from_bank = gap["description"] in GAP_DESCRIPTIONS[1:3]
             _upsert(c, day=day, amount=left, source="card", account_id=card_id, ref_kind="card_gap",
                     ref_id=gap["id"], category=_slot_category("fees") if from_bank else "",
                     note="The bank's figure was lower than the app's: often a fee, or a charge with no SMS."
@@ -945,10 +996,12 @@ def sync_budget(c, item_id: int, edited: bool = False) -> None:
 
 def _claim_item(c, item, cycle: str, charge: dict) -> None:
     """*charge* paid the whole of *item*: its real figure counts, the tick doesn't."""
-    c.execute("INSERT OR REPLACE INTO spending_links VALUES ('budget_item', ?, ?, ?, '')",
+    c.execute("INSERT OR REPLACE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref)"
+              " VALUES ('budget_item', ?, ?, ?)",
               (f"{item['id']}:{cycle}", charge["ref_kind"], charge["ref_id"]))
     _sync_budget(c, item["id"])
-    _inherit(c, _get(c, charge["ref_kind"], charge["ref_id"]), item["category"], _is_subscription(item))
+    _inherit(c, _get(c, charge["ref_kind"], charge["ref_id"]), item["category"], _is_subscription(item),
+             child=("budget_item", f"{item['id']}:{cycle}"))
 
 
 def _close(a: float, b: float) -> bool:
@@ -1016,9 +1069,9 @@ def _unlink(c, child_kind: str, child_ref: str) -> None:
     link = _link_of(c, child_kind, child_ref)
     if not link or not link["parent_kind"]:
         return
-    c.execute("UPDATE spending_links SET parent_kind = '', parent_ref = '', row_json = ''"
+    c.execute("UPDATE spending_links SET parent_kind = '', parent_ref = '', row_json = '', gave_json = ''"
               " WHERE child_kind = ? AND child_ref = ?", (child_kind, child_ref))
-    _reguess(c, link["parent_kind"], link["parent_ref"])
+    _take_back(c, link)
     if link["row_json"]:
         _insert(c, json.loads(link["row_json"]))
     elif child_kind == "budget_item":
@@ -1178,6 +1231,18 @@ def json_errors(view):
         except InputError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 422
     return wrapper
+
+
+def all_or_nothing(db):
+    """Decorator for a view that changes several things: every write is kept, or none.
+    Goes under @json_errors, so a refused request undoes what it had started."""
+    def decorate(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            with db.transaction():
+                return view(*args, **kwargs)
+        return wrapper
+    return decorate
 
 
 def bank_or_error(db, account_id) -> dict:
@@ -1366,6 +1431,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_add():
         data = json_body()
         amount, day = parse_amount(data.get("amount")), parse_day(data.get("day"))
@@ -1395,6 +1461,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>", methods=["PUT"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_update(row_id):
         data, row = json_body(), row_or_error(row_id)
         also = 0
@@ -1407,6 +1474,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>", methods=["DELETE"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_delete(row_id):
         """Only entries typed here; the others are undone where they were made."""
         row = row_or_error(row_id)
@@ -1422,6 +1490,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>/skip", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_skip(row_id):
         row = row_or_error(row_id)
         _skip_row(db, row)
@@ -1429,6 +1498,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/restore", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_restore():
         data = json_body()
         if not _restore_skip(db, str(data.get("kind") or ""), str(data.get("ref") or "")):
@@ -1437,6 +1507,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/separate", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_separate():
         data = json_body()
         _separate(db, str(data.get("kind") or ""), str(data.get("ref") or ""))
@@ -1449,6 +1520,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>/same-as", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_same_as(row_id):
         other = json_body().get("id")
         if not isinstance(other, int) or abs(other) > 2**53 or not _same_as(db, row_id, other):

@@ -785,9 +785,9 @@ def register(app, ctx) -> None:
         return data
 
     def answer(work):
-        """Run *work* under the lock; its problems become a message for the user."""
+        """Run *work* under the lock, all or nothing; its problems become a message for the user."""
         try:
-            with _lock:
+            with _lock, db.transaction():
                 return jsonify({"ok": True, **(work() or {})})
         except Bad as error:
             return jsonify({"ok": False, "error": str(error)}), 422
@@ -806,6 +806,10 @@ def register(app, ctx) -> None:
 
     @app.route("/api/loans")
     def api_loans():
+        with db.transaction():   # one moment's figures
+            return _api_loans()
+
+    def _api_loans():
         info = summary(db)
         for view in info["loans"]:
             view["duplicates"] = (find_duplicates(db, view["name"], view["lender"], view["payment"], view["kind"])

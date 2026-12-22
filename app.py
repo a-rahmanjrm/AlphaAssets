@@ -20,6 +20,7 @@ import io
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 
@@ -260,19 +261,23 @@ AUTOBILL_SETTING = "cc_autobill_ran_on"
 AUTOBILL_VERSION = "4"   # bump to rerun billing today after a logic change
 
 
-def _auto_bill_cards() -> None:
+def _auto_bill_cards(log_disc: bool = True) -> None:
     """Bill CC installment months whose statement day has arrived, like the bank.
 
     Runs on the first request of each day per workspace (and again after anything
     that changes the result clears the marker); missed statement days are caught up.
+    What the date alone changed since the last visit (a statement day, a new month's
+    installments, a pay day) is logged from the last logged figure, so the log stays
+    one unbroken line. *log_disc* False: the caller logs the whole change itself.
     """
     today_str = f"{date.today().isoformat()}|{AUTOBILL_VERSION}"
     if db.get_setting(AUTOBILL_SETTING, "") == today_str:
         return
-    with _autobill_lock:
-        if db.get_setting(AUTOBILL_SETTING, "") == today_str:
+    with _money_change():
+        ran_on = db.get_setting(AUTOBILL_SETTING, "")
+        if ran_on == today_str:
             return
-        old_disc = db.get_discretionary_balance()["discretionary"]
+        old_disc = disc_now()
         undone = db.undo_early_cc_bills()
         billed = db.bill_due_cc_installments()
         db.set_setting(AUTOBILL_SETTING, today_str)
@@ -280,31 +285,54 @@ def _auto_bill_cards() -> None:
             db.log_event("Installment", "unbilled_early_month", entity_name=month["product"],
                          description=f"{month['period']} (marked billed before its statement day)",
                          amount=month["amount"])
-        if undone:
-            db.log_disc_event("Installment Early Bill Undone", old_disc,
-                              db.get_discretionary_balance()["discretionary"],
-                              f"{len(undone)} CC installment month(s) back on hold")
-            old_disc = db.get_discretionary_balance()["discretionary"]
-        if billed:
-            for month in billed:
-                db.log_event("Installment", "auto_billed_month", entity_name=month["product"],
-                             description=month["period"], amount=month["amount"])
-            new_disc = db.get_discretionary_balance()["discretionary"]
-            db.log_disc_event("Installment Auto-Billed", old_disc, new_disc,
-                              f"{len(billed)} CC installment month(s) billed")
+        for month in billed:
+            db.log_event("Installment", "auto_billed_month", entity_name=month["product"],
+                         description=month["period"], amount=month["amount"])
+        if not log_disc:
+            _save_card_hold_state()
+            return
+        last = db.get_disc_log(1)
+        flips, cards = _card_hold_flips()
+        notes = [f"{len(undone)} CC installment month(s) back on hold"] if undone else []
+        notes += [f"{len(billed)} CC installment month(s) billed"] if billed else []
+        if ran_on and ran_on[:7] < today_str[:7]:
+            notes.append("a new month: its installments and loan payments count now")
+        db.log_disc_event("Installment Auto-Billed" if billed else "Installment Early Bill Undone" if undone
+                          else "New month" if notes else "Catching up",
+                          last[0]["balance_after"] if last else old_disc, disc_now() - sum(e for _, e in flips),
+                          ", ".join(notes) or "Since the last visit: a date passed, an update corrected a figure, "
+                          "or something changed outside this app")
         # A statement day starts a hold and a pay day ends it: log the DISC change.
-        _sync_card_hold_log()
+        _log_card_hold(flips, cards)
+
+
+@contextmanager
+def _money_change():
+    """Everything written inside is kept, or none of it, and no other thread's change
+    lands in between: a balance is read, worked on and written back.
+
+    Lock order, everywhere: write lock, SMS lock, billing lock, database. Taking one
+    that comes earlier while holding a later one can make two requests wait for each
+    other for ever, so never ask for _sms_lock in here, and do nothing slow."""
+    with _autobill_lock, db.transaction():
+        yield
 
 
 def atomic(action):
-    """Decorator: every write of *action* is kept, or none if it fails half-way.
-
-    Takes the billing lock before the database's, the same order as a page load, so
-    the two can't wait for each other. Don't use it around _sms_lock (take that one
-    first) or around anything slow."""
+    """Decorator: *action* runs as one _money_change()."""
     @functools.wraps(action)
     def run(*args, **kwargs):
-        with _autobill_lock, db.transaction():
+        with _money_change():
+            return action(*args, **kwargs)
+    return run
+
+
+def one_view(action):
+    """Decorator for a page's figures: all read at the same moment, so a bank SMS that
+    lands half-way can't make a total differ from its own parts."""
+    @functools.wraps(action)
+    def run(*args, **kwargs):
+        with db.transaction():
             return action(*args, **kwargs)
     return run
 
@@ -325,17 +353,27 @@ def _save_card_hold_state(cards: list[dict] | None = None) -> None:
 def _sync_card_hold_log() -> None:
     """Log the DISC change when a card's next-bill installments start or stop
     waiting for payday, then save the new state."""
+    _log_card_hold(*_card_hold_flips())
+
+
+def _card_hold_flips() -> tuple[list[tuple[dict, float]], list[dict]]:
+    """The cards whose hold differs from the saved state, each with its DISC effect
+    (held → DISC goes up, counted → it goes down), and every card."""
     try:
         saved = json.loads(db.get_setting(CARD_HOLD_SETTING, "") or "{}")
     except ValueError:
         saved = {}
     cards = card_summaries()
-    flips = []   # (card, DISC effect): held → DISC goes up, counted → it goes down
+    flips = []
     for card in cards:
         was_held = bool(saved.get(str(card["id"]), False))
         amount = card["statement_installments_total"]
         if was_held != card["installments_held"] and amount > 0:
             flips.append((card, amount if card["installments_held"] else -amount))
+    return flips, cards
+
+
+def _log_card_hold(flips: list[tuple[dict, float]], cards: list[dict]) -> None:
     if flips:
         running = db.get_discretionary_balance()["discretionary"] - sum(e for _, e in flips)
         for card, effect in flips:
@@ -350,10 +388,11 @@ def _sync_card_hold_log() -> None:
     _save_card_hold_state(cards)
 
 
-def _rerun_auto_billing() -> None:
-    """Something changed what is due: bill again now instead of waiting for tomorrow."""
+def _rerun_auto_billing(log_disc: bool = True) -> None:
+    """Something changed what is due: bill again now instead of waiting for tomorrow.
+    *log_disc* False: in the middle of an action that logs its whole change itself."""
     db.set_setting(AUTOBILL_SETTING, "")
-    _auto_bill_cards()
+    _auto_bill_cards(log_disc)
 
 
 @app.context_processor
@@ -720,6 +759,7 @@ def disc_log():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.route("/api/dashboard")
+@one_view
 def api_dashboard():
     # Single source of truth: get_discretionary_balance() owns the formula.
     disc = db.get_discretionary_balance()
@@ -1327,7 +1367,7 @@ def _undo_card_txn(card: dict, txn: dict, note: str = "") -> None:
             db.set_account_balance(bank, db.get_account_balance(bank) + payment["amount"])
     _reverse_card_txn(card, txn)
     if payment:
-        _rerun_auto_billing()   # a month paid early whose statement day has passed bills again
+        _rerun_auto_billing(log_disc=False)   # a month paid early whose statement day has passed bills again
     new_disc = db.get_discretionary_balance()["discretionary"]
     note = note or f"Reversed txn #{row_id}: {txn.get('description', '')}"
     db.log_disc_event("CC Undo", old_disc, new_disc, note)
@@ -1409,16 +1449,9 @@ def _parse_card_holders(raw, digits_csv: str) -> tuple[list[dict] | None, list[s
 def _holder_unclaimed() -> dict[str, dict]:
     """Recorded card SMS that put nothing on anyone's debts yet, per number:
     what linking a holder can add (charges count up, refunds down)."""
-    out: dict[str, dict] = {}
-    for msg in db.list_bank_messages("applied", limit=2000):
-        if msg["kind"] not in SMS_HOLDER_KINDS or msg["result"].get("holder"):
-            continue
-        digits = msg["parsed"].get("digits") or ""
-        amount = msg["result"].get("amount") or msg["parsed"].get("amount") or 0.0
-        entry = out.setdefault(f"{msg['account_id']}:{digits}", {"count": 0, "total": 0.0})
-        entry["count"] += 1
-        entry["total"] = round(entry["total"] + (amount if msg["kind"] in SMS_HOLDER_CHARGES else -amount), 2)
-    return out
+    refunds = tuple(k for k in SMS_HOLDER_KINDS if k not in SMS_HOLDER_CHARGES)
+    return {f"{r['account_id']}:{r['digits']}": {"count": r["n"], "total": round(r["total"], 2)}
+            for r in db.applied_message_totals(SMS_HOLDER_CHARGES, refunds)}
 
 
 def _holder_backfill(account: dict, digits: str) -> dict:
@@ -1427,7 +1460,7 @@ def _holder_backfill(account: dict, digits: str) -> dict:
     count, total = 0, 0.0
     old_disc = _sms_disc()
     holder = db.get_card_holder(digits)
-    for msg in sorted(db.list_bank_messages("applied", limit=2000), key=lambda m: (m["event_at"], m["id"])):
+    for msg in sorted(db.list_bank_messages("applied", limit=-1), key=lambda m: (m["event_at"], m["id"])):
         if (msg["account_id"] != account["id"] or msg["kind"] not in SMS_HOLDER_KINDS
                 or (msg["parsed"].get("digits") or "") != digits or msg["result"].get("holder")):
             continue
@@ -1462,6 +1495,7 @@ def _save_card_holders(account: dict, holders: list[dict] | None, backfill: list
 
 
 @app.route("/api/accounts")
+@one_view
 def api_accounts():
     holders: dict[int, list] = {}
     for h in db.get_card_holders():
@@ -1483,6 +1517,11 @@ def api_accounts():
 
 @app.route("/api/accounts", methods=["POST"])
 def api_accounts_add():
+    with _sms_lock, _money_change():   # a holder's earlier charges come from the SMS
+        return _accounts_add()
+
+
+def _accounts_add():
     data = request.get_json() or {}
     kind = data.get("kind")
     if kind not in ("bank", "card"):
@@ -1512,13 +1551,17 @@ def api_accounts_add():
     db.log_event("Account", "added", entity_name=fields["name"], amount=balance or None)
     added = None
     if holders:
-        with _sms_lock:
-            added = _save_card_holders(db.get_account(account_id), holders, backfill)
+        added = _save_card_holders(db.get_account(account_id), holders, backfill)
     return jsonify({"ok": True, "id": account_id, "backfilled": added})
 
 
 @app.route("/api/accounts/<int:account_id>", methods=["PUT"])
 def api_accounts_update(account_id):
+    with _sms_lock, _money_change():
+        return _accounts_update(account_id)
+
+
+def _accounts_update(account_id):
     account = db.get_account(account_id)
     if account is None:
         return jsonify({"ok": False, "error": "Not found"}), 404
@@ -1540,16 +1583,16 @@ def api_accounts_update(account_id):
     db.update_account(account, **fields)
     bank_terms.save(db, account_id, bank_columns)
     if account["kind"] == "card":
-        _rerun_auto_billing()   # a new statement day can bring a billing forward
+        _rerun_auto_billing(log_disc=False)   # a new statement day can bring a billing forward
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event(fields["name"], old_disc, new_disc, "Account updated")
     db.log_event("Account", "updated", entity_name=fields["name"])
-    with _sms_lock:
-        added = _save_card_holders(db.get_account(account_id), holders, backfill)
+    added = _save_card_holders(db.get_account(account_id), holders, backfill)
     return jsonify({"ok": True, "backfilled": added})
 
 
 @app.route("/api/accounts/<int:account_id>", methods=["DELETE"])
+@atomic
 def api_accounts_remove(account_id):
     account = db.get_account(account_id)
     if account is None:
@@ -2508,6 +2551,7 @@ def _sms_can_apply(msg: dict) -> bool:
     return msg["status"] == "pending" and msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg)
 
 
+@atomic   # one save instead of dozens (slow on an old disk); a failure stores nothing, so the phone sends it again
 def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = None,
                 nth: int = 1, date_hint: str = "", at: datetime | None = None, sender: str = "") -> dict:
     """Store one SMS, pair it, and apply it now if nothing needs the user.
@@ -2606,6 +2650,7 @@ def _sms_use_event(msg: dict, event: dict, reader: str) -> dict:
     return db.get_bank_message(msg["id"])
 
 
+@atomic
 def _sms_take_reading(msg_id: int, reading: dict | None) -> None:
     """Use the model's checked reading (None = nothing that holds up).
     A message whose figures are known only gains tags, and is flagged when the
@@ -3076,7 +3121,7 @@ def api_bank_sms_restore(msg_id):
 @app.route("/api/bank-sms/<int:msg_id>/match-bank", methods=["POST"])
 def api_bank_sms_match_bank(msg_id):
     """Set the card's available limit to the figure in the SMS."""
-    with _sms_lock:
+    with _sms_lock, _money_change():
         msg = _sms_or_404(msg_id)
         card = _sms_account(msg)
         check = _sms_card_check(msg, card) if card else None
@@ -3090,7 +3135,7 @@ def api_bank_sms_match_bank(msg_id):
 @app.route("/api/bank-sms/<int:msg_id>/update-subscription", methods=["POST"])
 def api_bank_sms_update_subscription(msg_id):
     """Use the charged amount and day for the subscription's budget item."""
-    with _sms_lock:
+    with _sms_lock, _money_change():
         msg = _sms_or_404(msg_id)
         r = msg["result"]
         offer = r.get("sub_update")
@@ -3187,7 +3232,7 @@ def _sms_subscriptions() -> list[dict]:
 def api_bank_sms_subscriptions():
     """Add a monthly charge to the budget as a subscription, or hide it."""
     data = _json_object()
-    with _sms_lock:
+    with _sms_lock, _money_change():
         sub = next((s for s in _sms_subscriptions() if s["key"] == data.get("key")), None)
         if sub is None:
             return jsonify({"ok": False, "error": "That charge isn't in the list any more"}), 422
@@ -3288,7 +3333,14 @@ def api_bank_sms_ingest():
     at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
     with _sms_lock:
-        out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
+        try:
+            out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
+        except Exception as error:
+            # Never lose an alert: keep it waiting for the user. (With an error answer the
+            # phone would send it for ever, and nobody would see it.)
+            app.logger.error("Bank SMS could not be recorded: %s\n%s", type(error).__name__,
+                             "".join(traceback.format_tb(error.__traceback__)))
+            out = _ingest_sms(text, source, auto=False, at=at, sender=sender)
     if out.get("discarded"):
         return jsonify({"ok": True, "status": "discarded", "summary": "WFA: a security code, not kept"})
     sms_reader_worker.wake(g.workspace["id"])
@@ -3321,6 +3373,7 @@ def api_bank_sms_ingest():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.route("/api/budget")
+@one_view
 def api_budget():
     items = rows_to_list(db.get_all_budget_items())
     period = db.get_budget_period()
@@ -3730,6 +3783,7 @@ def _next_month_installments() -> list[dict]:
 
 
 @app.route("/api/next-month")
+@one_view
 def api_next_month():
     return jsonify(_next_month_plan())
 
@@ -4186,7 +4240,7 @@ def api_installments_add():
         card_id=card_id,
     )
     if is_cc:
-        _rerun_auto_billing()   # a purchase before a past statement day is already billed
+        _rerun_auto_billing(log_disc=False)   # a purchase before a past statement day is already billed
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("Installment Add", old_disc, new_disc,
                       f"{product} EGP {total_amount:,.2f} / {months}mo")
@@ -4742,6 +4796,7 @@ def _readiness_blockers(account: dict, confirmed: set[str]) -> list[str]:
 
 
 @app.route("/api/paycheck/readiness")
+@one_view
 def api_paycheck_readiness():
     """What the Add paycheck form needs: the pre-check rows (asked only for the
     cycle's first paycheck), the cycle so far, and the balance for the suggestion."""
@@ -4859,6 +4914,7 @@ def api_paycheck_apply():
 
 
 @app.route("/api/paycheck/<int:run_id>/skip", methods=["POST"])
+@atomic
 def api_paycheck_skip(run_id):
     run = db.get_paycheck_run(run_id)
     if not run or run["status"] != "pending":
@@ -4926,6 +4982,7 @@ def api_life():
 
 
 @app.route("/api/life/backup", methods=["POST"])
+@atomic
 def api_life_backup():
     """Set the off-record backup fund by hand (a correction or an emergency withdrawal)."""
     data = body()

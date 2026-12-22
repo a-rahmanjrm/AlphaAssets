@@ -10,7 +10,7 @@ from datetime import date
 from flask import jsonify
 
 from features import spending
-from features.spending import (InputError, bank_checked_since, bank_or_error, json_body, json_errors,
+from features.spending import (InputError, all_or_nothing, bank_checked_since, bank_or_error, json_body, json_errors,
                                parse_amount, parse_category, parse_day, parse_text, take_from_bank)
 
 TYPES = ("goal", "treat", "emergency", "needed")
@@ -178,6 +178,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_add():
         fields = fields_from(json_body(), None)
         goal_id = db.add_bucketlist_item(item_name=fields["item_name"], cost=fields["cost"])
@@ -187,6 +188,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals/<int:goal_id>", methods=["PUT"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_update(goal_id):
         old = goal_or_error(goal_id)
         fields = fields_from(json_body(), old)
@@ -196,6 +198,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals/<int:goal_id>", methods=["DELETE"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_delete(goal_id):
         """The spending of a bought goal stays: the money is gone either way."""
         goal = goal_or_error(goal_id)
@@ -205,6 +208,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals/<int:goal_id>/set-aside", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_set_aside(goal_id):
         """Set how much of the savings balance is meant for this goal. Moves no money."""
         goal = goal_or_error(goal_id)
@@ -223,6 +227,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals/<int:goal_id>/buy", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_buy(goal_id):
         goal, data = goal_or_error(goal_id), json_body()
         if goal["is_acquired"]:
@@ -260,6 +265,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/goals/<int:goal_id>/unbuy", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_goals_unbuy(goal_id):
         goal = goal_or_error(goal_id)
         if not goal["is_acquired"]:

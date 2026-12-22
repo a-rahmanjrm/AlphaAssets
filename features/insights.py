@@ -184,7 +184,7 @@ class Data:
             if r["day"]:
                 self.spending.append(r)
         self.runs = [{"day": _day(r["created_at"]), "amount": _num(r["paycheck_amount"]),
-                      "status": r["status"], "cycle": r.get("cycle_period") or ""}
+                      "status": r["status"], "cycle": r.get("cycle_period") or "", "at": r.get("applied_at") or ""}
                      for r in _rows(db, "SELECT * FROM paycheck_runs WHERE status != 'undone' ORDER BY created_at, id")]
         self.runs = [r for r in self.runs if r["day"] and r["amount"] > 0]
         self.donations = self._dated("SELECT donation_date AS day, amount FROM donations")
@@ -212,6 +212,15 @@ class Data:
         self.first_day = self.spending[0]["day"] if self.spending else ""
         self.installment_months = self._installment_months()
         self.budget_paid = self._budget_paid()
+        opened: dict = {}    # pay day -> when the first paycheck on it opened a new budget
+        for r in sorted((r for r in self.runs if r["status"] == "applied" and r["at"] and r["cycle"]),
+                        key=lambda r: r["at"], reverse=True):
+            opened[r["day"]] = r["at"]
+        for r in self.budget_paid + [r for r in self.spending if r["ref_kind"] == "budget"]:
+            # Ticked on pay day before the paycheck: it paid the old budget, and the new
+            # one shows it unpaid. So for cycles it counts on the old cycle's last day.
+            if r.get("created_at") and r["created_at"] < opened.get(r["day"], ""):
+                r["cycle_day"] = _next_day(r["day"], -1)
         self.bills = self._bills()
 
     def _dated(self, sql) -> list[dict]:
@@ -256,7 +265,7 @@ class Data:
                 return history.get(ref[1:])
             head = ref.partition(":")[0]
             return int(head) if head.isdigit() else None
-        paid = [{"item": item_of(r["ref_id"]), "day": r["day"], "amount": r["net"]}
+        paid = [{"item": item_of(r["ref_id"]), "day": r["day"], "amount": r["net"], "created_at": r["created_at"]}
                 for r in self.spending if r["ref_kind"] == "budget"]
         for link in _rows(self.db, "SELECT * FROM spending_links WHERE parent_kind != ''"):
             parent = ledger.get((link["parent_kind"], str(link["parent_ref"])))
@@ -489,7 +498,9 @@ def tick(db) -> None:
 
 # ── the facts of one period ──────────────────────────────────────────────────
 
-def within(rows: list[dict], start: str, end: str) -> list[dict]:
+def within(rows: list[dict], start: str, end: str, kind: str = "month") -> list[dict]:
+    if kind == "cycle":
+        rows = [{**r, "day": r["cycle_day"]} if "cycle_day" in r else r for r in rows]
     return [r for r in rows if start <= r["day"] <= end]
 
 
@@ -515,7 +526,7 @@ def facts(data: Data, p: dict, earlier: list[dict]) -> dict:
     if any(r["day"] <= end for r in data.runs):   # before the first paycheck income is unknown, not zero
         f["income"], f["paychecks"] = _money(r["amount"] for r in runs), len(runs)
 
-    rows = within(data.spending, start, end)
+    rows = within(data.spending, start, end, p["kind"])
     if rows:
         need = group(rows, "need")
         f.update(spent=_money(r["net"] for r in rows), spent_need=need.get("need", 0.0),
@@ -646,6 +657,11 @@ def _stored(f: dict) -> dict:
 
 def store(db, rows: list[dict]) -> int:
     """Write the closed periods whose facts are new or changed. Returns how many."""
+    with db.transaction():   # one save for two years of periods
+        return _store(db, rows)
+
+
+def _store(db, rows: list[dict]) -> int:
     old = {(r["kind"], r["period"]): r for r in _rows(db, "SELECT * FROM month_facts")}
     written = 0
     for f in rows:

@@ -202,19 +202,30 @@ class DatabaseManager:
     @contextmanager
     def transaction(self):
         """All the writes inside happen, or none do. Other threads wait meanwhile, so
-        keep it short: no network or model calls inside. Can be nested."""
+        keep it short: no network or model calls inside. Can be nested: an inner one that
+        fails undoes only its own writes, so the caller may go on without it."""
         with self._lock:
+            conn, inner = self._get_connection(), self._transaction_depth
+            if inner:
+                if not conn.in_transaction:
+                    conn.execute("BEGIN")
+                conn.execute(f"SAVEPOINT inner_{inner}")
             self._transaction_depth += 1
             try:
                 yield self
             except BaseException:
                 self._transaction_depth -= 1
-                if not self._transaction_depth:
-                    self._get_connection().rollback()
+                if inner:
+                    conn.execute(f"ROLLBACK TO inner_{inner}")
+                    conn.execute(f"RELEASE inner_{inner}")
+                else:
+                    conn.rollback()
                 raise
             self._transaction_depth -= 1
-            if not self._transaction_depth:
-                self._get_connection().commit()
+            if inner:
+                conn.execute(f"RELEASE inner_{inner}")
+            else:
+                conn.commit()
 
     def close(self) -> None:
         """Close the database connection."""
@@ -840,6 +851,14 @@ class DatabaseManager:
             )
             """
         )
+        # Looked up on every page or every bank SMS. (balances is rebuilt above, which
+        # drops its index each time.)
+        for name, columns in (("balances", "balance_type, record_date, id"), ("transactions", "card_id, id"),
+                              ("debt_transactions", "uid"), ("bank_messages", "status, event_at, id"),
+                              ("disc_log", "logged_at"), ("event_log", "entity_type, id")):
+            conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_lookup ON {name}({columns})")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_bank_messages_account"
+                     " ON bank_messages(account_id, status, event_at)")
         conn.commit()
 
     # ==================================================================
@@ -2622,6 +2641,20 @@ class DatabaseManager:
             (status, limit), fetch="all",
         )
         return [self._bank_message_dict(r) for r in rows]
+
+    def applied_message_totals(self, plus: tuple, minus: tuple) -> list[sqlite3.Row]:
+        """Recorded messages that no card holder owes, per account and number: how many,
+        and the sum of the *plus* kinds less the *minus* ones."""
+        def marks(kinds):
+            return ", ".join("?" * len(kinds))
+        amount = ("COALESCE(NULLIF(json_extract(result_json, '$.amount'), 0),"
+                  " json_extract(parsed_json, '$.amount'), 0)")
+        return self._execute(
+            "SELECT account_id, COALESCE(json_extract(parsed_json, '$.digits'), '') AS digits, COUNT(*) AS n,"
+            f" SUM(CASE WHEN kind IN ({marks(plus)}) THEN {amount} ELSE -{amount} END) AS total"
+            f" FROM bank_messages WHERE status = 'applied' AND kind IN ({marks(plus + minus)})"
+            " AND json_extract(result_json, '$.holder') IS NULL GROUP BY 1, 2",
+            (*plus, *plus, *minus), fetch="all")
 
     def count_pending_bank_messages(self) -> int:
         row = self._execute("SELECT COUNT(*) AS n FROM bank_messages WHERE status = 'pending'",
