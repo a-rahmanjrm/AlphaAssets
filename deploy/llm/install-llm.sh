@@ -98,13 +98,25 @@ if [ $CHECK = 1 ]; then say "This PC can run it."; exit 0; fi
 build() {   # build DIR → DIR/llama-server, DIR/llama-quantize
   local out=$1 work jobs=1
   for tool in cmake g++ make curl; do command -v $tool >/dev/null || die "$tool is missing: apt-get install build-essential cmake curl"; done
-  work=$(mktemp -d "$out/build.XXXXXX")
-  trap 'rm -rf "$work"' EXIT
-  say "Downloading llama.cpp…"
-  curl -fsSL --proto '=https' --retry 3 -o "$work/src.tar.gz" "$SRC_URL"
-  echo "$SRC_SHA  $work/src.tar.gz" | sha256sum -c --quiet || die "the source file isn't the expected one"
-  mkdir "$work/src"
-  tar -xzf "$work/src.tar.gz" -C "$work/src" --strip-components=3 --no-same-owner --wildcards '*/vendor/llama.cpp/*'
+  # A power cut or a closed window must not cost hours: what is already compiled stays.
+  work=$(ls -dt "$out"/build.*/ 2>/dev/null | head -1 || true); work=${work%/}
+  if [ -n "$work" ] && { [ -f "$work/unpacked" ] || [ -f "$work/b/CMakeCache.txt" ]; }; then
+    say "Continuing the build that was interrupted ($(find "$work/b" -name '*.o' -size +0 2>/dev/null | wc -l) files already compiled)."
+    # Files that were being written when the power went may be empty or cut short: make those again.
+    find "$work/b" \( -name '*.o' -o -name '*.a' \) -size 0 -delete 2>/dev/null || true
+    find "$work/b" -name '*.o' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -8 | cut -d' ' -f2- | tr '\n' '\0' | xargs -0 -r rm -f || true
+    find "$work/b" -name '*.a' -delete 2>/dev/null || true
+    rm -f "$work/b/bin/llama-server" "$work/b/bin/llama-quantize"
+  else
+    rm -rf "$out"/build.*/
+    work=$(mktemp -d "$out/build.XXXXXX")
+    say "Downloading llama.cpp…"
+    curl -fsSL --proto '=https' --retry 3 -o "$work/src.tar.gz" "$SRC_URL"
+    echo "$SRC_SHA  $work/src.tar.gz" | sha256sum -c --quiet || die "the source file isn't the expected one"
+    mkdir "$work/src"
+    tar -xzf "$work/src.tar.gz" -C "$work/src" --strip-components=3 --no-same-owner --wildcards '*/vendor/llama.cpp/*'
+    sync; touch "$work/unpacked"
+  fi
   if [ "$RAM" -ge 6000 ]; then jobs=$CORES; fi          # a compile step can take 1 GB
   say "Building with $jobs job(s)…"
   cmake -S "$work/src" -B "$work/b" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
@@ -113,10 +125,10 @@ build() {   # build DIR → DIR/llama-server, DIR/llama-quantize
     -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF -DLLAMA_OPENSSL=OFF \
     -DCMAKE_C_FLAGS=-march=$MARCH -DCMAKE_CXX_FLAGS=-march=$MARCH > "$out/build.log" 2>&1 || die "cmake failed: see $out/build.log"
   nice -n 19 cmake --build "$work/b" --target llama-server llama-quantize -j "$jobs" >> "$out/build.log" 2>&1 \
-    || die "the build failed: see $out/build.log"
+    || die "the build failed: see $out/build.log. Run this again to continue; if it fails at the same place, delete $work first"
   install -m 755 "$work/b/bin/llama-server" "$work/b/bin/llama-quantize" "$out/"
   echo "$SRC_SHA" > "$out/source.sha256"
-  rm -rf "$work"; trap - EXIT
+  sync; rm -rf "$work"
 }
 
 if [ -n "$BUILD_ONLY" ]; then
@@ -162,6 +174,7 @@ else
   say "Downloading $MODEL_NAME (about $MODEL_MB MB)…"
   # The site states the file's hash in a header before it redirects.
   stated=$(curl -fsSI --proto '=https' "$MODEL_URL" | tr -d '\r"' | awk 'tolower($1) == "x-linked-etag:" { print $2 }' || true)
+  [ -f "$RAW" ] && say "Continuing the download that was interrupted."
   curl -fL --proto '=https' --proto-redir '=https' --retry 5 -C - -o "$RAW" "$MODEL_URL"
   gguf "$RAW"
   got=$(sha256sum "$RAW" | cut -d' ' -f1)

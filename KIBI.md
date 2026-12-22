@@ -302,6 +302,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-23: LLM install continues after a power cut
+- **Request:** The power went off half-way through the LLM install on base-alpha; how to resume.
+- **Changed:** `deploy/llm/install-llm.sh`: keeps the build folder, continues it (also one left by the older script), remakes empty and last-written files, continues the model download.
+- **Tested:** real build killed half-way with the older script, then continued to working programs. Not on base-alpha.
+- **Commit:** this commit.
+- **Open TODOs:** the self-test result on the server (accuracy and seconds per message).
+
 ### 2026-12-22: Nightly updates on the server
 - **Request:** Update every service on the server automatically each day, from the server itself. The user: the laptop is only for development from now on; everything runs on base-alpha (Debian/DietPi, 192.168.7.171, Tailscale 100.126.12.39).
 - **Changed:** `deploy/update-services.sh`, `deploy/install-updates.sh` (new), `.gitattributes` (LF for `.sh`). Windows .bat versions were made first and removed the same day.
