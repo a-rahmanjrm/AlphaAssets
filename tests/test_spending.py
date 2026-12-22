@@ -451,3 +451,20 @@ def test_the_ledger_never_saves_half_of_a_failed_action(a, wfa):
                 raise RuntimeError
         assert db.get_setting("half", "") == ""
         assert spending.totals(db, "2026-01-02", "2026-01-02")["total"] == 0
+
+
+@pytest.mark.parametrize("how", ["pre-check", "sms"])
+def test_what_a_card_owed_before_the_app_isnt_spending(admin, how):
+    a = admin
+    card = a.setup_card(limit=10000)
+    if how == "sms":     # the first alert brings the bank's limit: 3,900 was owed before it
+        paste(a, CHARGE.format(d="1111", a=100, m="SAMPLE CAFE", day=10, left=6000))
+    else:
+        a.post("/api/dashboard/payroll", {"mode": "paycheck", "paycheck_amount": 10, "balance_after": 10,
+                                          "precheck": {"cards": {str(card): 6000}}})
+    assert a.card()["available"] == 6000
+    m = month(a)
+    assert m["total"] == (100 if how == "sms" else 0)
+    assert [(s["reason"], s["amount"]) for s in m["skipped"]] == [("opening", 3900 if how == "sms" else 4000)]
+    paste(a, CHARGE.format(d="1111", a=50, m="SAMPLE CAFE", day=10, left=5945).replace("11:30", "11:45"))
+    assert total(a) == (155 if how == "sms" else 55)     # a later gap of 5 is a real cost

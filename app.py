@@ -300,7 +300,8 @@ def _auto_bill_cards(log_disc: bool = True) -> None:
         db.log_disc_event("Installment Auto-Billed" if billed else "Installment Early Bill Undone" if undone
                           else "New month" if notes else "Catching up",
                           last[0]["balance_after"] if last else old_disc, disc_now() - sum(e for _, e in flips),
-                          ", ".join(notes) or "Changed since the last visit: a date passed, or a change made outside this app")
+                          ", ".join(notes) or "Since the last visit: a date passed, an update corrected a figure, "
+                          "or something changed outside this app")
         # A statement day starts a hold and a pay day ends it: log the DISC change.
         _log_card_hold(flips, cards)
 

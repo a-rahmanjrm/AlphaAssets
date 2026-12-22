@@ -835,19 +835,29 @@ def _card_txn(c, txn_id: int, balance_update: bool) -> None:
             _upsert(c, day=txn["txn_date"], amount=txn["amount"], direction="refund", merchant=what,
                     source="card", account_id=card_id, ref_kind="card_txn", ref_id=txn_id)
         return
-    if balance_update and what in GAP_DESCRIPTIONS:
+    # The first balance known for a card says what was already owed, not a purchase. A bank
+    # SMS can bring it too: its own charge is then the only thing before it, and the gap
+    # is more than a fee on that charge.
+    first = not _one(c, "SELECT 1 FROM transactions t WHERE t.id < ? AND (t.card_id = ? OR (t.card_id IS NULL AND ?))"
+                        " AND NOT EXISTS (SELECT 1 FROM bank_messages m WHERE m.account_id = ? AND m.status = 'applied'"
+                        " AND json_extract(m.result_json, '$.card_txn_id') = t.id"
+                        " AND json_extract(m.result_json, '$.check.txn_id') = ?"
+                        " AND ? > MAX(50, t.amount * 0.1))",
+                     (txn_id, card_id, card_id == _one(
+                         c, "SELECT id FROM accounts WHERE balance_key = 'Credit Card'")["id"], card_id, txn_id, txn["amount"]))
+    if balance_update and what in GAP_DESCRIPTIONS and not first:
         c.execute("INSERT OR IGNORE INTO spending_gaps VALUES (?, ?)", (txn_id, card_id))
         _sync_gaps(c, card_id)
         return
-    first = not _one(c, "SELECT 1 FROM transactions WHERE id < ? AND (card_id = ? OR (card_id IS NULL AND ?))",
-                     (txn_id, card_id, txn["card_id"] is None))
+    opening = balance_update and first and not _get(c, "card_txn", txn_id)   # not one the user counts
+    if opening:     # an SMS's gap is only known as the first once the SMS is saved
+        c.execute("DELETE FROM spending_gaps WHERE txn_id = ?", (txn_id,))
+        _remove(c, "card_gap", txn_id)
     _upsert(c, day=txn["txn_date"], amount=txn["amount"], merchant=what, source="card",
-            account_id=card_id, ref_kind="card_txn", ref_id=txn_id)
-    if balance_update and first:
-        # The first balance on a card says what was already owed, not a purchase.
-        row = _get(c, "card_txn", txn_id)
-        if row:
-            _skip(c, row, "opening")
+            account_id=card_id, ref_kind="card_txn", ref_id=txn_id, link=not opening)
+    row = _get(c, "card_txn", txn_id) if opening else None
+    if row:
+        _skip(c, row, "opening")
 
 
 @_hook
