@@ -3,7 +3,7 @@
 The app writes its data to the PARENT of its code folder, so the code is copied into
 a temporary <tmp>/AlphaAssets/WFA and imported from there. Real data is never touched.
 
-Code under test: $WFA_SRC, else the parent of this folder, else /home/claude/wfa/WFA.
+Code under test: $WFA_SRC, else the parent of this folder.
 All data in these tests is invented.
 """
 import datetime as _dt
@@ -28,7 +28,7 @@ def _source() -> Path:
     if os.environ.get("WFA_SRC"):
         return Path(os.environ["WFA_SRC"]).resolve()
     parent = Path(__file__).resolve().parent.parent
-    return parent if (parent / "app.py").exists() else Path("/home/claude/wfa/WFA")
+    return parent
 
 
 @pytest.fixture(scope="session")

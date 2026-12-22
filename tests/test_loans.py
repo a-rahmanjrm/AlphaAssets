@@ -435,7 +435,7 @@ def test_migration_of_an_existing_database(wfa, tmp_path):
 def test_page_and_religious_text(fresh):
     html = fresh.raw("GET", "/loans").get_data(as_text=True)
     assert "is haram" in html and "Dar al-Ifta" in html and "Ask a scholar you trust" in html
-    notes = Path("/home/claude/wfa/audit/fiqh.md")
+    notes = Path(__file__).resolve().parent.parent / "docs" / "fiqh.md"
     if not notes.exists():
         pytest.skip("the checked notes are not on this machine")
     from features import loan_texts
