@@ -6,16 +6,22 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 
 ## Features
 
-- **Discretionary balance (DISC):** one number for what is free to spend. It is your banks, cash and money owed to you, minus card statements, money you owe, and unpaid budget items, installments and donations. Every change is logged with before and after values.
+- **Free to spend (DISC in the code):** one number for what is free to spend. It is your banks, cash and money owed to you, minus card statements, money you owe, and unpaid budget items, installments and donations. Every change is logged with before and after values.
 - **Paycheck flow:** type the paycheck and your real balance after it. The month's first paycheck runs a quick check that every balance is up to date, starts a new budget month and opens a donation month. More than one paycheck per month is supported, and any split can be undone.
 - **Donations:** a monthly target, either a fixed amount or a percentage of the paycheck, with history.
 - **Life plan (optional, off by default):** each person can switch it on from the Account page. When on, a share of each paycheck (after the donation) fills a backup fund up to 3× your paycheck, then 6×, then savings. When off, a paycheck goes to the donation and then your expenses.
 - **Credit cards:** several cards, each with its own limit and statement day. Card installments are billed automatically on the statement day.
 - **Bank SMS (CIB):** paste CIB alerts, or let an iPhone Shortcut send each one as it arrives. Clear alerts are recorded on their own: card charges, refunds and payments, debit card payments and refunds, InstaPay in and out, transfers out. Bank balances follow the bank's figure in the SMS, and cards follow its available limit (this catches fees that never get an SMS). Anything older than your last balance check counts as already in it. A card number someone else uses, such as a supplementary card, puts every charge on that person's debts. Money in from someone who owes you pays their debt. Only money in that may be your paycheck, foreign-currency charges and unknown card numbers wait for you. Subscription charges mark their budget item paid.
 - **Budget** checklist with partial payments, plus a **Next month** plan that shows the paycheck you'll need.
-- **Debts by person** (who owes you and whom you owe), **installment plans**, a **bucket list**, a **marriage planner**, savings and an assets inventory.
-- Activity logs, drafts and notes, and CSV exports.
-- Several users, several databases per user, sharing, custom colour themes and a bottom bar you can customise.
+- **Debts by person** (who owes you and whom you owe), **installment plans**, **goals** with treats and an emergency fund, an optional **marriage planner**, savings and an assets inventory.
+- **Any bank's messages:** a very small language model on your own server reads what the CIB rules can't. Every figure must appear in the message itself, and nothing leaves the server.
+- **Banks:** pick your bank and its published fees and minimum balance are filled in, with source and date.
+- **Loans and financing:** what a loan really costs, compounding, a payoff plan, and why interest is ربا.
+- **Spending, reports and a progress score**, with suggestions from your own figures.
+- **Alerts:** limits you set yourself, bills due, an إسراف guard, and "Can I buy this?".
+- **Five dashboard views:** Bills first, Calm, Enjoy with peace of mind, Debt-free, Full map.
+- Activity logs and CSV exports.
+- Open sign-up with approval by the owner, up to 3 databases per person, sharing by invitation, custom colour themes and a bottom bar you can customise.
 - Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included.
 
 ## Requirements
@@ -59,7 +65,7 @@ The app keeps its data in the **parent** folder of this one (for example `AlphaA
 | `finance.db` | The **Main** database (shared with the desktop app) |
 | `auth.db` | Users, databases, sharing and themes |
 | `workspaces/*.db` | Other databases, created with **Start fresh database** or for new users |
-| `workspaces/_deleted/` | Deleted databases (moved here, never erased) |
+| `workspaces/_deleted/` | Deleted databases (erased 30 days after deletion) |
 | `.wfa_secret_key` | Session signing key, unless `WFA_SECRET_KEY` is set |
 
 Each database is created and migrated automatically the first time it is opened. Back up `finance.db` regularly. If you also use the desktop app, avoid writing from both apps at the same time.
@@ -74,7 +80,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 - **Rename / Delete:** owner only. The Main database can't be deleted.
 - **Life plan:** turn the backup and savings waterfall on or off for yourself.
 - **Theme** and **bottom bar:** choose colours and the 3 to 5 pages pinned on phones.
-- **Users** (admins only): add users, optionally each with an empty database of their own, or delete them.
+- **People** (admins only): approve, pause or remove people and set their database limit. Only the owner can make someone an admin; nobody can sign up as one.
 
 ## Pages
 
@@ -88,11 +94,14 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 | Debts | `/debts` | People, what they owe you and what you owe them |
 | Installments | `/installments` | Installment plans, card billing and payments |
 | Donations | `/donations` | Monthly donation target and history |
-| Bucket List | `/bucket-list` | Things you want, with costs |
+| Goals | `/bucket-list` | Goals, treats and the emergency fund |
 | Life / Savings | `/life` | Paycheck history, savings and assets; with the Life plan on, also the waterfall and backup fund |
 | Marriage | `/marriage` | Marriage planner: purchases, contributions, monthly savings |
 | Log | `/disc-log` | DISC change log and per-area histories |
-| Drafts | `/drafts` | Quick notes of transactions to enter later |
+| Spending | `/spending` | Everything you spent, by category |
+| Loans | `/loans` | Loans, real cost, payoff plan |
+| Alerts | `/alerts` | Alerts, limits, Can I buy this? |
+| Reports | `/reports` | Reports, suggestions, progress score |
 | Bank SMS | `/bank-sms` | CIB alerts: waiting, recorded and ignored; paste box; iPhone Shortcut setup |
 | Account | `/account` | Databases, sharing, Life plan, theme, password, users |
 
@@ -110,7 +119,6 @@ The pages are thin. Each one loads JSON from `/api/...`:
 - `/api/persons...`, `/api/debt-transaction...`: people and the debt ledger
 - `/api/installments...`, `/api/donations...`, `/api/bucketlist...`, `/api/marriage...`
 - `/api/disc-log`, `/api/log/...`, `/api/export/...`: history and CSV exports
-- `/api/drafts...`: drafts and notes
 - `/api/bank-sms...`: bank SMS inbox (paste, apply, undo, ignore) and the Shortcut token; `/api/bank-sms/ingest` takes a token instead of a session
 - `/api/account/...`, `/api/users...`, `/api/workspaces...`: password, theme, bottom bar, Life plan, users, databases, sharing
 
@@ -165,6 +173,13 @@ WFA/
 ├── docs/                  # bank-sms-events.md: the event every SMS reader returns
 └── android/               # Android WebView app
 ```
+
+## Tests, backup and deploy
+
+- Tests: `python3 -m pip install pytest`, then `python3 -m pytest tests -q`.
+- Backup: `python3 backup.py` (schedule it; see its header).
+- Upgrade a server safely: `deploy/go-live.sh` backs up, tries the new version on a copy, deploys, and rolls back on failure.
+- Bank message reader: `deploy/llm/install-llm.sh`, then `deploy/llm/llm_selftest.py`.
 
 ## Security notes
 
