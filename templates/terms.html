@@ -1,0 +1,55 @@
+{% extends "_auth_base.html" %}
+{% block title %}Terms — AlphaAssets{% endblock %}
+{% block page_title %}Terms of use{% endblock %}
+
+{% block content %}
+<div class="card legal">
+  <p class="small muted">Version {{ version }}</p>
+  <p><strong>In short:</strong> AlphaAssets is a notebook and calculator for your own money. It is not a bank and it does not give financial, legal or religious rulings. Check important numbers with your bank.</p>
+
+  <div lang="ar" dir="rtl">
+    <h2>باختصار</h2>
+    <p>التطبيق دفتر وحاسبة لأموالك الشخصية. ليس بنكًا ولا جهة مالية مرخّصة، ولا يقدّم استشارات مالية أو قانونية ولا فتاوى. راجع الأرقام المهمة مع البنك قبل أي قرار. حسابك لك وحدك، والشخص الذي يدير الخادم يوافق على الحسابات الجديدة وقد يوقف الحساب الذي يُساء استخدامه.</p>
+  </div>
+
+  <h2>What the app is</h2>
+  <ul>
+    <li>It helps you record balances, plan a budget and see what is free to spend.</li>
+    <li>It is <strong>not a bank</strong> and not a licensed financial company. It never holds, moves or lends money, and it can't sign in to your bank.</li>
+    <li>It is <strong>not financial advice</strong>. Tips, alerts, loan plans and suggested bank fees are general help and may be wrong or out of date.</li>
+    <li>What it says about riba and other religious topics is general information with its sources, not a fatwa. For a ruling on your situation, ask a scholar you trust.</li>
+  </ul>
+
+  <h2>Your account</h2>
+  <ul>
+    <li>Each new account is approved by the person who runs this server. They may refuse one.</li>
+    <li>Choose a strong password and keep it to yourself. Keep your recovery codes somewhere safe. Without them, only someone who manages this server can help you back in.</li>
+    <li>There is a limit on how many databases each person can own.</li>
+  </ul>
+
+  <h2>Please don't</h2>
+  <ul>
+    <li>Try to get into other people's accounts or data, or overload the server.</li>
+    <li>Use the app for anything illegal.</li>
+    <li>Enter other people's private information without a good reason.</li>
+  </ul>
+  <p>An account that does these things can be paused or deleted.</p>
+
+  <h2>Sharing</h2>
+  <p>When you share a database, the people you invite can change or delete what is in it. Share only with people you trust.</p>
+
+  <h2>Mistakes and downtime</h2>
+  <ul>
+    <li>Amounts come from what you type and from bank messages, which can be read wrongly. Your bank's own statement is what counts.</li>
+    <li>The service is offered as it is. It may stop, lose data or have errors. Download a copy of your data from time to time.</li>
+    <li>As far as the law allows, the person who runs this server is not responsible for losses from relying on the app. Rights the law gives you are not affected.</li>
+  </ul>
+
+  <h2>Leaving</h2>
+  <p>You can download your data and delete your account at any time on the Account page. The <a href="/privacy">privacy policy</a> says what happens to the data.</p>
+
+  <h2>Changes and contact</h2>
+  <p>If these terms change in an important way, you will be asked to accept them again. Questions: {% if contact %}<strong>{{ contact }}</strong>{% else %}ask the person who runs this server{% endif %}.</p>
+  <p><a href="/privacy">Read the privacy policy</a> · <a href="/login">Sign in</a></p>
+</div>
+{% endblock %}

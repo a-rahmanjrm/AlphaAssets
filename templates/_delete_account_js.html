@@ -1,0 +1,11 @@
+<script>
+async function deleteAccount() {
+  const password = await askPassword("Delete your account?",
+    "Your account and the databases you own are removed now, also for people you shared them with, " +
+    "and erased for good after {{ deleted_keep_days }} days. Download your data first if you want to keep a copy.",
+    "Delete my account", true);
+  if (password === null) return;
+  const res = await call("/api/account/delete", "POST", { password });
+  if (res) location.href = res.next;
+}
+</script>

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-auth">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -9,24 +10,36 @@
 <div class="card" style="margin-bottom:16px">
   <div class="card-title">Signed in as</div>
   <div class="card-value" style="font-size:1.2rem">{{ current_user.username }}
-    {% if current_user.is_admin %}<span class="ws-tag">admin</span>{% endif %}
+    {% if current_user.role != "user" %}<span class="ws-tag active">{{ current_user.role }}</span>{% endif %}
   </div>
+  {% if current_user.is_admin %}
+  <a class="btn {{ 'btn-primary' if pending_users else 'btn-secondary' }} btn-full" style="margin-top:12px" href="/account/people">People{% if pending_users %}: {{ pending_users }} waiting for approval{% endif %}</a>
+  {% endif %}
   {% if not current_workspace %}
   <p class="small muted" style="margin-top:8px">You don't have an active database yet. Create one below, or ask someone to share theirs with you.</p>
   {% endif %}
 </div>
 
+<div id="inviteList"></div>
+{% if not recovery_left %}
+<a class="card card-warning" href="#recovery" style="margin-bottom:16px">You have no recovery codes. If you forget your password, they are your own way back in. Make them now.</a>
+{% endif %}
+
 <!-- Workspaces -->
-<div class="section-title">My databases</div>
+<div class="mm-section-head"><h2 class="section-title">My databases</h2><span>{% if ws_limit is not none %}{{ ws_owned }} of {{ ws_limit }}{% else %}{{ ws_owned }}{% endif %}</span></div>
 <div id="wsList"><div class="empty">Loading…</div></div>
 <div class="card" style="margin-bottom:16px">
   <div class="card-title">Start fresh database</div>
   <p class="small muted" style="margin:6px 0 10px">Creates a new, empty database and switches to it. Your current data is kept, and you can switch back any time.</p>
+  {% if ws_limit is not none and ws_owned >= ws_limit %}
+  <p class="account-note"><strong>You have {{ ws_owned }} of {{ ws_limit }} databases.</strong> Delete one you don't need, or ask the person who runs this server for more.</p>
+  {% else %}
   <div class="form-group">
     <label for="newWsName">Name</label>
-    <input type="text" id="newWsName" placeholder="e.g. 2027 Budget">
+    <input type="text" id="newWsName" maxlength="80" placeholder="e.g. 2027 Budget">
   </div>
   <button class="btn btn-primary btn-full" onclick="createWorkspace()">+ Start fresh database</button>
+  {% endif %}
 </div>
 
 <!-- Theme -->
@@ -82,60 +95,68 @@
   </p>
 </div>
 
-<!-- Password -->
+<!-- Security -->
 <div class="section-title">Change password</div>
-<div class="card" style="margin-bottom:16px">
+<form class="card" style="margin-bottom:16px" onsubmit="event.preventDefault(); changePassword()">
+  <input type="text" autocomplete="username" value="{{ current_user.username }}" hidden>
   <div class="form-group">
     <label for="pwCurrent">Current password</label>
-    <input type="password" id="pwCurrent" autocomplete="current-password">
+    <div class="pw-field"><input type="password" id="pwCurrent" autocomplete="current-password">
+      <button type="button" class="pw-show" aria-pressed="false">Show</button></div>
   </div>
   <div class="form-group">
     <label for="pwNew">New password</label>
-    <input type="password" id="pwNew" autocomplete="new-password">
+    <div class="pw-field"><input type="password" id="pwNew" autocomplete="new-password" aria-describedby="pwNewRules">
+      <button type="button" class="pw-show" aria-pressed="false">Show</button></div>
   </div>
-  <button class="btn btn-secondary btn-full" onclick="changePassword()">Update password</button>
+  <p class="pw-rules" id="pwNewRules">{{ password_rules }}</p>
+  <p class="account-note">Your other devices are signed out, and phones that send bank SMS need to be connected again.</p>
+  <button type="submit" class="btn btn-secondary btn-full">Update password</button>
+</form>
+
+<div class="section-title" id="recovery">Recovery codes</div>
+<div class="card" style="margin-bottom:16px">
+  <p class="account-note" id="recoveryNote" style="margin-top:0">{% if recovery_left %}You have {{ recovery_left }} unused {{ "code" if recovery_left == 1 else "codes" }}.{% else %}You have none.{% endif %} One code lets you set a new password if you forget yours. New codes replace the old ones.</p>
+  <div id="recoveryCodes" hidden>
+    <p class="account-note"><strong>Save these now. They are shown only once.</strong></p>
+    {% include "_code_list.html" %}
+  </div>
+  <button class="btn btn-secondary btn-full" onclick="newCodes()">Make new codes</button>
 </div>
 
-{% if current_user.is_admin %}
-<!-- Users (admin) -->
-<div class="section-title">Users</div>
+<div class="section-title">Signed-in devices</div>
 <div class="card" style="margin-bottom:16px">
-  <div id="userList"><div class="empty">Loading…</div></div>
+  <div id="sessionList"><div class="empty">Loading…</div></div>
+  <button class="btn btn-secondary btn-full" style="margin-top:10px" onclick="endAllSessions()">Log out everywhere</button>
 </div>
+
+<div class="section-title">My data</div>
 <div class="card" style="margin-bottom:16px">
-  <div class="card-title">Add user</div>
-  <div class="form-group" style="margin-top:8px">
-    <label for="newUserName">Username</label>
-    <input type="text" id="newUserName" autocapitalize="off">
-  </div>
-  <div class="form-group">
-    <label for="newUserPw">Password</label>
-    <input type="password" id="newUserPw" autocomplete="new-password">
-  </div>
-  <label style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-    <input type="checkbox" id="newUserWs" checked> Create an empty database for this user
-  </label>
-  <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-    <input type="checkbox" id="newUserAdmin"> Admin (can manage users)
-  </label>
-  <button class="btn btn-primary btn-full" onclick="addUser()">+ Add user</button>
+  <p class="account-note" style="margin-top:0">Everything in the databases you own, as spreadsheets (CSV) and database files, in one zip.</p>
+  <a class="btn btn-secondary btn-full" href="/api/account/export">Download my data</a>
+  {% if current_user.role != "owner" %}
+  <button class="btn btn-danger btn-full" style="margin-top:10px" onclick="deleteAccount()">Delete my account</button>
+  {% endif %}
+  <div class="auth-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
 </div>
-{% endif %}
 
 <!-- Share modal -->
 <div class="modal-overlay" id="shareModal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('shareModal')">✕</button>
     <div class="modal-title">Share <span id="shareWsName"></span></div>
-    <p class="small muted" style="margin-bottom:12px">Shared users can view and edit everything in this database.</p>
+    <p class="small muted" style="margin-bottom:12px">They get an invitation and must accept it. Then they can see and change everything in this database.</p>
     <div id="shareMembers" style="margin-bottom:12px"></div>
     <div class="form-group">
       <label for="shareUsername">Username to share with</label>
       <input type="text" id="shareUsername" autocapitalize="off">
     </div>
-    <button class="btn btn-primary btn-full" onclick="shareWorkspace()">Share</button>
+    <button class="btn btn-primary btn-full" onclick="shareWorkspace()">Send invitation</button>
+    <p class="account-note" id="shareNote" role="status"></p>
   </div>
 </div>
+
+{% include "_password_sheet.html" %}
 
 <!-- Confirm modal (window.confirm is not used elsewhere in the app) -->
 <div class="modal-overlay" id="confirmModal">
@@ -151,9 +172,10 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/features/accounts.js?v=20261222-auth"></script>
+{% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};
-const IS_ADMIN = {{ 'true' if current_user.is_admin else 'false' }};
 let workspaces = [];
 let shareWsId = null;
 
@@ -218,13 +240,13 @@ async function saveRename(id) {
 function deleteWs(id) {
   const ws = workspaces.find(w => w.id === id);
   askConfirm(`Delete “${ws.name}”?`,
-    "It will be removed for everyone it is shared with. The file is moved to the workspaces/_deleted folder as a backup.",
+    "It will be removed for everyone it is shared with. The file is kept for {{ deleted_keep_days }} days in case it was a mistake, and then erased for good.",
     async () => { if (await call(`/api/workspaces/${id}`, "DELETE")) location.reload(); });
 }
 
 function leaveWs(id) {
   const ws = workspaces.find(w => w.id === id);
-  askConfirm(`Leave “${ws.name}”?`, "You will lose access until the owner shares it again.",
+  askConfirm(`Leave “${ws.name}”?`, "You will lose access until the owner invites you again.",
     async () => { if (await call(`/api/workspaces/${id}/members/${ME}`, "DELETE")) location.reload(); });
 }
 
@@ -233,6 +255,10 @@ function renderMembers(ws) {
     <div class="member-row">
       <span>${esc(m.username)} <span class="ws-tag">${m.role}</span></span>
       ${m.role === "member" ? `<button class="btn btn-secondary btn-sm" onclick="unshare(${ws.id}, ${m.id})">Remove</button>` : ""}
+    </div>`).join("") + ws.invites.map(i => `
+    <div class="member-row">
+      <span>${esc(i.invitee_name)} <span class="ws-tag">invited</span></span>
+      <button class="btn btn-secondary btn-sm" onclick="cancelInvite(${ws.id}, ${i.id})">Cancel</button>
     </div>`).join("");
 }
 
@@ -241,6 +267,7 @@ function openShare(id) {
   const ws = workspaces.find(w => w.id === id);
   document.getElementById("shareWsName").textContent = `“${ws.name}”`;
   document.getElementById("shareUsername").value = "";
+  document.getElementById("shareNote").textContent = "";
   renderMembers(ws);
   openModal("shareModal");
 }
@@ -254,8 +281,9 @@ async function refreshShare() {
 async function shareWorkspace() {
   const username = document.getElementById("shareUsername").value.trim();
   if (!username) return;
-  if (await call(`/api/workspaces/${shareWsId}/members`, "POST", { username })) {
-    toast(`Shared with ${username}`);
+  const res = await call(`/api/workspaces/${shareWsId}/members`, "POST", { username });
+  if (res) {
+    document.getElementById("shareNote").textContent = res.message + ".";
     document.getElementById("shareUsername").value = "";
     refreshShare();
   }
@@ -265,6 +293,59 @@ async function unshare(wsId, userId) {
   if (await call(`/api/workspaces/${wsId}/members/${userId}`, "DELETE")) refreshShare();
 }
 
+async function cancelInvite(wsId, inviteId) {
+  if (await call(`/api/workspaces/${wsId}/invites/${inviteId}`, "DELETE")) refreshShare();
+}
+
+async function loadInvites() {
+  const invites = await call("/api/invites") || [];
+  document.getElementById("inviteList").innerHTML = invites.map(i => `
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title">Invitation</div>
+      <p class="account-note"><strong>${esc(i.from_name)}</strong> wants to share the database “${esc(i.workspace_name)}” with you. Accept only if you know them. It stays separate from your own databases.</p>
+      <div class="ws-actions">
+        <button class="btn btn-primary btn-sm" onclick="answerInvite(${i.id}, 'accept')">Accept</button>
+        <button class="btn btn-secondary btn-sm" onclick="answerInvite(${i.id}, 'decline')">Decline</button>
+      </div>
+    </div>`).join("");
+}
+
+async function answerInvite(id, answer) {
+  if (await call(`/api/invites/${id}/${answer}`, "POST", {})) toast(answer === "accept" ? "Added to your databases" : "Declined");
+  loadInvites();
+  loadWorkspaces();
+}
+
+async function loadSessions() {
+  const sessions = await call("/api/account/sessions") || [];
+  const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  document.getElementById("sessionList").innerHTML = sessions.map(s => `
+    <div class="member-row">
+      <span>${esc(s.device)}${s.current ? ' <span class="ws-tag active">this device</span>' : ""}
+        <div class="list-item-sub">Last used ${esc(when(s.last_seen))}</div></span>
+      ${s.current ? "" : `<button class="btn btn-secondary btn-sm" onclick="endSession(${s.id})">Log out</button>`}
+    </div>`).join("");
+}
+
+async function endSession(id) {
+  if (await call(`/api/account/sessions/${id}`, "DELETE")) loadSessions();
+}
+
+function endAllSessions() {
+  askConfirm("Log out everywhere?", "Every device is signed out, this one too. Bank SMS links on your phones keep working.",
+    async () => { const res = await call("/api/account/sessions", "DELETE"); if (res) location.href = res.next; });
+}
+
+async function newCodes() {
+  const password = await askPassword("Make new recovery codes?", "Any codes you had before stop working.", "Make codes");
+  if (password === null) return;
+  const res = await call("/api/account/recovery-codes", "POST", { password });
+  if (!res) return;
+  document.getElementById("codeList").innerHTML = res.codes.map(c => `<li>${esc(c)}</li>`).join("");
+  document.getElementById("recoveryNote").hidden = true;
+  document.getElementById("recoveryCodes").hidden = false;
+}
+
 async function changePassword() {
   const current = document.getElementById("pwCurrent").value;
   const next = document.getElementById("pwNew").value;
@@ -272,41 +353,8 @@ async function changePassword() {
     toast("Password updated");
     document.getElementById("pwCurrent").value = "";
     document.getElementById("pwNew").value = "";
+    loadSessions();
   }
-}
-
-let users = [];
-
-async function loadUsers() {
-  users = await call("/api/users") || [];
-  document.getElementById("userList").innerHTML = users.map(u => `
-    <div class="member-row">
-      <span>${esc(u.username)} ${u.is_admin ? '<span class="ws-tag">admin</span>' : ""}</span>
-      ${u.id === ME ? '<span class="small muted">you</span>'
-        : `<button class="btn btn-secondary btn-sm" onclick="deleteUser(${u.id})">Delete</button>`}
-    </div>`).join("");
-}
-
-async function addUser() {
-  const body = {
-    username: document.getElementById("newUserName").value.trim(),
-    password: document.getElementById("newUserPw").value,
-    with_workspace: document.getElementById("newUserWs").checked,
-    is_admin: document.getElementById("newUserAdmin").checked,
-  };
-  if (await call("/api/users", "POST", body)) {
-    toast(`User ${body.username} created`);
-    document.getElementById("newUserName").value = "";
-    document.getElementById("newUserPw").value = "";
-    loadUsers();
-  }
-}
-
-function deleteUser(id) {
-  const name = users.find(u => u.id === id).username;
-  askConfirm(`Delete user “${name}”?`,
-    "Databases they own are moved to workspaces/_deleted. Databases shared with them are not affected.",
-    async () => { if (await call(`/api/users/${id}`, "DELETE")) loadUsers(); });
 }
 
 /* ── Theme ─────────────────────────────────────────────────────────────── */
@@ -409,7 +457,8 @@ async function saveLifePlan(box) {
 }
 
 loadWorkspaces();
-if (IS_ADMIN) loadUsers();
+loadInvites();
+loadSessions();
 loadThemes();
 refreshThemeForm();
 refreshPins();

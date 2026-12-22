@@ -1,0 +1,821 @@
+"""Accounts and access: sign-up, sign-in, roles, approval, invitations, the
+privacy and terms pages, account deletion and export, and the request checks
+that protect all of it. The data lives in auth_store.py (auth.db).
+
+Roles: one owner (chosen once by AuthStore.ensure_owner), admins the owner picks,
+and users. Nothing a request says about roles is read, except on the owner-only
+role route, which also asks for the owner's password.
+"""
+import csv
+import hashlib
+import io
+import json
+import math
+import os
+import re
+import sqlite3
+import tempfile
+import time
+import zipfile
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from flask import (
+    current_app, g, jsonify, redirect, render_template, request, send_file, session, url_for,
+)
+from itsdangerous import BadSignature, URLSafeSerializer
+from werkzeug.serving import WSGIRequestHandler
+
+from auth_store import TERMS_OPERATOR
+
+# Change this when privacy.html or terms.html changes in a way people should know
+# about: everyone is asked to accept again before they carry on.
+TERMS_VERSION = "2026-12-22"
+
+DELETED_KEEP_DAYS = 30
+MAX_PENDING = 200               # stops a flood of sign-ups filling the server
+PUBLIC_ENDPOINTS = {"login", "signup", "forgot", "reset_link", "privacy", "terms"}
+
+MB = 1024 * 1024
+MAX_BODY = MB                   # 200 pasted bank SMS are well under half of this
+SMALL_BODY = 16 * 1024          # sign-in and account forms
+SMS_BODY = 64 * 1024            # one SMS from a phone
+SMS_PER_10_MIN = 600            # a phone catching up on a month of messages fits
+
+USERNAME_RE = re.compile(r"[a-z0-9_.]{3,30}")
+RESERVED_NAMES = {
+    "admin", "administrator", "owner", "root", "system", "support", "help", "security", "staff",
+    "moderator", "alphaassets", "alpha_assets", "wfa", "official", "service", "server", "bank",
+}
+PASSWORD_MIN, PASSWORD_MAX = 10, 200
+PASSWORD_RULES = f"At least {PASSWORD_MIN} characters. Not a common password, not only numbers, and without your username."
+# Compared after lower-casing and dropping digits and symbols from both ends, so
+# "Password2026!" counts as "password".
+COMMON_WORDS = {
+    "password", "passw0rd", "p@ssword", "p@ssw0rd", "passpass", "passwordpassword", "mypassword",
+    "qwerty", "qwertyuiop", "qwertyqwerty", "asdfghjkl", "asdfgh", "zxcvbnm", "qazwsxedc", "qazwsx",
+    "1q2w3e4r5t", "q2w3e4r5t", "q1w2e3r4t5y", "abcdefghij", "abcdef", "abcd", "abc", "iloveyou",
+    "letmein", "welcome", "welcomewelcome", "admin", "administrator", "changeme", "secret", "football",
+    "monkey", "dragon", "sunshine", "princess", "superman", "batman", "trustno", "whatever", "computer",
+    "internet", "master", "login", "test", "testtest", "alphaassets", "finance", "money", "egypt",
+    "cairo", "alahly", "ahly", "zamalek", "mohamed", "ahmed", "mahmoud", "mostafa", "habibi", "bismillah",
+    "alhamdulillah", "allah", "allahuakbar", "mypasswordis", "facebook", "samsung", "liverpool",
+}
+
+
+def _on(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+# ── Set-up and server ────────────────────────────────────────────────────────
+
+def configure(app) -> None:
+    """Called once by app.py, before anything else uses the app."""
+    app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
+    if _on("WFA_HTTPS"):
+        # A proxy on this machine (Caddy, nginx, tailscale serve) handles HTTPS and
+        # says who the visitor is. Only trusted when this is set.
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+        app.config["SESSION_COOKIE_SECURE"] = True
+    app.after_request(_security_headers)
+
+
+class _QuietHandler(WSGIRequestHandler):
+    server_version, sys_version = "AlphaAssets", ""
+
+
+def serve(app) -> None:
+    """Run the server: one process (locks and open databases are per process).
+
+    WFA_HOST, WFA_PORT and WFA_HTTPS=1 are optional; without them it listens on
+    0.0.0.0:5050 over plain HTTP. With WFA_HTTPS only this machine can connect
+    unless WFA_HOST says otherwise, because the proxy's headers are trusted.
+    """
+    https = _on("WFA_HTTPS")
+    host = os.environ.get("WFA_HOST", "").strip() or ("127.0.0.1" if https else "0.0.0.0")
+    port = int(os.environ.get("WFA_PORT", "").strip() or 5050)
+    try:
+        import waitress
+    except ImportError:
+        app.run(host=host, port=port, debug=False, request_handler=_QuietHandler)
+        return
+    print(f"[WFA] Serving on http://{host}:{port} (waitress)", flush=True)
+    waitress.serve(app, host=host, port=port, threads=8, ident="AlphaAssets",
+                   max_request_body_size=2 * MB, clear_untrusted_proxy_headers=not https)
+
+
+# Inline scripts and onclick= are used on every page, hence 'unsafe-inline'. The
+# rest still stops scripts from, and data going to, any other site.
+CSP = "; ".join((
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'",
+    "form-action 'self'", "frame-ancestors 'none'",
+))
+
+
+def _security_headers(response):
+    h = response.headers
+    h.setdefault("Content-Security-Policy", CSP)
+    h.setdefault("X-Frame-Options", "DENY")
+    h.setdefault("X-Content-Type-Options", "nosniff")
+    # Not "no-referrer": browsers would then send "Origin: null" with our own forms.
+    h.setdefault("Referrer-Policy", "same-origin")
+    h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.endpoint != "static":
+        h["Cache-Control"] = "no-store"
+    if request.is_secure and current_app.config["SESSION_COOKIE_SECURE"]:
+        h.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
+# ── Checks on every request (called from app.py's before_request) ────────────
+
+def _refuse(message: str, status: int):
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": message}), status
+    return render_template("notice.html", title="That didn't work", text=message), status
+
+
+def too_many(wait: int):
+    minutes = math.ceil(wait / 60)
+    when = f"{wait} seconds" if wait < 90 else f"{minutes} minutes" if minutes < 90 else f"{math.ceil(minutes / 60)} hours"
+    return _refuse(f"Too many tries. Please wait {when} and try again.", 429)
+
+
+def _same_origin() -> bool:
+    """Was this request made by our own page? Browsers say so in these headers and
+    pages can't fake them. A client that sends none of them isn't a browser, so
+    it holds no one's cookie by accident."""
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site in ("same-origin", "none")
+    source = request.headers.get("Origin") or request.headers.get("Referer")
+    return not source or urlsplit(source).netloc.lower() == request.host.lower()
+
+
+_sms_seen: dict[str, tuple[float, int]] = {}
+
+
+def _sms_flood() -> bool:
+    """More than SMS_PER_10_MIN messages with one token? Kept in memory only."""
+    now = time.time()
+    if len(_sms_seen) > 5000:
+        _sms_seen.clear()
+    key = hashlib.sha256(request.headers.get("Authorization", request.remote_addr or "").encode()).hexdigest()
+    start, count = _sms_seen.get(key, (now, 0))
+    if now - start > 600:
+        start, count = now, 0
+    _sms_seen[key] = (start, count + 1)
+    return count >= SMS_PER_10_MIN
+
+
+def check_request():
+    """A refusal, or None. Runs before sign-in is looked at."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    size = request.content_length or 0
+    if request.endpoint == "api_bank_sms_ingest":   # a phone with a token, not a browser
+        if size > SMS_BODY:
+            return _refuse("That message is too long", 413)
+        # 503 and not 429: the Android app drops a message on any 4xx, but tries again on 5xx.
+        return _refuse("Too many messages at once. Try again in a few minutes.", 503) if _sms_flood() else None
+    if not _same_origin():
+        return _refuse("This request came from another site, so it was not carried out.", 403)
+    small = request.endpoint in PUBLIC_ENDPOINTS or request.path.startswith(
+        ("/agree", "/api/account", "/api/users", "/api/invites", "/api/workspaces"))
+    if size > (SMALL_BODY if small else MAX_BODY):
+        return _refuse("That is too much text to send at once", 413)
+    return None
+
+
+TERMS_FREE_ENDPOINTS = {"agree", "logout", "api_account_delete", "api_account_export"}
+
+
+def terms_gate(user):
+    """Send someone who hasn't accepted the current terms to /agree (once per version)."""
+    if user["terms_version"] in (TERMS_VERSION, TERMS_OPERATOR) or request.endpoint in TERMS_FREE_ENDPOINTS:
+        return None
+    if request.path.startswith("/api/"):
+        # 409 makes the page's api() go to /account, which lands on /agree.
+        return jsonify({"ok": False, "error": "Please open the app again and accept the updated terms"}), 409
+    return redirect(url_for("agree", next=request.full_path.rstrip("?") if request.method == "GET" else None))
+
+
+# ── Small helpers ────────────────────────────────────────────────────────────
+
+def safe_next(target: str | None) -> str:
+    """*target* if it is a page of this app, else the dashboard. Browsers drop tabs
+    and newlines and read "\\" as "/", so any of those could lead elsewhere."""
+    if (target and target.startswith("/") and not target.startswith("//")
+            and "\\" not in target and target.isprintable()):
+        parts = urlsplit(target)
+        if not parts.scheme and not parts.netloc:
+            return target
+    return url_for("dashboard")
+
+
+def username_problem(username: str) -> str | None:
+    """Rules for new usernames. Existing ones keep working as they are."""
+    if not USERNAME_RE.fullmatch(username):
+        return "Use 3 to 30 characters: small English letters, numbers, dots and underscores"
+    return None
+
+
+def password_problem(password: str, username: str) -> str | None:
+    """Rules for new passwords. Existing ones keep working as they are."""
+    if len(password) < PASSWORD_MIN:
+        return f"Use at least {PASSWORD_MIN} characters"
+    if len(password) > PASSWORD_MAX:
+        return f"Use at most {PASSWORD_MAX} characters"
+    lowered = password.lower()
+    if password.isdigit():
+        return "Use more than numbers: add some letters or words"
+    if len(set(lowered)) < 5:
+        return "That password repeats itself too much"
+    if len(username) >= 3 and username.lower() in lowered:
+        return "Don't put your username in your password"
+    core = re.sub(r"^[\W\d_]+|[\W\d_]+$", "", lowered)
+    if core in COMMON_WORDS or lowered in COMMON_WORDS:
+        return "That is one of the most common passwords. Try three or four random words"
+    return None
+
+
+def device_name(user_agent: str) -> str:
+    """"Chrome on Android": enough to recognise a device, without keeping the full text."""
+    system = next((name for mark, name in (
+        ("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+        ("Mac OS", "Mac"), ("Linux", "Linux")) if mark in user_agent), "")
+    browser = next((name for mark, name in (
+        ("AlphaAssetsAndroid", "AlphaAssets app"), ("Edg", "Edge"), ("OPR", "Opera"),
+        ("SamsungBrowser", "Samsung browser"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"),
+        ("Chrome", "Chrome"), ("CriOS", "Chrome"), ("Safari", "Safari")) if mark in user_agent), "")
+    return " on ".join(x for x in (browser or ("Browser" if system else ""), system) if x) or "Unknown device"
+
+
+def _body() -> dict:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _text(source, key: str) -> str:
+    value = source.get(key)
+    return value if isinstance(value, str) else ""
+
+
+def _error(message: str, status: int = 400):
+    return jsonify({"ok": False, "error": message}), status
+
+
+def _csv_safe(value):
+    """Spreadsheets run text that starts with one of these as a formula."""
+    if isinstance(value, bytes):
+        value = value.hex()
+    return "'" + value if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+def _add_database(archive: zipfile.ZipFile, folder: str, db_file: str) -> None:
+    """One database: a copy of the file, and every table as CSV."""
+    with tempfile.TemporaryDirectory() as tmp:
+        copy_path = os.path.join(tmp, "data.db")
+        source = sqlite3.connect(Path(db_file).resolve().as_uri() + "?mode=ro", uri=True)
+        copy = sqlite3.connect(copy_path)
+        try:
+            source.backup(copy)
+            tables = [r[0] for r in copy.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            for table in tables:
+                quoted = table.replace('"', '""')
+                rows = copy.execute(f'SELECT * FROM "{quoted}"')
+                out = io.StringIO()
+                writer = csv.writer(out)
+                writer.writerow([c[0] for c in rows.description])
+                writer.writerows([_csv_safe(v) for v in row] for row in rows)
+                # The BOM makes Excel read Arabic correctly.
+                archive.writestr(f"{folder}/{table}.csv", "\ufeff" + out.getvalue())
+        finally:
+            source.close()
+            copy.close()
+        archive.write(copy_path, f"{folder}/data.db")
+
+
+def purge_deleted(folder: str, not_before: float, now: float | None = None) -> list[str]:
+    """Erase deleted databases older than DELETED_KEEP_DAYS and return their names.
+
+    Only files named by _discard_workspace_file() ("20261222-101500_<file>") are
+    touched. Files that were already there when this version first ran count from
+    that day (*not_before*), so an update never erases old ones straight away."""
+    now = time.time() if now is None else now
+    gone = []
+    if not os.path.isdir(folder):
+        return gone
+    for name in sorted(os.listdir(folder)):
+        try:
+            stamp = datetime.strptime(name[:16], "%Y%m%d-%H%M%S_").timestamp()
+        except ValueError:
+            continue
+        path = os.path.join(folder, name)
+        if os.path.isfile(path) and now - max(stamp, not_before) > DELETED_KEEP_DAYS * 86400:
+            os.remove(path)
+            gone.append(name)
+    return gone
+
+
+def lock_down(files) -> None:
+    """Make existing data readable by the app's own OS user only (new files get
+    this from the umask). Files another OS user owns are left as they are."""
+    paths = [(files.secret_key, 0o600), (files.auth_db, 0o600), (files.main_db, 0o600),
+             (files.workspaces_dir, 0o700), (files.deleted_dir, 0o700)]
+    for folder in (files.workspaces_dir, files.deleted_dir):
+        if os.path.isdir(folder):
+            paths += [(entry.path, 0o600) for entry in os.scandir(folder) if entry.is_file()]
+    for path, mode in paths:
+        try:
+            os.chmod(path, mode)
+        except OSError as exc:
+            if os.path.exists(path):
+                print(f"[WFA] Could not protect {path}: {exc}", flush=True)
+
+
+# ── Routes ───────────────────────────────────────────────────────────────────
+
+def register(app, ctx) -> None:
+    auth, files = ctx.auth, ctx.files
+    lock_down(files)
+    purge_from = float(auth.get_meta("purge_from", str(time.time())))
+    cleaned = {"day": None}
+
+    @app.before_request
+    def daily_clean_up():
+        today = time.strftime("%Y-%m-%d")
+        if cleaned["day"] == today:
+            return
+        cleaned["day"] = today
+        try:
+            auth.clean_up()
+            gone = purge_deleted(files.deleted_dir, purge_from)
+            if gone:
+                app.logger.info("Erased %d deleted database(s)", len(gone))
+        except Exception:   # housekeeping must never stop someone's request
+            app.logger.exception("Daily clean-up failed")
+
+    @app.context_processor
+    def inject():
+        return {"contact": os.environ.get("WFA_CONTACT", "").strip(), "password_rules": PASSWORD_RULES,
+                "password_min": PASSWORD_MIN, "deleted_keep_days": DELETED_KEEP_DAYS}
+
+    # ── signing in and out ──
+
+    def signer():
+        return URLSafeSerializer(app.secret_key, salt="known-device")
+
+    def login_rules(username: str) -> tuple[list, str]:
+        """Limits for this attempt. Someone else guessing a name from many addresses
+        slows that name down for strangers, but not on a device that has signed
+        in to it before, so nobody can lock a person out of their own account."""
+        name, ip = username.lower()[:64], request.remote_addr
+        cookie = request.cookies.get("wfa_known", "")
+        try:
+            known = signer().loads(cookie) == hashlib.sha256(name.encode()).hexdigest()
+        except BadSignature:
+            known = False
+        if known:
+            return [(f"login:known:{cookie}", 5, 30, 900, 3600)], name
+        return [(f"login:{ip}:{name}", 5, 30, 900, 3600), (f"login:name:{name}", 20, 30, 300, 3600),
+                (f"login:ip:{ip}", 40, 60, 900, 3600)], name
+
+    def sign_in(user):
+        if session.get("sid"):
+            auth.end_session(session["sid"])
+        session.clear()
+        session["user_id"] = user["id"]
+        session["sid"] = auth.start_session(user["id"], device_name(request.headers.get("User-Agent", "")))
+        session.permanent = True
+
+    DONE = {
+        "reset": "Your password is changed. Sign in with the new one.",
+        "deleted": f"Your account is deleted. Your databases are erased for good after {DELETED_KEEP_DAYS} days.",
+        "everywhere": "You are signed out on every device.",
+    }
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        def page(status=200, **values):
+            return render_template("login.html", done=DONE.get(request.args.get("done", "")), **values), status
+
+        if request.method == "GET":
+            return page()
+        username = _text(request.form, "username").strip()
+        password = _text(request.form, "password")
+        rules, name = login_rules(username)
+        wait = auth.throttle(rules)
+        if wait:
+            return too_many(wait)
+        user = auth.verify_login(username, password)
+        if not user:
+            app.logger.warning("Failed sign-in from %s", request.remote_addr)
+            return page(error="Wrong username or password")
+        auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
+        if user["status"] != "active":   # only said after the right password
+            return page(waiting=user["status"])
+        sign_in(user)
+        response = redirect(safe_next(request.args.get("next")))
+        response.set_cookie("wfa_known", signer().dumps(hashlib.sha256(name.encode()).hexdigest()),
+                            max_age=365 * 86400, httponly=True, samesite="Lax",
+                            secure=app.config["SESSION_COOKIE_SECURE"])
+        return response
+
+    @app.route("/logout", methods=["POST"])
+    def logout():
+        auth.end_session(session.get("sid", ""))
+        session.clear()
+        return redirect(url_for("login"))
+
+    # ── getting an account ──
+
+    @app.route("/signup", methods=["GET", "POST"])
+    def signup():
+        def page(status=200, **values):
+            return render_template("signup.html", **values), status
+
+        if request.method == "GET":
+            return page()
+        form = request.form
+        username = _text(form, "username").strip().lower()
+        password = _text(form, "password")
+        problem = username_problem(username) or password_problem(password, username)
+        if not problem and password != _text(form, "confirm"):
+            problem = "The two passwords are not the same"
+        if not problem and form.get("agree") != "yes":
+            problem = "Please read and accept the privacy policy and terms to continue"
+        if problem:
+            return page(error=problem)
+        # From here an answer tells whether a name exists, so it is limited.
+        wait = auth.throttle([(f"signup:{request.remote_addr}", 20, 1800, 3600, 3600)])
+        if wait:
+            return too_many(wait)
+        if auth.pending_count() >= MAX_PENDING:
+            return page(error="Sign-up is paused because many people are waiting. Please try again later.")
+        try:
+            if username in RESERVED_NAMES:
+                raise sqlite3.IntegrityError
+            user_id = auth.create_user(username, password, status="pending", terms_version=TERMS_VERSION)
+        except sqlite3.IntegrityError:
+            return page(error="That username isn't available. Please choose another one.")
+        auth.log(username, "signed up")
+        return page(created=username, codes=auth.new_recovery_codes(user_id))
+
+    @app.route("/agree", methods=["GET", "POST"])
+    def agree():
+        error = None
+        if request.method == "POST":
+            if request.form.get("agree") == "yes":
+                auth.accept_terms(g.user["id"], TERMS_VERSION)
+                return redirect(safe_next(request.args.get("next")))
+            error = "Please tick the box to continue"
+        return render_template("agree.html", error=error, updated=bool(g.user["terms_version"]))
+
+    @app.route("/privacy")
+    def privacy():
+        # The page must say so if the SMS reader isn't on this machine.
+        host = urlsplit(os.environ.get("WFA_LLM_URL", "")).hostname
+        outside = host not in (None, "localhost", "127.0.0.1", "::1")
+        return render_template("privacy.html", version=TERMS_VERSION, reader="elsewhere" if outside else "here")
+
+    @app.route("/terms")
+    def terms():
+        return render_template("terms.html", version=TERMS_VERSION)
+
+    # ── forgotten passwords ──
+
+    def new_password_problem(username: str) -> str | None:
+        password = _text(request.form, "password")
+        problem = password_problem(password, username)
+        if not problem and password != _text(request.form, "confirm"):
+            problem = "The two passwords are not the same"
+        return problem
+
+    @app.route("/forgot", methods=["GET", "POST"])
+    def forgot():
+        error = None
+        if request.method == "POST":
+            username = _text(request.form, "username").strip()
+            error = new_password_problem(username)
+            if not error:
+                name, ip = username.lower()[:64], request.remote_addr
+                rules = [(f"forgot:{ip}:{name}", 5, 60, 3600, 86400), (f"forgot:{ip}", 20, 60, 3600, 86400)]
+                wait = auth.throttle(rules)
+                if wait:
+                    return too_many(wait)
+                user_id = auth.use_recovery_code(username, _text(request.form, "code"))
+                if user_id:
+                    auth.throttle_success([rules[0][0]], [rules[1][0]])
+                    auth.set_password(user_id, _text(request.form, "password"))
+                    auth.log(auth.get_user(user_id)["username"], "used a recovery code")
+                    return redirect(url_for("login", done="reset"))
+                error = "That username and recovery code don't go together, or the code was already used"
+        return render_template("forgot.html", error=error, token=None)
+
+    @app.route("/reset/<token>", methods=["GET", "POST"])
+    def reset_link(token):
+        user = auth.reset_link_user(token)
+        if not user:
+            return render_template("notice.html", title="This link no longer works",
+                                   text="Reset links work once and for one day. Ask for a new one."), 404
+        error = None
+        if request.method == "POST":
+            error = new_password_problem(user["username"])
+            if not error and auth.take_reset_link(token):
+                auth.set_password(user["id"], _text(request.form, "password"))
+                auth.log(user["username"], "used a reset link")
+                return redirect(url_for("login", done="reset"))
+        return render_template("forgot.html", error=error, token=token, reset_name=user["username"])
+
+    # ── my account ──
+
+    def confirm_password():
+        """None if the body's password is the signed-in person's own; else a refusal."""
+        key = f"password:{g.user['id']}"
+        wait = auth.throttle([(key, 5, 30, 900, 3600)])
+        if wait:
+            return too_many(wait)
+        if not auth.verify_login(g.user["username"], _text(_body(), "password")):
+            return _error("That password is not right")
+        auth.throttle_success([key])
+        return None
+
+    @app.route("/account")
+    def account():
+        limit = auth.workspace_limit(g.user)
+        return render_template(
+            "account.html", ws_owned=len(auth.workspaces_owned_by(g.user["id"])), ws_limit=limit,
+            recovery_left=auth.recovery_codes_left(g.user["id"]),
+            pending_users=auth.pending_count() if g.user["is_admin"] else 0)
+
+    @app.route("/api/account/password", methods=["POST"])
+    def api_account_password():
+        data = _body()
+        key = f"password:{g.user['id']}"
+        wait = auth.throttle([(key, 5, 30, 900, 3600)])
+        if wait:
+            return too_many(wait)
+        if not auth.verify_login(g.user["username"], _text(data, "current")):
+            return _error("Current password is wrong")
+        auth.throttle_success([key])
+        problem = password_problem(_text(data, "new"), g.user["username"])
+        if problem:
+            return _error(problem)
+        auth.set_password(g.user["id"], _text(data, "new"), keep_session=session["sid"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/account/sessions")
+    def api_account_sessions():
+        return jsonify(auth.list_sessions(g.user["id"], session["sid"]))
+
+    @app.route("/api/account/sessions/<int:session_id>", methods=["DELETE"])
+    def api_account_session_end(session_id):
+        auth.end_session_by_id(g.user["id"], session_id)
+        return jsonify({"ok": True})
+
+    @app.route("/api/account/sessions", methods=["DELETE"])
+    def api_account_sessions_end_all():
+        auth.end_all_sessions(g.user["id"])
+        session.clear()
+        return jsonify({"ok": True, "next": url_for("login", done="everywhere")})
+
+    @app.route("/api/account/recovery-codes", methods=["POST"])
+    def api_account_recovery_codes():
+        return confirm_password() or jsonify({"ok": True, "codes": auth.new_recovery_codes(g.user["id"])})
+
+    @app.route("/api/account/export")
+    def api_account_export():
+        """Everything this person owns, as a zip. A plain GET, because the Android
+        app downloads by address with the session cookie."""
+        wait = auth.throttle([(f"export:{g.user['id']}", 10, 600, 3600, 3600)])
+        if wait:
+            return too_many(wait)
+        user = g.user
+        owned = auth.workspaces_owned_by(user["id"])
+        about = {
+            "username": user["username"], "role": user["role"], "joined": user["created_at"],
+            "terms_version": user["terms_version"], "terms_accepted_at": user["terms_accepted_at"],
+            "theme": user["theme"], "bottom_bar": json.loads(user["nav_pins"] or "null"),
+            "life_plan": bool(user["life_plan"]),
+            "own_themes": ctx.helpers.rows_to_list(auth.list_user_themes(user["id"])),
+            "signed_in_devices": [{**s, **{k: datetime.fromtimestamp(s[k]).isoformat(" ")
+                                          for k in ("created_at", "last_seen")}}
+                                  for s in auth.list_sessions(user["id"], session["sid"])],
+            "databases": [{"name": w["name"], "created": w["created_at"],
+                           "shared_with": [m["username"] for m in auth.list_members(w["id"]) if m["role"] == "member"]}
+                          for w in owned],
+            "shared_with_me": [w["name"] for w in auth.list_workspaces_for(user["id"]) if w["owner_id"] != user["id"]],
+        }
+        out = tempfile.TemporaryFile()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("account.json", json.dumps(about, ensure_ascii=False, indent=2))
+            for number, ws in enumerate(owned, 1):
+                name = re.sub(r"[^\w\- ]", "_", ws["name"]).strip()[:40] or "database"
+                if os.path.exists(ws["db_file"]):
+                    _add_database(archive, f"{number} {name}", ws["db_file"])
+        out.seek(0)
+        return send_file(out, mimetype="application/zip", as_attachment=True,
+                         download_name=f"AlphaAssets_{time.strftime('%Y-%m-%d')}.zip")
+
+    def owns_main(user_id: int) -> bool:
+        return any(os.path.abspath(ws["db_file"]) == os.path.abspath(files.main_db)
+                   for ws in auth.workspaces_owned_by(user_id))
+
+    def erase_user(user_id: int) -> None:
+        for ws in auth.workspaces_owned_by(user_id):
+            auth.delete_workspace(ws["id"])
+            files.discard(ws["db_file"])
+        auth.delete_user(user_id)
+
+    @app.route("/api/account/delete", methods=["POST"])
+    def api_account_delete():
+        if g.user["role"] == "owner" or owns_main(g.user["id"]):
+            return _error("The owner's account runs this server, so it can't be deleted here")
+        refused = confirm_password()
+        if refused:
+            return refused
+        erase_user(g.user["id"])
+        auth.log(g.user["username"], "deleted their account")
+        session.clear()
+        return jsonify({"ok": True, "next": url_for("login", done="deleted")})
+
+    # ── invitations ──
+
+    @app.route("/api/workspaces/<int:ws_id>/members", methods=["POST"])
+    def api_workspaces_share(ws_id):
+        ws, error = files.require_owner(ws_id)
+        if error:
+            return error
+        username = _text(_body(), "username").strip()
+        if not 1 <= len(username) <= 64:
+            return _error("Type their username")
+        if username.lower() == g.user["username"].lower():
+            return _error("You already own this database")
+        if any(m["username"].lower() == username.lower() for m in auth.list_members(ws_id)):
+            return _error(f"{username} already has access")
+        wait = auth.throttle([(f"invite:{g.user['id']}", 20, 1800, 3600, 3600)])
+        if wait:
+            return too_many(wait)
+        auth.invite(ws_id, username, g.user["id"])
+        # The same answer whether or not that person exists.
+        return jsonify({"ok": True, "message": f"If {username} has an account here, they will see your "
+                                               "invitation on their Account page"})
+
+    @app.route("/api/workspaces/<int:ws_id>/invites/<int:invite_id>", methods=["DELETE"])
+    def api_workspaces_invite_cancel(ws_id, invite_id):
+        ws, error = files.require_owner(ws_id)
+        if error:
+            return error
+        auth.cancel_invite(ws_id, invite_id)
+        return jsonify({"ok": True})
+
+    @app.route("/api/invites")
+    def api_invites():
+        return jsonify(ctx.helpers.rows_to_list(auth.invites_for(g.user["id"])))
+
+    @app.route("/api/invites/<int:invite_id>/<answer>", methods=["POST"])
+    def api_invites_answer(invite_id, answer):
+        if answer not in ("accept", "decline"):
+            return _error("Not found", 404)
+        ws_id = auth.answer_invite(invite_id, g.user["id"], answer == "accept")
+        if ws_id is None:
+            return _error("This invitation is no longer open", 404)
+        return jsonify({"ok": True})
+
+    # ── people (owner and admins) ──
+
+    def may_manage(target) -> bool:
+        """Admins manage users; only the owner manages admins; nobody manages the
+        owner or themselves here."""
+        if target["role"] == "owner" or target["id"] == g.user["id"]:
+            return False
+        return g.user["role"] == "owner" or (g.user["role"] == "admin" and target["role"] == "user")
+
+    def managed(user_id: int):
+        """(target, None), or (None, refusal)."""
+        if g.user["role"] not in ("owner", "admin"):
+            return None, _error("Admin only", 403)
+        target = auth.get_user(user_id)
+        if not target:
+            return None, _error("Not found", 404)
+        if not may_manage(target):
+            return None, _error("Only the owner can do this to an admin, and nobody can do it to the owner", 403)
+        return target, None
+
+    @app.route("/account/people")
+    def people():
+        if not g.user["is_admin"]:
+            return redirect(url_for("account"))
+        return render_template("people.html")
+
+    @app.route("/api/users")
+    def api_users():
+        if g.user["role"] not in ("owner", "admin"):
+            return _error("Admin only", 403)
+        users = [{**dict(u), "limit": auth.workspace_limit(u), "can_manage": may_manage(u)}
+                 for u in auth.list_users()]
+        return jsonify(users)
+
+    @app.route("/api/users/<int:user_id>/approve", methods=["POST"])
+    def api_users_approve(user_id):
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        if not auth.set_status(user_id, "pending", "active"):
+            return _error("This person is not waiting for approval any more")
+        if not auth.list_workspaces_for(user_id):
+            auth.set_active_workspace(user_id, files.new_workspace(user_id, "My Finances"))
+        auth.log(g.user["username"], "approved", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/<int:user_id>/reject", methods=["POST"])
+    def api_users_reject(user_id):
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        # Suspending first makes sure nobody approves them in between.
+        if not auth.set_status(user_id, "pending", "suspended"):
+            return _error("This person is not waiting for approval any more")
+        auth.delete_user(user_id)
+        auth.log(g.user["username"], "rejected", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/<int:user_id>/<change>", methods=["POST"])
+    def api_users_status(user_id, change):
+        steps = {"suspend": ("active", "suspended"), "restore": ("suspended", "active")}
+        if change not in steps:
+            return _error("Not found", 404)
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        if not auth.set_status(user_id, *steps[change]):
+            return _error("Their account has changed. Reload the page and try again.")
+        auth.log(g.user["username"], "suspended" if change == "suspend" else "restored", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/<int:user_id>/limit", methods=["PUT"])
+    def api_users_limit(user_id):
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        limit = _body().get("max_workspaces")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+            return _error("Choose a whole number from 1 to 50")
+        auth.set_max_workspaces(user_id, limit)
+        auth.log(g.user["username"], f"set the database limit to {limit}", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/<int:user_id>/reset-link", methods=["POST"])
+    def api_users_reset_link(user_id):
+        target, refused = managed(user_id)
+        refused = refused or confirm_password()
+        if refused:
+            return refused
+        url = url_for("reset_link", token=auth.create_reset_link(user_id), _external=True)
+        auth.log(g.user["username"], "made a reset link", target["username"])
+        return jsonify({"ok": True, "url": url})
+
+    @app.route("/api/users/<int:user_id>/role", methods=["POST"])
+    def api_users_role(user_id):
+        if g.user["role"] != "owner":
+            return _error("Only the owner chooses admins", 403)
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        role = _body().get("role")
+        if role not in ("admin", "user"):
+            return _error("Choose admin or user")
+        if role == "admin" and target["status"] != "active":
+            return _error("Approve this person first")
+        refused = confirm_password()
+        if refused:
+            return refused
+        auth.set_role(user_id, role)
+        auth.log(g.user["username"], "made admin" if role == "admin" else "removed admin", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/<int:user_id>", methods=["DELETE"])
+    def api_users_delete(user_id):
+        target, refused = managed(user_id)
+        if refused:
+            return refused
+        if owns_main(user_id):
+            return _error("This user owns the Main database")
+        refused = confirm_password()
+        if refused:
+            return refused
+        erase_user(user_id)
+        auth.log(g.user["username"], "deleted", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/log")
+    def api_users_log():
+        if g.user["role"] != "owner":
+            return _error("Only the owner can see this", 403)
+        return jsonify(ctx.helpers.rows_to_list(auth.list_log()))

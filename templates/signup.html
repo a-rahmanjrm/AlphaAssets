@@ -1,0 +1,31 @@
+{% extends "_auth_base.html" %}
+{% block title %}Create an account — AlphaAssets{% endblock %}
+
+{% block content %}
+<div class="card auth-card">
+  {% if created %}
+  <div class="section-title" style="margin-top:0">Save your recovery codes</div>
+  <p>Welcome, <strong>{{ created }}</strong>. If you forget your password, one of these codes lets you set a new one. Each works once, and <strong>they are shown only now</strong>.</p>
+  {% include "_code_list.html" %}
+  <p>Your account is now waiting for approval by the person who runs this server. You can sign in as soon as they approve it.</p>
+  <a class="btn btn-primary btn-full" href="/login">I saved my codes</a>
+  {% else %}
+  <div class="section-title" style="margin-top:0">Create an account</div>
+  <p class="account-note">You choose your own username and password. The person who runs this server approves each new account.</p>
+  {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">
+    <div class="form-group">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false"
+             minlength="3" maxlength="30" aria-describedby="nameRules" value="{{ request.form.get('username', '') }}" required>
+    </div>
+    <p class="pw-rules" id="nameRules">3 to 30 characters: small English letters, numbers, dots and underscores.</p>
+    {% include "_new_password.html" %}
+    <label class="agree-row"><input type="checkbox" name="agree" value="yes" required>
+      <span>I have read and accept the <a href="/privacy" target="_blank">privacy policy</a> and the <a href="/terms" target="_blank">terms</a>.</span></label>
+    <button type="submit" class="btn btn-primary btn-full">Create account</button>
+  </form>
+  <div class="auth-links"><a href="/login">I already have an account</a></div>
+  {% endif %}
+</div>
+{% endblock %}

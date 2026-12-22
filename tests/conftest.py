@@ -186,12 +186,26 @@ class Api:
 
 
 @pytest.fixture
-def admin(wfa, clock):
-    """The admin, signed in, on a brand-new empty workspace."""
-    api = Api(wfa, *ADMIN)
-    api.post("/api/account/life-plan", {"enabled": False})
-    api.post("/api/workspaces", {"name": f"Test {uuid.uuid4().hex[:6]}"})
-    return api
+def new_workspace(wfa):
+    """Give a user a brand-new empty workspace (made directly, so no per-user limit applies)."""
+    opened = []
+
+    def make(username):
+        user = wfa.auth.get_user_by_name(username)
+        ws_id = wfa._new_workspace(user["id"], f"Test {uuid.uuid4().hex[:6]}")
+        wfa.auth.set_active_workspace(user["id"], ws_id)
+        opened.append(wfa.auth.get_workspace(ws_id)["db_file"])
+    yield make
+    for db_file in opened:
+        wfa._close_manager(db_file)
+
+
+@pytest.fixture
+def admin(wfa, clock, new_workspace):
+    """The admin, signed in, on a brand-new empty workspace, Life plan off."""
+    new_workspace(ADMIN[0])
+    wfa.auth.set_life_plan(wfa.auth.get_user_by_name(ADMIN[0])["id"], False)
+    return Api(wfa, *ADMIN)
 
 
 @pytest.fixture
@@ -201,13 +215,14 @@ def fresh(admin):
 
 
 @pytest.fixture
-def user(wfa, clock, admin):
+def user(wfa, clock, new_workspace):
     """A second, ordinary user with their own empty workspace."""
     if not wfa.auth.get_user_by_name(USER[0]):
-        admin.post("/api/users", {"username": USER[0], "password": USER[1]})
-    api = Api(wfa, *USER)
-    api.post("/api/workspaces", {"name": f"User {uuid.uuid4().hex[:6]}"})
-    return api
+        user_id = wfa.auth.create_user(*USER)   # sign-up itself: tests/test_auth.py
+        wfa.auth.accept_terms(user_id, wfa.accounts_auth.TERMS_VERSION)
+        wfa.auth.set_max_workspaces(user_id, 10_000)   # every test opens a fresh database
+    new_workspace(USER[0])
+    return Api(wfa, *USER)
 
 
 @pytest.fixture
