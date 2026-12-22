@@ -64,7 +64,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
 | Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
 | Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
-| Updating the server (all services) | `deploy/update-services.sh` (runs on the server), `deploy/windows/*.bat` (check, update, daily task on the laptop) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; the job survives a dropped connection |
+| Updating the server (all services) | `deploy/update-services.sh` (`update-services [check\|update\|report]` on the server), `deploy/install-updates.sh` (sets it up with a nightly systemd timer, 04:30) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; reports in `/var/lib/update-services` (DietPi empties `/var/log`) |
 | Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
 | Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
 | **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
@@ -249,7 +249,7 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
 - **Questions vs assumptions:** ask when anything is unclear.
 - **Explanations:** brief summary of what changed.
 - **Commits:** commit after each task with a clear message, KIBI.md update included.
-- **Push + deploy (2026-12-20):** after every commit or change, run `git push` then `ssh root@100.126.12.39 deploy-alphaassets`. Standing approval; no need to ask.
+- **Push + deploy (2026-12-20):** after every commit or change, run `git push` then `ssh root@100.126.12.39 deploy-alphaassets`. Standing approval; no need to ask. Since 2026-12-22 the server also updates itself from `main` every night; to update at once, run `update-services` on it.
 - **Branching:** work on the current branch (`main`).
 - **Tests:** check every change in an isolated sandbox, UI changes included (recipe in §10). There is no automated test suite.
 - **New dependencies:** avoid unless essential (stdlib first); ask if one is needed.
@@ -302,11 +302,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
-### 2026-12-22: One-click and daily server updates
-- **Request:** How to move the updates to the server, and a .bat that runs every day to update every service on it.
-- **Changed:** `deploy/update-services.sh`, `deploy/windows/check-server.bat`, `update-server.bat`, `turn-on-daily-updates.bat` (new), `.gitattributes` (LF for `.sh`, CRLF for `.bat`).
-- **Why / decisions:** only what is on GitHub can be updated. Projects with local edits, new dependencies or Docker and no `deploy-*` script are reported, never touched. A version that won't run is rolled back. No system packages.
-- **Tested:** on a fake server: check, update, rollback, dropped connection, Windows line endings, folder owned by another user. The `.bat` files haven't run on Windows, and nothing has run on the real server.
+### 2026-12-22: Nightly updates on the server
+- **Request:** Update every service on the server automatically each day, from the server itself. The user: the laptop is only for development from now on; everything runs on base-alpha (Debian/DietPi, 192.168.7.171, Tailscale 100.126.12.39).
+- **Changed:** `deploy/update-services.sh`, `deploy/install-updates.sh` (new), `.gitattributes` (LF for `.sh`). Windows .bat versions were made first and removed the same day.
+- **Why / decisions:** what is on GitHub `main` goes live the next night, so push only what is ready. Projects with local edits, new dependencies or Docker and no `deploy-*` script are reported, never touched. A version that won't run is rolled back. No system packages. The script updates itself.
+- **Tested:** on a fake server: install, check, update, rollback, dropped connection, folder owned by another user, self-update, remove. Not yet on the real server.
 - **Commit:** this commit.
 - **Open TODOs:** see whether the engagement site runs from a git folder; if not, put it on GitHub or give it a deploy script.
 

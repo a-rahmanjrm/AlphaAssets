@@ -2,14 +2,17 @@
 # Updates every service on this server from its git repository. Run as root:
 #   update-services            update what has a new version
 #   update-services check      only say what would change (AlphaAssets: rehearsed on a copy)
-# deploy/windows/update-server.bat copies this file to /usr/local/bin and runs it.
+#   update-services report     show the last run again
+# deploy/install-updates.sh puts it in /usr/local/bin and runs it every night.
 #
 # AlphaAssets goes through deploy/go-live.sh: backup, rehearsal, deploy, rollback.
 # Other repositories: a deploy-* script that names their folder is used if there is one.
 # Otherwise the new version is pulled, their service restarted, and put back if it won't run.
 # A project with local edits, new dependencies or Docker is left alone and reported.
 set -uo pipefail
-APP=${APP:-/opt/AlphaAssets/WFA}; BIN=${BIN:-/usr/local/bin}; LOG=${LOG:-/var/log/update-services.log}
+APP=${APP:-/opt/AlphaAssets/WFA}; BIN=${BIN:-/usr/local/bin}; STATE=${STATE:-/var/lib/update-services}
+LOG=$STATE/last-run.txt   # not in /var/log: DietPi empties that every hour
+
 UNITS=${UNITS:-/etc/systemd/system}; LOCK=${LOCK:-/run/lock/update-services.lock}; ROOTS=${ROOTS:-/opt /srv /var/www /home /root /mnt/dietpi_userdata}
 export GIT_TERMINAL_PROMPT=0
 SUMMARY=(); FAILED=0; REPOS=()
@@ -21,7 +24,7 @@ g() {   # git in $1, as the folder's owner, so files keep their owner and root n
   if [ "$owner" = root ] || [ "$owner" = "$(id -un)" ]; then command git -c safe.directory="$dir" -C "$dir" "$@"
   else home=$(getent passwd "$owner" | cut -d: -f6); runuser -u "$owner" -- env HOME="$home" GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; fi
 }
-own_units() { find "$UNITS" -maxdepth 1 -type f -name '*.service' -printf '%f\n' 2>/dev/null | sort; }
+own_units() { find "$UNITS" -maxdepth 1 -type f -name '*.service' ! -name update-services.service -printf '%f\n' 2>/dev/null | sort; }
 units_of() {   # services that run from folder $1
   local u; for u in $(own_units); do
     systemctl show -p WorkingDirectory -p ExecStart "$u" 2>/dev/null | grep -qE "$(sed 's/[.[\*^$+?(){}|]/\\&/g' <<<"$1")(/|[ ;]|\$)" && echo "$u"
@@ -88,13 +91,22 @@ work() {
     elif [ $found = no ]; then note "$u" "not updated: it doesn't run from a git folder"; fi
   done
   echo; echo "===== SUMMARY ====="; printf '%s\n' "${SUMMARY[@]:-Nothing found to update.}"
+  # Use the newest copy of this script from now on.
+  if [ "$MODE" = update ] && [ -f "$APP/deploy/update-services.sh" ] && bash -n "$APP/deploy/update-services.sh"; then
+    install -m 755 "$APP/deploy/update-services.sh" "$BIN/update-services"; fi
+  if [ $FAILED = 0 ]; then rm -f "$STATE/problem"; else touch "$STATE/problem"; fi
   [ $FAILED = 0 ] && echo "ALL GOOD" || echo "SOMETHING NEEDS A LOOK"
   exit $FAILED
 }
 
 [ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
-MODE=${1:-update}; case $MODE in check|update) ;; *) echo "Use: update-services [check|update]"; exit 2;; esac
+MODE=${1:-update}; mkdir -p "$STATE"
+case $MODE in check|update) ;; report) cat "$LOG" 2>/dev/null || echo "It hasn't run yet."; exit;;
+  *) echo "Use: update-services [check|update|report]"; exit 2;; esac
 if [ "${2:-}" = --worker ]; then work; fi
-# The work runs on its own, so a laptop that goes to sleep can't stop an update half-way.
+# The work runs on its own, so closing the terminal can't stop an update half-way.
 : > "$LOG"; setsid bash "$0" "$MODE" --worker >"$LOG" 2>&1 </dev/null & pid=$!
-tail -n +1 -f --pid=$pid "$LOG"; wait $pid
+tail -n +1 -f --pid=$pid "$LOG"; wait $pid; RESULT=$?
+{ echo "######## $MODE, result $RESULT"; cat "$LOG"; } >> "$STATE/history.txt"
+tail -n 5000 "$STATE/history.txt" > "$STATE/h.tmp" && mv "$STATE/h.tmp" "$STATE/history.txt"
+exit $RESULT

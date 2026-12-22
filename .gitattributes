@@ -1,3 +1,1 @@
-# Scripts that run on Linux break with Windows line endings, and .bat files need them.
 *.sh  text eol=lf
-*.bat text eol=crlf
