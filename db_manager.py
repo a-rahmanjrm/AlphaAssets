@@ -13,6 +13,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from typing import Any
 
+import features
 from marriage_template import MARRIAGE_TEMPLATE
 
 # Balance keys of the original accounts. The desktop app reads and writes these
@@ -133,6 +134,8 @@ class DatabaseManager:
         self._connection: sqlite3.Connection | None = None
         self._lock = threading.Lock()   # the connection is shared by Flask's request threads
         self._initialize_schema()
+        features.migrate_all(self._get_connection())
+        self._get_connection().commit()
 
     # ------------------------------------------------------------------
     # Connection helpers

@@ -18,6 +18,7 @@ import csv
 import io
 import threading
 import uuid
+from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 
 from flask import (
@@ -34,6 +35,7 @@ from db_manager import (  # noqa: E402
 )
 from auth_store import AuthStore  # noqa: E402
 import bank_sms  # noqa: E402
+import features  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -4573,6 +4575,19 @@ def api_workspaces_unshare(ws_id, user_id):
         return jsonify({"ok": False, "error": "The owner cannot be removed"}), 400
     auth.remove_member(ws_id, user_id)
     return jsonify({"ok": True})
+
+
+# ══════════════════════════════════════════════════════════════════
+# FEATURE MODULES (features/*.py): see features/__init__.py
+# ══════════════════════════════════════════════════════════════════
+features.register_all(app, SimpleNamespace(
+    db=db, auth=auth,
+    helpers=SimpleNamespace(
+        today=today, row_to_dict=row_to_dict, rows_to_list=rows_to_list,
+        bank_summaries=bank_summaries, card_summaries=card_summaries,
+        generate_csv_response=generate_csv_response,
+    ),
+))
 
 
 if __name__ == "__main__":

@@ -11,6 +11,8 @@ partly here and partly in style.css via color-mix().
 import re
 from typing import Any, Iterable
 
+import features
+
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 PRESETS: dict[str, dict[str, str]] = {
@@ -128,6 +130,8 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
     ("account", "/account", "Account",
      '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
 ]
+# Feature pages go before Account, which stays last.
+NAV_ITEMS[-1:-1] = features.nav_items()
 NAV_KEYS = [item[0] for item in NAV_ITEMS]
 DEFAULT_NAV_PINS = ["dashboard", "budget", "debts"]
 NAV_PINS_MIN = 3
