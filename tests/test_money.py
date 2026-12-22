@@ -765,3 +765,69 @@ def test_a_bank_sms_in_the_middle_isnt_lost(bank_actions, monkeypatch, name):
     a.post(path, body)
     sms.join(20)
     assert not sms.is_alive() and a.bank_balance() == 10000 - amount - 7
+
+
+def test_a_bill_ticked_on_pay_day_before_the_paycheck_stays_in_the_old_cycle(admin, whole_clock):
+    a, clock = admin, whole_clock
+    a.bank(20000)
+    rent, food = a.budget(3000, "Rent", "Household"), a.budget(500, "Food", "Household")
+
+    def paycheck():
+        rows = a.get("/api/paycheck/readiness")["rows"]
+        run = a.post("/api/dashboard/payroll", {"mode": "paycheck", "paycheck_amount": 9000, "balance_after": 20000,
+                                                "precheck": {"confirmed": [r["key"] for r in rows]}})
+        a.post("/api/paycheck/apply", {"run_id": run["run_id"], "amount": 9000})
+    clock.set(2026, 12, 1)
+    paycheck()
+    clock.set(2027, 1, 1, 9)
+    a.post(f"/api/budget/{rent}/check")
+    clock.set(2027, 1, 1, 11)
+    paycheck()
+    clock.set(2027, 1, 1, 13)
+    a.post(f"/api/budget/{food}/check")
+    old, new = (a.get(f"/api/reports?kind=cycle&period={p}") for p in ("2026-12", "2027-01"))
+    assert (old["spent"]["amount"], new["spent"]["amount"]) == (3000, 500)
+    assert {r["name"]: r["paid"] for r in new["budget"]["rows"]} == {"Rent": 0, "Food": 500}
+    assert old["pace"]["days"][-1] == 3000 and len(old["pace"]["days"]) == 31
+    assert a.get("/api/reports?kind=month&period=2027-01")["spent"]["amount"] == 3500     # by its real day
+
+
+def test_an_sms_that_cant_be_recorded_still_waits_for_the_user(admin, monkeypatch):
+    a = admin
+    a.bank(10000)
+    a.setup_card()
+    token = a.post("/api/bank-sms/token")["token"]
+    before = fingerprint(a)
+    with monkeypatch.context() as m:
+        m.setattr(a.app, "_sms_card_check", lambda *args: 1 / 0)     # after the money moved
+        r = a.app.app.test_client().post("/api/bank-sms/ingest", headers={"Authorization": f"Bearer {token}"}, json={
+            "text": "Your credit card ending with#1111 was charged for EGP 50.00 at SHOP on 10/12/26 at 11:30. Card available limit is EGP 9950.00."})
+    assert r.status_code == 200 and r.get_json()["status"] == "pending"
+    assert fingerprint(a) == before
+    assert len(a.get("/api/bank-sms")["pending"]) == 1
+
+
+def test_a_failed_part_undoes_only_itself(admin):
+    db = admin.db
+    with db.transaction():
+        db.set_setting("outer", "1")
+        with pytest.raises(ZeroDivisionError):
+            with db.transaction():
+                db.set_setting("inner", "1")
+                1 / 0
+        db.set_setting("after", "1")
+    assert [db.get_setting(k) for k in ("outer", "inner", "after")] == ["1", "", "1"]
+
+
+def test_the_accounts_page_counts_unclaimed_card_sms(admin):
+    """What linking a holder would add: charges less refunds, per number."""
+    a = admin
+    a.setup_card(digits="1111,2222")
+    token = a.post("/api/bank-sms/token")["token"]
+    for n, text in enumerate(("#2222 was charged for EGP 50.00 at SHOP on 10/12/26 at 11:30.",
+                              "#2222 was charged for EGP 70.50 at SHOP on 10/12/26 at 11:31.",
+                              "#2222 was credited with EGP 20.00 on 10/12/26 at 11:32.",
+                              "#1111 was charged for EGP 5.00 at SHOP on 10/12/26 at 11:33.")):
+        a.app.app.test_client().post("/api/bank-sms/ingest", headers={"Authorization": f"Bearer {token}"},
+                                     json={"text": "Your credit card ending with" + text})
+    assert a.card()["unclaimed"] == {"2222": {"count": 3, "total": 100.5}, "1111": {"count": 1, "total": 5}}

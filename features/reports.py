@@ -49,7 +49,7 @@ class View:
 
     def __init__(self, data, rows: list[dict], f: dict):
         self.data, self.rows, self.f = data, rows, f
-        self.items = within(data.spending, f["start_day"], f["end_day"])
+        self.items = within(data.spending, f["start_day"], f["end_day"], f["kind"])
         self.day_count = min(_length(f["start_day"], data.today), f["days"]) if f["open"] else None
         before = [r for r in rows if r["period"] < f["period"]]
         self.prev = before[-1] if before and before[-1]["full_period"] else None
@@ -59,7 +59,7 @@ class View:
         end = f["end_day"]
         if self.day_count:
             end = min(end, _next_day(f["start_day"], self.day_count - 1))
-        return within(self.data.spending, f["start_day"], end)
+        return within(self.data.spending, f["start_day"], end, f["kind"])
 
     def compare(self, key: str) -> list[dict]:
         """[{name, amount, count, prev, avg}], the biggest first. prev and avg are None when unknown."""
@@ -131,7 +131,7 @@ def pace(view: View) -> dict:
     """Spending added up day by day, for this period and the one before."""
     def added(f, last):
         by, out, total = {}, [], 0.0
-        for r in within(view.data.spending, f["start_day"], f["end_day"]):
+        for r in within(view.data.spending, f["start_day"], f["end_day"], f["kind"]):
             by[r["day"]] = by.get(r["day"], 0.0) + r["net"]
         for n in range(last):
             total += by.get(_next_day(f["start_day"], n), 0.0)
@@ -159,7 +159,7 @@ def budget(view: View) -> dict | None:
     if not plan:
         return None
     paid: dict = {}
-    for p in within(view.data.budget_paid, view.f["start_day"], view.f["end_day"]):
+    for p in within(view.data.budget_paid, view.f["start_day"], view.f["end_day"], view.f["kind"]):
         paid[p["item"]] = paid.get(p["item"], 0.0) + p["amount"]
     if view.f["open"]:   # what the Budget page says today, whatever the ledger dated it
         for i in view.data.items:

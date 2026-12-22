@@ -769,7 +769,10 @@ def _sync_sms(c, msg_id: int) -> None:
     if counts and kind in TRANSFER_KINDS:
         counts = not _transfer_reason(c, msg, amount, day)
     if not counts:
-        if _get(c, "sms", msg_id) or _children(c, "sms", msg_id) or _one(
+        if applied and _one(c, "SELECT 1 FROM spending_skips WHERE ref_kind = 'sms' AND ref_id = ?"
+                               " AND reason = 'user'", (str(msg_id),)):
+            pass   # already out of the ledger, and the user's own choice outlives today's reason
+        elif _get(c, "sms", msg_id) or _children(c, "sms", msg_id) or _one(
                 c, "SELECT 1 FROM spending_skips WHERE ref_kind = 'sms' AND ref_id = ?", (str(msg_id),)):
             _remove(c, "sms", msg_id)
     else:

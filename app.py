@@ -1449,16 +1449,9 @@ def _parse_card_holders(raw, digits_csv: str) -> tuple[list[dict] | None, list[s
 def _holder_unclaimed() -> dict[str, dict]:
     """Recorded card SMS that put nothing on anyone's debts yet, per number:
     what linking a holder can add (charges count up, refunds down)."""
-    out: dict[str, dict] = {}
-    for msg in db.list_bank_messages("applied", limit=2000):
-        if msg["kind"] not in SMS_HOLDER_KINDS or msg["result"].get("holder"):
-            continue
-        digits = msg["parsed"].get("digits") or ""
-        amount = msg["result"].get("amount") or msg["parsed"].get("amount") or 0.0
-        entry = out.setdefault(f"{msg['account_id']}:{digits}", {"count": 0, "total": 0.0})
-        entry["count"] += 1
-        entry["total"] = round(entry["total"] + (amount if msg["kind"] in SMS_HOLDER_CHARGES else -amount), 2)
-    return out
+    refunds = tuple(k for k in SMS_HOLDER_KINDS if k not in SMS_HOLDER_CHARGES)
+    return {f"{r['account_id']}:{r['digits']}": {"count": r["n"], "total": round(r["total"], 2)}
+            for r in db.applied_message_totals(SMS_HOLDER_CHARGES, refunds)}
 
 
 def _holder_backfill(account: dict, digits: str) -> dict:
@@ -1467,7 +1460,7 @@ def _holder_backfill(account: dict, digits: str) -> dict:
     count, total = 0, 0.0
     old_disc = _sms_disc()
     holder = db.get_card_holder(digits)
-    for msg in sorted(db.list_bank_messages("applied", limit=2000), key=lambda m: (m["event_at"], m["id"])):
+    for msg in sorted(db.list_bank_messages("applied", limit=-1), key=lambda m: (m["event_at"], m["id"])):
         if (msg["account_id"] != account["id"] or msg["kind"] not in SMS_HOLDER_KINDS
                 or (msg["parsed"].get("digits") or "") != digits or msg["result"].get("holder")):
             continue
@@ -2558,6 +2551,7 @@ def _sms_can_apply(msg: dict) -> bool:
     return msg["status"] == "pending" and msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg)
 
 
+@atomic   # one save instead of dozens (slow on an old disk); a failure stores nothing, so the phone sends it again
 def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = None,
                 nth: int = 1, date_hint: str = "", at: datetime | None = None, sender: str = "") -> dict:
     """Store one SMS, pair it, and apply it now if nothing needs the user.
@@ -2656,6 +2650,7 @@ def _sms_use_event(msg: dict, event: dict, reader: str) -> dict:
     return db.get_bank_message(msg["id"])
 
 
+@atomic
 def _sms_take_reading(msg_id: int, reading: dict | None) -> None:
     """Use the model's checked reading (None = nothing that holds up).
     A message whose figures are known only gains tags, and is flagged when the
@@ -3338,7 +3333,14 @@ def api_bank_sms_ingest():
     at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
     with _sms_lock:
-        out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
+        try:
+            out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
+        except Exception as error:
+            # Never lose an alert: keep it waiting for the user. (With an error answer the
+            # phone would send it for ever, and nobody would see it.)
+            app.logger.error("Bank SMS could not be recorded: %s\n%s", type(error).__name__,
+                             "".join(traceback.format_tb(error.__traceback__)))
+            out = _ingest_sms(text, source, auto=False, at=at, sender=sender)
     if out.get("discarded"):
         return jsonify({"ok": True, "status": "discarded", "summary": "WFA: a security code, not kept"})
     sms_reader_worker.wake(g.workspace["id"])
