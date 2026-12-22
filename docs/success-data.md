@@ -41,7 +41,7 @@ Key: `kind` (`month` = calendar month, `cycle` = from the first applied paycheck
 | `monthly_needs` | Average needs over the last 2 or 3 full periods, per 30.44 days |
 | `emergency_months` | `savings_end / monthly_needs` |
 | `free_low`, `free_low_day` | Lowest logged "Free to spend" and its day. `null` when nothing changed it |
-| `alerts_exceeded` | Days a limit was passed, from `features.alerts.exceeded_days(db)`. `null` while that function doesn't exist |
+| `alerts_exceeded` | Alerts about a limit that was passed (`alerts` rows with key `limit:*` and top level `exceeded`), by the day the alert began. `null` before the first alert ever |
 | `score`, `json_score` | The progress score and its parts, below |
 
 **Which bills are known:** loan payments, installments paid straight from the bank (from the day they were added), and budget items with a billing day (from the day the app first kept them). Credit card statements aren't.

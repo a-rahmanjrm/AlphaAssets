@@ -219,14 +219,15 @@ class Data:
         return [r for r in rows if r["day"]]
 
     @staticmethod
-    def _alerts(db) -> list[str] | None:
-        """The days a limit was passed, from features/alerts.py: exceeded_days(db) -> [ISO day].
-        None (unknown) while that module isn't installed."""
+    def _alerts(db) -> list[tuple] | None:
+        """The day of each alert about a limit that was passed, from the alerts table of
+        features/alerts.py. None (unknown) without that table or before its first alert."""
         try:
-            from features import alerts
-            return [d for d in map(_day, alerts.exceeded_days(db)) if d]
-        except (ImportError, AttributeError):
+            rows = db._execute("SELECT created_at, key, top_level FROM alerts ORDER BY created_at", fetch="all")
+        except sqlite3.OperationalError:
             return None
+        return [(d, r["top_level"] == "exceeded" and str(r["key"]).startswith("limit:"))
+                for r in rows if (d := _day(r["created_at"]))] or None
 
     def _installment_months(self) -> list[dict]:
         """Installment months paid or billed to a card; one taken back is gone from the list."""
@@ -575,8 +576,8 @@ def facts(data: Data, p: dict, earlier: list[dict]) -> dict:
         (r[1], r[0]) for r in data.free if start <= r[0] <= end][:1]
     if low:
         f["free_low"], f["free_low_day"] = round(min(low)[0], 2), min(low)[1]
-    if data.alerts is not None:
-        f["alerts_exceeded"] = sum(start <= d <= end for d in data.alerts)
+    if data.alerts and data.alerts[0][0] <= end:
+        f["alerts_exceeded"] = sum(passed for d, passed in data.alerts if start <= d <= end)
 
     score = score_of(f)
     f["score"], f["json_score"] = score["score"], score

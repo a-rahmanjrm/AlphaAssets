@@ -473,3 +473,16 @@ def test_the_plan_is_kept_by_an_ordinary_visit(admin):
 def test_page_opens(admin):
     html = admin.http.get("/reports").get_data(as_text=True)
     assert "Reports" in html
+
+
+def test_passed_limits_are_counted_once_alerts_exist(admin):
+    spend(admin, "2026-10-05", 10)
+    spend(admin, "2026-11-05", 10)
+    sql(admin, "DROP TABLE IF EXISTS alerts")
+    assert facts(admin)["2026-11"]["alerts_exceeded"] is None
+    sql(admin, "CREATE TABLE alerts (created_at TEXT, key TEXT, top_level TEXT)")
+    for row in (("2026-11-03 09:00:00", "limit:1", "exceeded"), ("2026-11-04 09:00:00", "limit:2", "warning"),
+                ("2026-11-06 09:00:00", "bill:1", "exceeded")):
+        sql(admin, "INSERT INTO alerts VALUES (?, ?, ?)", row)
+    f = facts(admin)
+    assert f["2026-10"]["alerts_exceeded"] is None and f["2026-11"]["alerts_exceeded"] == 1
