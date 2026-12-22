@@ -25,16 +25,21 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 
 /**
- * Sends CIB SMS from this phone to the server's Bank SMS intake
+ * Sends the user's bank SMS from this phone to the server's Bank SMS intake
  * (`/api/bank-sms/ingest`, token auth). Messages wait in a queue in the app's
  * own storage until the server answers, so nothing is lost while offline.
  */
 object SmsLink {
-    /** SMS senders whose messages are sent; everything else is never read. */
-    private val SENDERS = setOf("CIB")
+    /** Senders read until the server names the user's banks (see [setSenders]). */
+    private val DEFAULT_SENDERS = setOf("CIB")
+
+    /** A sender name: 2 to 11 characters with a letter, so never a person's phone number. */
+    private val SENDER_NAME = Regex("(?=.*[A-Z])[A-Z0-9 ._&-]{2,11}")
+    private const val MAX_SENDERS = 20
 
     private const val PREFS = "sms_link"
     private const val KEY_TOKEN = "token"
+    private const val KEY_SENDERS = "senders"
     private const val KEY_QUEUE = "queue"
     private const val KEY_LAST_SUMMARY = "last_summary"
     private const val KEY_TOKEN_REJECTED = "token_rejected"
@@ -45,8 +50,20 @@ object SmsLink {
 
     private val lock = Any()
 
-    fun isBankSender(address: String?) =
-        address != null && address.trim().uppercase(Locale.ROOT) in SENDERS
+    /** SMS senders whose messages are sent; everything else is never read. */
+    private fun senders(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_SENDERS, null) ?: DEFAULT_SENDERS
+
+    /** Stores the senders of the banks in the user's accounts: a JSON array from the page. */
+    fun setSenders(context: Context, json: String) {
+        val list = runCatching { JSONArray(json) }.getOrNull() ?: return
+        val names = (0 until list.length()).map { list.optString(it).trim().uppercase(Locale.ROOT) }
+            .filter { SENDER_NAME.matches(it) }.take(MAX_SENDERS).toSet()
+        prefs(context).edit().putStringSet(KEY_SENDERS, names).apply()
+    }
+
+    fun isBankSender(context: Context, address: String?) =
+        address != null && address.trim().uppercase(Locale.ROOT) in senders(context)
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -56,7 +73,7 @@ object SmsLink {
         prefs(context).edit().apply {
             if (token.isNullOrBlank()) remove(KEY_TOKEN) else putString(KEY_TOKEN, token)
             remove(KEY_TOKEN_REJECTED)
-            if (token.isNullOrBlank()) remove(KEY_QUEUE)
+            if (token.isNullOrBlank()) remove(KEY_QUEUE).remove(KEY_SENDERS)
         }.apply()
     }
 
@@ -178,7 +195,7 @@ object SmsLink {
     // ── catch-up from the inbox ──
 
     /**
-     * Queues the CIB messages in the inbox that came after [since] (the server's
+     * Queues the bank messages in the inbox that came after [since] (the server's
      * newest SMS, "YYYY-MM-DD HH:MM", local time; blank = the last 30 days),
      * then sends them. Returns JSON {found, sent, queued} or {error}.
      */
@@ -201,7 +218,7 @@ object SmsLink {
         )?.use { c ->
             while (c.moveToNext()) {
                 val body = c.getString(1)
-                if (isBankSender(c.getString(0)) && !body.isNullOrBlank()) found += body to c.getLong(2)
+                if (isBankSender(context, c.getString(0)) && !body.isNullOrBlank()) found += body to c.getLong(2)
             }
         }
         enqueue(context, found)

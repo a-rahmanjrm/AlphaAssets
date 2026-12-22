@@ -1,0 +1,16 @@
+{# Steps 1 and 2 of the account sheet (static/features/banks.js runs them). #}
+<div id="bkStepBank" hidden>
+  <p class="bk-q">Which bank is it?</p>
+  <input type="text" id="bkSearch" autocomplete="off" placeholder="Search in English or Arabic" aria-label="Search banks" dir="auto">
+  <div class="bk-grid" id="bkGrid"></div>
+  <p class="small muted" id="bkNone" hidden>No match. Pick Other bank.</p>
+  <div class="ws-actions">
+    <button type="button" class="btn btn-secondary" id="bkOther">Other bank</button>
+    <button type="button" class="btn btn-secondary" id="bkSkip">Skip</button>
+  </div>
+</div>
+<div id="bkStepType" hidden>
+  <p class="bk-q">What kind?</p>
+  <div id="bkTypes"></div>
+  <div class="ws-actions"><button type="button" class="btn btn-secondary btn-sm" id="bkBack">Back</button></div>
+</div>

@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 
-/** Picks up each incoming SMS from CIB and sends it to the server (see [SmsLink]). */
+/** Picks up each incoming SMS from the user's banks and sends it to the server (see [SmsLink]). */
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
@@ -15,7 +15,7 @@ class SmsReceiver : BroadcastReceiver() {
         val texts = Telephony.Sms.Intents.getMessagesFromIntent(intent)
             .orEmpty()
             .filterNotNull()
-            .filter { SmsLink.isBankSender(it.originatingAddress) }
+            .filter { SmsLink.isBankSender(context, it.originatingAddress) }
             .groupBy { it.originatingAddress }
             .values
             .map { parts -> parts.joinToString("") { it.messageBody.orEmpty() } }

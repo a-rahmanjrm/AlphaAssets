@@ -1,0 +1,58 @@
+{# Credit card page: what this card costs when it isn't paid in full (features/banks.py card_costs).
+   Reads the page's selected card (`_card`) and follows it when the page redraws. #}
+<link rel="stylesheet" href="/static/features/banks.css?v=1">
+<div class="card bk-costs" id="cardCosts" style="margin-top:8px" hidden></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const box = document.getElementById("cardCosts");
+  const riba = `<a href="/loans"><span lang="ar" dir="rtl">ربا</span></a>`;
+  let foreign = "", asked = 0;
+  const line = (label, value, cls = "") => `<div class="ps-line ${cls}"><span>${label}</span><span>${value}</span></div>`;
+  const span = (n) => n < 24 ? `${n} month${n === 1 ? "" : "s"}` : `${(n / 12).toFixed(1).replace(/\.0$/, "")} years`;
+
+  function onlyMinimum(c) {
+    if (c.islamic) return `<p>You marked this as an Islamic or charge card, so no interest is worked out here. Check your contract for what happens after a late payment.</p>`;
+    if (c.balance <= 0) return `<p>Nothing due on this card now.</p>`;
+    if (c.interest_free) return `<p>You set this card's interest to 0.</p>`;
+    const m = c.minimum_only;
+    if (!m) return `<p class="muted">To see what paying only the minimum costs, add this card's ${c.missing.map(x => esc(x.toLowerCase())).join(", ")} in <a href="/accounts">Accounts</a>.</p>`;
+    const end = m.never_clears ? "Never clears" : m.months ? span(m.months) : "Add the smallest payment to see";
+    return `<p>If you pay only the minimum of a ${egp(c.balance)} statement:</p>
+      <div class="ps-table">${line("Minimum this month", egp(m.first_payment))}
+        ${line(`Interest added next month · ${riba}`, egp(m.first_interest))}
+        ${line("Until it is cleared", end)}
+        ${m.total_interest !== null ? line(`Interest by then · ${riba}`, egp(m.total_interest), "ps-strong bk-riba") : ""}</div>
+      <p class="muted">An estimate with no new purchases. The bank may count interest from the purchase day, which costs more.</p>`;
+  }
+
+  async function draw() {
+    let card = null;
+    try { card = _card; } catch { /* the page hasn't loaded its cards yet */ }
+    if (!card) return;
+    const turn = ++asked;
+    const c = await call(`/api/accounts/${card.id}/costs${foreign ? `?foreign=${encodeURIComponent(foreign)}` : ""}`);
+    if (!c || turn !== asked) return;
+    const f = c.foreign;
+    const tip = c.islamic ? "" : `<p><b>How to avoid it:</b> pay the full statement by its due date${c.grace_days ? ` (up to ${Number(c.grace_days)} days after a purchase)` : ""}. Then there is no interest on purchases.</p>`;
+    box.innerHTML = `<div class="card-title">What this card can cost</div>
+      ${c.ask_bank ? `<div class="bk-ask"><span>Which bank is it with?</span><a class="btn btn-secondary btn-sm" href="/accounts">Tell us the bank</a></div>` : ""}
+      ${onlyMinimum(c)}
+      <div class="ps-table">${line("Late payment fee", c.late_fee !== null ? egp(c.late_fee) : `<span class="muted">Not known</span>`)}</div>
+      ${tip}
+      ${c.figures.foreign_transaction_fee ? `<div class="form-group"><label for="ccForeign">Buying in a foreign currency? Its price in EGP</label>
+        <input type="number" id="ccForeign" step="0.01" min="0" placeholder="0.00" value="${esc(foreign)}"></div>
+        ${f ? `<p>The ${Number(f.percent)}% fee adds about <b>${egp(f.fee)}</b>, so ${egp(f.total)} in all. The bank's exchange rate can differ too.</p>` : ""}`
+        : `<p class="muted">Foreign purchase fee: not known. Add it in <a href="/accounts">Accounts</a>.</p>`}`;
+    box.hidden = false;
+  }
+
+  box.addEventListener("change", (e) => {
+    if (e.target.id !== "ccForeign") return;
+    foreign = parseFloat(e.target.value) > 0 ? e.target.value : "";
+    draw();
+  });
+  // loadCC() rewrites this figure every time it draws a card.
+  new MutationObserver(draw).observe(document.getElementById("ccOutstanding"), { childList: true });
+  draw();
+});
+</script>

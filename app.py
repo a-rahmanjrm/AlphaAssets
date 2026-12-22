@@ -36,6 +36,7 @@ from db_manager import (  # noqa: E402
 from auth_store import AuthStore  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
+from features import banks as bank_terms  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -1081,6 +1082,8 @@ def _parse_account_fields(data: dict) -> tuple[dict | None, str | None]:
         cutoff_day = int(data.get("cutoff_day") or 0)
     except (TypeError, ValueError):
         return None, "Enter valid numbers"
+    if not math.isfinite(credit_limit) or credit_limit > 1e9:
+        return None, "Enter valid numbers"
     if credit_limit < 0:
         return None, "Limit can't be negative"
     if not 0 <= cutoff_day <= 31:
@@ -1200,7 +1203,9 @@ def api_accounts():
 
     def extra(a: dict) -> dict:
         numbers = [d for d in (a.get("sms_digits") or "").split(",") if d]
-        return {"holders": holders.get(a["id"], []),
+        return {**bank_terms.view(a),
+                "below_min": bank_terms.below_minimum(a, a.get("balance", 0.0)),
+                "holders": holders.get(a["id"], []),
                 "unclaimed": {d: unclaimed[f"{a['id']}:{d}"] for d in numbers if f"{a['id']}:{d}" in unclaimed}}
     return jsonify({
         "banks": [{**a, **extra(a)} for a in bank_summaries()],
@@ -1216,10 +1221,14 @@ def api_accounts_add():
     if kind not in ("bank", "card"):
         return jsonify({"ok": False, "error": "Invalid account type"}), 400
     fields, error = _parse_account_fields(data)
+    if not error:
+        bank_columns, error = bank_terms.parse_form(data, kind)
     if error:
         return jsonify({"ok": False, "error": error}), 400
     try:
         balance = float(data.get("balance") or 0)
+        if not math.isfinite(balance):
+            raise ValueError
     except (TypeError, ValueError):
         return jsonify({"ok": False, "error": "Enter a valid balance"}), 400
     sms_digits, error = _parse_sms_digits(data.get("sms_digits"), None)
@@ -1230,6 +1239,7 @@ def api_accounts_add():
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     account_id = db.add_account(kind, **fields)
+    bank_terms.save(db, account_id, bank_columns)
     if sms_digits:
         db.set_account_sms_digits(account_id, sms_digits)
     if kind == "bank" and balance:
@@ -1257,10 +1267,13 @@ def api_accounts_update(account_id):
     if not error:
         digits_csv = fields["sms_digits"] if fields["sms_digits"] is not None else account["sms_digits"]
         holders, backfill, error = _parse_card_holders(data.get("holders"), digits_csv)
+    if not error:
+        bank_columns, error = bank_terms.parse_form(data, account["kind"], account)   # not sent = unchanged
     if error:
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.update_account(account, **fields)
+    bank_terms.save(db, account_id, bank_columns)
     if account["kind"] == "card":
         _rerun_auto_billing()   # a new statement day can bring a billing forward
     new_disc = db.get_discretionary_balance()["discretionary"]
