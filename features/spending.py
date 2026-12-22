@@ -840,7 +840,7 @@ def _sync_gaps(c, card_id: int) -> None:
                      (card_id, since, day))["t"]
         left = round(gap["amount"] - max(known, 0.0), 2)
         if left > 0:
-            from_bank = gap["description"] == GAP_DESCRIPTIONS[1]
+            from_bank = gap["description"] in GAP_DESCRIPTIONS[1:3]
             _upsert(c, day=day, amount=left, source="card", account_id=card_id, ref_kind="card_gap",
                     ref_id=gap["id"], category=_slot_category("fees") if from_bank else "",
                     note="The bank's figure was lower than the app's: often a fee, or a charge with no SMS."
@@ -1170,6 +1170,18 @@ def json_errors(view):
     return wrapper
 
 
+def all_or_nothing(db):
+    """Decorator for a view that changes several things: every write is kept, or none.
+    Goes under @json_errors, so a refused request undoes what it had started."""
+    def decorate(view):
+        @functools.wraps(view)
+        def wrapper(*args, **kwargs):
+            with db.transaction():
+                return view(*args, **kwargs)
+        return wrapper
+    return decorate
+
+
 def bank_or_error(db, account_id) -> dict:
     account = db.get_account(account_id) if isinstance(account_id, int) and not isinstance(account_id, bool) else None
     if account is None or account["kind"] != "bank" or account["is_archived"]:
@@ -1354,6 +1366,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_add():
         data = json_body()
         amount, day = parse_amount(data.get("amount")), parse_day(data.get("day"))
@@ -1383,6 +1396,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>", methods=["PUT"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_update(row_id):
         data, row = json_body(), row_or_error(row_id)
         also = 0
@@ -1395,6 +1409,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>", methods=["DELETE"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_delete(row_id):
         """Only entries typed here; the others are undone where they were made."""
         row = row_or_error(row_id)
@@ -1410,6 +1425,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>/skip", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_skip(row_id):
         row = row_or_error(row_id)
         _skip_row(db, row)
@@ -1417,6 +1433,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/restore", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_restore():
         data = json_body()
         if not _restore_skip(db, str(data.get("kind") or ""), str(data.get("ref") or "")):
@@ -1425,6 +1442,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/separate", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_separate():
         data = json_body()
         _separate(db, str(data.get("kind") or ""), str(data.get("ref") or ""))
@@ -1437,6 +1455,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/spending/<int:row_id>/same-as", methods=["POST"])
     @json_errors
+    @all_or_nothing(db)
     def api_spending_same_as(row_id):
         other = json_body().get("id")
         if not isinstance(other, int) or not _same_as(db, row_id, other):

@@ -84,7 +84,7 @@ def migrate(conn) -> None:
             account_id INTEGER NOT NULL, fee_key TEXT NOT NULL, period TEXT NOT NULL,
             amount REAL NOT NULL, day TEXT NOT NULL, txn_id INTEGER,
             budget_item_id INTEGER, budget_action TEXT NOT NULL DEFAULT '', budget_json TEXT NOT NULL DEFAULT '',
-            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
             UNIQUE(account_id, fee_key, period))""")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS bank_fee_budget (
@@ -385,7 +385,13 @@ def _budget_link(db, account_id: int, fee_key: str) -> dict | None:
 
 
 def _live_records(db) -> list[dict]:
-    """Recorded fees, dropping card ones whose transaction the user undid on the card page."""
+    """Recorded fees, dropping card ones whose transaction the user undid on the card page.
+    One at a time: two pages loading at once must not both put the budget item back."""
+    with db.transaction():
+        return _drop_undone(db)
+
+
+def _drop_undone(db) -> list[dict]:
     rows = [dict(r) for r in db._execute("SELECT * FROM bank_fees ORDER BY day DESC, id DESC", fetch="all")]
     live = []
     for r in rows:
@@ -540,16 +546,16 @@ def _fail(message: str, status: int = 400):
     return jsonify({"ok": False, "error": message}), status
 
 
-def _one_at_a_time(view_fn):
-    @wraps(view_fn)
-    def wrapper(*args, **kwargs):
-        with _lock:
-            return view_fn(*args, **kwargs)
-    return wrapper
-
-
 def register(app, ctx) -> None:
     db = ctx.db
+
+    def _one_at_a_time(view_fn):
+        """No second tap in between, and everything it writes is kept, or none of it."""
+        @wraps(view_fn)
+        def wrapper(*args, **kwargs):
+            with _lock, db.transaction():
+                return view_fn(*args, **kwargs)
+        return wrapper
 
     def disc() -> float:
         return db.get_discretionary_balance()["discretionary"]

@@ -20,6 +20,7 @@ import io
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from types import SimpleNamespace
 from datetime import date, datetime, timedelta
 
@@ -260,7 +261,7 @@ def _auto_bill_cards() -> None:
     today_str = f"{date.today().isoformat()}|{AUTOBILL_VERSION}"
     if db.get_setting(AUTOBILL_SETTING, "") == today_str:
         return
-    with _autobill_lock:
+    with _money_change():
         if db.get_setting(AUTOBILL_SETTING, "") == today_str:
             return
         old_disc = db.get_discretionary_balance()["discretionary"]
@@ -287,15 +288,33 @@ def _auto_bill_cards() -> None:
         _sync_card_hold_log()
 
 
-def atomic(action):
-    """Decorator: every write of *action* is kept, or none if it fails half-way.
+@contextmanager
+def _money_change():
+    """Everything written inside is kept, or none of it, and no other thread's change
+    lands in between: a balance is read, worked on and written back.
 
-    Takes the billing lock before the database's, the same order as a page load, so
-    the two can't wait for each other. Don't use it around _sms_lock (take that one
-    first) or around anything slow."""
+    Lock order, everywhere: write lock, SMS lock, billing lock, database. Taking one
+    that comes earlier while holding a later one can make two requests wait for each
+    other for ever, so never ask for _sms_lock in here, and do nothing slow."""
+    with _autobill_lock, db.transaction():
+        yield
+
+
+def atomic(action):
+    """Decorator: *action* runs as one _money_change()."""
     @functools.wraps(action)
     def run(*args, **kwargs):
-        with _autobill_lock, db.transaction():
+        with _money_change():
+            return action(*args, **kwargs)
+    return run
+
+
+def one_view(action):
+    """Decorator for a page's figures: all read at the same moment, so a bank SMS that
+    lands half-way can't make a total differ from its own parts."""
+    @functools.wraps(action)
+    def run(*args, **kwargs):
+        with db.transaction():
             return action(*args, **kwargs)
     return run
 
@@ -692,6 +711,7 @@ def disc_log():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.route("/api/dashboard")
+@one_view
 def api_dashboard():
     # Single source of truth: get_discretionary_balance() owns the formula.
     disc = db.get_discretionary_balance()
@@ -1434,6 +1454,7 @@ def _save_card_holders(account: dict, holders: list[dict] | None, backfill: list
 
 
 @app.route("/api/accounts")
+@one_view
 def api_accounts():
     holders: dict[int, list] = {}
     for h in db.get_card_holders():
@@ -1455,6 +1476,11 @@ def api_accounts():
 
 @app.route("/api/accounts", methods=["POST"])
 def api_accounts_add():
+    with _sms_lock, _money_change():   # a holder's earlier charges come from the SMS
+        return _accounts_add()
+
+
+def _accounts_add():
     data = request.get_json() or {}
     kind = data.get("kind")
     if kind not in ("bank", "card"):
@@ -1483,13 +1509,17 @@ def api_accounts_add():
     db.log_event("Account", "added", entity_name=fields["name"], amount=balance or None)
     added = None
     if holders:
-        with _sms_lock:
-            added = _save_card_holders(db.get_account(account_id), holders, backfill)
+        added = _save_card_holders(db.get_account(account_id), holders, backfill)
     return jsonify({"ok": True, "id": account_id, "backfilled": added})
 
 
 @app.route("/api/accounts/<int:account_id>", methods=["PUT"])
 def api_accounts_update(account_id):
+    with _sms_lock, _money_change():
+        return _accounts_update(account_id)
+
+
+def _accounts_update(account_id):
     account = db.get_account(account_id)
     if account is None:
         return jsonify({"ok": False, "error": "Not found"}), 404
@@ -1515,12 +1545,12 @@ def api_accounts_update(account_id):
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event(fields["name"], old_disc, new_disc, "Account updated")
     db.log_event("Account", "updated", entity_name=fields["name"])
-    with _sms_lock:
-        added = _save_card_holders(db.get_account(account_id), holders, backfill)
+    added = _save_card_holders(db.get_account(account_id), holders, backfill)
     return jsonify({"ok": True, "backfilled": added})
 
 
 @app.route("/api/accounts/<int:account_id>", methods=["DELETE"])
+@atomic
 def api_accounts_remove(account_id):
     account = db.get_account(account_id)
     if account is None:
@@ -2968,7 +2998,7 @@ def api_bank_sms_restore(msg_id):
 @app.route("/api/bank-sms/<int:msg_id>/match-bank", methods=["POST"])
 def api_bank_sms_match_bank(msg_id):
     """Set the card's available limit to the figure in the SMS."""
-    with _sms_lock:
+    with _sms_lock, _money_change():
         msg = _sms_or_404(msg_id)
         card = _sms_account(msg)
         check = _sms_card_check(msg, card) if card else None
@@ -2982,7 +3012,7 @@ def api_bank_sms_match_bank(msg_id):
 @app.route("/api/bank-sms/<int:msg_id>/update-subscription", methods=["POST"])
 def api_bank_sms_update_subscription(msg_id):
     """Use the charged amount and day for the subscription's budget item."""
-    with _sms_lock:
+    with _sms_lock, _money_change():
         msg = _sms_or_404(msg_id)
         r = msg["result"]
         offer = r.get("sub_update")
@@ -3076,7 +3106,7 @@ def _sms_subscriptions() -> list[dict]:
 def api_bank_sms_subscriptions():
     """Add a monthly charge to the budget as a subscription, or hide it."""
     data = _json_object()
-    with _sms_lock:
+    with _sms_lock, _money_change():
         sub = next((s for s in _sms_subscriptions() if s["key"] == data.get("key")), None)
         if sub is None:
             return jsonify({"ok": False, "error": "That charge isn't in the list any more"}), 422
@@ -3206,6 +3236,7 @@ def api_bank_sms_ingest():
 # ═══════════════════════════════════════════════════════════════════════════════
 
 @app.route("/api/budget")
+@one_view
 def api_budget():
     items = rows_to_list(db.get_all_budget_items())
     period = db.get_budget_period()
@@ -3613,6 +3644,7 @@ def _next_month_installments() -> list[dict]:
 
 
 @app.route("/api/next-month")
+@one_view
 def api_next_month():
     return jsonify(_next_month_plan())
 
@@ -4625,6 +4657,7 @@ def _readiness_blockers(account: dict, confirmed: set[str]) -> list[str]:
 
 
 @app.route("/api/paycheck/readiness")
+@one_view
 def api_paycheck_readiness():
     """What the Add paycheck form needs: the pre-check rows (asked only for the
     cycle's first paycheck), the cycle so far, and the balance for the suggestion."""
@@ -4742,6 +4775,7 @@ def api_paycheck_apply():
 
 
 @app.route("/api/paycheck/<int:run_id>/skip", methods=["POST"])
+@atomic
 def api_paycheck_skip(run_id):
     run = db.get_paycheck_run(run_id)
     if not run or run["status"] != "pending":
@@ -4809,6 +4843,7 @@ def api_life():
 
 
 @app.route("/api/life/backup", methods=["POST"])
+@atomic
 def api_life_backup():
     """Set the off-record backup fund by hand (a correction or an emergency withdrawal)."""
     data = body()
