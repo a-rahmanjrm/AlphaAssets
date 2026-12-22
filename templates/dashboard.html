@@ -144,25 +144,26 @@
 <div class="modal-overlay" id="cashModal">
   <div class="modal">
     <button class="modal-close" aria-label="Close" onclick="closeModal('cashModal')">✕</button>
-    <div class="modal-title">Update Cash Balance</div>
+    <div class="modal-title">Count your cash</div>
 
     <div id="cashAppendSection" style="margin-bottom: 15px; padding: 10px; background: var(--surface2); border-radius: 8px;">
-      <button class="btn btn-sm" id="btnToggleCashTransaction" style="width:100%; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:8px; border-radius:6px; cursor:pointer;">Add Cash Transaction</button>
+      <button class="btn btn-sm" id="btnToggleCashTransaction" style="width:100%; border:1px solid var(--border); background:var(--surface); color:var(--text); padding:8px; border-radius:6px; cursor:pointer;">Add or take out an amount</button>
       <div id="cashTransactionForm" style="display: none; margin-top: 12px;">
-        <div style="display: flex; gap: 15px; margin-bottom: 12px; justify-content: center;">
-          <label style="cursor:pointer;"><input type="radio" name="cashTxnType" value="deposit"> Deposit</label>
-          <label style="cursor:pointer;"><input type="radio" name="cashTxnType" value="withdraw"> Withdraw</label>
+        <div style="display: flex; gap: 24px; margin-bottom: 4px; justify-content: center;">
+          <label class="cash-way"><input type="radio" name="cashTxnType" value="deposit"> Cash in</label>
+          <label class="cash-way"><input type="radio" name="cashTxnType" value="withdraw"> Cash out</label>
         </div>
         <div id="cashTxnAmountDiv" style="display: none; margin-bottom: 12px;">
           <input type="number" id="cashTxnAmount" aria-label="Amount of cash in EGP" placeholder="Amount (EGP)" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
         </div>
         <div id="cashTxnActions" style="display: none; gap: 10px; justify-content: space-between;">
-          <button class="btn btn-sm btn-primary" id="btnAutofillCash" style="flex: 1;">Autofill Banknotes</button>
-          <button class="btn btn-sm" id="btnManualCash" style="flex: 1; border:1px solid var(--border); background:var(--surface); color:var(--text);">Choose which banknote</button>
+          <button class="btn btn-sm btn-primary" id="btnAutofillCash" style="flex: 1;">Work out the notes</button>
+          <button class="btn btn-sm" id="btnManualCash" style="flex: 1; border:1px solid var(--border); background:var(--surface); color:var(--text);">I'll pick the notes</button>
         </div>
       </div>
     </div>
 
+    <p class="small muted" style="margin-bottom:10px">How many of each note do you have?</p>
     <div class="denom-grid" id="denomGrid"></div>
     <div class="mt12" style="font-size:.85rem;color:var(--muted)">Total: <strong id="cashTotal">EGP 0.00</strong></div>
     <button class="btn btn-primary btn-full mt12" id="saveCash">Save</button>
@@ -226,7 +227,7 @@ let _cards     = [];
 let _editBank  = null;
 let _editCard  = null;
 const EDIT_ICON = `<svg viewBox="0 0 24 24"><path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg>`;
-const dashboardAmount = (value) => egp(value).replace(/^EGP\s*/, "").replace(/^-/, "−");
+const dashboardAmount = fmtAmount;
 document.getElementById("dashboardDate").textContent =
   new Date().toLocaleDateString("en-EG", { weekday: "long", day: "numeric", month: "long" });
 
@@ -295,7 +296,7 @@ function renderFlows(o) {
         ${list.map(f => `<span class="seg-${f.kind}" style="width:${pctOf(f.amount, sum)}%"></span>`).join("")}
       </div>
       <div class="mm-legend">
-        ${list.map(f => `<span><i class="seg-${f.kind}"></i>${esc(f.name)} ${amt(f.amount)}</span>`).join("")}
+        ${list.map(f => `<span><i class="seg-${f.kind}"></i><bdi>${esc(f.name)}</bdi> ${amt(f.amount)}</span>`).join("")}
       </div>
     </div>`;
   document.getElementById("mmFlows").innerHTML =
@@ -486,10 +487,10 @@ function renderGoals(o, life) {
       <small>Stage only, no amounts</small>
     </a>` : ""}
     <a href="/bucket-list" class="mm-panel${life ? "" : " mm-goal-wide"}">
-      <small>Bucket list</small>
+      <small>Bought or done</small>
       <b>${bk.done} of ${bk.total}</b>
       ${bk.total ? bar(pctOf(bk.done, bk.total), "bank") : ""}
-      <small>${bk.left_cost > 0 ? `${amt(bk.left_cost)} still to go` : bk.total ? "All acquired" : "Nothing listed yet"}</small>
+      <small>${bk.left_cost > 0 ? `${amt(bk.left_cost)} still to go` : bk.total ? "All done" : "Nothing planned yet"}</small>
     </a>`;
 }
 
@@ -500,8 +501,8 @@ function renderPeople(p) {
   const plural = (n) => n === 1 ? "person" : "people";
   document.getElementById("mmPeople").innerHTML = total > 0 ? `
     <span class="mm-people-head">
-      <span class="tone-good">${p.owed_to_me_count} ${plural(p.owed_to_me_count)} owe you ${amt(p.owed_to_me)}</span>
-      <span class="tone-bad">You owe ${p.i_owe_count}: ${amt(p.i_owe)}</span>
+      <span class="tone-good">${p.owed_to_me_count} ${plural(p.owed_to_me_count)} ${p.owed_to_me_count === 1 ? "owes" : "owe"} you ${amt(p.owed_to_me)}</span>
+      ${p.i_owe > 0 ? `<span class="tone-bad">You owe ${p.i_owe_count} ${plural(p.i_owe_count)} ${amt(p.i_owe)}</span>` : ""}
     </span>
     <span class="mm-bar mm-bar-lg" aria-hidden="true">
       <span class="seg-bank" style="width:${pctOf(p.owed_to_me, total)}%"></span>
@@ -598,9 +599,9 @@ function _pcBlank() {
 }
 
 function _pcDate(iso) {
-  if (!iso) return "never checked";
+  if (!iso) return "Never checked";
   const day = new Date(`${iso.slice(0, 10)}T00:00:00`);
-  return "checked " + day.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  return "Checked " + day.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 function _pcEdited(row) {

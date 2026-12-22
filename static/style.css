@@ -72,6 +72,8 @@
 }
 
 html { font-size: 15px; }
+a { color: var(--accent-text); }
+a.btn { text-decoration: none; }
 
 body {
   font-family: var(--app-font);
@@ -795,6 +797,9 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
 .run { border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; background: var(--surface); }
 .run summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 .run summary::-webkit-details-marker { display: none; }
+.run summary > :first-child { flex: 1; min-width: 0; }
+.run summary::after { content: "▾"; color: var(--muted); }
+.run[open] summary::after { content: "▴"; }
 .run-title { font-weight: 700; font-size: .9rem; color: var(--text); }
 .run-sub { font-size: .78rem; color: var(--muted); margin-top: 2px; }
 .run[open] summary { margin-bottom: 8px; }
@@ -1103,7 +1108,7 @@ label { font-weight: 600; }
 /* ── Account / workspaces ─────────────────────────────────────────────── */
 .ws-chip {
   display: inline-flex; align-items: center; gap: 6px; justify-self: start;
-  max-width: 100%; padding: 3px 10px; border-radius: var(--dashboard-chip-radius);
+  max-width: 100%; min-height: 32px; padding: 3px 10px; border-radius: var(--dashboard-chip-radius);
   background: var(--surface); border: 1px solid var(--border);
   color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0;
   text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1427,9 +1432,10 @@ label { font-weight: 600; }
 .bg-group summary:focus-visible, .setup-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Budget: one collapsible card per category */
-.seg-need { background: var(--dashboard-secondary); }
-.seg-want { background: var(--dashboard-savings); }
-.seg-save { background: var(--dashboard-positive); }
+/* The same colours as on Spending and Reports */
+.seg-need { background: var(--green); }
+.seg-want { background: var(--accent-text); }
+.seg-save { background: var(--dashboard-savings); }
 .bg-split { margin-top: 12px; }
 .bg-group { padding: 0; margin-bottom: 8px; overflow: hidden; }
 .bg-group summary {
@@ -1608,3 +1614,5 @@ body.np-sheet-open #toast { top: calc(env(safe-area-inset-top) + 12px); bottom: 
 .sms-steps li { margin-bottom: 6px; }
 .sms-steps b, .sms-steps code { color: var(--text); }
 .sms-bulk { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+.cash-way { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }

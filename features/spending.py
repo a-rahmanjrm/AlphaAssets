@@ -56,6 +56,11 @@ NAV = ("spending", "/spending", "Spending",
 
 UNCATEGORISED = "Uncategorised"
 UNSORTED = "unsorted"                      # its "need"
+# llm_reader.CATEGORIES in this app's names. "shopping", "travel" and "other" could be a need
+# or a want, so those stay for the user to sort.
+READER_CATEGORIES = {"groceries": "Groceries", "food": "Eating Out & Fun", "entertainment": "Eating Out & Fun",
+                     "transport": "Transport & Fuel", "bills": "Utility Bills", "health": "Health",
+                     "education": "Education", "subscription": "Subscriptions"}
 SOURCES = ("card", "sms", "budget", "cash", "manual", "loan")
 READY_SETTING = "spending_backfilled"
 READY_VERSION = "1"
@@ -734,6 +739,11 @@ def _sync_sms(c, msg_id: int) -> None:
         _upsert(c, day=day, amount=amount, direction="refund" if kind in REFUND_KINDS else "out",
                 merchant=parsed.get("merchant") or parsed.get("counterparty") or "", source="sms",
                 note=parsed.get("detail") or "", account_id=msg["account_id"], ref_kind="sms", ref_id=msg_id)
+        # The message reader's word for the shop, used only when the name says nothing to us.
+        row, read_as = _get(c, "sms", msg_id), READER_CATEGORIES.get(parsed.get("category"))
+        if (read_as and row and kind not in TRANSFER_KINDS and row["category"] == UNCATEGORISED
+                and not row["category_locked"]):
+            _update(c, row["id"], category=read_as, need=_need(c, read_as))
         if result.get("sub_item_id"):
             _link_subscription(c, msg, result["sub_item_id"])
     gap = (result.get("check") or {}).get("txn_id")

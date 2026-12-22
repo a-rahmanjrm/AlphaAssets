@@ -58,11 +58,11 @@ const moods = (() => {
   // ── the first question for someone new ──
   function question() {
     if (state.chosen) return "";
-    return `<div class="md-question"><h3>Which helps you most right now?</h3>
+    return `<details class="md-question"><summary>Choose how this page looks <small>${esc(current().name)}</small></summary>
       <div class="md-list" role="group" aria-label="Which helps you most right now?">${state.moods.map(m =>
         `<button type="button" data-mood-try="${esc(m.key)}" aria-pressed="${m.key === shown}"><b>${esc(m.name)}</b><small>${esc(m.line)}</small></button>`).join("")}</div>
       <button type="button" class="btn btn-primary btn-full" data-mood-keep>Use this view</button>
-      <p class="md-sub" style="margin-top:8px">You can switch any time from the top of the page.</p></div>`;
+      <p class="md-sub" style="margin-top:8px">You can switch any time from the top of the page.</p></details>`;
   }
 
   // ── what always shows ──
@@ -70,7 +70,7 @@ const moods = (() => {
     const box = $("moodAttention");
     box.hidden = !rows.length;
     box.innerHTML = rows.map(r => `<a class="${r.level === "warn" ? "warn" : ""}" href="${esc(r.href)}">
-      <b dir="auto">${esc(r.title)}</b><small dir="auto">${esc(r.text)}</small></a>`).join("");
+      <b>${esc(r.title)}</b><small>${esc(r.text)}</small></a>`).join("");
   }
 
   // The top alert's strip (features/alerts.py) steps aside when a note here already says it.
@@ -79,9 +79,11 @@ const moods = (() => {
     if (!el || !data?.moods) return;
     const said = data.moods.told.includes(el.querySelector("strong")?.textContent);
     el.classList.toggle("md-off", said);
+    const others = Number(el.dataset.unread || 0) - 1 - data.moods.told_unread;
+    if (!said && el.querySelector("em")) el.querySelector("em").textContent = others > 0 ? `and ${others} more` : "";
     $("moodAttention").querySelector(".more")?.remove();
-    const more = said && el.querySelector("em")?.textContent;
-    if (more) $("moodAttention").insertAdjacentHTML("beforeend", `<a class="more" href="/alerts"><small>${esc(more)} in Alerts</small></a>`);
+    const more = said ? Number(el.dataset.unread || 0) - data.moods.told_unread : 0;
+    if (more > 0) $("moodAttention").insertAdjacentHTML("beforeend", `<a class="more" href="/alerts"><small>and ${more} more in Alerts</small></a>`);
   }
 
   // ── bills ──
@@ -105,9 +107,9 @@ const moods = (() => {
         : `<b>No bills yet.</b><a class="md-step" href="/budget?add=1">Add your first bill</a>`);
       return;
     }
-    const row = (i) => `<a class="md-row" href="${esc(i.href)}"><span dir="auto">${esc(i.name)}${billSub(i)}</span><strong>${amt(i.amount)}</strong></a>`;
+    const row = (i) => `<a class="md-row" href="${esc(i.href)}"><span><bdi>${esc(i.name)}</bdi>${billSub(i)}</span><strong>${amt(i.amount)}</strong></a>`;
     $("moodBills").innerHTML = `${undo}${progress}
-      <div class="md-next"><div><span class="md-sub">Finish this one next</span><b dir="auto">${esc(next.name)}</b>${billSub(next)}</div>
+      <div class="md-next"><div><span class="md-sub">Finish this one next</span><b><bdi>${esc(next.name)}</bdi></b>${billSub(next)}</div>
         <strong>${amt(next.amount)}</strong>
         ${next.kind === "budget" ? `<button type="button" class="btn btn-primary" data-bill-paid="${next.id}">I paid it</button>`
           : `<a class="btn btn-primary" href="${esc(next.href)}">Open it</a>`}</div>
@@ -133,15 +135,15 @@ const moods = (() => {
     $("moodEnjoy").innerHTML = (e.today > 0
       ? `<h2 class="md-lead" id="enjoyHeading">You can enjoy</h2><div class="md-big">${egpWhole(e.today)} <small>today</small></div>`
       : `<h2 class="md-big words" id="enjoyHeading">${HEADS[e.state]}</h2>`)
-      + `<p dir="auto">${esc(e.text)}</p>${next}`
-      + (e.step ? `<p dir="auto">${esc(e.step.text)}</p>${link(e.step)}` : "");
+      + `<p>${esc(e.text)}</p>${next}`
+      + (e.step ? `<p>${esc(e.step.text)}</p>${link(e.step)}` : "");
     how(e);
     treat(e.treat);
   }
   function how(e) {
     const h = e.how;
     const line = (label, value, cls = "", note = "") =>
-      `<div class="ps-line ${cls}"><span dir="auto">${esc(label)}${note ? `<small>${esc(note)}</small>` : ""}</span><span>${value}</span></div>`;
+      `<div class="ps-line ${cls}"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ""}</span><span>${value}</span></div>`;
     const days = `${e.days} ${e.days === 1 ? "day" : "days"}`;
     const rows = [line("Free to spend", amt(h.start), "ps-strong")];
     h.kept.forEach(k => rows.push(line(k.label, `−${amt(k.amount)}`, "", k.note)));
@@ -179,7 +181,8 @@ const moods = (() => {
       $("moodDebt").innerHTML = `<b>No debts on record.</b><span class="md-sub">If you have a loan or owe someone, add it and this shows the way out.</span><a class="md-step" href="/loans">Add a loan</a>`;
       return;
     }
-    const months = d.months_left === 1 ? "this month" : `${d.months_left} months from now`;
+    const ahead = d.months_left - 1;
+    const months = `${ahead} ${ahead === 1 ? "month" : "months"} from now`;
     const lines = [];
     if (d.never.length) lines.push(`At the current payments, ${esc(d.never.join(", "))} never ends. A little more each month changes that.`);
     else if (d.ends) lines.push(`At your current plan the last payment is in ${monthLabel(d.ends)}${d.months_left === 1 ? ", this month" : `, ${months}`}.`);
@@ -188,9 +191,9 @@ const moods = (() => {
     $("moodDebt").innerHTML = `
       <div><div class="md-total">EGP ${amt(d.total)}</div>
         ${d.riba_owed > 0 ? `<span class="md-sub late">EGP ${amt(d.riba_owed)} of it carries riba. Clear that first.</span>` : ""}</div>
-      ${lines.map(l => `<p class="small" dir="auto">${l}</p>`).join("")}
-      ${d.step ? `<div class="md-end" dir="auto"><b>Next step.</b> ${esc(d.step.text)}<br><a class="md-step" href="/loans">Open loans</a></div>` : ""}
-      <div class="md-debt">${d.rows.map(r => `<a class="md-row" href="${esc(r.href)}"><span dir="auto">${esc(r.name)}${r.riba ? `<span class="md-riba" lang="ar" title="Riba" dir="rtl">ربا</span>` : ""}
+      ${lines.map(l => `<p class="small">${l}</p>`).join("")}
+      ${d.step ? `<div class="md-end"><b>Next step.</b> ${esc(d.step.text)}<br><a class="md-step" href="/loans">Open loans</a></div>` : ""}
+      <div class="md-debt">${d.rows.map(r => `<a class="md-row" href="${esc(r.href)}"><span><bdi>${esc(r.name)}</bdi>${r.riba ? `<span class="md-riba" lang="ar" title="Riba" dir="rtl">ربا</span>` : ""}
         <span class="md-sub">${esc(r.kind)}${r.ends ? `, until ${monthLabel(r.ends)}` : ""}</span>${r.progress === null ? "" : bar(r.progress, "good")}</span>
         <strong>${amt(r.owed)}</strong></a>`).join("")}</div>`;
   }

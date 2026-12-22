@@ -160,6 +160,12 @@ def _next_pay_day(db, after: date) -> date:
     return this if this > after else _day_in(_shift(period, 1), day)
 
 
+def _cycle_pay_day(db, today: date) -> date:
+    """The pay day the money of this budget cycle has to last until: after a paycheck that
+    came a few days early, the one after it."""
+    return span(db, "cycle", today)[1] + timedelta(days=1)
+
+
 def span(db, period: str, today: date) -> tuple[date, date]:
     """First and last day of the current month, week or budget cycle."""
     if period == "week":
@@ -347,7 +353,7 @@ def _limit_alert(snap: Snap, limit: dict, s: dict) -> dict:
         text = (f"{has} {_egp(value)}, {_egp(amount - value)} under your limit." if over
                 else f"{has} {_egp(value)} now.")
         if kind == "free_below":
-            text += f" Next pay day: {_dmy(_next_pay_day(snap.db, snap.today))}."
+            text += f" Next pay day: {_dmy(_cycle_pay_day(snap.db, snap.today))}."
         elif kind == "card_available_below":
             text = text.replace(name + " has", name + " has left")
     return {"key": f"limit:{limit['id']}", "period": (s["start"] or snap.today.replace(day=1)).isoformat(),
@@ -375,7 +381,7 @@ def _big_purchases(snap: Snap, limit: dict):
             SELECT s.* FROM spending s WHERE s.day >= ? AND s.created_at >= ? AND s.amount > ? AND s.direction = 'out'
                AND s.source NOT IN ('budget', 'loan') AND s.ref_kind != 'goal'
                AND NOT EXISTS (SELECT 1 FROM spending_links l WHERE l.parent_kind = s.ref_kind
-                               AND l.parent_ref = s.ref_id AND l.child_kind = 'budget')""",
+                               AND l.parent_ref = s.ref_id AND l.child_kind IN ('budget', 'budget_item'))""",
                   (since, limit["created_at"], limit["amount"] + 0.005)):
         yield {"key": f"purchase:{r['ref_kind']}:{r['ref_id']}", "period": r["day"], "level": "warning",
                "title": f"{_egp(r['amount'])} at {r['merchant'] or r['category']}",
@@ -774,6 +780,16 @@ def can_buy(snap: Snap, amount: float, category: str) -> dict:
     leans = after >= 0 and owed > 0 and after < owed
     if leans:
         checks.append({"level": "warning", "text": f"This counts on {_egp(owed)} that people still owe you."})
+    safe = None
+    if want:
+        from features import moods   # it loads after this module
+        safe = moods.safe_until_pay_day(snap.db, snap.disc)
+        if safe is not None and safe < free:
+            room.append(safe)
+            if amount > safe + 0.005 and after >= 0 and not leans:
+                checks.append({"level": "warning", "text":
+                               f"Only {_egp(safe)} of it isn't meant for something yet. The rest is for your dated goals, "
+                               "bank fees, minimum balances or limits, or is still with people who owe you."})
     over = after < -0.005 or any(c["level"] == "exceeded" for c in checks)
     close = any(c["level"] == "warning" for c in checks)
     fits = round(max(min(room), 0), 2)
@@ -782,7 +798,7 @@ def can_buy(snap: Snap, amount: float, category: str) -> dict:
         "amount": amount, "category": category, "want": want, "free_before": free, "free_after": after,
         "verdict": "no" if over else "close" if close else "yes", "checks": checks, "fits_up_to": fits,
         "bills": next_bills(snap), "bills_set_aside": round(snap.disc["amount_left_necessities"] + max(snap.disc["card_statements"], 0), 2),
-        "pay_day": _next_pay_day(snap.db, snap.today).isoformat(), "treat": treat,
+        "pay_day": _cycle_pay_day(snap.db, snap.today).isoformat(), "safe": safe, "treat": treat,
     }
 
 
