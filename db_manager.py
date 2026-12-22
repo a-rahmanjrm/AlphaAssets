@@ -2584,6 +2584,7 @@ class DatabaseManager:
         msg = dict(row)
         msg["parsed"] = json.loads(msg.pop("parsed_json") or "{}")
         msg["result"] = json.loads(msg.pop("result_json") or "{}")
+        msg["reader"] = json.loads(msg.pop("reader_json", "") or "{}")     # features/sms_reader.py
         return msg
 
     def add_bank_message(self, source: str, raw_text: str, text_hash: str, kind: str,
