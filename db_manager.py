@@ -2022,6 +2022,11 @@ class DatabaseManager:
             fetch="all",
         )
 
+    def get_this_month_loans(self) -> list[dict]:
+        """Unpaid loan payments of the current budget cycle: {id, name, amount}."""
+        from features import loans   # here, because that module uses this one
+        return loans.month_items(self)
+
     def get_cc_installments_amount_on_hold(self, card: dict) -> float:
         """Return the balance the bank holds for *card*'s active installments.
 
@@ -2237,7 +2242,8 @@ class DatabaseManager:
                                                months wait for payday after a statement)
               - Total I Owe                 (payables)
               - Active Expenses             (unpaid budget + this cycle's installments
-                                               not on a card + remaining donation target)
+                                               not on a card + this cycle's loan payments
+                                               + remaining donation target)
 
         Each card's stored balance is the *available* credit remaining.
         Card installment months are counted once, in their card's statement, and
@@ -2296,6 +2302,7 @@ class DatabaseManager:
         budget_checked = budget_row["total_checked"] if budget_row else 0.0
         unpaid_budget = max(budget_total - budget_checked, 0.0)
         monthly_installments = self.get_total_active_installments_monthly()
+        monthly_loans = round(sum(i["amount"] for i in self.get_this_month_loans()), 2)
         try:
             donation_target = float(self.get_setting("monthly_donation_target", "0"))
         except ValueError:
@@ -2303,7 +2310,7 @@ class DatabaseManager:
         donated_so_far = self.get_current_period_donations_total()
         donation_remaining = max(donation_target - donated_so_far, 0.0)
         amount_left_necessities = round(
-            unpaid_budget + monthly_installments + donation_remaining, 2
+            unpaid_budget + monthly_installments + monthly_loans + donation_remaining, 2
         )
 
         discretionary = (
@@ -2326,6 +2333,7 @@ class DatabaseManager:
             "total_payables":              round(total_payables, 2),
             "unpaid_budget":               round(unpaid_budget, 2),
             "monthly_installments":        round(monthly_installments, 2),
+            "monthly_loans":               monthly_loans,
             "donation_remaining":          round(donation_remaining, 2),
             "amount_left_necessities":     round(amount_left_necessities, 2),
             "discretionary":               round(discretionary, 2),
@@ -2366,10 +2374,13 @@ class DatabaseManager:
             for r in self.get_this_month_installments()
         ]
         installments_total = self.get_total_active_installments_monthly()
-        donation_left = round(disc["amount_left_necessities"] - budget_unpaid - installments_total, 2)
+        loans = self.get_this_month_loans()
+        loans_total = disc["monthly_loans"]
+        donation_left = round(
+            disc["amount_left_necessities"] - budget_unpaid - installments_total - loans_total, 2)
         card_owed = disc["card_statements"]
         to_pay_total = round(
-            budget_unpaid + installments_total + donation_left + card_owed, 2
+            budget_unpaid + installments_total + loans_total + donation_left + card_owed, 2
         )
         # Shown, not subtracted: next-statement installment months waiting for payday.
         card_held = []
@@ -2401,6 +2412,8 @@ class DatabaseManager:
                 "budget_total": budget_unpaid,
                 "installments": installments,
                 "installments_total": installments_total,
+                "loans": loans,
+                "loans_total": loans_total,
                 "donation": donation_left,
                 "card_owed": card_owed,
                 "card_held": card_held,

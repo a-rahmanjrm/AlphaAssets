@@ -1,0 +1,66 @@
+/* Loans & financing page. Theme variables only. */
+.loan-card { padding: 14px 16px; }
+.loan-card.closed { opacity: .6; }
+.loan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.loan-name { font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
+.loan-owed { text-align: right; flex-shrink: 0; font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.loan-owed small { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); }
+.loan-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.loan-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; font-size: .86rem; }
+.loan-facts small { display: block; font-size: .72rem; color: var(--muted); font-weight: 600; }
+.loan-facts b { font-variant-numeric: tabular-nums; }
+.loan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.loan-actions .btn { min-height: 40px; }
+.loan-actions .btn-success, .loan-actions .btn-primary { flex: 1 1 auto; }
+
+.loan-alert {
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: .84rem; line-height: 1.5;
+  border: 1px solid var(--yellow); background: var(--dashboard-savings-bg); color: var(--text);
+}
+.loan-alert.red { border-color: var(--red); background: var(--dashboard-negative-bg); }
+.loan-alert a { color: var(--accent-text); font-weight: 700; }
+.loan-alert[hidden] { display: none; }
+
+.loan-step { border-color: var(--accent); }
+.loan-step strong { display: block; font-size: 1rem; line-height: 1.45; margin-bottom: 10px; }
+
+.plan-extra { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; }
+.plan-extra input[type="range"] { flex: 1; min-width: 0; height: 44px; accent-color: var(--accent); }
+.plan-extra button { min-height: 44px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.plan-order { list-style: none; margin: 0 0 12px; padding: 0; counter-reset: turn; }
+.plan-order li { counter-increment: turn; display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: .88rem; }
+.plan-order li + li { border-top: 1px solid var(--border); }
+.plan-order li::before {
+  content: counter(turn); flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface2); color: var(--accent-text); font-size: .76rem; font-weight: 800;
+}
+.plan-order span { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.plan-order small { color: var(--muted); }
+.stones { display: flex; flex-wrap: wrap; gap: 6px; }
+.stone { padding: 5px 11px; border-radius: 20px; border: 1px dashed var(--border); font-size: .76rem; font-weight: 600; color: var(--muted); }
+.stone.done { border: 1px solid transparent; background: var(--dashboard-positive-bg); color: var(--green); }
+
+.riba-card { line-height: 1.6; font-size: .88rem; }
+.riba-card h3 { margin: 16px 0 6px; font-size: .92rem; }
+.riba-card p { margin: 0 0 8px; }
+.riba-card ul { margin: 0; padding-left: 20px; }
+.riba-card li { margin-bottom: 6px; }
+.riba-card a { color: var(--accent-text); }
+.riba-card summary { cursor: pointer; font-weight: 700; color: var(--accent-text); padding: 10px 0; }
+.ayah { padding: 12px 0; border-top: 1px solid var(--border); }
+.ayah p[lang="ar"] { margin: 10px 0 0; line-height: 1.9; }
+.ar { white-space: nowrap; }
+.ayah small { color: var(--muted); }
+
+.form-more summary { cursor: pointer; padding: 12px 0; font-size: .88rem; font-weight: 700; color: var(--accent-text); }
+.loan-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; font-size: .88rem; }
+.loan-switch > span:first-child { flex: 1; line-height: 1.4; }
+.loan-switch .toggle { display: block; }
+.loan-switch small { display: block; color: var(--muted); }
+.loan-switch[hidden] { display: none; }
+.loan-result { margin-top: 12px; }
+.loan-result:empty { display: none; }
+.loan-schedule { max-height: 300px; overflow: auto; }
+.loan-schedule table { min-width: 0; font-variant-numeric: tabular-nums; font-size: .78rem; }
+.loan-schedule th, .loan-schedule td { padding: 8px 6px; }
+.loan-schedule th { position: sticky; top: 0; background: var(--surface2); }

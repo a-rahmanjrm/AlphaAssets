@@ -36,6 +36,7 @@ from db_manager import (  # noqa: E402
 from auth_store import AuthStore  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
+from features import loans as feature_loans  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -547,6 +548,7 @@ def _dashboard_overview(disc: dict) -> dict:
     flow_out += [
         {"name": "Budget items", "amount": disc["unpaid_budget"], "kind": "budget"},
         {"name": "Installments", "amount": disc["monthly_installments"], "kind": "installments"},
+        {"name": "Loan payments", "amount": disc["monthly_loans"], "kind": "loan"},
         {"name": "Donation", "amount": disc["donation_remaining"], "kind": "donation"},
     ]
     flow_in = [f for f in flow_in if f["amount"] > 0.005]
@@ -2507,6 +2509,7 @@ def api_budget():
             "card_statements": disc["card_statements"],
             "budget_unpaid": disc["unpaid_budget"],
             "installments": disc["monthly_installments"],
+            "loans": disc["monthly_loans"],
             "donation": disc["donation_remaining"],
             "to_pay": round(disc["card_statements"] + disc["amount_left_necessities"], 2),
             "discretionary": disc["discretionary"],
@@ -2810,7 +2813,10 @@ def _next_month_plan() -> dict:
                             if i["is_included"] and not i["replaced_by_auto"]
                             and not i["replaced_by_split"]), 2)
     installments_total = round(sum(i["amount"] for i in installments), 2)
-    expenses_needed = round(items_total + installments_total - disc, 2)
+    # DISC counts this cycle's loan payments; the next paycheck pays the month after.
+    loans = [] if _next_month_period() == db.get_budget_period() else feature_loans.month_items_after(db)
+    loans_total = round(sum(i["amount"] for i in loans), 2)
+    expenses_needed = round(items_total + installments_total + loans_total - disc, 2)
     # The paycheck is split before it pays expenses: donation off the top, then
     # the Life share of the rest. Gross the expenses up so the remainder covers them.
     settings = _life_settings()
@@ -2828,6 +2834,8 @@ def _next_month_plan() -> dict:
         "items": items,
         "installments": installments,
         "installments_total": installments_total,
+        "loans": loans,
+        "loans_total": loans_total,
         "period": _next_month_period(),
         "disc": disc,
         "items_total": items_total,
@@ -3679,6 +3687,9 @@ def _paycheck_readiness(account: dict) -> list[dict]:
     rows.append({"key": "installments", "kind": "installments",
                  "label": "Installments this month, not on a card (automatic)",
                  "amount": db.get_total_active_installments_monthly(), "status": "info"})
+    if disc["monthly_loans"]:
+        rows.append({"key": "loans", "kind": "loans", "label": "Loan payments this month (automatic)",
+                     "amount": disc["monthly_loans"], "status": "info"})
     return rows
 
 
@@ -4163,6 +4174,8 @@ def export_dashboard():
     rows = [
         ["Discretionary", disc.get("discretionary", 0)],
         ["Active Expenses", disc.get("amount_left_necessities", 0)],
+        ["Loan Payments Due (in Active Expenses)", disc.get("monthly_loans", 0)],
+        ["Loans Owed In Total", feature_loans.summary(db)["total_owed"]],
         *[[a["name"], a["balance"]] for a in bank_summaries()],
         ["Cash", disc.get("cash_balance", 0)],
         ["Savings", savings],

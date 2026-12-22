@@ -137,7 +137,7 @@ async function loadPlan() {
 
   const needed = document.getElementById("neededValue");
   needed.textContent = egp(Math.max(plan.needed, 0));
-  const planned = plan.items_total + plan.installments_total;
+  const planned = plan.items_total + plan.installments_total + plan.loans_total;
   document.getElementById("neededSub").textContent = plan.expenses_needed <= 0
     ? `Covered by your surplus — ${egp(-plan.expenses_needed)} to spare`
     : plan.split ? `Covers donation${plan.life_plan ? ", Life" : ""} and your planned expenses`
@@ -197,6 +197,7 @@ function renderStory(planned) {
       : `Set the paycheck you expect in <strong>${plan.period}</strong> to see your plan.`,
     `Bills you planned: <strong>${egp(bills)}</strong>.`,
     plan.installments_total ? `Installments: <strong>${egp(plan.installments_total)}</strong> (added for you).` : "",
+    plan.loans_total ? `Loan payments: <strong>${egp(plan.loans_total)}</strong> (added for you).` : "",
     carry > 0 ? `Left over from this month: <strong>+${egp(carry)}</strong>.`
       : carry < 0 ? `Short from this month: <strong>−${egp(-carry)}</strong>.` : "",
     plan.split
@@ -209,11 +210,29 @@ function renderStory(planned) {
   document.getElementById("planStory").innerHTML = parts.filter(Boolean).join(" ") + (plan.expected ? result : "");
 }
 
+// Loan payments come from the Loans page, the same way.
+function autoLoans() {
+  if (!plan.loans.length) return "";
+  return `
+    <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+      <span>Loan payments <span class="small muted" style="font-weight:400">· automatic</span></span>
+      <span style="font-weight:400;font-size:12px;color:var(--red)">${egp(plan.loans_total)}</span>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
+      ${plan.loans.map(i => `
+        <a class="list-item" href="/loans" style="padding:10px 12px;color:inherit;text-decoration:none">
+          <div class="list-item-body"><div class="list-item-title">${esc(i.name)}</div></div>
+          <div class="list-item-right" style="font-weight:700;color:var(--red)">${egp(i.amount)}</div>
+        </a>`).join("")}
+    </div>`;
+}
+
 // Installments are worked out from your plans, so they're always right.
 function renderAutoInstallments() {
   const box = document.getElementById("autoInstallments");
-  if (!plan.installments.length) { box.innerHTML = ""; return; }
-  box.innerHTML = `
+  box.innerHTML = autoLoans();
+  if (!plan.installments.length) return;
+  box.innerHTML += `
     <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
       <span>Installments <span class="small muted" style="font-weight:400">· automatic</span></span>
       <span style="font-weight:400;font-size:12px;color:var(--red)">${egp(plan.installments_total)}</span>

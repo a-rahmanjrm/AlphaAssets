@@ -294,6 +294,9 @@ function renderDiscExplain(b) {
     const names = t.installments.map(i => esc(i.name)).join(", ");
     pay.push(part(`Installments <small>(${names})</small>`, t.installments_total));
   }
+  if (t.loans_total) {
+    pay.push(part(`Loan payments <small>(${t.loans.map(i => esc(i.name)).join(", ")})</small>`, t.loans_total));
+  }
   if (t.donation > 0) pay.push(part("Donation", t.donation));
   if (t.card_owed > 0) pay.push(part("Card statements <small>(purchases + card installments)</small>", t.card_owed));
   if (t.card_owed < 0) pay.push(`<li><span>Credit on your cards (paid ahead)</span><span>−${money(t.card_owed)}</span></li>`);
