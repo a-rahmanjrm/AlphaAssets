@@ -9,6 +9,7 @@ role route, which also asks for the owner's password.
 import csv
 import hashlib
 import io
+import ipaddress
 import json
 import math
 import os
@@ -41,6 +42,7 @@ MB = 1024 * 1024
 MAX_BODY = MB                   # 200 pasted bank SMS are well under half of this
 SMALL_BODY = 16 * 1024          # sign-in and account forms
 SMS_BODY = 64 * 1024            # one SMS from a phone
+MAX_DATABASE = 200 * MB
 SMS_PER_10_MIN = 600            # a phone catching up on a month of messages fits
 
 USERNAME_RE = re.compile(r"[a-z0-9_.]{3,30}")
@@ -156,20 +158,42 @@ def _same_origin() -> bool:
     return not source or urlsplit(source).netloc.lower() == request.host.lower()
 
 
-_sms_seen: dict[str, tuple[float, int]] = {}
+_sms_seen: dict[int, tuple[float, int]] = {}
 
 
-def _sms_flood() -> bool:
-    """More than SMS_PER_10_MIN messages with one token? Kept in memory only."""
+def sms_flood(token_id: int) -> bool:
+    """More than SMS_PER_10_MIN messages with one token? Kept in memory only.
+    Called with the stored token's id once it is known to be good: counting what
+    the request says would let extra spaces, or a flood of made-up tokens, start
+    the count over."""
     now = time.time()
-    if len(_sms_seen) > 5000:
-        _sms_seen.clear()
-    key = hashlib.sha256(request.headers.get("Authorization", request.remote_addr or "").encode()).hexdigest()
-    start, count = _sms_seen.get(key, (now, 0))
+    start, count = _sms_seen.get(token_id, (now, 0))
     if now - start > 600:
         start, count = now, 0
-    _sms_seen[key] = (start, count + 1)
+    _sms_seen[token_id] = (start, count + 1)
     return count >= SMS_PER_10_MIN
+
+
+def database_full(db_file: str) -> bool:
+    """A person's records take a few MB. Past MAX_DATABASE nothing more can be added
+    (deleting still works), so one account can't fill the server's disk."""
+    try:
+        return os.path.getsize(db_file) > MAX_DATABASE
+    except OSError:
+        return False
+
+
+def visitor() -> str:
+    """The address that limits count. A home or phone gets a whole IPv6 /64, so all
+    of it is one visitor."""
+    address = request.remote_addr or ""
+    try:
+        ip = ipaddress.ip_address(address.partition("%")[0])
+    except ValueError:
+        return address
+    if ip.version == 6 and ip.ipv4_mapped is None:
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return address
 
 
 def check_request():
@@ -180,8 +204,7 @@ def check_request():
     if request.endpoint == "api_bank_sms_ingest":   # a phone with a token, not a browser
         if size > SMS_BODY:
             return _refuse("That message is too long", 413)
-        # 503 and not 429: the Android app drops a message on any 4xx, but tries again on 5xx.
-        return _refuse("Too many messages at once. Try again in a few minutes.", 503) if _sms_flood() else None
+        return None
     if not _same_origin():
         return _refuse("This request came from another site, so it was not carried out.", 403)
     small = request.endpoint in PUBLIC_ENDPOINTS or request.path.startswith(
@@ -375,14 +398,16 @@ def register(app, ctx) -> None:
         """Limits for this attempt. Someone else guessing a name from many addresses
         slows that name down for strangers, but not on a device that has signed
         in to it before, so nobody can lock a person out of their own account."""
-        name, ip = username.lower()[:64], request.remote_addr
+        name, ip = username.lower()[:64], visitor()
         cookie = request.cookies.get("wfa_known", "")
         try:
             known = signer().loads(cookie) == hashlib.sha256(name.encode()).hexdigest()
         except BadSignature:
             known = False
         if known:
-            return [(f"login:known:{cookie}", 5, 30, 900, 3600)], name
+            # By name, not by cookie: a signature can be written in many ways that all
+            # check out, and each would start a new count.
+            return [(f"login:known:{name}", 5, 30, 900, 3600)], name
         return [(f"login:{ip}:{name}", 5, 30, 900, 3600), (f"login:name:{name}", 20, 30, 300, 3600),
                 (f"login:ip:{ip}", 40, 60, 900, 3600)], name
 
@@ -453,7 +478,7 @@ def register(app, ctx) -> None:
         if problem:
             return page(error=problem)
         # From here an answer tells whether a name exists, so it is limited.
-        wait = auth.throttle([(f"signup:{request.remote_addr}", 20, 1800, 3600, 3600)])
+        wait = auth.throttle([(f"signup:{visitor()}", 20, 1800, 3600, 3600)])
         if wait:
             return too_many(wait)
         if auth.pending_count() >= MAX_PENDING:
@@ -504,7 +529,7 @@ def register(app, ctx) -> None:
             username = _text(request.form, "username").strip()
             error = new_password_problem(username)
             if not error:
-                name, ip = username.lower()[:64], request.remote_addr
+                name, ip = username.lower()[:64], visitor()
                 rules = [(f"forgot:{ip}:{name}", 5, 60, 3600, 86400), (f"forgot:{ip}", 20, 60, 3600, 86400)]
                 wait = auth.throttle(rules)
                 if wait:

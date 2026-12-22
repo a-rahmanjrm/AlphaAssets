@@ -818,3 +818,56 @@ def test_backup(sandbox, tmp_path):
     assert backup("--verify").returncode == 1
     inside = subprocess.run([sys.executable, "backup.py", "--dest", "copies"], cwd=sandbox / "WFA", capture_output=True)
     assert inside.returncode == 1, "never inside the public repo"
+
+
+# ── ways around the limits (found attacking the merged app) ──
+
+def test_rewritten_device_cookie_does_not_reset_the_limit(wfa, person):
+    """Base64 ignores odd characters, so one signed cookie can be written many ways."""
+    http, name, _ = person()
+    cookie = http.get_cookie("wfa_known").value
+    codes = []
+    for i in range(1, 12):
+        guess = client(wfa)
+        guess.set_cookie("wfa_known", cookie[:-5] + "!" * i + cookie[-5:])
+        codes.append(login(wfa, name, "wrong-pass-123", http=guess).last.status_code)
+    assert codes[-1] == 429 and codes.count(200) <= 10
+    good = []
+    for i in range(7):
+        guess = client(wfa)
+        guess.set_cookie("wfa_known", cookie)
+        good.append(login(wfa, name, "wrong-pass-123", http=guess).last.status_code)
+    assert good[-1] == 429
+
+
+def test_one_ipv6_network_is_one_visitor(wfa):
+    codes = [client(wfa).post("/signup", data={"username": new_name(), "password": PW, "confirm": PW, "agree": "yes"},
+                              environ_base={"REMOTE_ADDR": f"2001:db8:1:1::{i:x}"}).status_code for i in range(22)]
+    wfa.auth._execute("DELETE FROM users WHERE status = 'pending'")
+    assert codes[-1] == 429
+
+
+def test_forwarded_address_is_ignored_without_a_proxy(wfa, person):
+    _, name, _ = person()
+    codes = [login(wfa, name, "wrong-pass-123", headers={"X-Forwarded-For": f"9.9.9.{i}"}).last.status_code
+             for i in range(7)]
+    assert codes[-1] == 429
+
+
+def test_sms_limit_counts_the_token_however_it_is_sent(wfa, person, monkeypatch):
+    http, _, _ = person()
+    token = http.post("/api/bank-sms/token", json={}).json["token"]
+    monkeypatch.setattr(wfa.accounts_auth, "SMS_PER_10_MIN", 3)
+    codes = [client(wfa).post("/api/bank-sms/ingest", json={"text": f"hello {i}"},
+                              headers={"Authorization": "Bearer" + " " * (i + 1) + token}).status_code for i in range(4)]
+    codes += [client(wfa).post("/api/bank-sms/ingest", json={"text": f"hi {i}", "token": token},
+                               environ_base={"REMOTE_ADDR": f"10.0.0.{i}"}).status_code for i in range(2)]
+    assert codes == [200, 200, 200, 503, 503, 503]
+
+
+def test_reset_link_ends_when_the_role_changes(wfa, owner, boss, person):
+    http, _, _ = boss
+    _, _, uid = person()
+    link = http.post(f"/api/users/{uid}/reset-link", json={"password": PW}).json["url"]
+    assert owner.post(f"/api/users/{uid}/role", json={"role": "admin", "password": ADMIN[1]}).status_code == 200
+    assert client(wfa).get(link).status_code == 404

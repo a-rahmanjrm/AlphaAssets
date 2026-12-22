@@ -47,6 +47,7 @@ from features import accounts_auth  # noqa: E402
 from features import moods as feature_moods  # noqa: E402
 import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
+from features import sms_guard  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -187,6 +188,9 @@ def load_user_and_workspace():
             return jsonify({"ok": False, "error": "no_workspace"}), 409
         return redirect(url_for("account"))
     if g.workspace is not None:
+        if (request.method in ("POST", "PUT") and not request.path.startswith(NO_WORKSPACE_PATHS)
+                and accounts_auth.database_full(g.workspace["db_file"])):
+            return jsonify({"ok": False, "error": "This database is full. Delete something first."}), 413
         if not _lock_for_write():
             return jsonify({"ok": False, "error": "Another change is still being saved. Try again."}), 503
         try:
@@ -236,6 +240,11 @@ def handle_unexpected_error(error):
         if is_api and error.code and error.code >= 400:
             return jsonify({"ok": False, "error": error.description}), error.code
         return error
+    if is_api and isinstance(error, (UnicodeEncodeError, RecursionError)):
+        # Half a character (a lone surrogate), or lists nested thousands deep.
+        return jsonify({"ok": False, "error": "That text has characters that can't be saved"}), 400
+    if is_api and isinstance(error, OverflowError):
+        return jsonify({"ok": False, "error": "That number is too large"}), 400
     ref = secrets.token_hex(3).upper()
     app.logger.error("Unhandled error %s on %s %s\n%s", ref, request.method, request.path,
                      "".join(traceback.format_exception(error)))
@@ -1684,7 +1693,75 @@ def _sms_waiting_reason(msg: dict) -> str:
                 "If it does, tick the box below, then apply.")
     if msg.get("note") == SMS_UNDONE:
         return "You undid this. Apply it again when it's right, or ignore it."
-    return ""
+    return _sms_unusual(msg, account)
+
+
+def _sms_unusual(msg: dict, account: dict | None) -> str:
+    """Why a message a phone sent in should wait for one tap ('' = it fits the
+    account). The rules are in features/sms_guard.py. A paste isn't checked: the
+    user has just looked at it."""
+    p, kind = msg["parsed"], msg["kind"]
+    if (msg["source"] not in SMS_LIVE_SOURCES or kind not in SMS_AUTO_KINDS or not account
+            or not sms_guard.enabled(db)):
+        return ""
+    reason = sms_guard.future(bank_sms.event_date(msg["event_at"]), date.fromisoformat(_sms_today()))
+    if reason:
+        return reason
+    amount = p.get("amount") or 0.0
+    signed = amount if bank_sms.KINDS[kind] == "credit" else -amount
+    if _sms_older_than_check(msg, account):
+        return ""                               # already in the balance: moves nothing
+    earlier = db.applied_bank_messages_before(account["id"], msg["id"])
+    if _sms_account_kind(kind) == "card":
+        has, size, what = db.get_card_state(account)["available"], account["credit_limit"] or 0.0, "available limit"
+        figure = p.get("card_available")
+        if db.newer_applied_card_message(account["id"], msg["event_at"], msg["id"]):
+            figure = None                       # an old figure: later charges are missing from it
+        expected, holds = has + signed, has if signed < 0 else size
+    else:
+        preview = _sms_bank_preview(msg, account)
+        if preview["included"]:
+            return ""
+        has, size, what = preview["before"], preview["before"], "balance"
+        figure = p.get("bank_balance") if preview["figure"] else None
+        if figure is not None:
+            figure = preview["after"]           # with what moved after it, like the balance it's compared to
+        expected, holds = has + signed, has
+    # Nothing to compare with yet: the first figure sets the balance.
+    known = bool(earlier or account.get("last_verified"))
+    if figure is not None:
+        return sms_guard.gap(figure, expected, size, what) if known else ""
+    since = (date.fromisoformat(_sms_today()) - timedelta(days=sms_guard.HISTORY_DAYS)).isoformat()
+    same = [m["parsed"].get("amount") or 0.0 for m in earlier
+            if bank_sms.KINDS[m["kind"]] == bank_sms.KINDS[kind] and m["event_at"] >= since]
+    reason = sms_guard.large(amount, same, holds) if known else ""
+    if not reason and msg.get("note") == sms_guard.HELD:
+        return "This looked unusual when it arrived. Check it, then apply or ignore it."
+    return reason
+
+
+def _sms_hold(msg: dict) -> str:
+    """Mark a waiting message that only the guard stops, so that later messages
+    can't make a large amount look ordinary. Returns the reason, or ''."""
+    if msg["status"] != "pending" or msg["kind"] not in SMS_AUTO_KINDS or msg.get("note") == SMS_UNDONE:
+        return ""
+    reason = _sms_unusual(msg, _sms_account(msg))
+    if not reason or _sms_waiting_reason(msg) != reason:
+        return ""
+    if msg.get("note") != sms_guard.HELD:
+        db.update_bank_message(msg["id"], note=sms_guard.HELD)
+    return reason
+
+
+def _sms_release_held(account_id: int | None) -> None:
+    """A bank figure that didn't fit can be explained by an SMS that came late (a card
+    payment a minute after the next charge). Record the held ones that fit now."""
+    for msg in sorted(db.list_bank_messages("pending", limit=500), key=lambda m: (m["event_at"], m["id"])):
+        if msg.get("note") == sms_guard.HELD and msg["account_id"] == account_id and _sms_can_apply(msg):
+            try:
+                _apply_sms(msg, {"auto": True})
+            except SmsError:
+                pass
 
 
 def _sms_asks_whose(parsed: dict) -> bool:
@@ -2459,6 +2536,9 @@ def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = No
     if auto and _sms_can_apply(msg):
         _apply_sms(msg, {"auto": True, "linked": linked})
         applied = True
+        _sms_release_held(msg["account_id"])
+    elif auto:
+        _sms_hold(msg)
     db.log_event("BankSMS", "received", entity_name=SMS_KIND_LABELS[kind],
                  description=f"{source}: {parsed.get('merchant') or parsed.get('counterparty') or ''}".strip(" :"),
                  amount=parsed.get("amount"))
@@ -2541,8 +2621,11 @@ def _sms_take_reading(msg_id: int, reading: dict | None) -> None:
     if msg.get("reader_auto", 1) and _sms_can_apply(msg):
         try:
             _apply_sms(msg, {"auto": True, "linked": msg["parsed"].get("linked")})
+            _sms_release_held(msg["account_id"])
         except SmsError:
             pass                            # it waits, and says why
+    else:
+        _sms_hold(msg)
 
 
 def _sms_learn(msg: dict) -> None:
@@ -2800,6 +2883,7 @@ def api_bank_sms():
         "token": dict(token) if token else None,
         "phone_token": dict(phone) if phone else None,
         "reader": sms_reader_worker.status(),
+        "hold_unusual": sms_guard.enabled(db),
         "subscriptions": _sms_subscriptions(),
         "banks": llm_reader.BANK_NAMES,
         # The Android app's catch-up sends only SMS from this time on.
@@ -2877,7 +2961,7 @@ def api_bank_sms_apply(msg_id):
         msg = _sms_or_404(msg_id)
         also = 0
         if data.get("account_id"):
-            account = db.get_account(int(data["account_id"]))
+            account = db.get_account(whole_in(data["account_id"], "account", 1, 2**53))
             if (account is None or account["is_archived"]
                     or account["kind"] != _sms_account_kind(msg["kind"])):
                 return jsonify({"ok": False, "error": "Choose a matching account"}), 400
@@ -2909,10 +2993,13 @@ def api_bank_sms_apply(msg_id):
                         db.update_bank_message(other["id"], account_id=account["id"])
             db.update_bank_message(msg_id, account_id=account["id"])
             msg = db.get_bank_message(msg_id)
+        held = msg.get("note") == sms_guard.HELD
         try:
             _apply_sms(msg, data)
         except SmsError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 422
+        if held:
+            _sms_release_held(msg["account_id"])   # ones that didn't fit only because this waited
         learned = msg["parsed"].get("reader") in ("llm", "user")
         if learned:
             _sms_learn(msg)
@@ -3006,7 +3093,7 @@ def api_bank_sms_reading(msg_id):
     the card then shows what applying does."""
     data = _json_object()
     kind = data.get("kind")
-    if kind not in bank_sms.KINDS or kind == "unknown":
+    if not isinstance(kind, str) or kind not in bank_sms.KINDS or kind == "unknown":
         return jsonify({"ok": False, "error": "Choose what happened"}), 400
     with _sms_lock:
         msg = _sms_or_404(msg_id)
@@ -3045,11 +3132,14 @@ def api_bank_sms_checked(msg_id):
 @app.route("/api/bank-sms/reader", methods=["POST"])
 def api_bank_sms_reader():
     """The reader's settings: enabled (true/false), read_again, forget (the
-    message shapes it learned)."""
+    message shapes it learned), hold_unusual (true/false, features/sms_guard.py)."""
     data = _json_object()
     with _sms_lock:
         if isinstance(data.get("enabled"), bool):
             sms_reader.switch(db, data["enabled"])
+        if isinstance(data.get("hold_unusual"), bool):
+            sms_guard.switch(db, data["hold_unusual"])
+            db.log_event("BankSMS", "hold_unusual", description="on" if data["hold_unusual"] else "off")
         if data.get("forget") is True:
             sms_reader.forget_shapes(db)
         if data.get("read_again") is True and sms_reader.enabled(db):
@@ -3170,6 +3260,9 @@ def api_bank_sms_ingest():
         # The Android app reads only these senders, but may not name which one.
         banks = bank_terms.account_senders(db) or ["CIB"]
         sender = banks[0] if len(banks) == 1 else ""
+    if accounts_auth.sms_flood(row["id"]) or accounts_auth.database_full(workspace["db_file"]):
+        # 503 and not 429: the Android app drops a message on any 4xx, but tries again on 5xx.
+        return jsonify({"ok": False, "error": "Too many messages at once. Try again in a few minutes."}), 503
     source = "android" if row["device"] == "android" else "shortcut"
     at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
@@ -3196,7 +3289,8 @@ def api_bank_sms_ingest():
     elif msg["kind"] == "unknown" and sms_reader_worker.status()["state"] in ("ready", "reading", "checking"):
         summary = "WFA: new message, reading it now"
     else:
-        summary = f"WFA: {what}{money} waits for you"
+        odd = msg.get("note") == sms_guard.HELD
+        summary = f"WFA: {what}{money} {'looks unusual. Check it in the app' if odd else 'waits for you'}"
     return jsonify({"ok": True, "status": "duplicate" if out["duplicate"] else msg["status"],
                     "summary": summary})
 
@@ -5249,7 +5343,7 @@ def api_account_themes():
 
 @app.route("/api/account/theme", methods=["POST"])
 def api_account_set_theme():
-    theme_ref = (request.get_json() or {}).get("theme") or ""
+    theme_ref = text_in(body().get("theme"), "theme")
     custom = auth.list_user_themes(g.user["id"])
     if not themes.theme_exists(theme_ref, custom):
         return jsonify({"ok": False, "error": "Unknown theme"}), 400
@@ -5259,7 +5353,7 @@ def api_account_set_theme():
 
 @app.route("/api/account/themes", methods=["POST"])
 def api_account_add_theme():
-    data = request.get_json() or {}
+    data = body()
     name = str(data.get("name") or "").strip()
     colors = data.get("colors")
     if not 1 <= len(name) <= 40:
@@ -5284,7 +5378,7 @@ def api_account_delete_theme(theme_id):
 
 @app.route("/api/account/nav", methods=["POST"])
 def api_account_nav():
-    pins = themes.valid_nav_pins((request.get_json() or {}).get("pins"))
+    pins = themes.valid_nav_pins(body().get("pins"))
     if pins is None:
         return jsonify({
             "ok": False,
@@ -5299,7 +5393,7 @@ def api_account_life_plan():
     """Turn this person's Life plan on or off. Nothing is moved or deleted: off
     only stops new paychecks from feeding the backup fund and savings, and hides
     them; the balances and plan settings stay for when it is turned back on."""
-    enabled = (request.get_json() or {}).get("enabled")
+    enabled = body().get("enabled")
     if not isinstance(enabled, bool):
         return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
     auth.set_life_plan(g.user["id"], enabled)
@@ -5321,7 +5415,7 @@ def api_workspaces():
 
 @app.route("/api/workspaces", methods=["POST"])
 def api_workspaces_add():
-    data = request.get_json() or {}
+    data = body()
     name = text_in(data.get("name"), "name", TEXT_NAME) or f"Fresh – {today()}"
     if auth.workspace_limit(g.user) is not None:
         wait = auth.throttle([(f"ws-create:{g.user['id']}", 20, 3600, 3600, 86400)])
@@ -5349,7 +5443,7 @@ def api_workspaces_rename(ws_id):
     ws, error = _require_owner(ws_id)
     if error:
         return error
-    name = ((request.get_json() or {}).get("name") or "").strip()
+    name = text_in(body().get("name"), "name", TEXT_NAME)
     if not name:
         return jsonify({"ok": False, "error": "Name is required"}), 400
     auth.rename_workspace(ws_id, name[:80])

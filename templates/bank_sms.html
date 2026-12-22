@@ -121,6 +121,9 @@
     <div class="life-row rd-switch"><span>Read messages from any bank</span>
       <label class="toggle"><input type="checkbox" id="readerOn" aria-label="Read messages from any bank" onchange="setReader({ enabled: this.checked })"><div class="toggle-track"></div><div class="toggle-thumb"></div></label></div>
     <p class="small muted rd-gap" id="readerDetail"></p>
+    <div class="life-row rd-switch"><span>Hold unusual messages</span>
+      <label class="toggle"><input type="checkbox" id="holdOn" aria-label="Hold unusual messages" onchange="setReader({ hold_unusual: this.checked })"><div class="toggle-track"></div><div class="toggle-thumb"></div></label></div>
+    <p class="small muted rd-gap">Anyone can send an SMS under your bank’s name. A message from your phone waits for one tap when its balance or limit is over EGP 1,000 and over 10% away from what is expected, when a large amount (over EGP 5,000) doesn’t fit the account, or when its date is in the future.</p>
     <ul class="sms-steps rd-list">
       <li>A small language model on your own server reads each message. Nothing is sent to anyone else.</li>
       <li>Every figure is checked against the message. The first one of a new kind waits for your tap; later ones record themselves.</li>
@@ -446,6 +449,7 @@ function renderReader() {
   document.getElementById("readerText").textContent = text;
   document.getElementById("readerDot").className = "rd-dot " + rd.state;
   document.getElementById("readerOn").checked = rd.enabled;
+  document.getElementById("holdOn").checked = smsData.hold_unusual !== false;
   document.getElementById("readerAgain").hidden = !rd.enabled;
   document.getElementById("readerForget").hidden = !rd.learned;
   const known = rd.learned ? ` It knows ${rd.learned} kind${rd.learned === 1 ? "" : "s"} of message by heart.` : "";
