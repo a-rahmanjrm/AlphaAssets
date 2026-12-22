@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-auth">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-auth">
+<link rel="stylesheet" href="/static/features/moods.css?v=20261222-moods">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -61,6 +62,13 @@
   {% endfor %}
   <div class="theme-swatch" id="newThemePreview" style="margin-bottom:12px"><span></span><span></span><span></span></div>
   <button class="btn btn-primary btn-full" id="saveThemeBtn" onclick="saveTheme()">+ Save &amp; apply theme</button>
+</div>
+
+<!-- Dashboard view -->
+<h2 class="section-title" id="dashboard-view">Dashboard view</h2>
+<div class="card" style="margin-bottom:16px">
+  <p class="small muted" style="margin-bottom:10px">The same figures, in the order that helps you most. Only you see this choice.</p>
+  {% with picker_style = "list" %}{% include "_mood_picker.html" %}{% endwith %}
 </div>
 
 <!-- Bottom bar -->
@@ -173,6 +181,7 @@
 
 {% block scripts %}
 <script src="/static/features/accounts.js?v=20261222-auth"></script>
+<script src="/static/features/moods.js?v=20261222-moods"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};

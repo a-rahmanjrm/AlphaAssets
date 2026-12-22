@@ -18,9 +18,12 @@
   </a>
 {% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261222-moods">{% endblock %}
+
 {% block content %}
 
 <div class="dashboard-content">
+  {% include "_mood_blocks.html" %}
   <!-- First steps: only until a new database is set up (features/setup.py) -->
   <section class="card setup-card" id="setupCard" data-block="setup" aria-labelledby="setupHeading" hidden></section>
 
@@ -214,6 +217,7 @@
 
 {% block scripts %}
 {% include "_paycheck_split.html" %}
+<script src="/static/features/moods.js?v=20261222-moods"></script>
 <script>
 const DENOMS = [200, 100, 50, 20, 10, 5, 1];
 let cashData   = {};
@@ -267,6 +271,7 @@ async function loadDashboard() {
     renderGoals(o, d.life);
     renderPeople(o.people);
     renderLinks(o);
+    moods.render(d);   // static/features/moods.js
   } catch (e) {
     console.error("Dashboard load error:", e);
     toast("Failed to load dashboard", true);
@@ -1062,7 +1067,7 @@ async function loadSetup() {
       if (s.done) return `<div class="setup-step done">${inner}</div>`;
       return s.href ? `<a class="setup-step" href="${esc(s.href)}">${inner}</a>`
         : `<button type="button" class="setup-step" data-setup="${esc(s.key)}">${inner}</button>`;
-    }).join("");
+    }).join("") + moods.question();
 }
 
 document.getElementById("setupCard").addEventListener("click", async (e) => {

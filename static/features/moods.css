@@ -1,0 +1,134 @@
+/* Dashboard moods (features/moods.py) */
+.md-off { display: none !important; }
+
+/* Picker: one row on the dashboard, a list on Account and in the first steps */
+.md-bar {
+  display: flex; gap: 2px; padding: 3px; overflow-x: auto; scrollbar-width: none;
+  border: 1px solid var(--border); border-radius: 14px; background: var(--surface);
+}
+.md-bar::-webkit-scrollbar { display: none; }
+.md-bar button {
+  flex: 1 0 auto; min-height: 44px; padding: 0 9px; border: 0; border-radius: 11px; background: none;
+  color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.md-bar button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.md-list { display: grid; gap: 8px; }
+.md-list button {
+  display: block; min-height: 52px; padding: 9px 14px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface2); color: var(--text); font: inherit; text-align: start; cursor: pointer;
+}
+.md-list b { display: block; font-size: 14px; font-weight: 700; }
+.md-list small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.md-list button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.md-bar button:focus-visible, .md-list button:focus-visible, .md-how summary:focus-visible,
+.md-fold summary:focus-visible, .md-order button:focus-visible, .md-attention a:focus-visible,
+.md-where a:focus-visible, .md-row:focus-visible, .md-ticket:focus-visible, .md-step:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.md-question { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+.md-question h3 { margin-bottom: 8px; font-size: 14px; font-weight: 800; }
+.md-question .btn { margin-top: 10px; }
+
+/* What always shows */
+.md-attention { display: grid; gap: 1px; overflow: hidden; border-radius: 14px; background: var(--border); }
+.md-attention a {
+  display: block; padding: 11px 14px; border-inline-start: 4px solid var(--red);
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+.md-attention a.warn { border-inline-start-color: var(--yellow); }
+.md-attention b { display: block; font-size: 14px; font-weight: 800; }
+.md-attention small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+
+#alertsStrip { margin: 0; }
+.md-attention a.more { border-inline-start-color: transparent; }
+
+/* Bills to finish */
+.md-next { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.md-next > div { flex: 1 1 160px; min-width: 0; }
+.md-next b { display: block; font-size: 19px; font-weight: 800; line-height: 1.3; overflow-wrap: anywhere; }
+.md-next strong { font-size: 19px; font-weight: 800; }
+.md-next .btn { flex: 1 0 100%; margin-top: 6px; text-align: center; text-decoration: none; }
+.md-sub { display: block; font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+.md-sub.late, .md-sub .late { color: var(--red); font-weight: 700; }
+.md-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0;
+  border-top: 1px solid var(--border); color: var(--text); text-decoration: none; font-size: 14px;
+}
+.md-row > span:first-child { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.md-row > strong { font-weight: 700; white-space: nowrap; }
+.md-done { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.md-end { padding-top: 10px; border-top: 1px solid var(--border); font-size: 13px; }
+.md-rest summary { padding: 12px 0; cursor: pointer; font-size: 13px; font-weight: 800; color: var(--accent-text); }
+
+/* Enjoy */
+.md-enjoy { gap: 12px; }
+.md-enjoy .md-lead { font-size: 16px; font-weight: 700; color: var(--muted); }
+.md-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 46px; font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
+.md-big small { font-size: 18px; letter-spacing: 0; color: var(--muted); }
+.md-big.words { font-size: 32px; letter-spacing: -.02em; }
+.md-enjoy p { margin-top: 6px; font-size: 14px; }
+.md-enjoy p.md-sub { font-size: 12px; }
+.md-step {
+  display: inline-block; padding: 12px 0; color: var(--accent-text); font-size: 13px; font-weight: 800;
+  text-decoration: none; border: 0; background: none; font-family: inherit; cursor: pointer;
+}
+.md-how summary { padding: 12px 0; cursor: pointer; font-size: 13px; font-weight: 800; color: var(--accent-text); }
+.md-how .ps-table { margin-bottom: 8px; background: var(--surface2); }
+.md-how .ps-total.short span:last-child { color: var(--red); }
+/* The planned treat is a ticket: date on the stub, the plan on the rest. */
+.md-ticket {
+  display: grid; grid-template-columns: 78px 1fr; border-radius: 16px; background: var(--dashboard-assets-bg);
+  color: var(--text); text-decoration: none;
+}
+.md-stub {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 14px 6px;
+  border-inline-end: 2px dashed var(--surface); text-align: center; line-height: 1.15; font-weight: 700; font-size: 13px;
+}
+.md-stub b { font-size: 28px; font-weight: 800; }
+.md-plan { min-width: 0; padding: 14px 16px; }
+.md-plan small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.md-plan b { display: block; margin: 2px 0; font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.md-plan .mm-bar { margin: 8px 0 6px; }
+.md-ticket.blank { grid-template-columns: 1fr; background: none; border: 2px dashed var(--border); }
+
+/* Debts and places */
+.md-total { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.md-debt .mm-bar { margin-top: 5px; max-width: 180px; }
+.md-riba { display: inline-block; margin-inline-start: 6px; padding: 0 8px; border-radius: 6px; font-size: 14px; line-height: 1.6; background: var(--dashboard-negative-bg); color: var(--red); }
+.md-where { gap: 0; }
+.md-where .mm-bar { margin-bottom: 8px; }
+.md-where a, .md-where .md-line {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 0;
+  color: var(--text); text-decoration: none; font-size: 14px;
+}
+.md-where i { flex: 0 0 10px; height: 10px; border-radius: 3px; }
+.md-where a > span, .md-where .md-line > span { flex: 1; min-width: 0; }
+.md-where strong { font-weight: 700; white-space: nowrap; }
+.md-where .md-line { border-top: 1px solid var(--border); font-weight: 800; }
+.md-where .md-line strong { font-weight: 800; }
+
+/* The rest, folded */
+.md-fold summary {
+  min-height: 48px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 14px;
+  cursor: pointer; font-size: 14px; font-weight: 700;
+}
+.md-fold-body { display: flex; flex-direction: column; gap: 18px; padding-top: 18px; }
+.md-arrange { align-self: center; }
+
+/* Calm: the number has the screen to itself */
+[data-mood="calm"] #discHero { padding-block: 40px; align-items: center; text-align: center; }
+[data-mood="calm"] #discHero .mm-flows { display: none; }
+[data-mood="calm"] #discHero .disc-explain { width: 100%; text-align: start; }
+[data-mood="calm"] #discHero .mm-link { align-self: center; }
+[data-mood="calm"] #discSub { max-width: 30ch; margin-top: 0; font-size: 15px; color: var(--text); }
+
+/* Arranging */
+.md-order { margin: 12px 0; padding: 0; list-style: none; }
+.md-order li { display: flex; align-items: center; gap: 4px; min-height: 52px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 700; }
+.md-order li > span { flex: 1; min-width: 0; }
+.md-order li.off > span { color: var(--muted); font-weight: 500; }
+.md-order li.line { margin-inline: -8px; padding-inline: 8px; border-radius: 10px; background: var(--surface2); color: var(--muted); font-size: 12px; }
+.md-order button { width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
+.md-order button:disabled { opacity: .3; cursor: default; }
+.md-order .toggle { margin: 0 6px 0 8px; }
+.md-order .gap { width: 54px; }
