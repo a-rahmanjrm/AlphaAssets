@@ -179,6 +179,7 @@ WFA/
 - Tests: `python3 -m pip install pytest`, then `python3 -m pytest tests -q`.
 - Backup: `python3 backup.py` (schedule it; see its header).
 - Upgrade a server safely: `deploy/go-live.sh` backs up, tries the new version on a copy, deploys, and rolls back on failure.
+- From Windows: `deploy/windows/check-server.bat`, `update-server.bat`, and `turn-on-daily-updates.bat` for a daily run. They update every service on the server.
 - Bank message reader: `deploy/llm/install-llm.sh`, then `deploy/llm/llm_selftest.py`.
 
 ## Security notes

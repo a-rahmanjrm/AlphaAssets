@@ -64,6 +64,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
 | Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
 | Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
+| Updating the server (all services) | `deploy/update-services.sh` (runs on the server), `deploy/windows/*.bat` (check, update, daily task on the laptop) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; the job survives a dropped connection |
 | Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
 | Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
 | **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
@@ -301,6 +302,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-22: One-click and daily server updates
+- **Request:** How to move the updates to the server, and a .bat that runs every day to update every service on it.
+- **Changed:** `deploy/update-services.sh`, `deploy/windows/check-server.bat`, `update-server.bat`, `turn-on-daily-updates.bat` (new), `.gitattributes` (LF for `.sh`, CRLF for `.bat`).
+- **Why / decisions:** only what is on GitHub can be updated. Projects with local edits, new dependencies or Docker and no `deploy-*` script are reported, never touched. A version that won't run is rolled back. No system packages.
+- **Tested:** on a fake server: check, update, rollback, dropped connection, Windows line endings, folder owned by another user. The `.bat` files haven't run on Windows, and nothing has run on the real server.
+- **Commit:** this commit.
+- **Open TODOs:** see whether the engagement site runs from a git folder; if not, put it on GitHub or give it a deploy script.
+
 ### 2026-12-22: Go-live build (sign-up, security, categories, spending, loans, banks, LLM reader, alerts, reports, moods)
 - **Request:** Find what is missing to go live and build it with several agents: own username/password sign-up with approval, privacy and terms, no self-made admins, a database limit, any bank's SMS through a tiny local LLM, no Drafts, tailored goals and savings, more categories, limits and alerts (israf), bank picker with fees, loans and compounding with the riba message, dashboard moods, reports, structured success data.
 - **Changed:** new `features/` modules, `categories.py`, `llm_reader.py`, `backup.py`, `deploy/`, `data/`, `tests/`; Drafts and the old contact-form leftovers removed. One page per area in `docs/modules/`.
