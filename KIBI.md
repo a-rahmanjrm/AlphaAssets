@@ -301,6 +301,15 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-22: Go-live build (sign-up, security, categories, spending, loans, banks, LLM reader, alerts, reports, moods)
+- **Request:** Find what is missing to go live and build it with several agents: own username/password sign-up with approval, privacy and terms, no self-made admins, a database limit, any bank's SMS through a tiny local LLM, no Drafts, tailored goals and savings, more categories, limits and alerts (israf), bank picker with fees, loans and compounding with the riba message, dashboard moods, reports, structured success data.
+- **Changed:** new `features/` modules, `categories.py`, `llm_reader.py`, `backup.py`, `deploy/`, `data/`, `tests/`; Drafts and the old contact-form leftovers removed. One page per area in `docs/modules/`.
+- **User's choices:** open sign-up with his approval; 3 databases per user; the LLM reads every message (CIB rules still record known formats at once); commit, push and deploy with backups.
+- **Why / decisions:** modules own their routes and schema, so `app.py` stops growing. Money actions are all-or-nothing. Bank fees only with a source. Verses are linked, not shown in Arabic, until a Quran font is bundled and checked.
+- **Tested:** `tests/` (see the count in the commit), randomised money test, access test over every route, Chrome at 412 and 1280 px, upgrade from 1640ed9 with made-up data, go-live script incl. rollback. All with made-up data.
+- **"Free to spend" can drop on upgrade:** overpaying one budget item no longer hides another unpaid one, and a bank-paid plan with months left still counts after its end date.
+- **Open TODOs:** run `deploy/go-live.sh --check` then live on the server; install the LLM and run its self-test; rebuild the APK (Kotlin not compiled); lawyer for Law 151/2020 and a scholar for `docs/fiqh.md`; CIB tariff; HTTPS before the public; decide whether every missed installment/loan month should count in DISC (today one); encrypt databases at rest; shorten Reports.
+
 ### 2026-12-22: New user got HTTP 500 on every action, including "Start fresh database"
 - **Request:** On the server, a newly added user couldn't start a new database or use their current one (HTTP 500).
 - **Cause (confirmed in the server log):** on the server, `/opt/AlphaAssets/workspaces/` and its files belonged to `root`, but the service runs as `dietpi`, so creating a database there failed with `sqlite3.OperationalError: unable to open database file`. Every request opens the active workspace DB in `before_request`, so one DB that won't open breaks every page. Fixed on the server with `chown -R dietpi:dietpi /opt/AlphaAssets/workspaces`. The code changes guard against the next failure of this kind (paths copied from Windows are also remapped).
