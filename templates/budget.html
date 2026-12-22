@@ -206,7 +206,7 @@ function renderCards() {
   };
   document.getElementById("cardsList").innerHTML = allCards.map(c => {
     const rows = [
-      ...c.billed.map(m => line(`${esc(m.product)} <span class="muted">(${m.period} · billed${planNote(m.id, p => p.billed_count)})</span>`, m.amount)),
+      ...c.billed.map(m => line(`${esc(m.product)} <span class="muted">(${monthLabel(m.period)} · billed${planNote(m.id, p => p.billed_count)})</span>`, m.amount)),
       ...c.upcoming.map(m => line(`${esc(m.product)} <span class="muted">(bills ${shortDay(c.next_cutoff)}${planNote(m.id, p => p.next_month_no)}${c.held > 0 ? " · counts from your paycheck" : ""})</span>`, m.amount, c.held > 0)),
       c.purchases > 0 ? line("Purchases on the card", c.purchases) : "",
     ].join("");

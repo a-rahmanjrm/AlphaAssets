@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-auth">
-<link rel="stylesheet" href="/static/features/moods.css?v=20261222-moods">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-one">
+<link rel="stylesheet" href="/static/features/moods.css?v=20261222-one">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -180,8 +180,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261222-auth"></script>
-<script src="/static/features/moods.js?v=20261222-moods"></script>
+<script src="/static/features/accounts.js?v=20261222-one"></script>
+<script src="/static/features/moods.js?v=20261222-one"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};

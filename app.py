@@ -358,6 +358,7 @@ def inject_account():
     return {
         "current_user": user,
         "current_workspace": workspace,
+        "shared_by": _shared_by(user, workspace),
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
         "theme": theme,
@@ -367,6 +368,14 @@ def inject_account():
         "life_plan": _life_plan_on(),
         "marriage_plan": _marriage_plan_on(),
     }
+
+
+def _shared_by(user, workspace) -> str:
+    """Whose database is open, when it isn't the person's own: most are called "My Finances"."""
+    if not user or not workspace or workspace["owner_id"] in (None, user["id"]):
+        return ""
+    owner = auth.get_user(workspace["owner_id"])
+    return owner["username"] if owner else ""
 
 
 def _marriage_plan_on() -> bool:
@@ -630,7 +639,9 @@ def index():
 
 @app.route("/dashboard")
 def dashboard():
-    return render_template("dashboard.html")
+    is_admin = g.user["role"] in ("owner", "admin")
+    return render_template("dashboard.html", invites=auth.invites_for(g.user["id"]),
+                           waiting=auth.pending_count() if is_admin else 0)
 
 
 @app.route("/credit-card")

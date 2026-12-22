@@ -161,7 +161,7 @@ function spentHtml() {
   if (!r.has_spending) return card(`<div class="card-title">Spent</div><p class="rp-flush">No spending is recorded for this period.</p>
     <p class="rp-note"><a href="/spending">Add spending</a> or turn on bank messages, and this page fills up by itself.</p>`);
   const parts = r.by_need.filter(c => c.amount > 0), sum = parts.reduce((t, c) => t + c.amount, 0);
-  const same = r.compared.days ? `the first ${times(r.compared.days, "day")} of ` : "";
+  const same = r.compared.days ? `the first ${r.compared.days === 1 ? "day" : times(r.compared.days, "day")} of ` : "";
   const lines = [versus(r.spent.amount, r.spent.prev, same + esc(r.compared.prev)),
     versus(r.spent.amount, r.spent.avg, averageName() + (same ? " up to the same day" : ""))].filter(Boolean);
   return card(`<div class="card-title">Spent${r.open ? " so far" : ""}</div><div class="rp-hero">${egp(r.spent.amount)}</div>
@@ -235,7 +235,7 @@ function merchantsHtml() {
 function paceHtml() {
   const p = r.pace;
   if (!r.has_spending) return "";
-  let words = `About <b>${egp(p.per_day)}</b> a day.`;
+  let words = p.days.length < 3 && r.open ? "Too early for a daily figure." : `About <b>${egp(p.per_day)}</b> a day.`;
   if (p.left_days) words += p.left_per_day > 0 ? ` <b>${egp(p.left_per_day)}</b> a day for the ${times(p.left_days, "day")} left keeps you inside the plan.` : ` The plan is used up, with ${times(p.left_days, "day")} left.`;
   return section("Daily pace", "", card(`<p class="rp-flush">${words}</p>${paceChart(p)}`));
 }
@@ -294,7 +294,7 @@ function debtHtml() {
 }
 
 function billsHtml() {
-  if (!r.bills.length) return section("Bills on time", "", quiet("No bill with a due day in this period. Give budget items a billing day to follow them here."));
+  if (!r.bills.length) return section("Bills on time", "", quiet(r.open ? "No bill has come due yet in this period. Budget items with a due day show here." : "No bill with a due day in this period. Give budget items a due day to follow them here."));
   const state = (b) => b.on_time ? `<span class="pill pill-green">✓ On time</span>` : b.paid ? `<span class="pill pill-yellow">Late</span>` : `<span class="pill pill-red">Not recorded</span>`;
   return section("Bills on time", `${r.money.bills_on_time} of ${r.money.bills_due}`, card(r.bills.map(b => `<div class="list-item"><div class="list-item-body"><div class="list-item-title rp-clip" dir="auto">${esc(b.name)}</div>
     <div class="list-item-sub">Due ${dayName(b.due)}${b.paid ? `, paid ${dayName(b.paid)}` : ""}</div></div><div class="list-item-right">${state(b)}</div></div>`).join(""), "rp-list")

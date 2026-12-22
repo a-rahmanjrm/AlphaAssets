@@ -218,7 +218,7 @@ document.getElementById("instList").addEventListener("click", async (event) => {
   const pay = event.target.closest("[data-pay]");
   if (pay) {
     const result = await api(`/api/installments/${pay.dataset.pay}/pay-month`, "POST");
-    toast(result.recorded ? `Marked paid for ${result.period}.` : `Already paid for ${result.period}.`, !result.recorded);
+    toast(result.recorded ? `Marked paid for ${monthLabel(result.period)}.` : `Already paid for ${monthLabel(result.period)}.`, !result.recorded);
     loadInstallments();
     return;
   }
@@ -233,7 +233,7 @@ document.getElementById("instList").addEventListener("click", async (event) => {
     if (!await confirmAction(`Undo ${item.product} for ${item.last_paid_month}?`, { confirmText: "Undo" })) return;
     const result = await call(`/api/installments/${item.id}/unpay-month`, "POST");
     if (result) {
-      toast(`Undid ${result.period}.${result.is_cc ? " It's back on hold and won't be auto-billed this month." : ""}`);
+      toast(`Undid ${monthLabel(result.period)}.${result.is_cc ? " It's back on hold and won't be auto-billed this month." : ""}`);
     }
     loadInstallments();
     return;

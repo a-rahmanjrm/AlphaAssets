@@ -18,10 +18,12 @@
   </a>
 {% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261222-moods">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261222-one">{% endblock %}
 
 {% block content %}
 
+{% if waiting %}<a class="card page-notice" href="/account/people">{{ waiting }} {{ "person is" if waiting == 1 else "people are" }} waiting for your approval</a>{% endif %}
+{% for i in invites %}<a class="card page-notice" href="/account"><strong>{{ i.from_name }}</strong> wants to share “{{ i.workspace_name }}” with you</a>{% endfor %}
 <div class="dashboard-content">
   {% include "_mood_blocks.html" %}
   <!-- First steps: only until a new database is set up (features/setup.py) -->
@@ -218,7 +220,7 @@
 
 {% block scripts %}
 {% include "_paycheck_split.html" %}
-<script src="/static/features/moods.js?v=20261222-moods"></script>
+<script src="/static/features/moods.js?v=20261222-one"></script>
 <script>
 const DENOMS = [200, 100, 50, 20, 10, 5, 1];
 let cashData   = {};
@@ -366,7 +368,7 @@ function renderHand(d) {
       <strong>${amt(value)}</strong>
     </button>`;
   document.getElementById("mmHand").innerHTML =
-    d.banks.map(b => tile(`data-bank="${b.id}"`, b.name, b.balance, `Update ${b.name} balance`)).join("") +
+    d.banks.map(b => b.unused ? `<a class="mm-hand-tile" href="/accounts"><span class="mm-hand-top"><span>Your bank</span></span><strong>Add it</strong></a>` : tile(`data-bank="${b.id}"`, b.name, b.balance, `Update ${b.name} balance`)).join("") +
     tile("data-cash", "Cash", d.cash, "Count cash");
 }
 

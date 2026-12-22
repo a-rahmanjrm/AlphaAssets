@@ -34,7 +34,7 @@
   --dashboard-secondary: color-mix(in srgb, var(--dashboard-text) 70%, var(--t1));
   --dashboard-tertiary: color-mix(in srgb, var(--dashboard-text) 64%, var(--t1));
   --dashboard-accent: var(--t3);
-  --accent-text: color-mix(in srgb, var(--t3) 78%, var(--dashboard-text));
+  --accent-text: color-mix(in srgb, var(--t3) 64%, var(--dashboard-text));
   --on-accent: var(--t3-ink);
   --on-semantic: #0a0a0a;
   --dashboard-negative: #FF9A90;
@@ -1114,6 +1114,7 @@ label { font-weight: 600; }
   text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ws-chip:hover { color: var(--text); border-color: var(--accent); }
+.ws-chip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ws-chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
 .auth-page .bottom-nav { display: none; }
 .auth-card { margin-top: 8vh; }
@@ -1616,3 +1617,6 @@ body.np-sheet-open #toast { top: calc(env(safe-area-inset-top) + 12px); bottom: 
 .sms-bulk { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 
 .cash-way { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+
+/* Something waiting for this person, not about their money */
+.page-notice { display: block; margin-bottom: 12px; border-color: var(--accent); color: var(--text); font-size: 14px; text-decoration: none; }
