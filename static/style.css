@@ -1182,6 +1182,7 @@ label { font-weight: 600; }
 .seg-budget { background: color-mix(in srgb, var(--dashboard-negative) 55%, var(--dashboard-bg)); }
 .seg-installments { background: color-mix(in srgb, var(--dashboard-savings) 55%, var(--dashboard-bg)); }
 .seg-donation { background: var(--dashboard-secondary); }
+.seg-loan { background: color-mix(in srgb, var(--dashboard-negative) 78%, var(--dashboard-text)); }
 
 .mm-hero,
 .mm-hand-tile, .mm-card, .mm-card-quiet, .mm-ring, .mm-panel, .mm-link-tile {

@@ -1,0 +1,605 @@
+{% extends "base.html" %}
+{% block title %}Loans — AlphaAssets{% endblock %}
+{% block page_title %}Loans{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261222-1">{% endblock %}
+
+{% block top_right %}
+  <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add debt</button>
+{% endblock %}
+
+{% block content %}
+<div id="totals" class="metric-grid"></div>
+<div id="nextStep"></div>
+<div id="loanList"></div>
+<div class="empty" id="loanEmpty" hidden>No debts here. If you have a loan, financing or a card balance you carry, add it and we'll plan the way out together.</div>
+
+<!-- Payoff planner -->
+<section id="planner" hidden>
+  <div class="mm-section-head"><h2 class="section-title">Shut it down</h2><span id="planEnds"></span></div>
+  <div class="card">
+    <div class="card-title" id="extraLabel">Extra money each month</div>
+    <div class="plan-extra">
+      <input type="range" id="extraRange" min="0" max="5000" step="100" value="0" aria-labelledby="extraLabel">
+      <button type="button" class="btn btn-secondary" id="extraBtn">EGP 0</button>
+    </div>
+    <div class="tab-bar" role="group" aria-label="Which debt first">
+      <button type="button" class="tab-btn" data-strategy="avalanche">Highest interest first</button>
+      <button type="button" class="tab-btn" data-strategy="snowball">Smallest debt first</button>
+    </div>
+    <div class="small muted" id="strategyNote" style="margin-bottom:8px;line-height:1.5"></div>
+    <label class="check-row"><input type="checkbox" id="ribaFirst"> <span>Debts with riba (<span lang="ar" dir="auto">ربا</span>) before all others</span></label>
+    <div class="ps-table" id="planResult"></div>
+    <div class="card-title">Where the extra goes, in turn</div>
+    <ol class="plan-order" id="planOrder"></ol>
+    <div class="card-title">Milestones</div>
+    <div class="stones" id="stones"></div>
+  </div>
+</section>
+
+<!-- Riba: said once, here, next to the way out -->
+<section>
+  <h2 class="section-title">About interest (<span class="ar" lang="ar" dir="auto">ربا</span>)</h2>
+  <div class="card riba-card">
+    <p><strong>Interest on a loan is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and riba is haram.</strong>
+      The Quran permits trade and forbids riba (2:275), and tells believers to give up what remains of it (2:278).</p>
+    <p>If you are in such a debt, there is a way back: whoever stops keeps what is past (2:275), and whoever repents
+      keeps the principal, neither wronging nor wronged (2:279). A person in hardship is to be given time (2:280).</p>
+    <h3>Why it harms</h3>
+    <ul>
+      <li>The debt grows while you sleep, whether your income grows or not.</li>
+      <li>Early payments go mostly to interest, so what you owe hardly moves.</li>
+      <li>When interest is added to interest, a small balance can outgrow your salary. Open a debt above to see yours in numbers.</li>
+    </ul>
+    <h3>Ways out</h3>
+    <ul>
+      <li>Take no new debt with interest, even to pay an old one.</li>
+      <li>Put every extra pound on the debt that charges the most.</li>
+      <li>Ask the bank for the early settlement figure in writing, and compare it here with <em>Settle early</em>.</li>
+      <li>Ask family or a friend for an interest-free loan (<span class="ar" lang="ar" dir="auto">قرض حسن</span>), write it down, and keep your word.</li>
+      <li>Sell what you don't use and send the money straight to the debt.</li>
+      <li>Set your credit card to pay the <em>full</em> statement automatically before its due date, never the minimum.</li>
+    </ul>
+    <details>
+      <summary>The ayat, the rulings and their sources</summary>
+      {% for ref, link, meaning in texts.AYAT %}
+      <div class="ayah">
+        {{ meaning }} <small>(in short; <a href="{{ link }}" target="_blank" rel="noopener">read Quran {{ ref }}</a>)</small>
+      </div>
+      {% endfor %}
+      <div class="ayah">
+        <ul>
+          {% for name, text, link in texts.RULINGS %}
+          <li><a href="{{ link }}" target="_blank" rel="noopener">{{ name }}</a>: {{ text }}</li>
+          {% endfor %}
+        </ul>
+        <p lang="ar" dir="rtl">{{ texts.ARABIC_SUMMARY }}</p>
+      </div>
+    </details>
+    <p class="muted" style="margin:8px 0 0">To be honest with you: {{ texts.DIFFERING_VIEW[0] }}
+      <a href="{{ texts.DIFFERING_VIEW[1] }}" target="_blank" rel="noopener">Read it</a>. This app does not give fatwas.</p>
+  </div>
+</section>
+
+<!-- Add or edit a debt -->
+<div class="modal-overlay" id="formModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('formModal')">✕</button>
+  <div class="modal-title" id="formTitle">Add a debt</div>
+  <form id="loanForm" novalidate>
+    <div class="form-group"><label for="fKind">What is it?</label>
+      <select id="fKind">{% for key, kind in kinds.items() %}<option value="{{ key }}">{{ kind[0] }}</option>{% endfor %}</select></div>
+    <div class="small muted" id="kindNote" style="margin:-4px 0 12px;line-height:1.5"></div>
+    <div class="row-2">
+      <div class="form-group"><label for="fName">Name</label><input type="text" id="fName" maxlength="80" placeholder="e.g. Car loan"></div>
+      <div class="form-group"><label for="fLender" id="lenderLabel">Lender</label><input type="text" id="fLender" maxlength="80"></div>
+    </div>
+    <div class="form-group" id="cardRow"><label for="fCard">Which card?</label><select id="fCard"></select></div>
+    <div class="form-group" id="methodRow"><label for="fMethod">How is interest charged?</label><select id="fMethod"></select></div>
+    <div class="row-2">
+      <div class="form-group"><label for="fPrincipal" id="principalLabel">Amount borrowed (EGP)</label><input type="number" id="fPrincipal" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group" id="rateRow"><label for="fRate">Yearly rate (%)</label><input type="number" id="fRate" data-unit="%" step="0.01" min="0" max="300" placeholder="From your contract"></div>
+      <div class="form-group" id="profitRow"><label for="fProfit">Agreed profit (EGP)</label><input type="number" id="fProfit" step="0.01" min="0" placeholder="0.00"></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group" id="monthsRow"><label for="fMonths">Months in all</label><input type="number" id="fMonths" data-unit="months" min="0" max="600" placeholder="e.g. 24"></div>
+      <div class="form-group"><label for="fPayment" id="paymentLabel">Monthly payment (EGP)</label><input type="number" id="fPayment" step="0.01" min="0" placeholder="Worked out if empty"></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group"><label for="fStart">Start date</label><input type="date" id="fStart"></div>
+      <div class="form-group"><label for="fDay">Payment day</label><input type="number" id="fDay" data-unit="" min="1" max="31" placeholder="1 to 31"></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group" id="paidRow"><label for="fPaid">Payments already made</label><input type="number" id="fPaid" data-unit="months" min="0" max="600" placeholder="0"></div>
+      <div class="form-group"><label for="fOwed" id="owedLabel">Still owed now (EGP)</label><input type="number" id="fOwed" step="0.01" min="0" placeholder="Best: bank's figure"></div>
+    </div>
+    <div class="form-group" id="bankRow"><label for="fBank">Paid from</label><select id="fBank"></select></div>
+    <label class="loan-switch" id="thisMonthRow"><span>This month's payment is already paid</span>
+      <span class="toggle"><input type="checkbox" id="fThisMonth"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+    <label class="loan-switch"><span>Count it in Free to spend<small id="countNote"></small></span>
+      <span class="toggle"><input type="checkbox" id="fCount"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+    <details class="form-more"><summary>Fees, late payment and note</summary>
+      <div class="row-2">
+        <div class="form-group"><label for="fUpfront">Fee at the start (EGP)</label><input type="number" id="fUpfront" step="0.01" min="0" placeholder="0.00"></div>
+        <div class="form-group"><label for="fFee">Fee every month (EGP)</label><input type="number" id="fFee" step="0.01" min="0" placeholder="0.00"></div>
+      </div>
+      <label class="loan-switch"><span>The contract charges interest for paying late</span>
+        <span class="toggle"><input type="checkbox" id="fLate"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+      <div class="form-group"><label for="fNote">Note</label><textarea id="fNote" maxlength="500"></textarea></div>
+    </details>
+    <div class="loan-alert red" id="ribaNotice" hidden>
+      <strong>This contract charges interest: that is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and it is haram.</strong><br>
+      Haven't signed yet? Please stop here and look for another way: an interest-free loan, a real sale at an agreed price, or waiting.<br>
+      Already in it? Add it, and let's finish it together.
+    </div>
+    <div class="loan-result" id="formResult" aria-live="polite"></div>
+    <button type="submit" class="btn btn-primary btn-full" id="formSave" style="margin-top:12px">Save</button>
+  </form>
+</div></div>
+
+<!-- Pay: monthly or extra -->
+<div class="modal-overlay" id="payModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('payModal')">✕</button>
+  <div class="modal-title" id="payTitle"></div>
+  <div class="small muted" id="payNote" style="margin-bottom:12px;line-height:1.5"></div>
+  <div class="form-group" id="settleFigureRow"><label for="pFigure">The lender's settlement figure (EGP)</label><input type="number" id="pFigure" step="0.01" min="0" placeholder="Ask the bank, in writing"></div>
+  <div class="form-group" id="settleFeeRow"><label for="pFee">Early settlement fee (EGP)</label><input type="number" id="pFee" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group" id="payAmountRow"><label for="pAmount">Amount (EGP)</label><input type="number" id="pAmount" step="0.01" min="0"></div>
+  <div class="form-group"><label for="pDay">Date</label><input type="date" id="pDay"></div>
+  <div id="payBank">
+    <div class="form-group"><label for="pBank">Paid from</label><select id="pBank"></select></div>
+    <label class="loan-switch"><span>Take it off this bank's balance here<small id="bankNote"></small></span>
+      <span class="toggle"><input type="checkbox" id="pLower"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+  </div>
+  <div class="loan-result" id="payResult" aria-live="polite"></div>
+  <button class="btn btn-primary btn-full" id="paySave" style="margin-top:12px">Record</button>
+</div></div>
+
+<!-- One debt in full -->
+<div class="modal-overlay" id="detailModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('detailModal')">✕</button>
+  <div class="modal-title" id="detailTitle"></div>
+  <div id="detailBody"></div>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const KINDS = {{ kinds|tojson }};
+const $ = (id) => document.getElementById(id);
+const METHODS = {
+  reducing: "On what is left (reducing balance)", flat: "Flat rate on the full amount",
+  revolving: "Every month, on interest too (compounds)", sale: "Agreed profit", free: "No interest",
+};
+const KIND_NOTES = {
+  bank: "A cash loan from a bank.",
+  consumer: "Buying in instalments through a finance company.",
+  card: "A balance you carry from one statement to the next. Your statement is already in Free to spend, so this is only to show its interest and plan the way out.",
+  overdraft: "An account below zero. Its minus balance is already in Free to spend, so this is only to show its interest and plan the way out.",
+  murabaha: "The bank buys the item and sells it to you at an agreed price. It is described here as a sale, not labelled riba. Whether a contract is a real sale is a question for a scholar you trust.",
+  qard: "From a person, paid back exactly as borrowed. If you already track it on the Debts page, keep it in one place only.",
+  other: "Anything else you owe over time.",
+};
+let data = null, loans = [], editing = null, paying = null, previewTimer = null, previewTurn = 0, planTimer = null, planTurn = 0;
+
+const month = (p) => p ? new Date(`${p}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "";
+const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const span = (n) => n < 12 ? `${n} month${n === 1 ? "" : "s"}`
+  : `${Math.floor(n / 12)} year${n < 24 ? "" : "s"}${n % 12 ? ` ${n % 12} mo` : ""}`;
+const line = (label, value, cls = "") => `<div class="ps-line ${cls}"><span>${label}</span><span>${value}</span></div>`;
+const pct = (n) => n == null ? "—" : `${Number(n).toFixed(1).replace(/\.0$/, "")}%`;
+const byId = (id) => loans.find(l => l.id === Number(id));
+const extraWord = (l) => l.method === "sale" ? "profit" : "interest";
+const RIBA = `riba (<span class="ar" lang="ar" dir="auto">ربا</span>)`;
+
+async function load() {
+  data = await call("/api/loans");
+  if (!data) return;
+  loans = data.summary.loans;
+  const s = data.summary, active = loans.filter(l => l.status === "active");
+  $("totals").innerHTML = !loans.length ? "" : `
+    <div class="card"><div class="card-title">Left to pay</div><div class="card-value ${s.total_owed ? "red" : "green"}">${egp(s.total_owed)}</div>
+      <div class="small muted">${active.length} open debt${active.length === 1 ? "" : "s"}</div></div>
+    <div class="card"><div class="card-title">Due this month</div><div class="card-value">${egp(active.reduce((t, l) => t + l.due, 0))}</div>
+      <div class="small muted">${fmtAmount(s.monthly_due)} counted in Free to spend</div></div>`;
+  $("loanEmpty").hidden = !!loans.length;
+  $("loanList").innerHTML = [...loans].sort((a, b) => (a.status !== "active") - (b.status !== "active")).map(card).join("");
+  $("planner").hidden = !active.length;
+  renderPlan(data.plan, true);
+}
+
+function pills(l) {
+  const list = [`<span class="pill pill-blue">${esc(l.kind_label)}</span>`];
+  if (l.method === "sale") list.push(`<span class="pill pill-green">Sale at an agreed price</span>`);
+  if (l.riba) list.push(`<span class="pill pill-red">${l.method === "sale" ? "Late interest: riba" : "Riba"} <span lang="ar" dir="auto">ربا</span></span>`);
+  if (l.status !== "active") list.push(`<span class="pill pill-green">✓ Closed</span>`);
+  else if (!l.in_disc) list.push(`<span class="pill pill-yellow">Information only</span>`);
+  return `<div class="loan-pills">${list.join("")}</div>`;
+}
+
+function card(l) {
+  const open = l.status === "active", alerts = [];
+  if (l.payment_below_interest)
+    alerts.push(`<div class="loan-alert red"><strong>At this payment, this debt never ends.</strong><br>Its interest is ${egp(l.month_interest)} a month and you pay ${egp(l.payment)}. Pay more than the interest to make it shrink.</div>`);
+  else if (l.never_ends)
+    alerts.push(`<div class="loan-alert red"><strong>At this payment, it takes more than 50 years.</strong></div>`);
+  if (open && l.missed.length)
+    alerts.push(`<div class="loan-alert">No payment recorded for ${l.missed.map(month).join(", ")}. <button type="button" class="pc-link" data-act="missed" data-id="${l.id}">Record ${month(l.missed[0])}</button></div>`);
+  if (l.unexplained_extra > 0)
+    alerts.push(`<div class="loan-alert">You pay back ${egp(l.unexplained_extra)} more than you got, with no rate typed. Check your contract: extra on a loan is interest.</div>`);
+  for (const d of l.duplicates || [])
+    alerts.push(`<div class="loan-alert">Also in <a href="${esc(d.href)}">${esc(d.where)}</a>: ${esc(d.name)}, ${egp(d.amount)}. If it's the same money, it counts twice. <button type="button" class="pc-link" data-act="uncount" data-id="${l.id}">Don't count it here</button></div>`);
+  const info = ["card", "overdraft"].includes(l.kind);
+  const undo = l.last_payment
+    ? `<div class="small muted" style="margin-top:8px">Last: ${({ due: "payment", extra: "extra payment", settle: "settled", balance: "balance set" })[l.last_payment.kind]} ${egp(l.last_payment.amount)}, ${day(l.last_payment.day)} · <button type="button" class="pc-link" data-act="undo" data-id="${l.id}">Undo</button></div>` : "";
+  return `
+  <article class="card loan-card ${open ? "" : "closed"}">
+    <div class="loan-head">
+      <div><div class="loan-name">${esc(l.name)}</div>${l.lender ? `<div class="small muted">${esc(l.lender)}</div>` : ""}${pills(l)}</div>
+      <div class="loan-owed">${fmtAmount(l.owed)}<small>${open ? "EGP left" : "nothing left"}</small></div>
+    </div>
+    <div class="progress-wrap" role="img" aria-label="${pct(l.progress)} paid off"><div class="progress-bar ${open ? "" : "complete"}" style="width:${l.progress}%"></div></div>
+    ${open ? `<div class="loan-facts">
+      <div><small>${l.due > 0 ? `Due ${day(l.due_date)}` : l.paid_this_month ? "This month" : "Next payment"}</small><b>${l.due > 0 ? egp(l.due) : l.paid_this_month ? "✓ Paid" : `${egp(l.payment + l.monthly_fee)}`}</b></div>
+      <div><small>Ends</small><b>${l.ends ? `${month(l.ends)}` : "Never, at this pace"}</b></div>
+      <div><small>${extraWord(l) === "profit" ? "Profit" : "Interest"} still ahead</small><b>${l.interest_left == null ? "No limit" : egp(l.interest_left)}</b></div>
+      <div><small>Real cost a year</small><b>${pct(l.ear)}</b></div>
+    </div>` : `<div class="small muted" style="margin-top:6px">This one is behind you. Well done.</div>`}
+    ${alerts.join("")}${undo}
+    <div class="loan-actions">
+      ${open && l.due > 0 ? `<button class="btn btn-success btn-sm" data-act="pay" data-id="${l.id}">Record payment</button>` : ""}
+      ${open ? `<button class="btn btn-secondary btn-sm" data-act="extra" data-id="${l.id}">Pay extra</button>` : ""}
+      ${open ? (info ? `<button class="btn btn-secondary btn-sm" data-act="balance" data-id="${l.id}">Update balance</button>`
+        : `<button class="btn btn-secondary btn-sm" data-act="settle" data-id="${l.id}">Settle early</button>`) : ""}
+      <button class="btn btn-secondary btn-sm" data-act="detail" data-id="${l.id}">Details</button>
+    </div>
+  </article>`;
+}
+
+// ─── Planner ─────────────────────────────────────────────────────────────────
+function renderPlan(p, first = false) {
+  const range = $("extraRange");
+  if (first) {
+    const pays = loans.filter(l => l.status === "active").reduce((t, l) => t + l.payment, 0);
+    range.max = Math.max(5000, Math.ceil(pays / 1000) * 1000, Math.ceil(p.extra / 1000) * 1000);
+    range.value = p.extra;
+    $("ribaFirst").checked = p.riba_first;
+  }
+  range.dataset.exact = p.extra;
+  range.setAttribute("aria-valuetext", egp(p.extra));
+  $("extraBtn").textContent = `EGP ${Number(p.extra).toLocaleString("en-EG")}`;
+  document.querySelectorAll("[data-strategy]").forEach(b => {
+    b.classList.toggle("active", b.dataset.strategy === p.strategy);
+    b.setAttribute("aria-pressed", b.dataset.strategy === p.strategy);
+  });
+  $("strategyNote").textContent = p.strategy === "avalanche"
+    ? "Costs you the least. A fixed-price debt saves nothing by paying early, so it waits its turn."
+    : "Quick wins: closing small debts first keeps you going.";
+  $("planEnds").textContent = p.ends ? `Free by ${month(p.ends)}` : "";
+  $("planResult").innerHTML = [
+    line("Today's payments only", p.base_months == null ? "Never ends" : `${month(p.base_ends)}<small>${span(p.base_months)}</small>`),
+    line(`With this plan <small>${p.extra > 0 ? `${fmtAmount(p.extra)} extra, and` : "No extra, but"} each finished debt's payment moves to the next</small>`,
+         p.months == null ? "Never ends" : `${month(p.ends)}<small>${span(p.months)}</small>`),
+    p.months_saved != null ? line("Time saved", p.months_saved ? span(p.months_saved) : "—", "ps-total") : "",
+    p.interest_saved != null && p.can_save ? line("Interest saved", egp(p.interest_saved), "ps-total") : "",
+    p.base_months == null && p.months != null ? line("It goes from never ending to", span(p.months), "ps-total") : "",
+  ].join("");
+  $("planOrder").innerHTML = p.order.map(o => {
+    const l = byId(o.id) || {};
+    return `<li><span>${esc(o.name)}<br><small>${l.riba ? "Riba · " : ""}${egp(l.owed)} · ${pct(l.ear)} a year</small></span><small>${o.ends ? month(o.ends) : "never"}</small></li>`;
+  }).join("");
+  $("stones").innerHTML = p.milestones.map(s => `<span class="stone ${s.done ? "done" : ""}">${s.done ? "✓ " : ""}${esc(s.name)}</span>`).join("");
+  const s = p.next_step;
+  const label = { pay: "Record payment", extra: "Pay extra", raise: "Pay extra", ask: "Compare the figure", plan: "" }[s?.action];
+  const act = { pay: "pay", extra: "extra", raise: "extra", ask: "settle" }[s?.action];
+  $("nextStep").innerHTML = s ? `<div class="card loan-step"><div class="card-title">Your next step</div><strong>${esc(s.text)}</strong>
+    ${act ? `<button class="btn btn-primary btn-sm" data-act="${act}" data-id="${s.loan_id}">${label}</button>` : `<a class="btn btn-secondary btn-sm" href="#planner">Choose an amount</a>`}</div>` : "";
+}
+
+function askPlan(change = {}) {
+  const now = { extra: Number($("extraRange").dataset.exact || 0),
+                strategy: document.querySelector("[data-strategy].active")?.dataset.strategy || "avalanche",
+                riba_first: $("ribaFirst").checked, ...change };
+  clearTimeout(planTimer);
+  const turn = ++planTurn;
+  planTimer = setTimeout(async () => {
+    const r = await call("/api/loans/plan", "POST", now);
+    if (r && turn === planTurn) renderPlan(r.plan);   // an older answer must not win
+  }, 200);
+}
+$("extraRange").addEventListener("input", (e) => {
+  e.target.dataset.exact = e.target.value;
+  $("extraBtn").textContent = `EGP ${Number(e.target.value).toLocaleString("en-EG")}`;
+  askPlan({ extra: Number(e.target.value) });
+});
+$("extraBtn").addEventListener("click", async () => {
+  const free = data.free_to_spend;
+  const v = await askAmount({
+    title: "Extra each month", subtitle: `Free to spend now: ${egp(free)}`, value: Number($("extraRange").dataset.exact) || "", min: 0,
+    max: 1e9, chips: [{ label: "500", value: 500 }, { label: "1,000", value: 1000 }, { label: "2,000", value: 2000 }],
+    hint: (n) => n > free ? { text: "More than you have free this month", tone: "bad" } : { text: "Pick an amount you can keep up" }, confirmText: "Use it",
+  });
+  if (v === null) return;
+  $("extraRange").max = Math.max(Number($("extraRange").max), v);
+  $("extraRange").value = v;
+  $("extraRange").dataset.exact = v;
+  askPlan({ extra: v });
+});
+document.querySelectorAll("[data-strategy]").forEach(b => b.addEventListener("click", () => askPlan({ strategy: b.dataset.strategy })));
+$("ribaFirst").addEventListener("change", () => askPlan());
+
+// ─── Add / edit form ─────────────────────────────────────────────────────────
+const FIELDS = { fName: "name", fLender: "lender", fPrincipal: "principal", fRate: "annual_rate", fProfit: "profit", fMonths: "months",
+  fPayment: "payment", fStart: "start_date", fDay: "due_day", fPaid: "paid_months", fOwed: "owed_now",
+  fUpfront: "upfront_fee", fFee: "monthly_fee", fNote: "note" };
+
+function bankOptions(select, chosen) {
+  select.innerHTML = `<option value="">Not set</option>` + data.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+  select.value = chosen || "";
+}
+
+function openForm(loan = null) {
+  if (!data) return;
+  editing = loan;
+  $("loanForm").reset();
+  $("formTitle").textContent = loan ? "Edit terms" : "Add a debt";
+  $("fCard").innerHTML = data.cards.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  bankOptions($("fBank"), loan ? loan.account_id : data.banks.length === 1 ? data.banks[0].id : "");
+  $("fKind").value = loan?.kind || "bank";
+  fitKind(loan?.method);
+  if (loan) {
+    for (const [id, key] of Object.entries(FIELDS)) $(id).value = loan[key] || "";
+    $("fOwed").value = loan.opening_balance;
+    if (loan.method === "sale") $("fProfit").value = "";
+    if (loan.card_id) $("fCard").value = loan.card_id;
+    $("fCount").checked = loan.in_disc;
+    $("fLate").checked = loan.late_interest;
+  } else {
+    $("fStart").value = data.today;
+  }
+  $("thisMonthRow").hidden = !!loan;
+  $("owedLabel").textContent = loan ? "Owed when added (EGP)" : "Still owed now (EGP)";
+  $("formResult").innerHTML = "";
+  fitMethod();
+  openModal("formModal");
+  if (loan) preview();
+}
+
+function fitKind(method) {
+  const kind = $("fKind").value, methods = KINDS[kind][1], info = ["card", "overdraft"].includes(kind);
+  $("fMethod").innerHTML = methods.map(m => `<option value="${m}">${METHODS[m]}</option>`).join("");
+  $("fMethod").value = method || methods[0];
+  $("methodRow").hidden = methods.length < 2;
+  $("cardRow").hidden = kind !== "card";
+  $("bankRow").hidden = info;
+  $("kindNote").textContent = KIND_NOTES[kind];
+  $("lenderLabel").textContent = kind === "qard" ? "From whom" : "Lender";
+  $("fCount").checked = !info;
+  $("countNote").textContent = info ? "Only the month's interest. Turn on only if it isn't in your balance or statement yet." : "This month's payment is set aside until you record it.";
+  if (kind === "card" && !editing) suggestCard();
+  fitMethod();
+}
+function suggestCard() {   // the card's own figure, editable
+  const c = data.cards.find(x => x.id === Number($("fCard").value));
+  if (c && c.owed > 0) { $("fPrincipal").value = c.owed; if (!$("fName").value) $("fName").value = `${c.name} balance`; }
+}
+function fitMethod() {
+  const m = $("fMethod").value, revolving = m === "revolving";
+  $("rateRow").hidden = m === "sale" || m === "free";
+  $("profitRow").hidden = m !== "sale";
+  $("monthsRow").hidden = $("paidRow").hidden = revolving;
+  $("principalLabel").textContent = m === "sale" ? "Cash price (EGP)" : revolving ? "Balance (EGP)" : "Amount borrowed (EGP)";
+  $("paymentLabel").textContent = revolving ? "You pay a month (EGP)" : "Monthly payment (EGP)";
+  $("fPayment").placeholder = revolving ? "0.00" : "Worked out if empty";
+  ribaNotice();
+}
+function ribaNotice() {
+  $("ribaNotice").hidden = !($("fLate").checked || (["reducing", "flat", "revolving"].includes($("fMethod").value) && Number($("fRate").value) > 0));
+}
+function formBody() {
+  const body = { kind: $("fKind").value, method: $("fMethod").value, account_id: $("bankRow").hidden ? null : $("fBank").value || null,
+    card_id: $("cardRow").hidden ? null : $("fCard").value || null, late_interest: $("fLate").checked, in_disc: $("fCount").checked };
+  for (const [id, key] of Object.entries(FIELDS)) {
+    const row = $(id).closest(".form-group");
+    body[key] = row && row.hidden ? null : $(id).value.trim();
+  }
+  if (!editing) body.paid_this_month = $("fThisMonth").checked;
+  return body;
+}
+
+// Like call(), but a half-filled form is not an error worth a toast.
+async function quiet(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return res.json().catch(() => ({ ok: false, error: "" }));
+}
+
+async function preview() {
+  const turn = ++previewTurn;
+  if (!Number($("fPrincipal").value)) { $("formResult").innerHTML = ""; return; }
+  const r = await quiet("/api/loans/preview", formBody());
+  if (turn !== previewTurn) return;
+  if (!r.ok) { $("formResult").innerHTML = `<div class="small muted">${esc(r.error)}</div>`; return; }
+  const l = r.loan, c = r.contract, word = extraWord(l);
+  const flat = l.method === "flat" && l.apr != null
+    ? `<div class="loan-alert"><strong>"${pct(l.annual_rate)} flat" really costs about ${pct(l.apr)} a year</strong> (${pct(l.ear)} with compounding). A flat rate charges you on the full amount, even after you have paid most of it back.</div>` : "";
+  $("formResult").innerHTML = `
+    <div class="ps-table">
+      ${line("Monthly payment", egp(l.payment + l.monthly_fee), "ps-strong")}
+      ${c.total == null ? "" : line(word === "profit" ? "Profit" : "Interest in all", egp(c.interest))}
+      ${c.fees ? line("Fees in all", egp(c.fees)) : ""}
+      ${c.total == null ? "" : line("You pay in all", egp(c.total), "ps-strong")}
+      ${line("Still owed now", egp(l.owed))}
+      ${line("Ends", l.ends ? month(l.ends) : "Never, at this pace")}
+      ${l.ear ? line(`Real cost a year${word === "profit" ? " <small>only to compare offers</small>" : ""}`, pct(l.ear)) : ""}
+    </div>
+    ${flat}
+    ${l.payment_below_interest ? `<div class="loan-alert red"><strong>At this payment, this debt never ends.</strong><br>The interest alone is ${egp(l.month_interest)} a month.</div>` : ""}
+    ${l.unexplained_extra > 0 ? `<div class="loan-alert">You pay back ${egp(l.unexplained_extra)} more than you got. Check your contract: extra on a loan is interest.</div>` : ""}
+    ${editing ? "" : r.duplicates.map(d => `<div class="loan-alert">You already have <strong>${esc(d.name)}</strong> (${egp(d.amount)}) in ${esc(d.where)}. If it's the same money, keep it in one place, or it counts twice.</div>`).join("")}`;
+  $("formResult").dataset.duplicates = editing ? 0 : r.duplicates.length;
+}
+$("loanForm").addEventListener("input", () => { ribaNotice(); clearTimeout(previewTimer); previewTimer = setTimeout(preview, 350); });
+$("fKind").addEventListener("change", () => fitKind());
+$("fMethod").addEventListener("change", fitMethod);
+$("fCard").addEventListener("change", () => { if (!editing) suggestCard(); });
+$("loanForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const button = $("formSave");
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    clearTimeout(previewTimer);
+    await preview();
+    if (Number($("formResult").dataset.duplicates) && !await confirmAction("Is this the same debt?\nSomething very like it is already in the app. Saving both counts the money twice.", { confirmText: "Save anyway" })) return;
+    if (!editing && !$("ribaNotice").hidden && !await confirmAction("This debt carries riba (ربا)\nIf you haven't signed yet, please don't. If you already owe it, save it and we'll help you close it.", { confirmText: "I already owe it" })) return;
+    const r = editing ? await call(`/api/loans/${editing.id}`, "PUT", formBody()) : await call("/api/loans", "POST", formBody());
+    if (!r) return;
+    toast(editing ? "Terms saved" : "Added. One step closer to closing it.");
+    closeModal("formModal");
+    load();
+  } finally { button.disabled = false; }
+});
+
+// ─── Pay, pay extra, settle ──────────────────────────────────────────────────
+function openPay(l, mode, period = null) {
+  paying = { loan: l, mode, period };
+  const settle = mode === "settle", info = ["card", "overdraft"].includes(l.kind);
+  $("payTitle").textContent = { due: `Payment: ${l.name}`, extra: `Extra on ${l.name}`, settle: `Settle ${l.name} early` }[mode] + (period ? `, ${month(period)}` : "");
+  $("payNote").textContent = settle
+    ? "Type the figure your lender gave you. We compare it with paying to the end."
+    : mode === "extra" ? (l.fixed ? "The price is already agreed, so extra money ends it sooner but saves nothing, unless the lender gives you a discount for settling early."
+                                  : "All of it comes off what you owe, so it stops earning interest for the lender.")
+    : info ? "Record the money itself on the Credit card or Accounts page. This only moves the debt here." : "";
+  $("settleFigureRow").hidden = $("settleFeeRow").hidden = !settle;
+  $("payAmountRow").hidden = settle;
+  $("pFigure").value = $("pFee").value = "";
+  $("pAmount").value = mode === "due" ? (period ? l.payment + l.monthly_fee : l.due) : "";
+  $("pDay").value = $("pDay").max = data.today;
+  $("payBank").hidden = info;
+  bankOptions($("pBank"), l.account_id);
+  suggestBank();
+  $("payResult").innerHTML = "";
+  $("paySave").textContent = settle ? "Close this debt" : "Record";
+  openModal("payModal");
+}
+function suggestBank() {
+  const bank = data.banks.find(b => b.id === Number($("pBank").value));
+  $("pLower").checked = !!bank && !bank.sms;
+  bankNote();
+}
+function bankNote() {
+  const bank = data.banks.find(b => b.id === Number($("pBank").value));
+  const amount = paying?.mode === "settle" ? Number($("pFigure").value) + Number($("pFee").value) : Number($("pAmount").value);
+  $("bankNote").textContent = !bank ? "Choose the bank first."
+    : bank.sms ? "Leave off: this bank's SMS already updates the balance."
+    : $("pLower").checked ? `Leaves ${egp(bank.balance - (amount || 0))}.` : "Leave off if you already updated the balance.";
+}
+$("pBank").addEventListener("change", suggestBank);
+$("pLower").addEventListener("change", bankNote);
+["pAmount", "pFigure", "pFee"].forEach(id => $(id).addEventListener("input", () => {
+  bankNote();
+  if (paying.mode !== "settle") return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    if (!Number($("pFigure").value)) { $("payResult").innerHTML = ""; return; }
+    const r = await quiet(`/api/loans/${paying.loan.id}/settle`, { ...payBody(), preview: true });
+    if (!r.ok) { $("payResult").innerHTML = `<div class="small muted">${esc(r.error)}</div>`; return; }
+    $("payResult").innerHTML = `<div class="ps-table">
+      ${line("Close it now", egp(r.total), "ps-strong")}
+      ${line("Keep paying to the end", r.keep_paying == null ? "Never ends" : egp(r.keep_paying))}
+      ${r.saved == null ? "" : line(r.saved >= 0 ? "You save" : "You would pay more", egp(Math.abs(r.saved)), r.saved >= 0 ? "ps-total" : "ps-strong")}</div>`;
+  }, 300);
+}));
+function payBody() {
+  const body = { day: $("pDay").value, lower_bank: !$("payBank").hidden && $("pLower").checked };
+  if (!$("payBank").hidden) body.account_id = $("pBank").value || null;
+  if (paying.mode === "settle") return { ...body, figure: $("pFigure").value, fee: $("pFee").value };
+  return { ...body, kind: paying.mode, amount: $("pAmount").value || null, ...(paying.period ? { period: paying.period } : {}) };
+}
+$("paySave").addEventListener("click", async () => {
+  const button = $("paySave"), { loan, mode } = paying;
+  if (button.disabled) return;
+  if (mode !== "settle" && !Number($("pAmount").value)) { toast("Enter the amount", true); return; }
+  button.disabled = true;
+  try {
+    const r = await call(`/api/loans/${loan.id}/${mode === "settle" ? "settle" : "pay"}`, "POST", payBody());
+    if (!r) return;
+    closeModal("payModal");
+    await load();
+    toast(byId(loan.id)?.status === "settled" ? `${loan.name} is closed. Well done!` : "Recorded");
+  } finally { button.disabled = false; }
+});
+
+// ─── Details ─────────────────────────────────────────────────────────────────
+async function openDetail(id) {
+  const r = await call(`/api/loans/${id}`);
+  if (!r) return;
+  const l = r.loan, word = extraWord(l) === "profit" ? "Profit" : "Interest";
+  $("detailTitle").textContent = l.name;
+  const grow = r.growth.length ? `
+    <div class="loan-alert red">This balance costs you about <strong>${egp(r.per_day)} a day</strong> in ${RIBA}.</div>
+    <div class="card-title" style="margin-top:14px">If nothing were paid, with interest added every month</div>
+    <div class="ps-table">${r.growth.map(g => line(`After ${g.years} year${g.years > 1 ? "s" : ""}`, egp(g.owed))).join("")}</div>` : "";
+  const schedule = r.schedule.length ? `
+    <div class="card-title" style="margin-top:14px">${l.never_ends ? "The next months, at this payment" : "Payments ahead"}</div>
+    <div class="table-wrap loan-schedule" tabindex="0"><table><thead><tr><th>Month</th><th class="right">Pay</th><th class="right">${word}</th><th class="right">Left</th></tr></thead>
+      <tbody>${r.schedule.map(s => `<tr><td>${month(s.period)}</td><td class="right">${fmtAmount(s.payment)}</td><td class="right">${fmtAmount(s.interest)}</td><td class="right">${fmtAmount(s.balance)}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const names = { due: "Payment", extra: "Extra payment", settle: "Settled early", balance: "Balance set" };
+  const history = r.history.length ? `
+    <div class="card-title" style="margin-top:14px">History</div>
+    <div class="ps-table">${r.history.map(h => line(`${names[h.kind]} <small>${day(h.day)}${h.kind === "due" ? ` for ${month(h.period)}` : ""}${h.kind === "balance" ? "" : ` · ${fmtAmount(h.interest)} ${word.toLowerCase()}`}${h.saved > 0 ? ` · saved ${fmtAmount(h.saved)}` : ""}${h.took_bank ? " · off the bank balance" : ""}</small>`, egp(h.amount))).join("")}</div>
+    <a class="small" href="/api/export/loans">Download all payments (CSV)</a>` : "";
+  $("detailBody").innerHTML = `
+    ${l.method === "flat" && l.apr != null ? `<div class="loan-alert"><strong>"${pct(l.annual_rate)} flat" really costs about ${pct(l.apr)} a year.</strong></div>` : ""}
+    <div class="ps-table" style="margin-top:10px">
+      ${line(l.method === "sale" ? "Cash price" : "Borrowed", egp(l.principal))}
+      ${l.annual_rate ? line("Rate in the contract", `${pct(l.annual_rate)}<small>${esc(METHODS[l.method])}</small>`) : ""}
+      ${line("Real cost a year <small>with fees and compounding</small>", pct(l.ear))}
+      ${line("Monthly payment", egp(l.payment + l.monthly_fee))}
+      ${line(`${word} paid <small>recorded here</small>`, egp(l.interest_paid))}
+      ${line(`${word} still ahead`, l.interest_left == null ? "No limit" : egp(l.interest_left))}
+      ${line("Left to pay", egp(l.owed), "ps-strong")}
+    </div>
+    ${grow}${schedule}${history}
+    ${l.note ? `<div class="small" style="margin-top:12px;white-space:pre-wrap">${esc(l.note)}</div>` : ""}
+    <div class="loan-actions">
+      <button class="btn btn-secondary btn-sm" data-act="edit" data-id="${l.id}">Edit terms</button>
+      ${l.status === "active" ? `<button class="btn btn-secondary btn-sm" data-act="balance" data-id="${l.id}">Update balance</button>
+      <button class="btn btn-secondary btn-sm" data-act="${l.in_disc ? "uncount" : "count"}" data-id="${l.id}">${l.in_disc ? "Stop counting it" : "Count it"}</button>` : ""}
+      ${["card", "overdraft"].includes(l.kind) && l.status === "active" ? `<button class="btn btn-secondary btn-sm" data-act="settle" data-id="${l.id}">Close it</button>` : ""}
+      <button class="btn btn-danger btn-sm" data-act="delete" data-id="${l.id}">Delete</button>
+    </div>`;
+  openModal("detailModal");
+}
+
+document.querySelector(".page").addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-act]");
+  if (!button) return;
+  const l = byId(button.dataset.id), act = button.dataset.act;
+  if (!l) return;
+  if (["edit", "balance", "settle", "count", "uncount", "delete"].includes(act)) closeModal("detailModal");
+  if (act === "pay") return openPay(l, l.due > 0 ? "due" : "extra");
+  if (act === "missed") return openPay(l, "due", l.missed[0]);
+  if (act === "extra") return openPay(l, "extra");
+  if (act === "settle") return openPay(l, "settle");
+  if (act === "detail") return openDetail(l.id);
+  if (act === "edit") return openForm(l);
+  let r = null;
+  if (act === "undo") {
+    const p = l.last_payment;
+    if (!await confirmAction(`Undo ${egp(p.amount)}?\n${p.took_bank ? "The money goes back to that bank's balance here." : "The debt goes back to how it was."}`, { confirmText: "Undo" })) return;
+    r = await call(`/api/loans/payments/${p.id}`, "DELETE");
+  } else if (act === "balance") {
+    const v = await askAmount({ title: "What do you owe now?", subtitle: `The lender's own figure for ${l.name}`, value: l.owed, max: 1e9, confirmText: "Set it" });
+    if (v === null) return;
+    r = await call(`/api/loans/${l.id}/balance`, "POST", { amount: v });
+  } else if (act === "count" || act === "uncount") {
+    r = await call(`/api/loans/${l.id}/counting`, "POST", { on: act === "count" });
+  } else if (act === "delete") {
+    if (!await confirmAction(`Delete ${l.name}?\nIts history goes too. If you paid it off, keep it closed instead. Bank balances don't change.`, { confirmText: "Delete", danger: true })) return;
+    r = await call(`/api/loans/${l.id}`, "DELETE");
+  }
+  if (r) { toast(act === "undo" ? "Undone" : act === "delete" ? "Deleted" : "Saved"); load(); }
+});
+
+load();
+</script>
+{% endblock %}
