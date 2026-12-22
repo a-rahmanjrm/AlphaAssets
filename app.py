@@ -42,6 +42,7 @@ from features import spending as ledger  # noqa: E402
 from features import loans as feature_loans  # noqa: E402
 from features import banks as bank_terms  # noqa: E402
 from features import accounts_auth  # noqa: E402
+from features import moods as feature_moods  # noqa: E402
 import themes  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
@@ -698,6 +699,7 @@ def api_dashboard():
 
     savings      = db.get_latest_savings_balance()
     assets_total = db.get_total_asset_value()
+    breakdown = db.get_disc_breakdown()
 
     return jsonify({
         "banks":               bank_summaries(),
@@ -711,7 +713,8 @@ def api_dashboard():
         "savings":             savings,
         "active_expenses":     disc["amount_left_necessities"],
         "disc":                disc["discretionary"],
-        "disc_breakdown":      db.get_disc_breakdown(),
+        "disc_breakdown":      breakdown,
+        "moods":               feature_moods.figures(db, disc, breakdown),
         "life":                _life_summary() if _life_plan_on() else None,
         "paycheck_account_id": _paycheck_account_id(),
         "overview":            _dashboard_overview(disc),
@@ -4891,6 +4894,7 @@ features.register_all(app, SimpleNamespace(
         # checking input: bad values raise InputError, answered as {"error": ...} 400
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
         text_in=text_in, day_in=day_in, not_found=not_found,
+        next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
     ),
     files=SimpleNamespace(   # used by accounts_auth
         data_dir=DATA_DIR, main_db=DB_PATH, auth_db=AUTH_DB_PATH, secret_key=SECRET_KEY_PATH,

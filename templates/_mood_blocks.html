@@ -1,0 +1,46 @@
+{# Dashboard moods: the picker, what always shows, and the blocks the moods add. moods.js puts
+   every [data-block] of the dashboard in the chosen order. #}
+{% with picker_style = "bar" %}{% include "_mood_picker.html" %}{% endwith %}
+
+<div class="md-attention" id="moodAttention" role="status" hidden></div>
+
+<section class="dashboard-section" data-block="bills" aria-labelledby="billsHeading">
+  <div class="mm-section-head"><h2 class="section-title" id="billsHeading">Bills to finish</h2><span id="billsNote"></span></div>
+  <div class="mm-panel" id="moodBills"></div>
+</section>
+
+<section class="mm-hero md-enjoy" data-block="enjoy" aria-labelledby="enjoyHeading">
+  <div id="moodEnjoy"></div>
+  <details class="md-how">
+    <summary>How is this worked out?</summary>
+    <div id="moodHow"></div>
+  </details>
+  <div id="moodTreat"></div>
+</section>
+
+<section class="dashboard-section" data-block="debt" aria-labelledby="debtHeading">
+  <h2 class="section-title" id="debtHeading">What you owe</h2>
+  <div class="mm-panel" id="moodDebt"></div>
+</section>
+
+<section class="dashboard-section" data-block="where" aria-labelledby="whereHeading">
+  <h2 class="section-title" id="whereHeading">Where your money is</h2>
+  <div class="mm-panel md-where" id="moodWhere"></div>
+</section>
+
+<details class="md-fold" id="moodFold" hidden>
+  <summary>Everything else</summary>
+  <div class="md-fold-body"></div>
+</details>
+
+<button type="button" class="link-btn md-arrange" id="moodArrange">Arrange this view</button>
+
+<div class="modal-overlay" id="moodSheet">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="moodSheetTitle">
+    <button class="modal-close" aria-label="Close" onclick="closeModal('moodSheet')">✕</button>
+    <div class="modal-title" id="moodSheetTitle"></div>
+    <p class="small muted">Shortfalls, late payments and your top alert always show.</p>
+    <ol class="md-order" id="moodOrder"></ol>
+    <button type="button" class="btn btn-secondary btn-full" id="moodReset">Back to the original order</button>
+  </div>
+</div>

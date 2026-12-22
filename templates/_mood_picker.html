@@ -1,0 +1,10 @@
+{# The five dashboard views (features/moods.py). picker_style: "bar" (one tap, on the
+   dashboard) or "list" (names with a line each, on Account). Needs static/features/moods.js. #}
+<div class="md-{{ picker_style }}" role="group" aria-label="Dashboard view" data-mood-picker>
+  {% for m in mood_state.moods %}
+  <button type="button" data-mood-pick="{{ m.key }}" aria-pressed="{{ 'true' if m.key == mood_state.mood else 'false' }}">
+    {%- if picker_style == "list" %}<b>{{ m.name }}</b><small>{{ m.line }}</small>{% else %}{{ m.name }}{% endif -%}
+  </button>
+  {% endfor %}
+</div>
+<script>const MOOD_STATE = {{ mood_state|tojson }};</script>
