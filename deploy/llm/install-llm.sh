@@ -86,7 +86,7 @@ fi
 WILL_BUILD=0
 if [ -z "$BIN_DIR" ] && ! [ -x "$BASE/bin/llama-server" -a "$(cat "$BASE/bin/source.sha256" 2>/dev/null)" = "$SRC_SHA" ]; then
   WILL_BUILD=1
-  [ $((RAM + SWAP)) -ge 2900 ] || die "building needs 1 GB of swap here. On DietPi: /boot/dietpi/func/dietpi-set_swapfile 1024
+  [ $((RAM + SWAP)) -ge 2900 ] || die "building needs more swap here. On DietPi: /boot/dietpi/func/dietpi-set_swapfile 2048
       Or build on a faster PC with --build-only, copy the two files over, and use --bin-dir"
 fi
 NEED_MB=$((MODEL_MB + 600 + WILL_BUILD * 2500))
