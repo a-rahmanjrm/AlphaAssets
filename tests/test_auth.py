@@ -642,7 +642,8 @@ def test_odd_bodies(person):
 
 def test_files_are_private(wfa):
     for path in (wfa.AUTH_DB_PATH, wfa.DB_PATH, *Path(wfa.WORKSPACES_DIR).glob("*.db")):
-        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600, path
+        if os.path.exists(path):   # Main is only created once someone opens it
+            assert stat.S_IMODE(os.stat(path).st_mode) == 0o600, path
 
 
 # ── whole-program checks, in their own process and folder ──
