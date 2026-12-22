@@ -119,6 +119,7 @@ def migrate(conn) -> None:
             parent_kind TEXT NOT NULL,
             parent_ref  TEXT NOT NULL,
             row_json    TEXT NOT NULL DEFAULT '',
+            gave_json   TEXT NOT NULL DEFAULT '',   -- the parent's category before and after it
             PRIMARY KEY (child_kind, child_ref)
         );
         CREATE INDEX IF NOT EXISTS idx_spending_links_parent ON spending_links(parent_kind, parent_ref);
@@ -138,6 +139,8 @@ def migrate(conn) -> None:
             created_at   TEXT NOT NULL DEFAULT (DATETIME('now', 'localtime'))
         );
     """)
+    if "gave_json" not in {r[1] for r in conn.execute("PRAGMA table_info(spending_links)")}:
+        conn.execute("ALTER TABLE spending_links ADD COLUMN gave_json TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -491,21 +494,54 @@ def _best_match(c, row: dict, as_parent: bool) -> dict | None:
 
 def _attach(c, child: dict, parent: dict) -> None:
     """*child* is a second record of *parent*: take it out of the ledger, keeping its row."""
-    c.execute("INSERT OR REPLACE INTO spending_links VALUES (?, ?, ?, ?, ?)",
+    c.execute("INSERT OR REPLACE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref, row_json)"
+              " VALUES (?, ?, ?, ?, ?)",
               (child["ref_kind"], child["ref_id"], parent["ref_kind"], parent["ref_id"],
                json.dumps({f: child[f] for f in ROW_FIELDS}, ensure_ascii=False)))
     c.execute("UPDATE spending_links SET parent_kind = ?, parent_ref = ? WHERE parent_kind = ? AND parent_ref = ?",
               (parent["ref_kind"], parent["ref_id"], child["ref_kind"], child["ref_id"]))
     c.execute("DELETE FROM spending WHERE id = ?", (child["id"],))
-    _inherit(c, parent, child["category"], child["is_subscription"], child["category_locked"])
+    _inherit(c, parent, child["category"], child["is_subscription"], child["category_locked"],
+             (child["ref_kind"], child["ref_id"]))
 
 
-def _inherit(c, parent: dict, category: str, is_subscription, locked=0) -> None:
-    """The budget item or the user's own entry knows the category better than a guess."""
+_KNOWN = ("category", "need", "category_locked", "is_subscription")
+
+
+def _inherit(c, parent: dict, category: str, is_subscription, locked=0, child: tuple | None = None) -> None:
+    """The budget item or the user's own entry knows the category better than a guess.
+    *child*: its link, which keeps what the charge had before, for when the link goes."""
     fields = {"is_subscription": int(bool(parent["is_subscription"] or is_subscription))}
     if category != UNCATEGORISED and _need(c, category) != "save" and not parent["category_locked"]:
         fields.update(category=category, need=_need(c, category), category_locked=int(bool(locked)))
     _update(c, parent["id"], **fields)
+    if child:
+        was = [parent[k] for k in _KNOWN]
+        gave = [{**parent, **fields}[k] for k in _KNOWN]
+        c.execute("UPDATE spending_links SET gave_json = ? WHERE child_kind = ? AND child_ref = ?",
+                  (json.dumps([was, gave], ensure_ascii=False), *child))
+
+
+def _take_back(c, link: dict) -> None:
+    """The record that gave a charge its category is gone (its link already is): the charge
+    gets back what it had, unless the user chose something else since."""
+    row = _get(c, link["parent_kind"], link["parent_ref"])
+    if row is None:
+        return
+    if not link["gave_json"]:
+        _reguess(c, link["parent_kind"], link["parent_ref"])
+        return
+    was, gave = json.loads(link["gave_json"])
+    if was == gave:
+        return
+    for other in _children(c, link["parent_kind"], link["parent_ref"]):   # one that came after it
+        if other["gave_json"] and json.loads(other["gave_json"])[0] == gave:
+            c.execute("UPDATE spending_links SET gave_json = ? WHERE child_kind = ? AND child_ref = ?",
+                      (json.dumps([was, json.loads(other["gave_json"])[1]], ensure_ascii=False),
+                       other["child_kind"], other["child_ref"]))
+            return
+    if [row[k] for k in _KNOWN] == gave:
+        _update(c, row["id"], **dict(zip(_KNOWN, was)))
 
 
 def _detach_all(c, kind, ref) -> None:
@@ -599,7 +635,8 @@ def _upsert(c, *, day, amount, direction="out", category="", merchant="", note="
                       "category_locked": int(bool(category_locked)),
                       "bank_moved": int(bool(bank_moved)), "created_at": _now()})
     if not link:
-        c.execute("INSERT OR IGNORE INTO spending_links VALUES (?, ?, '', '', '')", (ref_kind, ref_id))
+        c.execute("INSERT OR IGNORE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref)"
+                  " VALUES (?, ?, '', '')", (ref_kind, ref_id))
         return row["id"]
     counted = _settle(c, row)
     return counted["id"] if counted else 0
@@ -612,7 +649,7 @@ def _remove(c, ref_kind, ref_id) -> None:
     link = _link_of(c, ref_kind, ref_id)
     c.execute("DELETE FROM spending_links WHERE child_kind = ? AND child_ref = ?", (ref_kind, ref_id))
     if link and link["parent_kind"]:
-        _reguess(c, link["parent_kind"], link["parent_ref"])
+        _take_back(c, link)
     _detach_all(c, ref_kind, ref_id)
 
 
@@ -945,10 +982,12 @@ def sync_budget(c, item_id: int, edited: bool = False) -> None:
 
 def _claim_item(c, item, cycle: str, charge: dict) -> None:
     """*charge* paid the whole of *item*: its real figure counts, the tick doesn't."""
-    c.execute("INSERT OR REPLACE INTO spending_links VALUES ('budget_item', ?, ?, ?, '')",
+    c.execute("INSERT OR REPLACE INTO spending_links (child_kind, child_ref, parent_kind, parent_ref)"
+              " VALUES ('budget_item', ?, ?, ?)",
               (f"{item['id']}:{cycle}", charge["ref_kind"], charge["ref_id"]))
     _sync_budget(c, item["id"])
-    _inherit(c, _get(c, charge["ref_kind"], charge["ref_id"]), item["category"], _is_subscription(item))
+    _inherit(c, _get(c, charge["ref_kind"], charge["ref_id"]), item["category"], _is_subscription(item),
+             child=("budget_item", f"{item['id']}:{cycle}"))
 
 
 def _close(a: float, b: float) -> bool:
@@ -1016,9 +1055,9 @@ def _unlink(c, child_kind: str, child_ref: str) -> None:
     link = _link_of(c, child_kind, child_ref)
     if not link or not link["parent_kind"]:
         return
-    c.execute("UPDATE spending_links SET parent_kind = '', parent_ref = '', row_json = ''"
+    c.execute("UPDATE spending_links SET parent_kind = '', parent_ref = '', row_json = '', gave_json = ''"
               " WHERE child_kind = ? AND child_ref = ?", (child_kind, child_ref))
-    _reguess(c, link["parent_kind"], link["parent_ref"])
+    _take_back(c, link)
     if link["row_json"]:
         _insert(c, json.loads(link["row_json"]))
     elif child_kind == "budget_item":

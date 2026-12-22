@@ -8,12 +8,22 @@ import datetime as dt
 import json
 import os
 import random
+import shutil
+import socket
+import sqlite3
+import subprocess
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
-from conftest import Api, strict_json
+from conftest import ADMIN, Api, _source, strict_json
+from fake_llama import FakeLlama, form
 
 STEPS = int(os.environ.get("MONEY_STEPS", 45))
 SEEDS = range(int(os.environ.get("MONEY_FROM", 0)), int(os.environ.get("MONEY_FROM", 0)) + int(os.environ.get("MONEY_SEEDS", 3)))
@@ -418,12 +428,14 @@ class World:
             "mode": "paycheck", "paycheck_amount": 15000, "balance_after": max(have, 0) + 15000, "confirm_same_day": True,
             "precheck": {"confirmed": [r["key"] for r in rows if r["status"] in ("stale", "confirm")]}})
         a.post("/api/budget/reset")
-        before = fingerprint(a)
+        before, waiting = fingerprint(a), a.db.get_discretionary_balance()["card_installments_held"]
         assert a.post("/api/paycheck/apply", {"run_id": run["run_id"], "amount": 15000})["disc_after"] == a.disc
         if self.r.random() < 0.5:
             self.check()
             a.post(f"/api/paycheck/{run['run_id']}/undo")
-            same(before, fingerprint(a))
+            # Without its paycheck, a card bill can wait for pay day again: that part comes back.
+            held = a.db.get_discretionary_balance()["card_installments_held"] - waiting
+            same(before, {**(now := fingerprint(a)), "disc": round(now["disc"] - held, 2)})
 
     # ── the checks ──
 
@@ -531,3 +543,225 @@ def test_anything_in_any_order(admin, whole_clock, seed):
         except AssertionError as error:
             recent = "\n".join(str(x) for x in world.done[-14:])
             pytest.fail(f"seed {seed}, step {step}, {world.clock.now}\n{error}\n{recent}")
+
+
+# ── many things at once, on the real threaded server ─────────────────────────
+
+class Browser:
+    """A signed-in browser talking to the server over HTTP."""
+
+    def __init__(self, base, cookie=""):
+        self.base, self.cookie = base, cookie
+
+    def send(self, method, path, body=None, headers=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(self.base + path, data, {
+            "Content-Type": "application/json", "Cookie": self.cookie, **(headers or {})}, method=method)
+        with urllib.request.urlopen(request, timeout=25) as r:     # a deadlock shows as a timeout
+            return json.loads(r.read() or b"{}")
+
+    def sign_in(self):
+        class Stay(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args):
+                return None
+        try:
+            urllib.request.build_opener(Stay).open(self.base + "/login", f"username={ADMIN[0]}&password={ADMIN[1]}".encode(), timeout=25).read()
+        except urllib.error.HTTPError as r:
+            assert r.code == 302, r.read()[:300]
+            self.cookie = "; ".join(c.split(";")[0] for c in r.headers.get_all("Set-Cookie"))
+        assert self.cookie
+        return self
+
+
+@pytest.fixture
+def server(tmp_path):
+    llama = FakeLlama()
+    root = tmp_path / "AlphaAssets"
+    shutil.copytree(_source(), root / "WFA", ignore=shutil.ignore_patterns(".git", "android", "tests", "__pycache__", "*.db"))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    log = open(tmp_path / "server.log", "w+")
+    process = subprocess.Popen([sys.executable, "app.py"], cwd=root / "WFA", stdout=log, stderr=log, env={
+        **os.environ, "WFA_SECRET_KEY": "test", "WFA_ADMIN_USER": ADMIN[0], "WFA_ADMIN_PASSWORD": ADMIN[1],
+        "WFA_HOST": "127.0.0.1", "WFA_PORT": str(port), "WFA_LLM_URL": llama.url, "WFA_SMS_WORKER": "1",
+        "WFA_STRICT_ALERTS": "1", "WFA_STRICT_LEDGER": "1"})
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(150):
+        try:
+            urllib.request.urlopen(base + "/login", timeout=2).read()
+            break
+        except OSError:
+            assert process.poll() is None, (tmp_path / "server.log").read_text()[-2000:]
+            time.sleep(0.1)
+    yield SimpleNamespace(browser=Browser(base).sign_in(), llama=llama, log=tmp_path / "server.log", root=root)
+    process.terminate()
+    process.wait(10)
+    log.close()
+    llama.close()
+
+
+def test_everything_at_once_loses_nothing(server):
+    """Pages, changes, bank SMS and the reader's thread on one database at the same moment."""
+    rounds = int(os.environ.get("MONEY_ROUNDS", 12))
+    b, today = server.browser, dt.date.today()
+    slash, dash = today.strftime("%d/%m/%y"), today.strftime("%d-%m-%Y")
+    bank = b.send("GET", "/api/accounts")["banks"][0]["id"]
+    b.send("PUT", f"/api/accounts/{bank}", {"name": "Main", "sms_digits": "4444", "bank_code": "qnb"})
+    b.send("POST", "/api/dashboard/payroll", {"amount": 100000})
+    card = b.send("GET", "/api/accounts")["cards"][0]["id"]
+    b.send("PUT", f"/api/accounts/{card}", {"name": "Card", "credit_limit": 50000, "cutoff_day": 20, "sms_digits": "1111"})
+    b.send("POST", "/api/cc/transaction", {"amount": 10, "type": "Debit", "description": "first"})
+    b.send("POST", "/api/savings", {"amount": 5000})
+    loan = b.send("POST", "/api/loans", {"kind": "qard", "name": "Qard", "principal": 50000, "months": 50})["id"]
+    b.send("POST", "/api/alerts/limits", {"kind": "free_below", "amount": 99000})
+    token = {"Authorization": "Bearer " + b.send("POST", "/api/bank-sms/token")["token"]}
+
+    def qnb(n):
+        return f"Purchase of EGP 3.00 at SHOP {n} with your QNB debit card **4444 on {slash} 00:0{n % 10}. Thanks"
+
+    def read(sms):
+        return form("debit_purchase", amount="3.00", currency="EGP", merchant=sms.split(" at ")[1].split(" with")[0],
+                    digits="4444", date=slash, time=sms.split(slash + " ")[1][:5], category="groceries")
+    server.llama.answer = read
+    server.llama.delay = 0.02
+    # The first message of a new wording waits for one tap; after it they record themselves.
+    b.send("POST", "/api/bank-sms/ingest", {"text": qnb(0), "sender": "QNB"}, token)
+    for _ in range(100):
+        waiting = [m for m in b.send("GET", "/api/bank-sms")["pending"] if m["kind"] == "debit_card"]
+        if waiting:
+            break
+        time.sleep(0.1)
+    b.send("POST", f"/api/bank-sms/{waiting[0]['id']}/apply")
+    start = b.send("GET", "/api/dashboard")
+    failures = []
+
+    def many(job):
+        def run():
+            for n in range(rounds):
+                try:
+                    job(n)
+                except Exception as error:
+                    failures.append(f"{job.__name__} {n}: {error!r} {getattr(error, 'read', bytes)()[:300]}")
+        return threading.Thread(target=run)
+
+    def card_charge(n):
+        b.send("POST", "/api/cc/transaction", {"amount": 7, "type": "Debit", "description": "web"})
+
+    def loan_payment(n):
+        b.send("POST", f"/api/loans/{loan}/pay", {"kind": "extra", "amount": 11, "account_id": bank, "lower_bank": True})
+
+    def cash_machine(n):
+        b.send("POST", "/api/spending", {"amount": 13, "source": "bank", "account_id": bank, "take_off": True, "anyway": True})
+
+    def undone(n):
+        i = b.send("POST", "/api/spending", {"amount": 5, "source": "bank", "account_id": bank, "take_off": True, "anyway": True})["id"]
+        b.send("DELETE", f"/api/spending/{i}", {"put_back": True})
+
+    def sms_out(n):
+        b.send("POST", "/api/bank-sms/ingest", {"text": f"يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 17.00 جم من حسابك المنتهي "
+                                                        f"بـ ********4444 برقم مرجعي ab{n:06x} بتاريخ {dash} 00:01"}, token)
+
+    def sms_card(n):
+        b.send("POST", "/api/bank-sms/ingest", {"text": f"Your credit card ending with#1111 was charged for EGP 19.00 at "
+                                                        f"SHOP {n} on {slash} at 00:01."}, token)
+
+    def sms_model(n):
+        b.send("POST", "/api/bank-sms/ingest", {"text": qnb(n + 1), "sender": "QNB"}, token)
+
+    def edit_account(n):
+        b.send("PUT", f"/api/accounts/{card}", {"name": "Card", "credit_limit": 50000, "cutoff_day": 20})
+
+    def look(n):
+        d = b.send("GET", "/api/dashboard")
+        parts = d["disc_breakdown"]
+        assert d["disc"] == parts["disc"] == d["moods"]["where"]["free"], "a page mixed two moments"
+        assert abs(parts["have"]["total"] - parts["to_pay"]["total"] - d["disc"]) < 0.02
+        for path in ("/api/alerts", "/api/bank-sms", "/api/bank-fees", "/api/loans", "/api/reports", "/api/spending"):
+            b.send("GET", path)
+    jobs = [card_charge, loan_payment, cash_machine, undone, sms_out, sms_card, sms_model, edit_account, look, look]
+    threads = [many(job) for job in jobs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(120)
+    assert not any(t.is_alive() for t in threads) and not failures, failures[:5]
+    for _ in range(100):
+        if not b.send("GET", "/api/bank-sms")["reader"]["queued"]:
+            break
+        time.sleep(0.1)
+    end = b.send("GET", "/api/dashboard")
+    sms = b.send("GET", "/api/bank-sms")
+    assert not sms["pending"], sms["pending"][:1]
+    assert start["banks"][0]["balance"] - end["banks"][0]["balance"] == pytest.approx(rounds * (11 + 13 + 17 + 3))
+    assert start["cards"][0]["available"] - end["cards"][0]["available"] == pytest.approx(rounds * (7 + 19))
+    # The log is one unbroken line, though everything was logged from ten threads.
+    conn = sqlite3.connect(server.root / "finance.db")
+    log = conn.execute("SELECT balance_before, balance_after FROM disc_log ORDER BY id").fetchall()
+    conn.close()
+    assert all(a[1] == pytest.approx(b[0], abs=0.011) for a, b in zip(log, log[1:]))
+    assert "Traceback" not in server.log.read_text(), server.log.read_text()[-3000:]
+
+
+# ── all or nothing, one at a time ────────────────────────────────────────────
+
+@pytest.fixture
+def bank_actions(admin, whole_clock):
+    """One action of each area that takes money from the bank: {name: (path, body, amount)}."""
+    a = admin
+    a.bank(10000)
+    bank = a.get("/api/accounts")["banks"][0]["id"]
+    a.put(f"/api/accounts/{bank}", {"name": "Main", "sms_digits": "4444", "bank_code": "other",
+                                    "terms": {"account_fee": {"value": 30, "unit": "EGP/month"}}})
+    loan = a.post("/api/loans", {"kind": "qard", "name": "Qard", "principal": 5000, "months": 10})["id"]
+    goal = a.post("/api/goals", {"name": "Shoes", "target": 400})["id"]
+    fee = a.get("/api/bank-fees")["expected"][0]
+    a.token = a.post("/api/bank-sms/token")["token"]
+    a.bank_actions = {
+        "loan": (f"/api/loans/{loan}/pay", {"kind": "extra", "amount": 100, "account_id": bank, "lower_bank": True}, 100),
+        "settle": (f"/api/loans/{loan}/settle", {"figure": 5000, "account_id": bank, "lower_bank": True}, 5000),
+        "goal": (f"/api/goals/{goal}/buy", {"amount": 100, "paid_from": "bank", "account_id": bank, "take_off": True}, 100),
+        "spending": ("/api/spending", {"amount": 100, "source": "bank", "account_id": bank, "take_off": True}, 100),
+        "fee": ("/api/bank-fees/charge", {k: fee[k] for k in ("account_id", "fee_key", "period")}, 30),
+    }
+    return a
+
+
+ACTIONS = ["loan", "settle", "goal", "spending", "fee"]
+
+
+@pytest.mark.parametrize("name", ACTIONS)
+def test_a_failure_half_way_changes_nothing(bank_actions, monkeypatch, name):
+    a = bank_actions
+    path, body, amount = a.bank_actions[name]
+    before = fingerprint(a)
+    kind = type(a.db)
+    with monkeypatch.context() as m:
+        m.setattr(kind, "log_event", lambda *args, **kwargs: 1 / 0)     # the last step of each
+        assert a.raw("POST", path, body).status_code == 500
+    assert fingerprint(a) == before
+    a.post(path, body)
+    assert a.bank_balance() == 10000 - amount
+
+
+@pytest.mark.parametrize("name", ACTIONS)
+def test_a_bank_sms_in_the_middle_isnt_lost(bank_actions, monkeypatch, name):
+    """An SMS lands between reading the balance and writing it back."""
+    a = bank_actions
+    path, body, amount = a.bank_actions[name]
+    text = ("يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 7.00 جم من حسابك المنتهي بـ ********4444 "
+            "برقم مرجعي 0a1b2c3d بتاريخ 10-12-2026 11:55")
+    sms = threading.Thread(target=lambda: a.app.app.test_client().post(
+        "/api/bank-sms/ingest", json={"text": text}, headers={"Authorization": f"Bearer {a.token}"}))
+    kind, me = type(a.db), threading.get_ident()
+    write = kind.set_account_balance
+
+    def slow_write(self, *args):
+        if threading.get_ident() == me and not sms.ident:
+            sms.start()
+            sms.join(0.4)
+        write(self, *args)
+    monkeypatch.setattr(kind, "set_account_balance", slow_write)
+    a.post(path, body)
+    sms.join(20)
+    assert not sms.is_alive() and a.bank_balance() == 10000 - amount - 7
