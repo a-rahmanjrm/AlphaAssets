@@ -18,6 +18,7 @@ import sys
 import csv
 import io
 import threading
+import time
 import uuid
 from types import SimpleNamespace
 from datetime import date, datetime, timedelta
@@ -38,12 +39,14 @@ from auth_store import AuthStore, WorkspaceLimitReached  # noqa: E402
 import categories  # noqa: E402
 import bank_sms  # noqa: E402
 import features  # noqa: E402
+import llm_reader  # noqa: E402
 from features import spending as ledger  # noqa: E402
 from features import loans as feature_loans  # noqa: E402
 from features import banks as bank_terms  # noqa: E402
 from features import accounts_auth  # noqa: E402
 from features import moods as feature_moods  # noqa: E402
 import themes  # noqa: E402
+from features import sms_reader  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -1540,11 +1543,18 @@ def api_accounts_remove(account_id):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  JSON API – BANK SMS (CIB alerts from the iPhone Shortcut, or pasted)
+#  JSON API – BANK SMS (alerts from the Android app, the iPhone Shortcut, or pasted)
 #
-#  bank_sms.parse() reads each SMS into one event. Its account comes from the
-#  last digits the bank uses (accounts.sms_digits), or from CIB's own figures
-#  when only one account fits (the number is then remembered).
+#  Each SMS becomes one event. bank_sms.parse() reads the wordings it knows
+#  exactly (CIB); a shape the user confirmed before (features/sms_reader.py)
+#  reads the same wording again; llm_reader.py, a tiny language model on this
+#  server, reads everything else in the background. The model reads every
+#  message: on ones already recorded it only adds tags, and a figure that
+#  differs is flagged, never applied. The first message of a new shape waits
+#  for one tap. One-time codes are thrown away before anything is stored.
+#  An event's account comes from the last digits the bank uses
+#  (accounts.sms_digits), or from the bank's own figures when only one account
+#  fits (the number is then remembered).
 #  Messages apply on their own, and each records only what it states: a card
 #  payment the card side, the account debit that paid it the bank side (the
 #  two pair up). Money in from someone in Debts who owes the user pays their
@@ -1558,7 +1568,27 @@ def api_accounts_remove(account_id):
 #  anything the user undid.
 # ═══════════════════════════════════════════════════════════════════════════════
 
-_sms_lock = threading.RLock()
+class _WorkspaceLock:
+    """One lock per database: a long paste in one never holds up another."""
+
+    def __init__(self):
+        self._guard = threading.Lock()
+        self._locks: dict[int, threading.RLock] = {}
+        self._held = threading.local()
+
+    def __enter__(self):
+        with self._guard:
+            lock = self._locks.setdefault(g.workspace["id"], threading.RLock())
+        lock.acquire()
+        self._held.stack = getattr(self._held, "stack", []) + [lock]
+        return self
+
+    def __exit__(self, *exc):
+        self._held.stack.pop().release()
+        return False
+
+
+_sms_lock = _WorkspaceLock()
 
 SMS_CARD_KINDS = ("card_charge", "card_refund", "card_payment")
 SMS_BANK_KINDS = ("debit_card", "debit_card_refund", "instapay_out", "instapay_in",
@@ -1624,16 +1654,29 @@ def _sms_waiting_reason(msg: dict) -> str:
     """Why a message can't apply on its own ('' = it can)."""
     kind, p = msg["kind"], msg["parsed"]
     if kind == "unknown":
-        return "The app can't read this message. Enter it by hand if it matters, then ignore it."
+        if msg.get("reader_state") == sms_reader.QUEUED:
+            return "Waiting to be read. You can also record it yourself."
+        if (msg.get("reader") or {}).get("suggest") == "ignore":
+            return "No money seems to have moved here. Ignore it if that's right, or record it yourself."
+        return "The app can't read this message. Record it yourself, and the next one like it is read for you."
     if kind in ("ad", "notice"):
         return "Nothing to apply in this message."
     account = _sms_account(msg)
     if account is None or account["is_archived"]:
         noun = "card" if _sms_account_kind(kind) == "card" else "account or debit card"
+        if _sms_asks_whose(p):
+            return f"A supplementary card ending in {p['digits']}. Pick the {noun} it belongs to and who uses it."
         return f"Which {noun} ends in {p.get('digits') or '?'}? Pick it once and the app remembers."
+    if p.get("reader") in ("llm", "user") and not sms_reader.shape_known(db, p.get("bank", ""), p.get("shape"), kind):
+        if p.get("unsure"):
+            return "This one has more than one amount, or talks about a later payment. Check it before you record it."
+        return (f"The first message like this{' from ' + p['bank'] if p.get('bank') else ''}. "
+                "Check it once; the next ones record themselves.")
     if p.get("currency", "EGP") != "EGP":
         return f"Charged in {p['currency']}. Enter the EGP amount from the card's statement."
     if kind == "account_credit":
+        if "salary" in p.get("tags", []):
+            return "This looks like your salary. Use Add paycheck on the dashboard, then ignore this."
         return ("Money in. If it's your paycheck, use Add paycheck on the dashboard instead, "
                 "then ignore this. Otherwise apply it.")
     if p.get("undated"):
@@ -1642,6 +1685,13 @@ def _sms_waiting_reason(msg: dict) -> str:
     if msg.get("note") == SMS_UNDONE:
         return "You undid this. Apply it again when it's right, or ignore it."
     return ""
+
+
+def _sms_asks_whose(parsed: dict) -> bool:
+    """A supplementary card nobody is set for: the user says whose it is."""
+    digits = parsed.get("digits") or ""
+    return bool("supplementary" in parsed.get("tags", []) and digits and not db.get_card_holder(digits)
+                and not any(digits in (a.get("sms_digits") or "").split(",") for a in db.get_all_accounts()))
 
 
 # ── who and which account ───────────────────────────────────────────────────
@@ -1714,7 +1764,7 @@ def _sms_money_in_plan(msg: dict) -> dict:
 
 
 def _sms_guess_account(parsed: dict, kind: str) -> tuple[dict | None, str]:
-    """For a number no account lists: the one account CIB's own figures fit.
+    """For a number no account lists: the one account the bank's own figures fit.
     Returns (account, why) or (None, '')."""
     digits = parsed.get("digits") or ""
     acc_kind = _sms_account_kind(kind)
@@ -1729,14 +1779,14 @@ def _sms_guess_account(parsed: dict, kind: str) -> tuple[dict | None, str]:
         figure = parsed["card_available"]
         fits = [c for c in candidates if c["credit_limit"] > 0 and figure <= c["credit_limit"] + 0.01]
         if len(fits) == 1:
-            return fits[0], f"CIB's available limit only fits {fits[0]['name']}"
+            return fits[0], f"the bank's available limit only fits {fits[0]['name']}"
         close = []
         for card in fits:
             have = db.get_card_state(card)["available"]
             if abs((have - amount if out else have + amount) - figure) <= max(50.0, 0.02 * card["credit_limit"]):
                 close.append(card)
         if len(close) == 1:
-            return close[0], f"CIB's available limit matches {close[0]['name']}"
+            return close[0], f"the bank's available limit matches {close[0]['name']}"
     if acc_kind == "bank" and parsed.get("bank_balance") is not None:
         figure = parsed["bank_balance"]
         close = [a for a in candidates
@@ -1762,6 +1812,21 @@ def _sms_bank_covered(account: dict, event_at: str, exclude_id: int) -> bool:
     so this money is already in the balance."""
     latest = db.latest_bank_figure_at(account["id"], exclude_id)
     return bool(latest) and latest >= event_at
+
+
+def _sms_shift_later_figure(account: dict, msg: dict, amount: float) -> bool:
+    """The first bank figure after *msg* keeps the balance undoing it goes back
+    to. When *msg* is recorded or undone under that figure, the balance stays
+    but that stored balance moves by *amount*, so undoing works in any order."""
+    later = min((m for m in db.list_bank_messages("applied", limit=1000)
+                 if m["account_id"] == account["id"] and m["balance_set"] and m["id"] != msg["id"]
+                 and m["event_at"] >= msg["event_at"]),
+                key=lambda m: (m["event_at"], m["id"]), default=None)
+    if later is None or later["result"].get("before") is None:
+        return False
+    db.update_bank_message(later["id"], result={
+        **later["result"], "before": round(later["result"]["before"] + amount, 2)})
+    return True
 
 
 def _sms_later_moves(account: dict, event_at: str, exclude_id: int) -> float:
@@ -1811,21 +1876,7 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict
     if reset and bank_sms.event_date(event_at) < reset:
         return {}
 
-    def norm(s: str) -> str:
-        return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
-    key = norm(merchant)
-    words = [w for w in re.split(r"[^A-Za-z0-9]+", merchant or "") if w]
-    first = norm(words[0]) if words else ""
-    best = None
-    for item in db.get_all_budget_items():
-        if not (item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS):
-            continue
-        name = norm(item["description"])
-        if len(name) < 3:
-            continue
-        if name in key or (len(first) >= 4 and first in name):
-            if best is None or len(name) > len(norm(best["description"])):
-                best = item
+    best = _sms_find_subscription(merchant)
     if best is None:
         return {}
     res = {"sub_item_id": best["id"], "sub_name": best["description"] or "Subscription"}
@@ -1841,6 +1892,26 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict
         res["sub_update"] = {"amount_old": float(best["amount"]), "amount_new": amount,
                              "day_old": best["billing_day"], "day_new": day}
     return res
+
+
+def _sms_find_subscription(merchant: str):
+    """The Subscriptions budget item a shop's name belongs to, or None."""
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+    key = norm(merchant)
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", merchant or "") if w]
+    first = norm(words[0]) if words else ""
+    best = None
+    for item in db.get_all_budget_items():
+        if not (item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS):
+            continue
+        name = norm(item["description"])
+        if len(name) < 3:
+            continue
+        if name in key or (len(first) >= 4 and first in name):
+            if best is None or len(name) > len(norm(best["description"])):
+                best = item
+    return best
 
 
 def _sms_typed_debt(uid: str, txn_type: str, amount: float, when: str) -> int | None:
@@ -1895,8 +1966,8 @@ def _sms_apply_holder(msg: dict, account: dict, amount: float, when: str, log: b
 
 
 def _sms_absorb(msg: dict, card: dict, delta: float) -> dict:
-    """An SMS can come after CIB's figure already counted it (a card payment's SMS
-    a minute after the next charge's). If CIB's figure was matched for exactly
+    """An SMS can come after the bank's figure already counted it (a card payment's SMS
+    a minute after the next charge's). If that figure was matched for exactly
     this amount in the 2 days around it, that match is undone and this SMS
     records the money instead, so nothing counts twice.
     *delta*: what this SMS does to the available limit. Returns {"explains": id} or {}."""
@@ -1913,7 +1984,7 @@ def _sms_absorb(msg: dict, card: dict, delta: float) -> dict:
             old_disc = _sms_disc()
             _reverse_card_txn(card, match)
             db.log_disc_event("CC Transaction", old_disc, _sms_disc(),
-                              f"{card['name']}: CIB's figure of {bank_sms.event_date(other['event_at'])} "
+                              f"{card['name']}: the bank's figure of {bank_sms.event_date(other['event_at'])} "
                               f"already had EGP {abs(delta):,.2f}; its SMS came later and records it (SMS)")
         db.update_bank_message(other["id"], result={**other["result"],
                                                     "check": {**c, "txn_id": None, "explained_by": msg["id"]}})
@@ -1922,7 +1993,7 @@ def _sms_absorb(msg: dict, card: dict, delta: float) -> dict:
 
 
 def _sms_unabsorb(card: dict, other_id: int) -> None:
-    """Undoing an SMS that explained a CIB match puts that match back."""
+    """Undoing an SMS that explained a matched bank figure puts that match back."""
     other = db.get_bank_message(other_id)
     c = (other or {}).get("result", {}).get("check") or {}
     if not other or other["status"] != "applied" or not c.get("explained_by"):
@@ -1931,16 +2002,16 @@ def _sms_unabsorb(card: dict, other_id: int) -> None:
     old_disc = _sms_disc()
     db.set_account_balance(card, db.get_card_state(card)["available"] + gap)
     txn_id = db.add_transaction(amount=abs(gap), txn_type="Credit" if gap > 0 else "Debit",
-                                description="Matched CIB's available limit (SMS)",
+                                description="Matched the bank's available limit (SMS)",
                                 txn_date=bank_sms.event_date(other["event_at"]), card_id=card["id"])
     db.log_disc_event("CC Balance Update", old_disc, _sms_disc(),
-                      f"{card['name']}: back to CIB's figure of {bank_sms.event_date(other['event_at'])} (SMS undone)")
+                      f"{card['name']}: back to the bank's figure of {bank_sms.event_date(other['event_at'])} (SMS undone)")
     db.update_bank_message(other_id, result={**other["result"],
                                              "check": {**c, "txn_id": txn_id, "explained_by": None}})
 
 
 def _sms_card_check(msg: dict, card: dict) -> dict | None:
-    """Compare CIB's available limit in an applied card SMS with the app's figure,
+    """Compare the bank's available limit in an applied card SMS with the app's figure,
     live. Only fair on the card's newest SMS, and only while every card change
     made since came from an SMS the bank's figure already includes (a statement
     paid by hand afterwards would show as a false difference).
@@ -2076,6 +2147,9 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                       included=preview["included"], figure=preview["figure"])
         if preview["included"]:
             result["verified"] = account.get("last_verified") or ""
+            if (not _sms_older_than_check(msg, account) and _sms_bank_covered(account, msg["event_at"], msg["id"])
+                    and _sms_shift_later_figure(account, msg, _sms_signed_amount(msg))):
+                result["shifted"] = _sms_signed_amount(msg)
         if preview["after"] != preview["before"]:
             db.set_account_balance(account, preview["after"])
         if preview["figure"]:
@@ -2127,14 +2201,14 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
             and not result.get("included") and own_date):
         check = _sms_card_check(db.get_bank_message(msg["id"]), account)
         if check:
-            # CIB's available limit is a real figure too: the gap is something no
-            # SMS states (e.g. a foreign-transaction fee), so the card follows CIB.
+            # The bank's available limit is a real figure too: the gap is something no
+            # SMS states (e.g. a foreign-transaction fee), so the card follows the bank.
             txn_id = _set_card_available(account, check["bank_says"],
-                                         "Matched CIB's available limit (SMS)", when, verify=False)
+                                         "Matched the bank's available limit (SMS)", when, verify=False)
             result["check"] = {**check, "matched": True, "auto": True, "txn_id": txn_id}
             db.update_bank_message(msg["id"], result=result)
         if bank_sms.event_date(msg["event_at"]) == _sms_today():
-            db.mark_account_verified(account["id"], _sms_today())   # the app agrees with CIB today
+            db.mark_account_verified(account["id"], _sms_today())   # the app agrees with the bank today
     return result
 
 
@@ -2157,7 +2231,7 @@ def _undo_sms(msg: dict) -> None:
         if check.get("auto") and check.get("txn_id") and card:
             matched = row_to_dict(db.get_transaction(check["txn_id"]))
             if matched:
-                _undo_card_txn(card, matched, note="Undid matching CIB's available limit (SMS undone)")
+                _undo_card_txn(card, matched, note="Undid matching the bank's available limit (SMS undone)")
         if txn and card:
             _undo_card_txn(card, txn, note=f"Undid SMS: {msg['parsed'].get('merchant') or SMS_KIND_LABELS[msg['kind']]}")
         if r.get("explains") and card:
@@ -2179,9 +2253,13 @@ def _undo_sms(msg: dict) -> None:
     else:
         account = _sms_account(msg)
         old_disc = _sms_disc()
-        moved = round(r.get("after", 0) - r.get("before", 0), 2)
+        moved = round(r["shifted"] if "shifted" in r else r.get("after", 0) - r.get("before", 0), 2)
         if account and moved and not _sms_bank_covered(account, msg["event_at"], msg["id"]):
             db.set_account_balance(account, round(db.get_account_balance(account) - moved, 2))
+        elif account and moved:
+            # A later bank figure covers this one, so the balance stays, but undoing
+            # that figure must then go back past this message too.
+            _sms_shift_later_figure(account, msg, -moved)
         if r.get("debt_txn_id"):
             db.delete_debt_transaction(r["debt_txn_id"])
         if r.get("sub_checked") and r.get("sub_item_id"):
@@ -2277,22 +2355,80 @@ def _sms_is_repeat(parsed: dict) -> bool:
     """Whether the same text twice must be the same alert: it names its own time
     or reference (or moves no money). Two equal refunds, or two payments of the
     same amount on one day, have the same text and are both real."""
+    if parsed["kind"] == "unknown" and parsed.get("money"):
+        return bool(parsed.get("has_time"))      # another bank's alert, not read yet
     return bool(parsed.get("has_time") or parsed.get("ref") or parsed["kind"] in SMS_NOTHING)
 
 
+def _sms_read_now(text: str, bank: str) -> dict:
+    """Read an SMS without the model: a wording bank_sms knows, else a shape the
+    user confirmed, else unknown (the model reads it later)."""
+    parsed = bank_sms.parse(text)
+    if parsed["kind"] in SMS_NOTHING:
+        for shape in sms_reader.shapes(db, bank):
+            event = llm_reader.match_shape(shape, text)
+            if event:
+                return {**event, "reader": "learned", "bank": bank or shape["bank"], "shape": shape["hash"],
+                        "shape_account": shape["account_id"]}
+        # Another bank's alert can carry a link or lack the words the rules
+        # know: never file it as an offer when money moved.
+        if llm_reader.looks_like_money(text):
+            if bank not in ("", "CIB") or (not bank and set(bank_terms.account_senders(db)) - {"CIB"}):
+                parsed["kind"] = "unknown"
+            parsed["money"] = True
+            parsed["has_time"] = llm_reader.has_time(text)
+        parsed["bank"] = bank
+        return parsed
+    return {**parsed, "tags": llm_reader.word_tags(text), "reader": "rules", "bank": "CIB"}
+
+
+def _sms_find_account(parsed: dict, auto: bool) -> tuple[dict | None, dict | None]:
+    """The account an event belongs to, and how its number was linked if it just
+    was. May turn a debit card refund into a card refund (see below)."""
+    kind, digits = parsed["kind"], parsed.get("digits", "")
+    if kind not in SMS_CARD_KINDS + SMS_BANK_KINDS:
+        return None, None
+    if (kind == "debit_card_refund" and not db.find_account_by_sms_digits(digits, "bank")
+            and db.find_account_by_sms_digits(digits, "card")):
+        # The refund names no card type, and this number is a credit card's.
+        kind = parsed["kind"] = "card_refund"
+        parsed["card_available"], parsed["bank_balance"] = parsed.get("bank_balance"), None
+    account = db.find_account_by_sms_digits(digits, _sms_account_kind(kind))
+    if account is None and not digits and not parsed.get("short_digits") and parsed.get("shape_account"):
+        # This wording never names an account; the user picked one for it.
+        account = db.get_account(parsed["shape_account"])
+        if account and (account["is_archived"] or account["kind"] != _sms_account_kind(kind)):
+            account = None
+    if account is None and auto and not _sms_asks_whose(parsed):
+        account, why = _sms_guess_account(parsed, kind)
+        if account:
+            _sms_link_number(account, digits, why)
+            return account, {"digits": digits, "account": account["name"], "why": why}
+    return account, None
+
+
+def _sms_can_apply(msg: dict) -> bool:
+    return msg["status"] == "pending" and msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg)
+
+
 def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = None,
-                nth: int = 1, date_hint: str = "", at: datetime | None = None) -> dict:
+                nth: int = 1, date_hint: str = "", at: datetime | None = None, sender: str = "") -> dict:
     """Store one SMS, pair it, and apply it now if nothing needs the user.
     A paste passes how many copies of this text were stored before it
     (*copies_here*), which copy in the paste this is (*nth*), so only copies
     beyond those already here are added, and for an SMS with no date the date
     of its neighbour in the paste (*date_hint*). A phone that sends a message
     late (queued offline, or a catch-up) passes the time the SMS arrived (*at*).
-    Returns {"duplicate": bool, "message": the message, "applied": bool}."""
-    text = (text or "").strip()[:2000]
+    *sender*: the SMS sender's name, when known. A one-time code is thrown away:
+    nothing about it is stored, logged or sent to the reader.
+    Returns {"duplicate": bool, "message": the message, "applied": bool}, or
+    {"discarded": True} for a one-time code."""
+    if bank_sms.is_security_code(text):
+        return {"discarded": True}
+    text = bank_sms.cut(text)
     now = at or _sms_clock()
     digest = bank_sms.text_hash(text)
-    parsed = bank_sms.parse(text)
+    parsed = _sms_read_now(text, llm_reader.bank_name(sender, text))
     same = db.find_bank_messages_by_hash(digest)
     if source == "paste":
         here = len(same) if copies_here is None else copies_here
@@ -2302,37 +2438,25 @@ def _ingest_sms(text: str, source: str, auto: bool, copies_here: int | None = No
         return {"duplicate": True, "message": same[0], "applied": False}
     elif same and at is not None and (copy := _sms_same_arrival(same, now)):
         return {"duplicate": True, "message": copy, "applied": False}
-    kind = parsed["kind"]
-    account, linked = None, None
-    if source == "paste" and not parsed.get("event_at") and kind not in SMS_NOTHING:
+    if source == "paste" and not parsed.get("event_at") and parsed["kind"] not in ("ad", "notice"):
         if date_hint:
             parsed["date_from_paste"] = True     # placed next to the SMS pasted around it
         else:
             parsed["undated"] = True
-    if kind in SMS_CARD_KINDS + SMS_BANK_KINDS:
-        digits = parsed.get("digits", "")
-        if (kind == "debit_card_refund" and not db.find_account_by_sms_digits(digits, "bank")
-                and db.find_account_by_sms_digits(digits, "card")):
-            # The refund names no card type, and this number is a credit card's.
-            kind = parsed["kind"] = "card_refund"
-            parsed["card_available"], parsed["bank_balance"] = parsed.get("bank_balance"), None
-        account = db.find_account_by_sms_digits(digits, _sms_account_kind(kind))
-        if account is None and auto:
-            account, why = _sms_guess_account(parsed, kind)
-            if account:
-                _sms_link_number(account, digits, why)
-                linked = {"digits": digits, "account": account["name"], "why": why}
+    account, linked = _sms_find_account(parsed, auto)
+    kind = parsed["kind"]
     msg_id = db.add_bank_message(
         source=source, raw_text=text, text_hash=digest, kind=kind, parsed=parsed,
         event_at=_sms_event_at(parsed, source, now, date_hint if source == "paste" else ""),
         account_id=account["id"] if account else None,
         status="ignored" if kind in ("ad", "notice") else "pending", note="",
         received_at=now.strftime("%Y-%m-%d %H:%M:%S"))
+    sms_reader.enqueue(db, msg_id, sender, auto)
     msg = db.get_bank_message(msg_id)
     _sms_pair(msg)
     msg = db.get_bank_message(msg_id)
     applied = False
-    if auto and msg["status"] == "pending" and kind in SMS_AUTO_KINDS and not _sms_waiting_reason(msg):
+    if auto and _sms_can_apply(msg):
         _apply_sms(msg, {"auto": True, "linked": linked})
         applied = True
     db.log_event("BankSMS", "received", entity_name=SMS_KIND_LABELS[kind],
@@ -2346,13 +2470,219 @@ def _sms_apply_clear_waiting() -> int:
     linked), oldest first. Returns how many applied."""
     count = 0
     for msg in sorted(db.list_bank_messages("pending", limit=500), key=lambda m: (m["event_at"], m["id"])):
-        if msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg):
+        if _sms_can_apply(msg):
             try:
                 _apply_sms(db.get_bank_message(msg["id"]), {"auto": True})
                 count += 1
             except SmsError:
                 pass
     return count
+
+
+# ── the reader (a tiny model on this server) ─────────────────────────────────
+
+def _sms_use_event(msg: dict, event: dict, reader: str) -> dict:
+    """Give an unread message what a reading found, and find its account and
+    pair. *reader*: "llm", "user" (they filled it in) or "learned" (a shape).
+    Moves no money. Returns the updated message."""
+    old = msg["parsed"]
+    parsed = {**event, "reader": reader, "bank": old.get("bank") or event.get("bank", "")}
+    if reader != "learned":
+        shape = llm_reader.make_shape(event, msg["raw_text"], by_user=reader == "user")
+        parsed["shape"] = shape["hash"] if shape else None
+        parsed["shape_data"] = shape
+    received = datetime.strptime(msg["received_at"][:19], "%Y-%m-%d %H:%M:%S")
+    hint = ""
+    if msg["source"] == "paste" and not event.get("event_at"):
+        parsed["date_from_paste" if old.get("date_from_paste") else "undated"] = True
+        hint = msg["event_at"]
+    account, linked = _sms_find_account(parsed, bool(msg.get("reader_auto", 1)))
+    if linked:
+        parsed["linked"] = linked
+    sms_reader.save_reading(db, msg["id"], parsed["kind"], parsed,
+                            _sms_event_at(parsed, msg["source"], received, hint),
+                            account["id"] if account else None, status="pending")
+    _sms_pair(db.get_bank_message(msg["id"]))
+    return db.get_bank_message(msg["id"])
+
+
+def _sms_take_reading(msg_id: int, reading: dict | None) -> None:
+    """Use the model's checked reading (None = nothing that holds up).
+    A message whose figures are known only gains tags, and is flagged when the
+    model saw another amount or direction. An unread one becomes that event."""
+    msg = db.get_bank_message(msg_id)
+    if msg is None or msg.get("reader_state") != sms_reader.QUEUED:
+        return
+    kind, p = msg["kind"], msg["parsed"]
+    if reading is None:
+        sms_reader.set_state(db, msg_id, sms_reader.FAILED)
+        return
+    if kind not in SMS_NOTHING:
+        info = {}
+        differs = llm_reader.disagreement(p, reading)
+        if differs and p.get("reader") != "user" and not reading.get("unsure"):
+            info["differs"] = differs
+        if reading["kind"] not in SMS_NOTHING:
+            tags = list(dict.fromkeys(p.get("tags", []) + reading["tags"]))
+            sms_reader.save_tags(db, msg_id, {**p, "tags": tags, "category": p.get("category") or reading["category"]})
+        sms_reader.set_state(db, msg_id, sms_reader.DONE, info)
+        return
+    if reading["kind"] in ("ad", "notice"):
+        if kind == "unknown" and msg["status"] == "pending":
+            # Wording with money in it stays for the user, with a suggestion.
+            sms_reader.set_state(db, msg_id, sms_reader.DONE, {"suggest": "ignore"})
+        else:
+            sms_reader.set_state(db, msg_id, sms_reader.DONE)
+        return
+    sms_reader.set_state(db, msg_id, sms_reader.DONE)
+    if msg["status"] == "ignored" and kind == "unknown":
+        return                              # the user already dealt with it
+    msg = _sms_use_event(msg, reading, "llm")
+    if msg.get("reader_auto", 1) and _sms_can_apply(msg):
+        try:
+            _apply_sms(msg, {"auto": True, "linked": msg["parsed"].get("linked")})
+        except SmsError:
+            pass                            # it waits, and says why
+
+
+def _sms_learn(msg: dict) -> None:
+    """The user recorded a message the model (or they) read: the next one with
+    this wording is read without asking."""
+    p = msg["parsed"]
+    if p.get("reader") in ("llm", "user") and p.get("shape_data"):
+        remembers_account = not p.get("digits") and not p.get("short_digits")
+        sms_reader.save_shape(db, p.get("bank", ""), p["shape_data"], msg["account_id"] if remembers_account else None)
+
+
+def _sms_reread_waiting() -> None:
+    """Try the confirmed shapes on every waiting message nobody could read."""
+    for msg in db.list_bank_messages("pending", limit=500):
+        if msg["kind"] != "unknown":
+            continue
+        event = _sms_read_now(msg["raw_text"], msg["parsed"].get("bank", ""))
+        if event.get("reader") == "learned":
+            _sms_use_event(msg, event, "learned")
+
+
+class _SmsReader:
+    """One background thread that reads queued messages for every database, one
+    at a time (the server's CPU is small) and in turns between databases."""
+    RESCAN = 600                            # look for queues left by a restart
+    BACKOFF = (15, 30, 60, 120, 300)        # seconds between tries while it's offline
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._turns: list[int] = []         # workspace ids with something to read
+        self.online: bool | None = None     # None = not checked yet
+        self.reading: int | None = None     # the workspace being read
+        self.seconds: float | None = None   # how long a message takes, smoothed
+
+    def wake(self, workspace_id: int | None = None) -> None:
+        with self._lock:
+            if workspace_id is not None and workspace_id not in self._turns:
+                self._turns.append(workspace_id)
+            alive = self._thread is not None and self._thread.is_alive()
+            if not alive and os.environ.get("WFA_SMS_WORKER") != "0" and llm_reader.base_url():
+                self._thread = threading.Thread(target=self._run, name="sms-reader", daemon=True)
+                self._thread.start()
+        self._wake.set()
+
+    def _find_queues(self) -> None:
+        for ws in auth.list_all_workspaces():
+            if sms_reader.file_has_queue(ws["db_file"]):
+                with self._lock:
+                    if ws["id"] not in self._turns:
+                        self._turns.append(ws["id"])
+
+    def _run(self) -> None:
+        misses, scanned = 0, 0.0
+        while True:
+            try:
+                if time.monotonic() - scanned > self.RESCAN or not scanned:
+                    self._find_queues()
+                    scanned = time.monotonic()
+                self.online = llm_reader.is_ready()
+                if not self.online:
+                    delay = self.BACKOFF[min(misses, len(self.BACKOFF) - 1)]
+                    misses += 1
+                    time.sleep(delay)
+                    continue
+                misses = 0
+                with self._lock:
+                    workspace_id = self._turns.pop(0) if self._turns else None
+                if workspace_id is None:
+                    self._wake.wait(60)
+                    self._wake.clear()
+                elif self.read_next(workspace_id):
+                    with self._lock:
+                        if workspace_id not in self._turns:
+                            self._turns.append(workspace_id)
+            except Exception as exc:       # never let one message stop the reader
+                app.logger.error("Bank SMS reader: %s", type(exc).__name__)
+                time.sleep(5)
+
+    def read_next(self, workspace_id: int) -> bool:
+        """Read one queued message of a database. Returns whether to come back."""
+        workspace = auth.get_workspace(workspace_id)
+        if workspace is None or not os.path.exists(workspace["db_file"]):
+            return False
+        with app.app_context():
+            g.user, g.workspace = None, workspace
+            msg = sms_reader.next_queued(db)
+            if msg is None:
+                return False
+            if msg["reader_tries"] >= sms_reader.MAX_TRIES:
+                sms_reader.set_state(db, msg["id"], sms_reader.FAILED)
+                return True
+            # Counted before the try, so a message that kills the process isn't
+            # tried again for ever.
+            sms_reader.count_try(db, msg["id"])
+            self.reading, started = workspace_id, time.monotonic()
+            try:
+                reading = llm_reader.read(msg["raw_text"], {"bank": msg["parsed"].get("bank", "")})
+                self.online = True
+            except llm_reader.ReaderOffline:
+                self.online = False
+                sms_reader.count_try(db, msg["id"], -1)
+                return True
+            except llm_reader.ReaderFailed as exc:
+                app.logger.warning("Bank SMS reader: message %s: %s", msg["id"], exc)
+                return True
+            finally:
+                self.reading = None
+            took = time.monotonic() - started
+            self.seconds = took if self.seconds is None else round(0.7 * self.seconds + 0.3 * took, 1)
+            if auth.get_workspace(workspace_id) is None:
+                return False                # deleted while the model was reading
+            try:
+                with _sms_lock:
+                    _sms_take_reading(msg["id"], reading)
+            except Exception as exc:
+                sms_reader.set_state(db, msg["id"], sms_reader.FAILED)
+                app.logger.error("Bank SMS reader: message %s: %s", msg["id"], type(exc).__name__)
+            return True
+
+    def status(self) -> dict:
+        """What the page shows for the current database."""
+        queued = sms_reader.queued_count(db)
+        if not sms_reader.enabled(db):
+            state = "off"
+        elif not llm_reader.base_url():
+            state = "missing"
+        elif self.online is None:
+            state = "checking"
+        elif not self.online:
+            state = "offline"
+        else:
+            state = "reading" if queued else "ready"
+        return {"state": state, "queued": queued, "enabled": sms_reader.enabled(db),
+                "learned": sms_reader.shape_count(db),
+                "seconds": round(self.seconds) if self.seconds else None}
+
+
+sms_reader_worker = _SmsReader()
 
 
 # ── views ───────────────────────────────────────────────────────────────────
@@ -2362,7 +2692,8 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
     account = accounts.get(msg["account_id"])
     amount = p.get("amount")
     title = {
-        "card_charge": p.get("merchant"), "debit_card": p.get("merchant"),
+        "card_charge": p.get("merchant"),
+        "debit_card": p.get("merchant") or ("Cash withdrawal" if "cash" in p.get("tags", []) else ""),
         "card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
         "debit_card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
         "instapay_out": "InstaPay transfer",
@@ -2382,14 +2713,26 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         "account_kind": _sms_account_kind(kind) if kind in SMS_CARD_KINDS + SMS_BANK_KINDS else "",
         "digits": p.get("digits", ""), "event_at": msg["event_at"], "received_at": msg["received_at"],
         "source": msg["source"], "status": msg["status"], "raw_text": msg["raw_text"],
-        "counterparty": p.get("counterparty", ""), "result": r, "pair": None,
+        "counterparty": p.get("counterparty", ""), "name": p.get("merchant") or p.get("counterparty") or "", "result": r, "pair": None,
         "reason": _sms_waiting_reason(msg) if pending else "",
         "bank_preview": None, "card_preview": None,
         "suggest_uid": _sms_person_for(p.get("counterparty", "")) if pending and kind == "instapay_in" else "",
         "bank_balance": p.get("bank_balance"), "card_available": p.get("card_available"),
         "check": None, "holder": None,
         "older": bool(pending and account and _sms_older_than_check(msg, account)),
+        # What read it, and what the reader added.
+        "bank": p.get("bank", ""), "reader": p.get("reader", ""), "reader_state": msg.get("reader_state", ""),
+        "tags": p.get("tags", []), "category": p.get("category", ""), "differs": "",
+        "check_reading": False, "choices": [], "digit_choices": [], "ask_whose": bool(pending and _sms_asks_whose(p)),
     }
+    if msg["status"] == "applied":
+        view["differs"] = (msg.get("reader") or {}).get("differs", "")
+    if pending and kind not in ("ad", "notice"):
+        view["check_reading"] = (p.get("reader") in ("llm", "user") and not sms_reader.shape_known(
+            db, p.get("bank", ""), p.get("shape"), kind))
+        if kind == "unknown" or p.get("reader") in ("llm", "user", "learned"):
+            view["choices"] = llm_reader.money_choices(msg["raw_text"])
+            view["digit_choices"] = llm_reader.digit_choices(msg["raw_text"])
     if pending and account and kind in SMS_HOLDER_KINDS:
         holder = db.get_card_holder(p.get("digits") or "")
         if holder and holder["account_id"] == account["id"] and holder["full_name"]:
@@ -2442,6 +2785,7 @@ def bank_sms_page():
 
 @app.route("/api/bank-sms")
 def api_bank_sms():
+    sms_reader_worker.wake()                # starts it after a restart
     accounts = _sms_accounts_by_id()
     lists = {status: [_sms_view(m, accounts) for m in db.list_bank_messages(status, limit)]
              for status, limit in (("pending", 300), ("applied", 80), ("ignored", 40))}
@@ -2455,6 +2799,9 @@ def api_bank_sms():
                     for p in db.get_all_person_balances(False)],
         "token": dict(token) if token else None,
         "phone_token": dict(phone) if phone else None,
+        "reader": sms_reader_worker.status(),
+        "subscriptions": _sms_subscriptions(),
+        "banks": llm_reader.BANK_NAMES,
         # The Android app's catch-up sends only SMS from this time on.
         "newest_event_at": db.newest_bank_message_event_at(),
         "ingest_url": request.host_url.rstrip("/") + url_for("api_bank_sms_ingest"),
@@ -2463,10 +2810,14 @@ def api_bank_sms():
 
 @app.route("/api/bank-sms/paste", methods=["POST"])
 def api_bank_sms_paste():
-    data = request.get_json() or {}
-    texts = bank_sms.split_messages(text_in(data.get("text"), "message", 100_000))
-    if not texts:
-        return jsonify({"ok": False, "error": "Paste one or more CIB messages"}), 400
+    data = _json_object()
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return jsonify({"ok": False, "error": "Paste one or more bank messages"}), 400
+    if len(text) > 200 * bank_sms.MAX_SMS_CHARS:
+        return jsonify({"ok": False, "error": "That's too much text. Paste fewer messages at a time"}), 400
+    sender = _sms_sender(data)
+    texts = [bank_sms.cut(t) for t in bank_sms.split_messages(text)]
     if len(texts) > 200:
         return jsonify({"ok": False, "error": "Paste up to 200 messages at a time"}), 400
     auto = bool(data.get("auto", True))
@@ -2474,7 +2825,7 @@ def api_bank_sms_paste():
     hints = _paste_date_hints(texts)
     order = sorted(range(len(texts)),
                    key=lambda i: bank_sms.parse(texts[i]).get("event_at") or hints[i] or "9999")
-    counts = {"added": 0, "duplicates": 0, "applied": 0, "waiting": 0, "ignored": 0}
+    counts = {"added": 0, "duplicates": 0, "applied": 0, "waiting": 0, "ignored": 0, "codes": 0}
     with _sms_lock:
         here: dict[str, int] = {}
         seen: dict[str, int] = {}
@@ -2485,14 +2836,29 @@ def api_bank_sms_paste():
                 here[digest] = len(db.find_bank_messages_by_hash(digest))
             seen[digest] = seen.get(digest, 0) + 1
             out = _ingest_sms(text, "paste", auto, copies_here=here[digest], nth=seen[digest],
-                              date_hint=hints[i])
+                              date_hint=hints[i], sender=sender)
+            if out.get("discarded"):
+                counts["codes"] += 1
+                continue
             if out["duplicate"]:
                 counts["duplicates"] += 1
                 continue
             counts["added"] += 1
             status = out["message"]["status"]
             counts["applied" if status == "applied" else "ignored" if status == "ignored" else "waiting"] += 1
+    sms_reader_worker.wake(g.workspace["id"])
     return jsonify({"ok": True, **counts})
+
+
+def _json_object() -> dict:
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
+def _sms_sender(data: dict) -> str:
+    """The optional sender name (or bank) sent with a message."""
+    raw = data.get("sender") or data.get("bank")
+    return bank_sms.normalize(raw)[:40] if isinstance(raw, str) else ""
 
 
 def _sms_or_404(msg_id: int) -> dict:
@@ -2504,7 +2870,7 @@ def _sms_or_404(msg_id: int) -> dict:
 
 @app.route("/api/bank-sms/<int:msg_id>/apply", methods=["POST"])
 def api_bank_sms_apply(msg_id):
-    data = request.get_json() or {}
+    data = _json_object()
     if "already" not in data and "bank_already" in data and _sms_or_404(msg_id)["kind"] != "card_payment":
         data["already"] = data["bank_already"]   # the older name of the same box
     with _sms_lock:
@@ -2516,6 +2882,12 @@ def api_bank_sms_apply(msg_id):
                     or account["kind"] != _sms_account_kind(msg["kind"])):
                 return jsonify({"ok": False, "error": "Choose a matching account"}), 400
             digits = msg["parsed"].get("digits") or ""
+            holder_uid = str(data.get("holder_uid") or "").upper().strip()
+            if holder_uid:
+                person = db.get_person(holder_uid)
+                if not digits or person is None or person["is_archived"]:
+                    return jsonify({"ok": False, "error": "Choose someone from Debts for this card"}), 400
+                data["remember"] = True
             if data.get("remember") and digits:
                 for other in db.get_accounts("bank") + db.get_accounts("card"):
                     have = [d for d in (other.get("sms_digits") or "").split(",") if d]
@@ -2525,6 +2897,11 @@ def api_bank_sms_apply(msg_id):
                 have = [d for d in (account.get("sms_digits") or "").split(",") if d]
                 if digits not in have:
                     db.set_account_sms_digits(account["id"], ",".join(have + [digits]))
+                if holder_uid:
+                    keep = [h for h in db.get_card_holders(account["id"]) if h["digits"] != digits]
+                    db.set_card_holders(account["id"], keep + [
+                        {"digits": digits, "uid": holder_uid, "label": str(data.get("holder_label") or "").strip()[:40]}])
+                    db.log_event("Account", "card_holders", entity_name=account["name"], description=f"•{digits} {holder_uid}")
                 # Every waiting message with this number now knows its account.
                 kinds = SMS_CARD_KINDS if account["kind"] == "card" else SMS_BANK_KINDS
                 for other in db.list_bank_messages("pending", limit=500):
@@ -2536,7 +2913,11 @@ def api_bank_sms_apply(msg_id):
             _apply_sms(msg, data)
         except SmsError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 422
-        if data.get("remember"):
+        learned = msg["parsed"].get("reader") in ("llm", "user")
+        if learned:
+            _sms_learn(msg)
+            _sms_reread_waiting()
+        if data.get("remember") or learned:
             also = _sms_apply_clear_waiting()
     return jsonify({"ok": True, "also_applied": also})
 
@@ -2593,7 +2974,7 @@ def api_bank_sms_match_bank(msg_id):
         check = _sms_card_check(msg, card) if card else None
         if not check:
             return jsonify({"ok": False, "error": "Nothing to match"}), 422
-        _set_card_available(card, check["bank_says"], "Matched CIB's available limit (SMS)")
+        _set_card_available(card, check["bank_says"], "Matched the bank's available limit (SMS)")
         db.update_bank_message(msg_id, result={**msg["result"], "check": {**check, "matched": True}})
     return jsonify({"ok": True})
 
@@ -2618,9 +2999,116 @@ def api_bank_sms_update_subscription(msg_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/bank-sms/<int:msg_id>/reading", methods=["POST"])
+def api_bank_sms_reading(msg_id):
+    """The user says what a waiting message is: its kind, and which number in it
+    is the amount. Figures still have to be in the message. Records nothing yet:
+    the card then shows what applying does."""
+    data = _json_object()
+    kind = data.get("kind")
+    if kind not in bank_sms.KINDS or kind == "unknown":
+        return jsonify({"ok": False, "error": "Choose what happened"}), 400
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        if msg["status"] != "pending" or msg["parsed"].get("reader") == "rules":
+            return jsonify({"ok": False, "error": "This message can't be changed"}), 422
+        if kind in ("ad", "notice"):
+            db.update_bank_message(msg_id, status="ignored")
+            return jsonify({"ok": True, "ignored": True})
+        text = msg["raw_text"]
+        name = data.get("name")
+        form = {"kind": kind, "amount": data.get("amount"), "digits": data.get("digits"),
+                "merchant" if kind in SMS_HOLDER_KINDS else "person": name if isinstance(name, str) else ""}
+        event = llm_reader.validate(form, text, by_user=True)
+        if event is None:
+            return jsonify({"ok": False, "error": "The amount, number and name must be written as in the message"}), 422
+        balance = llm_reader.stated_balance(text)
+        if balance is not None:
+            event["card_available" if kind in SMS_CARD_KINDS else "bank_balance"] = balance
+        # Shapes that read this message another way were wrong.
+        sms_reader.forget_shapes(db, [s["id"] for s in sms_reader.shapes(db, msg["parsed"].get("bank", ""))
+                                      if llm_reader.match_shape(s, text)])
+        sms_reader.set_state(db, msg_id, sms_reader.DONE)
+        _sms_use_event(msg, event, "user")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/checked", methods=["POST"])
+def api_bank_sms_checked(msg_id):
+    """The user looked at a recorded message the reader saw differently: it's right."""
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        sms_reader.set_state(db, msg["id"], sms_reader.DONE)
+    return jsonify({"ok": True})
+
+
+@app.route("/api/bank-sms/reader", methods=["POST"])
+def api_bank_sms_reader():
+    """The reader's settings: enabled (true/false), read_again, forget (the
+    message shapes it learned)."""
+    data = _json_object()
+    with _sms_lock:
+        if isinstance(data.get("enabled"), bool):
+            sms_reader.switch(db, data["enabled"])
+        if data.get("forget") is True:
+            sms_reader.forget_shapes(db)
+        if data.get("read_again") is True and sms_reader.enabled(db):
+            sms_reader.requeue_waiting(db)
+    sms_reader_worker.wake(g.workspace["id"])
+    return jsonify({"ok": True, "reader": sms_reader_worker.status()})
+
+
+# ── monthly charges ─────────────────────────────────────────────────────────
+
+def _sms_subscriptions() -> list[dict]:
+    """Monthly charges found in the messages, without ones the user hid."""
+    hidden = set(sms_reader.dismissed(db))
+    out = []
+    for sub in sms_reader.monthly_charges(db, date.fromisoformat(_sms_today())):
+        if sub["key"] in hidden:
+            continue
+        item = _sms_find_subscription(sub["name"])
+        out.append({**sub, "budget_item": item["description"] if item is not None else ""})
+    return out
+
+
+@app.route("/api/bank-sms/subscriptions", methods=["POST"])
+def api_bank_sms_subscriptions():
+    """Add a monthly charge to the budget as a subscription, or hide it."""
+    data = _json_object()
+    with _sms_lock:
+        sub = next((s for s in _sms_subscriptions() if s["key"] == data.get("key")), None)
+        if sub is None:
+            return jsonify({"ok": False, "error": "That charge isn't in the list any more"}), 422
+        if data.get("hide") is True:
+            sms_reader.dismiss(db, sub["key"])
+            return jsonify({"ok": True})
+        if sub["budget_item"]:
+            return jsonify({"ok": False, "error": f"{sub['budget_item']} is already in your budget"}), 422
+        amount = data.get("amount", sub["amount"])
+        try:
+            amount = round(float(amount), 2)
+        except (TypeError, ValueError):
+            amount = 0.0
+        if not math.isfinite(amount) or not 0 < amount <= 1e9:
+            return jsonify({"ok": False, "error": "Enter the monthly amount in EGP"}), 400
+        name = str(data.get("name") or sub["name"]).strip()[:80]
+        # Already charged since the budget last started over: that money has left,
+        # so it goes in as paid and "Free to spend" doesn't count it twice.
+        reset = db.get_setting("budget_last_reset_date", "") or _sms_today()[:8] + "01"
+        paid = sub["last_applied"] and sub["last_at"] >= reset
+        old_disc = _sms_disc()
+        item_id = db.add_budget_item("Subscriptions", amount, name, paid, sub["day"])
+        db.log_disc_event("Budget", old_disc, _sms_disc(),
+                          f"Added {name}: EGP {amount:,.2f} a month, day {sub['day']}"
+                          f"{', already paid' if paid else ''} (from bank SMS)")
+        db.log_event("Budget", "added", entity_name=name, description="Subscriptions (from bank SMS)", amount=amount)
+    return jsonify({"ok": True, "id": item_id, "paid": paid})
+
+
 def _sms_device() -> str | None:
     """Which phone a token request is for: "shortcut" (iPhone, the default) or "android"."""
-    data = request.get_json(silent=True) or {}
+    data = _json_object()
     device = str(data.get("device") or request.args.get("device") or "shortcut")
     return device if device in auth.SMS_DEVICES else None
 
@@ -2656,11 +3144,13 @@ def _sms_arrival(value) -> datetime | None:
 
 @app.route("/api/bank-sms/ingest", methods=["POST"])
 def api_bank_sms_ingest():
-    """The iPhone Shortcut or the Android app posts each CIB SMS here with its
-    token (no session). The Android app also sends when the SMS arrived
+    """The iPhone Shortcut or the Android app posts each bank SMS here with its
+    token (no session). *sender* (optional) is the SMS sender's name. The Android app also sends when the SMS arrived
     (*received_at*, epoch milliseconds), since it may send later (offline
     queue, catch-up). Answers with a one-line summary for a notification."""
-    data = request.get_json(silent=True) or {}
+    if (request.content_length or 0) > 64 * 1024:
+        return jsonify({"ok": False, "error": "That message is too long"}), 413
+    data = _json_object()
     header = request.headers.get("Authorization", "")
     token = header[7:].strip() if header.lower().startswith("bearer ") else ""
     token = token or str(data.get("token") or "").strip()
@@ -2675,11 +3165,19 @@ def api_bank_sms_ingest():
         text = "" if request.is_json else request.get_data(as_text=True)
     if not text.strip():
         return jsonify({"ok": False, "error": "No message text"}), 400
+    sender = _sms_sender(data)
+    if not sender and row["device"] == "android":
+        # The Android app reads only these senders, but may not name which one.
+        banks = bank_terms.account_senders(db) or ["CIB"]
+        sender = banks[0] if len(banks) == 1 else ""
     source = "android" if row["device"] == "android" else "shortcut"
     at = _sms_arrival(data.get("received_at")) if source == "android" else None
     _auto_bill_cards()
     with _sms_lock:
-        out = _ingest_sms(text, source, auto=True, at=at)
+        out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
+    if out.get("discarded"):
+        return jsonify({"ok": True, "status": "discarded", "summary": "WFA: a security code, not kept"})
+    sms_reader_worker.wake(g.workspace["id"])
     msg = out["message"]
     p, r = msg["parsed"], msg["result"]
     what = p.get("merchant") or p.get("counterparty") or SMS_KIND_LABELS[msg["kind"]]
@@ -2695,6 +3193,8 @@ def api_bank_sms_ingest():
         summary = f"WFA: {what}{money} recorded{extra}"
     elif msg["status"] == "ignored":
         summary = "WFA: not a transaction, ignored"
+    elif msg["kind"] == "unknown" and sms_reader_worker.status()["state"] in ("ready", "reading", "checking"):
+        summary = "WFA: new message, reading it now"
     else:
         summary = f"WFA: {what}{money} waits for you"
     return jsonify({"ok": True, "status": "duplicate" if out["duplicate"] else msg["status"],

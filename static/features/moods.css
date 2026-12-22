@@ -39,6 +39,9 @@
 .md-attention b { display: block; font-size: 14px; font-weight: 800; }
 .md-attention small { display: block; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 
+#alertsStrip { margin: 0; }
+.md-attention a.more { border-inline-start-color: transparent; }
+
 /* Bills to finish */
 .md-next { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .md-next > div { flex: 1 1 160px; min-width: 0; }

@@ -14,6 +14,7 @@
     <string name="download_started">Downloading %1$s</string>
     <string name="download_permission">Allow storage access, then tap export again</string>
     <string name="sms_channel">Bank SMS</string>
+    <string name="alerts_channel">Alerts</string>
     <string name="sms_token_rejected">The server no longer accepts this phone\'s link. Open Bank SMS → This phone → Start.</string>
     <string name="sms_permission_settings">Turn on SMS under Permissions, then come back</string>
 </resources>

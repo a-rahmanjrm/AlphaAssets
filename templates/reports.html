@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Reports — AlphaAssets{% endblock %}
+{% block page_title %}Reports{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/reports.css?v=1">{% endblock %}
+
+{% block content %}
+<div class="rp-filters">
+  <div class="tab-bar" id="kindTabs" role="group" aria-label="Report by">
+    <button class="tab-btn" data-kind="cycle">Paycheck cycle</button>
+    <button class="tab-btn" data-kind="month">Month</button>
+  </div>
+  <div class="rp-pick">
+    <button class="btn btn-secondary" id="older" aria-label="Earlier period">‹</button>
+    <select id="period" aria-label="Period"></select>
+    <button class="btn btn-secondary" id="newer" aria-label="Later period">›</button>
+  </div>
+  <strong class="rp-print" id="printName"></strong>
+  <p class="rp-note" id="range"></p>
+</div>
+
+<div id="report" aria-live="polite" aria-busy="true"><div class="empty">Working it out…</div></div>
+<div id="rpTip" class="rp-tip" role="status" hidden></div>
+{% endblock %}
+
+{% block scripts %}<script src="/static/features/reports.js?v=1"></script>{% endblock %}

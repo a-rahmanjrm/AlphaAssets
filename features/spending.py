@@ -72,7 +72,8 @@ SMS_LABELS = {"card_charge": "Card charge", "debit_card": "Debit card", "card_re
               "debit_card_refund": "Refund", "instapay_out": "InstaPay transfer",
               "account_debit": "Bank transfer"}
 # Balance corrections: spending nobody described.
-GAP_DESCRIPTIONS = ("", "Matched CIB's available limit (SMS)", "Checked before paycheck")
+GAP_DESCRIPTIONS = ("", "Matched CIB's available limit (SMS)", "Matched the bank's available limit (SMS)",
+                    "Checked before paycheck")
 REFUND_WORDS = re.compile(r"\b(refund\w*|return\w*|cash\s?back|reversal)\b|استرداد|مرتجع|استرجاع", re.I)
 
 _local = threading.local()

@@ -198,11 +198,11 @@ def _bills(f: Facts) -> dict:
             id=r["id"], need=need, paid=paid, total=total)
     for r in f.db.get_this_month_installments():
         add("installment", float(r["monthly_amount"]), r["product"], 1, "/installments",
-            _day_in(f.period, r["payment_day"]))
+            _day_in(f.period, r["payment_day"]), id=r["id"])
     due = {v["id"]: v["due_date"] for v in f.debts}
     for r in f.breakdown["to_pay"]["loans"]:
         day = due.get(r["id"])
-        add("loan", r["amount"], r["name"], 1, "/loans", db_manager.date.fromisoformat(day) if day else None)
+        add("loan", r["amount"], r["name"], 1, "/loans", db_manager.date.fromisoformat(day) if day else None, id=r["id"])
     for c in f.cards:
         add("card", c["statement_owed"], f"{c['name']} statement", 0, f"/credit-card?card={c['id']}",
             closes=c["next_cutoff"])
@@ -225,14 +225,16 @@ def _missed(f: Facts) -> list[dict]:
     for v in f.debts:
         if v["missed"] and v["kind"] not in loans.ALREADY_IN_DISC:
             amount = min(len(v["missed"]) * (v["payment"] + v["monthly_fee"]), max(v["owed"] - v["due"], 0))
-            out.append({"name": v["name"], "months": len(v["missed"]), "amount": round(amount, 2), "href": "/loans"})
+            out.append({"name": v["name"], "months": len(v["missed"]), "amount": round(amount, 2), "href": "/loans",
+                        "key": f"missed-loan:{v['id']}"})
     before = prev_period(f.period)
     for p in f.plans:
         if p["is_cc_installment"] or not p["last_paid_month"] or p["last_paid_month"] >= before:
             continue
         months = _months_between(p["last_paid_month"], before)
         amount = min(months, max(p["remaining_months"] - 1, 0)) * float(p["monthly_amount"])
-        out.append({"name": p["product"], "months": months, "amount": round(amount, 2), "href": "/installments"})
+        out.append({"name": p["product"], "months": months, "amount": round(amount, 2), "href": "/installments",
+                    "key": f"missed-installment:{p['id']}"})
     return out
 
 
@@ -256,6 +258,20 @@ def _attention(f: Facts, bills: dict, missed: list[dict]) -> list[dict]:
         rows.append({"level": "warn", "title": f"{low['name']} is under the bank's minimum", "text": low["text"],
                      "href": "/accounts"})
     return rows
+
+
+def _told(f: Facts, bills: dict, missed: list[dict]) -> list[str]:
+    """Titles of open alerts that _attention() already says, so the page doesn't say them twice."""
+    keys = [f"{i['kind']}:{i['id']}" for i in bills["items"] if i["overdue"]] + [m["key"] for m in missed] \
+        + [f"minimum:{low['account_id']}" for low in banks.low_balances(f.db)]
+    if not keys:
+        return []
+    try:
+        rows = f.db._execute(f"SELECT title FROM alerts WHERE resolved_at = '' AND key IN ({','.join('?' * len(keys))})",
+                             tuple(keys), fetch="all")
+    except sqlite3.OperationalError:   # features/alerts.py isn't installed
+        return []
+    return [r["title"] for r in rows]
 
 
 # ── "You can enjoy" ──────────────────────────────────────────────────────────
@@ -554,7 +570,7 @@ def figures(db, disc: dict, breakdown: dict) -> dict | None:
 
 def _figures(f: Facts) -> dict:
     bills, missed = _bills(f), _missed(f)
-    return {"attention": _attention(f, bills, missed), "bills": bills, "enjoy": _enjoy(f, bills, missed),
+    return {"attention": _attention(f, bills, missed), "told": _told(f, bills, missed), "bills": bills, "enjoy": _enjoy(f, bills, missed),
             "debt": _debt(f), "where": _where(f)}
 
 

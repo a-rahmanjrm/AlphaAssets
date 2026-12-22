@@ -274,12 +274,7 @@ def test_empty_paste(fresh):
     fresh.post("/api/bank-sms/paste", {"text": "  "}, status=400)
 
 
-@pytest.mark.parametrize("order", [
-    "newest first",
-    pytest.param("oldest first", marks=pytest.mark.xfail(strict=True, reason=(
-        "BUG F-05: undoing an older bank message under a later bank figure moves nothing, and undoing the later "
-        "one then only takes its own step back, so the first message's money stays gone"))),
-])
+@pytest.mark.parametrize("order", ["newest first", "oldest first"])
 def test_undo_two_bank_figures(ready, order):
     a = ready
     ingest(a, debit_card(100, 9900, at="10/12/26 11:00"))

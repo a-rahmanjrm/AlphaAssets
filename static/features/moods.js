@@ -73,6 +73,17 @@ const moods = (() => {
       <b dir="auto">${esc(r.title)}</b><small dir="auto">${esc(r.text)}</small></a>`).join("");
   }
 
+  // The top alert's strip (features/alerts.py) steps aside when a note here already says it.
+  function strip() {
+    const el = $("alertsStrip");
+    if (!el || !data?.moods) return;
+    const said = data.moods.told.includes(el.querySelector("strong")?.textContent);
+    el.classList.toggle("md-off", said);
+    $("moodAttention").querySelector(".more")?.remove();
+    const more = said && el.querySelector("em")?.textContent;
+    if (more) $("moodAttention").insertAdjacentHTML("beforeend", `<a class="more" href="/alerts"><small>${esc(more)} in Alerts</small></a>`);
+  }
+
   // ── bills ──
   function billSub(i) {
     const bits = [];
@@ -226,7 +237,7 @@ const moods = (() => {
       ["bills", "enjoy", "debt", "where"].forEach(k => document.querySelector(`[data-block="${k}"]`).hidden = true);
       return;
     }
-    attention(m.attention); bills(m.bills); enjoy(m.enjoy); debt(m.debt); where(m.where); freeWords(m);
+    attention(m.attention); strip(); bills(m.bills); enjoy(m.enjoy); debt(m.debt); where(m.where); freeWords(m);
   }
   function render(d) {
     data = d;
@@ -295,6 +306,7 @@ const moods = (() => {
     $("moodOrder").querySelector(`[data-show="${key}"]`).focus();
   });
 
+  if ($("alertsStrip")) new MutationObserver(strip).observe($("alertsStrip"), { childList: true });
   place();   // this script sits below the page, so the blocks are there already
   return { render, question };
 })();

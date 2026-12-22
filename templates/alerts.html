@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+{% block title %}Alerts — AlphaAssets{% endblock %}
+{% block page_title %}Alerts{% endblock %}
+
+{% block content %}
+<div class="tab-bar al-tabs" id="tabs" role="tablist" aria-label="Alerts">
+  <button class="tab-btn active" role="tab" data-tab="now">Now</button>
+  <button class="tab-btn" role="tab" data-tab="buy">Can I buy?</button>
+  <button class="tab-btn" role="tab" data-tab="limits">Limits</button>
+  <button class="tab-btn" role="tab" data-tab="history">History</button>
+</div>
+
+<section class="al-panel" id="p-now">
+  <div id="alertList"></div>
+  <div class="al-actions" id="readAllBox" hidden><button class="btn btn-secondary btn-full" id="readAll">Mark all as read</button></div>
+  <div id="snoozedBox" hidden><h2 class="section-title">Snoozed</h2><div class="card" style="padding:0;overflow:hidden" id="snoozed"></div></div>
+  <h2 class="section-title">Staying in balance · <span lang="ar" dir="auto">إسراف</span></h2>
+  <div class="card al-guard" id="guard"></div>
+</section>
+
+<section class="al-panel" id="p-buy" hidden>
+  <div class="card">
+    <p class="al-help">See what it does to your month before you pay. Nothing is recorded.</p>
+    <div class="form-group"><label for="buyAmount">Price (EGP)</label><input type="number" id="buyAmount" step="0.01" min="0" placeholder="0.00"></div>
+    <div class="form-group"><label for="buyCat">Category</label><select id="buyCat"></select></div>
+    <div class="form-group"><label for="buyWhat">What is it? <span class="muted small">(optional)</span></label><input type="text" id="buyWhat" maxlength="80" placeholder="e.g. Headphones"></div>
+    <button class="btn btn-primary btn-full" id="buyCheck">Check</button>
+  </div>
+  <div class="card al-answer" id="answer" aria-live="polite" hidden></div>
+  <div id="waitsBox" hidden>
+    <h2 class="section-title">Waiting a day</h2>
+    <div id="waits"></div>
+  </div>
+  <p class="al-help al-center" id="letGo" style="margin-top:12px"></p>
+</section>
+
+<section class="al-panel" id="p-limits" hidden>
+  <div class="al-head"><h2 class="section-title">Your limits</h2><button class="btn btn-primary btn-sm" id="addLimit">+ Add</button></div>
+  <div class="card" style="padding:0;overflow:hidden" id="limitList"></div>
+  <div id="suggestBox" hidden>
+    <h2 class="section-title">Ideas from your own numbers</h2>
+    <p class="al-help">Nothing is set until you choose it, and you can change the figure first.</p>
+    <div class="card" style="padding:0;overflow:hidden" id="suggest"></div>
+  </div>
+  <h2 class="section-title">Always on, unless you switch it off</h2>
+  <div class="card" style="padding:0;overflow:hidden" id="autoList"></div>
+</section>
+
+<section class="al-panel" id="p-history" hidden>
+  <p class="al-help">Alerts that are no longer true.</p>
+  <div class="card" style="padding:0;overflow:hidden" id="historyList"></div>
+</section>
+
+<div class="modal-overlay" id="limitSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('limitSheet')">✕</button>
+  <div class="modal-title" id="limitTitle">Add a limit</div>
+  <div class="form-group" id="kindBox"><label for="limKind">Watch</label><select id="limKind"></select></div>
+  <div class="form-group" id="targetBox"><label for="limTarget">Which one</label><select id="limTarget"></select></div>
+  <div class="form-group" id="periodBox"><label for="limPeriod">Starts again every</label><select id="limPeriod"></select></div>
+  <div class="form-group"><label for="limAmount" id="limAmountLabel">Amount (EGP)</label><input type="number" id="limAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group" id="warnBox"><label for="limWarn">Early warning</label><select id="limWarn"></select></div>
+  <p class="al-help" id="limHelp"></p>
+  <button class="btn btn-primary btn-full" id="saveLimit">Save</button>
+  <button class="btn btn-danger btn-full" id="deleteLimit" style="margin-top:8px">Delete</button>
+</div></div>
+
+<div class="modal-overlay" id="snoozeSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('snoozeSheet')">✕</button>
+  <div class="modal-title">Remind me later</div>
+  <p class="al-help">It comes back if it's still true, or sooner if it gets worse.</p>
+  <button class="btn btn-secondary btn-full" data-days="1">Tomorrow</button>
+  <button class="btn btn-secondary btn-full" data-days="3" style="margin-top:8px">In 3 days</button>
+  <button class="btn btn-secondary btn-full" data-days="7" style="margin-top:8px">In a week</button>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = (id) => document.getElementById(id);
+const LEVELS = { info: ["Note", "blue"], warning: ["Heads-up", "yellow"], exceeded: ["Needs you", "red"] };
+const EVERY = { month: "Month", week: "Week (from Saturday)", cycle: "Pay cycle" };
+let data = null, editing = null, snoozing = null, asked = null;
+
+const short = (n) => `${n < -0.004 ? "−" : ""}EGP\u00a0${fmtAmount(Math.abs(n)).replace(/\.00$/, "")}`;
+const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const figure = (l, n) => l.unit === "%" ? `${n}%` : short(n);
+
+function showTab(name) {
+  if (!$(`p-${name}`)) name = "now";
+  document.querySelectorAll("#tabs .tab-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === name);
+    b.setAttribute("aria-selected", b.dataset.tab === name);
+  });
+  document.querySelectorAll(".al-panel").forEach((p) => { p.hidden = p.id !== `p-${name}`; });
+}
+$("tabs").onclick = (e) => { const t = e.target.closest("[data-tab]"); if (t) { history.replaceState(null, "", `#${t.dataset.tab}`); showTab(t.dataset.tab); } };
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+
+async function load() {
+  const got = await call("/api/alerts");
+  if (!got) return;
+  const first = !data;
+  data = got;
+  renderNow(); renderGuard(); renderWaits(); renderLimits(); renderHistory();
+  if (first) $("buyCat").innerHTML = `<option value="">Choose…</option>` + data.categories.map(c =>
+    `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+}
+
+/* ── Now ── */
+function renderNow() {
+  $("alertList").innerHTML = data.alerts.length ? data.alerts.map((a) => {
+    const [label, tone] = LEVELS[a.level] || LEVELS.info;
+    const inside = a.href.startsWith("/alerts");
+    return `<article class="card al-item ${a.level}${a.read ? " read" : ""}">
+      <div class="top"><h3 dir="auto">${esc(a.title)}</h3><span class="pill pill-${tone}">${label}</span></div>
+      <p dir="auto">${esc(a.text)}</p>
+      <div class="al-actions">
+        ${a.href && a.href !== "/alerts" ? `<button class="btn btn-primary btn-sm" data-open="${a.id}">${inside ? "Decide" : "Open"}</button>` : ""}
+        <button class="btn btn-secondary btn-sm" data-snooze="${a.id}">Later</button>
+        ${a.read ? "" : `<button class="btn btn-secondary btn-sm" data-read="${a.id}">Mark as read</button>`}
+      </div></article>`;
+  }).join("") : `<div class="empty">All clear. Nothing needs you right now.</div>`;
+  $("readAllBox").hidden = data.alerts.filter((a) => !a.read).length < 2;
+  $("snoozedBox").hidden = !data.snoozed.length;
+  $("snoozed").innerHTML = data.snoozed.map((a) => `<div class="al-limit"><div><b dir="auto">${esc(a.title)}</b>
+    <small>Back on ${day(a.snoozed_until)}</small></div><button class="btn btn-secondary btn-sm" data-wake="${a.id}">Show now</button></div>`).join("");
+}
+$("p-now").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const { open, snooze, read, wake } = b.dataset;
+  if (open) {
+    const a = data.alerts.find((x) => x.id === Number(open));
+    await call(`/api/alerts/${a.id}/read`, "POST", {});
+    location.href = a.href;
+    if (a.href.startsWith("/alerts")) load();
+  } else if (snooze) { snoozing = snooze; openModal("snoozeSheet"); }
+  else if (read) { if (await call(`/api/alerts/${read}/read`, "POST", {})) load(); }
+  else if (wake) { if (await call(`/api/alerts/${wake}/snooze`, "POST", { days: 0 })) load(); }
+  else if (b.id === "readAll") { if (await call("/api/alerts/read-all", "POST", {})) load(); }
+  else if (b.id === "setWants") openLimit(null, { kind: "wants_spend" });
+};
+$("snoozeSheet").addEventListener("click", async (e) => {
+  const days = Number(e.target.dataset.days); if (!days) return;
+  if (await call(`/api/alerts/${snoozing}/snooze`, "POST", { days })) { closeModal("snoozeSheet"); toast("I'll remind you"); load(); }
+});
+
+function renderGuard() {
+  const g = data.guard, lines = [];
+  if (g.limit) {
+    const used = Math.min(g.spent / g.limit * 100, 100);
+    lines.push(`<div class="big">${g.left >= 0 ? `${short(g.left)} left` : `${short(-g.left)} over`}</div>
+      <div class="muted">for wants until ${day(g.until)}</div>
+      <div class="progress-wrap"><div class="progress-bar${g.left < 0 ? " over" : ""}" style="width:${used}%"></div></div>
+      <div class="small muted">${short(g.spent)} of your ${short(g.limit)}</div>`);
+  } else {
+    lines.push(`<div class="big">${short(g.spent)}</div><div class="muted">on wants since ${day(g.from)}</div>`);
+  }
+  if (g.tip) lines.push(`<p dir="auto">${esc(g.tip)}</p>`);
+  if (g.pace) lines.push(`<p class="muted">Your usual by this day of the month: ${short(g.pace.usual_so_far)}, and ${short(g.pace.usual_month)} for a whole month${g.limit && g.period === "week" ? `. This month so far: ${short(g.pace.spent)}` : ""}.</p>`);
+  else lines.push(`<p class="muted">After 2 full months, your own usual shows here too.</p>`);
+  if (g.unsorted > 0) lines.push(`<p class="muted">${short(g.unsorted)} isn't sorted yet, so it isn't counted. <a href="/spending">Sort it</a></p>`);
+  if (!g.limit) lines.push(`<div class="al-actions"><button class="btn btn-primary btn-sm" id="setWants">Set my own limit</button></div>`);
+  if (g.ayah) lines.push(`<p class="al-ayah">The praised way to spend is neither wasteful nor stingy, but in between. <a href="https://quran.com/25/67" target="_blank" rel="noopener">Quran 25:67 (meaning)</a></p>`);
+  $("guard").innerHTML = lines.join("");
+}
+
+/* ── Can I buy? ── */
+$("buyCheck").onclick = async () => {
+  const body = { amount: $("buyAmount").value, category: $("buyCat").value, what: $("buyWhat").value.trim() };
+  const got = await call("/api/alerts/can-buy", "POST", body);
+  if (!got) return;
+  asked = body;
+  const box = $("answer"), head = { yes: "Yes, it fits", close: "It fits, but it's close", no: got.want ? "Not right now" : "Money is tight for this" }[got.verdict];
+  const bills = got.bills.slice(0, 4), treat = got.treat;
+  box.className = `card al-answer ${got.verdict}`;
+  box.innerHTML = `<h3>${head}</h3>
+    <div class="ps-table">
+      <div class="ps-line"><span>Free to spend now</span><span>${fmtAmount(got.free_before)}</span></div>
+      <div class="ps-line"><span>This purchase</span><span>${fmtAmount(-got.amount)}</span></div>
+      <div class="ps-line ps-total"><span>Left until ${day(got.pay_day)}</span><span class="${got.free_after < 0 ? "al-minus" : ""}">${fmtAmount(got.free_after)}</span></div>
+    </div>
+    ${got.verdict === "no" ? `<p>${got.fits_up_to > 0 ? `Up to ${short(got.fits_up_to)} fits today.` : got.want ? "There is no room for extras until your next pay day." : "If it can't wait, look for a bill that can."}</p>` : ""}
+    ${got.checks.length ? `<ul>${got.checks.map((c) => `<li dir="auto">${esc(c.text)}</li>`).join("")}</ul>` : ""}
+    ${bills.length ? `<h4>Next bills</h4><div class="ps-table">${bills.map((b) => `<div class="ps-line"><span dir="auto">${esc(b.name)} <small>${b.due ? (b.due < data.now.slice(0, 10) ? "was due " : "") + day(b.due) : "this month"}${b.waits ? ", after pay day" : ""}</small></span><span>${fmtAmount(b.amount)}</span></div>`).join("")}</div>
+      <p class="small muted">${got.bills_set_aside > 0 ? `${short(got.bills_set_aside)} for bills is already taken off Free to spend.` : ""}</p>` : ""}
+    ${treat ? `<div class="al-treat" dir="auto">You already planned something nice: <strong>${esc(treat.name)}</strong>${treat.planned_date ? ` on ${day(treat.planned_date)}` : ""}${treat.cost > 0 ? `, ${short(treat.saved)} of ${short(treat.cost)} saved` : ""}.</div>` : ""}
+    <div class="al-actions"><button class="btn btn-secondary btn-full" id="waitBtn">Wait 24 hours, then ask me</button></div>`;
+  box.hidden = false;
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+$("answer").onclick = async (e) => {
+  if (e.target.id !== "waitBtn") return;
+  if (!await call("/api/alerts/waits", "POST", asked)) return;
+  toast("Saved. I'll ask you tomorrow");
+  $("answer").hidden = true; $("buyAmount").value = ""; $("buyWhat").value = ""; $("buyCat").value = "";
+  load();
+};
+function renderWaits() {
+  $("waitsBox").hidden = !data.waits.length;
+  $("waits").innerHTML = data.waits.map((w) => {
+    const ready = w.remind_at <= data.now;
+    return `<div class="card al-item"><div class="top"><h3 dir="auto">${esc(w.what)}</h3><strong>${short(w.amount)}</strong></div>
+      <p>${ready ? "A day has passed. Do you still want it?" : `I'll ask you on ${day(w.remind_at)} at ${w.remind_at.slice(11, 16)}`}</p>
+      <div class="al-actions"><button class="btn btn-secondary btn-sm" data-wait="${w.id}" data-status="skipped">I'll skip it</button>
+      <button class="btn btn-secondary btn-sm" data-wait="${w.id}" data-status="bought">I bought it</button></div></div>`;
+  }).join("");
+  $("letGo").textContent = data.let_go.count ? `You chose to skip ${data.let_go.count} thing${data.let_go.count === 1 ? "" : "s"} worth ${short(data.let_go.amount)}.` : "";
+}
+$("waits").onclick = async (e) => {
+  const { wait, status } = e.target.dataset; if (!wait) return;
+  if (!await call(`/api/alerts/waits/${wait}`, "POST", { status })) return;
+  toast(status === "bought" ? "Enjoy it. Add it under Spending if your bank didn't" : "Good choice, the money stays yours");
+  load();
+};
+
+/* ── Limits ── */
+const toggle = (on, attr, label) => `<label class="toggle"><input type="checkbox" ${on ? "checked" : ""} ${attr} aria-label="${esc(label)}"><div class="toggle-track"></div><div class="toggle-thumb"></div></label>`;
+function limitNote(l) {
+  if (l.gone) return "This account or card is gone. You can delete the limit.";
+  if (l.way === "event") return "Tells you when one unplanned purchase is above it. Bills in your budget don't count";
+  const now = l.way === "floor" ? `Now ${figure(l, l.value)}` : `${figure(l, l.value)} ${l.until ? `used, until ${day(l.until)}` : "used now"}`;
+  return l.warn_at < 100 && l.amount > 0 ? `${now} · warns from ${figure(l, l.line)}` : now;
+}
+function renderLimits() {
+  $("limitList").innerHTML = data.limits.length ? data.limits.map((l) => `<div class="al-limit${l.on ? "" : " off"}">
+    <button type="button" class="al-open" data-edit="${l.id}"><b dir="auto">${esc(l.label)}: ${figure(l, l.amount)}</b><small>${esc(limitNote(l))}</small>
+      ${l.way === "ceiling" && !l.gone ? `<div class="progress-wrap"><div class="progress-bar${l.level === "exceeded" ? " over" : ""}" style="width:${Math.min(l.value / l.amount * 100, 100)}%"></div></div>` : ""}</button>
+    ${toggle(l.on, `data-limit="${l.id}"`, l.label)}</div>`).join("")
+    : `<div class="empty">No limits yet. Pick the figure you'd like to hear about.</div>`;
+  $("suggestBox").hidden = !data.suggestions.length;
+  $("suggest").innerHTML = data.suggestions.map((s, i) => `<div class="al-limit"><button type="button" class="al-open" data-use="${i}"><b dir="auto">${esc(s.label)}: ${short(s.amount)}</b><small>${esc(s.why)}</small></button>
+    <button class="btn btn-secondary btn-sm" data-use="${i}">Use</button>
+    <button class="al-hide" data-dismiss="${i}" aria-label="Hide this idea">✕</button></div>`).join("");
+  $("autoList").innerHTML = data.auto.map((a) => `<div class="al-row"><span>${esc(a.label)}</span>${toggle(data.prefs[a.key], `data-pref="${a.key}"`, a.label)}</div>`).join("")
+    + `<div class="al-row"><span>Tell me about bills this early</span><button class="btn btn-secondary btn-sm" id="dueDays">${data.prefs.due_days} day${data.prefs.due_days === 1 ? "" : "s"}</button></div>
+    <div class="al-row"><span>Show the ayah about balance in spending</span>${toggle(data.prefs.ayah, `data-pref="ayah"`, "Show the ayah")}</div>`;
+}
+$("p-limits").onchange = async (e) => {
+  const { limit, pref } = e.target.dataset, on = e.target.checked;
+  const ok = limit ? await call(`/api/alerts/limits/${limit}`, "PUT", { on }) : pref ? await call("/api/alerts/prefs", "POST", { [pref]: on }) : null;
+  if (!ok) e.target.checked = !on; else load();
+};
+$("p-limits").onclick = async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.id === "addLimit") openLimit(null);
+  else if (b.dataset.edit) openLimit(data.limits.find((l) => l.id === Number(b.dataset.edit)));
+  else if (b.dataset.use) openLimit(null, data.suggestions[b.dataset.use]);
+  else if (b.dataset.dismiss) { if (await call("/api/alerts/suggestions/dismiss", "POST", { key: data.suggestions[b.dataset.dismiss].key })) load(); }
+  else if (b.id === "dueDays") {
+    const days = await askAmount({ title: "Bills due soon", subtitle: "How many days before?", value: data.prefs.due_days, min: 1, max: 14, maxMsg: "Up to 14 days", unit: "days", confirmText: "Save" });
+    if (days && await call("/api/alerts/prefs", "POST", { due_days: Math.round(days) })) load();
+  }
+};
+
+const kindOf = () => data.kinds.find((k) => k.key === $("limKind").value);
+function openLimit(limit, preset = {}) {
+  editing = limit;
+  const from = limit || preset;
+  $("limitTitle").textContent = limit ? limit.label : "Add a limit";
+  $("limitTitle").dir = "auto";
+  $("kindBox").hidden = !!limit;
+  $("deleteLimit").hidden = !limit;
+  $("limKind").innerHTML = data.kinds.filter((k) => limit || !["bank", "card"].includes(k.target) || data[`${k.target}s`].length)
+    .map((k) => `<option value="${k.key}">${esc(k.label)}</option>`).join("");
+  $("limKind").value = from.kind || "wants_spend";
+  $("limWarn").innerHTML = [50, 60, 70, 80, 90, 95, 100].concat(limit ? [limit.warn_at] : []).filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b)
+    .map((v) => `<option value="${v}">${v === 100 ? "None" : `At ${v}%`}</option>`).join("");
+  $("limWarn").value = from.warn_at || 80;
+  $("limAmount").value = from.amount ?? "";
+  kindChanged(from);
+  openModal("limitSheet");
+}
+function kindChanged(from = {}) {
+  const k = kindOf(), list = k.target === "category" ? data.categories.map((c) => ({ id: c.name, name: c.name })) : k.target ? data[`${k.target}s`] : [];
+  $("targetBox").hidden = !!editing || !k.target;
+  $("limTarget").innerHTML = list.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("");
+  if (from.target) $("limTarget").value = from.target;
+  $("periodBox").hidden = !!editing || !k.periods.length;
+  $("limPeriod").innerHTML = k.periods.map((p) => `<option value="${p}">${EVERY[p]}</option>`).join("");
+  if (from.period) $("limPeriod").value = from.period;
+  $("limAmountLabel").textContent = k.unit === "%" ? "Percent of the card's limit" : "Amount (EGP)";
+  if (k.unit === "%") $("limAmount").dataset.unit = "%"; else delete $("limAmount").dataset.unit;
+  $("warnBox").hidden = k.way === "event";
+  help();
+}
+function help() {
+  const k = kindOf(), amount = Number($("limAmount").value), warn = Number($("limWarn").value) / 100;
+  const line = k.way === "floor" ? amount / warn : amount * warn;
+  $("limHelp").textContent = k.way === "event" ? "Bills from your budget, loan payments and goals you bought don't count."
+    : amount > 0 && warn < 1 ? `You'll get an early warning ${k.way === "floor" ? "when it falls to" : "at"} ${figure(k, Math.round(line * 100) / 100)}.` : "";
+}
+$("limKind").onchange = () => kindChanged();
+$("limWarn").onchange = help;
+["input", "change"].forEach((ev) => $("limAmount").addEventListener(ev, help));
+$("saveLimit").onclick = async () => {
+  const body = { amount: $("limAmount").value, warn_at: Number($("limWarn").value) };
+  if (!editing) Object.assign(body, { kind: $("limKind").value, target: $("limTarget").value, period: $("limPeriod").value });
+  const ok = await call(editing ? `/api/alerts/limits/${editing.id}` : "/api/alerts/limits", editing ? "PUT" : "POST", body);
+  if (ok) { closeModal("limitSheet"); toast("Limit saved"); load(); }
+};
+$("deleteLimit").onclick = async () => {
+  if (!await confirmAction(`Delete this limit?\n${editing.label}`, { confirmText: "Delete", danger: true })) return;
+  if (await call(`/api/alerts/limits/${editing.id}`, "DELETE")) { closeModal("limitSheet"); load(); }
+};
+
+function renderHistory() {
+  $("historyList").innerHTML = data.history.length ? data.history.map((a) => `<div class="al-line"><b dir="auto">${esc(a.title)}</b>
+    <small>${day(a.created_at)} · over on ${day(a.resolved_at)}</small></div>`).join("") : `<div class="empty">Nothing here yet.</div>`;
+}
+
+showTab(location.hash.slice(1) || "now");
+load();
+</script>
+{% endblock %}

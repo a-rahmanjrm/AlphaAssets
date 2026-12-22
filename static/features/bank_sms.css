@@ -1,0 +1,27 @@
+/* Bank SMS: the reader chip, reading confirmation, monthly charges. */
+.rd-chip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 14px; margin-bottom: 14px;
+  font: inherit; font-size: .85rem; text-align: start; color: var(--text); cursor: pointer; }
+.rd-chip[hidden] { display: none; }
+.rd-more { margin-inline-start: auto; color: var(--muted); font-size: .78rem; }
+.rd-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.rd-dot.ready { background: var(--green); }
+.rd-dot.reading, .rd-dot.checking { background: var(--accent); animation: rd-pulse 1.2s ease-in-out infinite; }
+.rd-dot.offline { background: var(--yellow); }
+@keyframes rd-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .rd-dot { animation: none !important; } }
+.rd-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.rd-reading { margin: 10px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--surface2); }
+.rd-reading div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: .84rem; }
+.rd-reading dt { color: var(--muted); }
+.rd-reading dd { margin: 0; font-weight: 700; text-align: end; }
+.rd-whose { display: block; margin-top: 10px; }
+.rd-sms { max-height: 150px; overflow: auto; margin-bottom: 14px; padding: 10px 12px; border-radius: 10px; background: var(--surface2);
+  font-size: .82rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-gap { margin-bottom: 12px; }
+.rd-list { padding-inline-start: 0; }
+.rd-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.rd-subs { margin-bottom: 14px; }
+.rd-subs summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; cursor: pointer; list-style: none; }
+.rd-subs summary .card-title { margin: 0; }
+.rd-subs .list-item { flex-wrap: wrap; gap: 8px; }
+.rd-sub-actions { display: flex; gap: 6px; }
