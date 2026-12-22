@@ -104,8 +104,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        if (openedFromSmsNote(intent)) {
-            web.loadUrl("$server/bank-sms")
+        val page = pageFromNote(intent)
+        if (page != null) {
+            web.loadUrl("$server/$page")
         } else if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) {
             web.loadUrl(homeUrl())
         }
@@ -113,12 +114,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (::web.isInitialized && openedFromSmsNote(intent)) web.loadUrl("$server/bank-sms")
+        val page = pageFromNote(intent)
+        if (::web.isInitialized && page != null) web.loadUrl("$server/$page")
     }
 
-    /** A Bank SMS notification was tapped. */
-    private fun openedFromSmsNote(intent: Intent?) =
-        intent?.data?.let { it.scheme == "alphaassets" && it.host == "bank-sms" } == true
+    /** The page a tapped notification (Bank SMS or an alert) opens, or null. */
+    private fun pageFromNote(intent: Intent?): String? =
+        intent?.data?.takeIf { it.scheme == "alphaassets" }?.host?.takeIf { it == "bank-sms" || it == "alerts" }
 
     @Deprecated("Deprecated in Java")
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

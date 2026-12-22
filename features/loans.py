@@ -203,6 +203,26 @@ def month_items_after(db) -> list[dict]:
     return items
 
 
+def _missed(debt: dict, month: int) -> list[str]:
+    """Earlier months (YYYY-MM) of an open debt with no payment recorded."""
+    state = debt["state"]
+    return [lm.month_name(m) for m in range(debt["opening"]["month"] + 1, month)
+            if m not in state["paid_in"] and m > state["through"]] if state["balance"] > 0 else []
+
+
+def attention(db) -> list[dict]:
+    """What the alerts need about each open debt, without projecting its whole life."""
+    month = lm.month_index(db.get_budget_period())
+    return [{"id": d["id"], "name": d["loan"]["name"], "left": _money(d["due"]["left"]),
+             "due_date": _due_date(d["loan"]["due_day"], month), "missed": _missed(d, month),
+             "already_in_disc": d["loan"]["kind"] in ALREADY_IN_DISC,
+             "payment": round(d["loan"]["payment"], 2),
+             "month_interest": _money(lm.charge_for(d["state"]["balance"], d["terms"]["rate"], 1, d["loan"]["method"]))
+             if d["loan"]["method"] in lm.ACCRUING else 0.0,
+             "payment_below_interest": lm.never_ends(d["terms"], d["state"]["balance"])}
+            for d in _debts(db, month) if d["state"]["balance"] > 0]
+
+
 def _view(debt: dict, month: int) -> dict:
     """One debt as the page and other modules read it."""
     loan, state, due, terms = debt["loan"], debt["state"], debt["due"], debt["terms"]
@@ -213,8 +233,7 @@ def _view(debt: dict, month: int) -> dict:
     start = D(loan["total"] if loan["method"] in lm.FIXED else loan["principal"])
     start = max(start, cents(loan["opening_balance"]))
     month_interest = lm.charge_for(owed, terms["rate"], 1, loan["method"]) if loan["method"] in lm.ACCRUING else ZERO
-    missed = [lm.month_name(m) for m in range(debt["opening"]["month"] + 1, month)
-              if m not in state["paid_in"] and m > state["through"]] if active else []
+    missed = _missed(debt, month)
     gap_total = cents(loan["payment"]) * loan["months"] - D(loan["principal"])
     return {
         "id": loan["id"], "name": loan["name"], "kind": loan["kind"], "kind_label": KINDS[loan["kind"]][0],
