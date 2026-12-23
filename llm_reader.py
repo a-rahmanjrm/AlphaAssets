@@ -202,7 +202,7 @@ def read(text: str, hints: dict | None = None, timeout: float | None = None) -> 
     never sent. Raises ReaderOffline / ReaderFailed when there is no answer."""
     if bank_sms.is_security_code(text):
         return None
-    return validate(ask(text, hints, timeout), text)
+    return settle(ask(text, hints, timeout), text)
 
 
 # ── reading the message ourselves ───────────────────────────────────────────
@@ -251,8 +251,8 @@ _IN_WORD = re.compile(
     r"credited|deposit|receiv|refund|revers|cash\s?back|\badded\b|payment|incoming|transfer|salary|"
     r"ايداع|إيداع|[اأإ]ضاف|استلام|استلمت|وصلك|وارد|رد\s|استرداد|استرجاع|تحويل|حوالة|سداد|راتب|مرتب", re.I)
 # Wording that settles the direction, so a reading that says the opposite is wrong.
-_ONLY_OUT = re.compile(r"debited|charged\s+for|withdrawn|deducted|you\s+(?:have\s+)?(?:paid|sent|spent)|تم\s+خصم|تم\s+سحب|من\s+حسابك", re.I)
-_ONLY_IN = re.compile(r"(?<!account )\bcredited|deposited|refunded|you\s+(?:have\s+)?received|تم\s+[اإأ]?يداع|تم\s+إيداع|تم\s+[اأإ]ضاف|[إا]ل[ىي]\s+حسابك|استرداد", re.I)
+_ONLY_OUT = re.compile(r"debited|transferred\s+from\s+your|charged\s+for|withdrawn|deducted|you\s+(?:have\s+)?(?:paid|sent|spent)|تم\s+خصم|تم\s+سحب|من\s+حسابك", re.I)
+_ONLY_IN = re.compile(r"(?<!account )\bcredited|deposited|refunded|you\s+(?:have\s+)?received|تم\s+استلام|تم\s+[اإأ]?يداع|تم\s+إيداع|تم\s+[اأإ]ضاف|[إا]ل[ىي]\s+حسابك|استرداد", re.I)
 _CREDIT_CARD = re.compile(r"credit\s*card|\bcredit\b(?!ed)|ائتمان|بطاقة\s*الا?ئتمان", re.I)
 _DEBIT_CARD = re.compile(r"debit\s*card|الخصم\s+المباشر|بطاقة\s+الخصم|بطاقة\s+خصم", re.I)
 
@@ -436,6 +436,10 @@ def _wording_agrees(kind: str, t: str) -> bool:
     if kind != "card_payment" and ((out and only_in and not only_out) or (not out and only_out and not only_in)):
         return False
     says_debit_card, says_credit_card = _DEBIT_CARD.search(t), _CREDIT_CARD.search(t)
+    # A message about "your card" that names no account isn't an account transfer.
+    if kind in ("account_debit", "account_credit") and re.search(r"\bcard\b|بطاق", t, re.I) \
+            and not re.search(r"account|\ba/c\b|حساب", t, re.I):
+        return False
     if kind in ("card_charge", "card_refund") and says_debit_card and not says_credit_card:
         return False
     return not (kind in ("debit_card", "debit_card_refund") and says_credit_card and not says_debit_card)
@@ -546,6 +550,87 @@ def _validate(form: dict, text: str, today: date, by_user: bool) -> dict | None:
         if hour:
             event["event_at"] += f" {hour}"
             event["has_time"] = True
+    return event
+
+
+# ── when the model slips on a detail ────────────────────────────────────────
+
+_INSTAPAY = re.compile(r"insta\s?pay|[إا]نستا\s?باي", re.I)
+_REFUND = re.compile(r"refund|revers|cash\s?back|تم\s+رد\b|استرداد|استرجاع", re.I)
+_CARD_PAID = re.compile(
+    r"تم\s+سداد.{0,60}(?:لبطاق|بطاقة\s*الا?ئتمان)|(?:سداد|payment).{0,60}(?:received|تم\s+استلام)|"
+    r"payment\s+(?:of\s+)?.{0,40}(?:to|towards?|for|on)\s+(?:your\s+)?credit\s*card|received\s+(?:your\s+)?payment", re.I)
+_BOUGHT = re.compile(r"purchase|\bcharged\b|\bPOS\b|\bused\s+(?:for|at)|\bspent\b|شراء|مشتريات|\bلدى\b|\bعند\b", re.I)
+_CASH_OUT = _TAG_WORDS["cash"]
+_ANY_CARD = re.compile(r"\bcard\b|بطاق", re.I)
+
+
+def wording_kind(text: str) -> str:
+    """The kind of a message whose words leave no doubt, else ''. Works for any
+    bank, in Arabic and English, without the model."""
+    t = clean(text)
+    if _NOT_DONE.search(t):
+        return "notice"
+    if not looks_like_money(text) or _FUTURE.search(t):
+        return ""
+    says_debit, says_credit = bool(_DEBIT_CARD.search(t)), bool(re.search(r"credit\s*card|ائتمان", t, re.I))
+    if says_debit and says_credit:
+        return ""
+    only_out, only_in = bool(_ONLY_OUT.search(t)), bool(_ONLY_IN.search(t))
+    if _CARD_PAID.search(t):
+        return "card_payment" if says_credit else ""
+    if _REFUND.search(t):
+        return "card_refund" if says_credit else "debit_card_refund" if says_debit else ""
+    if _INSTAPAY.search(t) and only_in != only_out:
+        return "instapay_in" if only_in else "instapay_out"
+    if says_credit:
+        return "card_charge" if _BOUGHT.search(t) and not only_in else ""
+    if says_debit or _CASH_OUT.search(t) and _ANY_CARD.search(t):
+        return "debit_card" if (_BOUGHT.search(t) or _CASH_OUT.search(t) or only_out) and not only_in else ""
+    if _ANY_CARD.search(t) or only_in == only_out:
+        return ""                           # "card": credit or debit? Only the model or the user can say
+    return "account_credit" if only_in else "account_debit"
+
+
+def settle(form: dict, text: str, today: date | None = None) -> dict | None:
+    """validate(), but one slip of a tiny model doesn't lose the whole message.
+
+    Where the message itself leaves a single answer (one amount of money, one card
+    number, one figure called a balance, words that settle the kind), that answer
+    stands in for a wrong one. What is still uncertain fails as before. A kind the
+    model saw differently is marked unsure, so it never records itself."""
+    if not isinstance(form, dict):
+        return None
+    event = validate(form, text, today)
+    better = wording_kind(text)
+    if event is not None and event["kind"] not in ("ad", "notice") and better in ("", event["kind"]):
+        return event
+    t = clean(text)[:MAX_CHARS]
+    fixed = dict(form)
+    for name in ("name", "merchant", "person"):
+        piece = _text_field(fixed.get(name))
+        if piece and (_find(t, piece) < 0 or re.fullmatch(r"[\d\W_]+", piece)):
+            fixed[name] = None              # not in the message: leave it blank
+    numbers = _numbers(t)
+    plain = [n for n in numbers if n["money"] and not n["balance"] and not n["masked"]]
+    amounts = {n["value"] for n in plain if not n["fee"]} or {n["value"] for n in plain}
+    if _value(fixed.get("amount")) not in amounts:
+        fixed["amount"] = str(amounts.pop()) if len(amounts) == 1 and None not in amounts else None
+    masked = {n["raw"] for n in numbers if n["masked"] and n["raw"].isdigit() and not n["money"]}
+    digits = re.sub(r"\D", "", str(fixed.get("digits") or "").translate(bank_sms.ARABIC_DIGITS))
+    if not digits or not any(raw.endswith(digits) for raw in masked):
+        fixed["digits"] = masked.pop() if len(masked) == 1 else None
+    if _value(fixed.get("balance")) not in {n["value"] for n in numbers if n["balance"]}:
+        balance = stated_balance(text)
+        fixed["balance"] = None if balance is None else str(balance)
+    said = MODEL_KINDS.get(fixed.get("kind"), fixed.get("kind"))
+    if not better or better == said:
+        return event or validate(fixed, text, today)
+    if event is not None and bank_sms.KINDS[better] == "none":
+        return event
+    event = validate({**fixed, "kind": better}, text, today)
+    if event is not None and bank_sms.KINDS[better] != "none":
+        event["unsure"] = True
     return event
 
 

@@ -81,6 +81,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="only the first 8 messages")
     ap.add_argument("--timeout", type=float, default=900)
+    ap.add_argument("--show", action="store_true", help="also print the model's own answers (all messages are invented)")
     args = ap.parse_args()
     if not llm_reader.is_ready(5):
         print(f"No reader answers at {llm_reader.base_url() or '(WFA_LLM_URL is empty)'}. Is wfa-llm running?")
@@ -89,9 +90,10 @@ def main() -> int:
     count, seconds = {"right": 0, "asks": 0, "WRONG": 0}, []
     for i, (bank, text, kinds, amount, digits, balance) in enumerate(messages, 1):
         assert not bank_sms.is_security_code(text)
-        started = time.monotonic()
+        started, form = time.monotonic(), None
         try:
-            event = llm_reader.read(text, {"bank": bank}, args.timeout)
+            form = llm_reader.ask(text, {"bank": bank}, args.timeout)
+            event = llm_reader.settle(form, text)
         except llm_reader.ReaderFailed as exc:
             result, why = "asks", str(exc)
         except llm_reader.ReaderOffline as exc:
@@ -99,6 +101,8 @@ def main() -> int:
             return 2
         else:
             result, why = grade(event, kinds, amount, digits, balance)
+        if args.show and result != "right":
+            why += f" | {text[:60]}… → {form}"
         took = time.monotonic() - started
         seconds.append(took)
         count[result] += 1

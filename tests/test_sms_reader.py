@@ -257,9 +257,7 @@ def test_a_difference_is_flagged_not_applied(ready, llama):
         assert inbox(a, "applied")[0]["differs"] == ""
 
 
-@pytest.mark.parametrize("answer", ["not json", '{"kind": "debit_pur', "[]", "null", b"\xff\xfe junk", "",
-                                    form("debit_purchase", amount="99999"), form("transfer_in", amount="250.00"),
-                                    form("ad"), form("unknown")], ids=str)
+@pytest.mark.parametrize("answer", ["not json", '{"kind": "debit_pur', "[]", "null", b"\xff\xfe junk", ""], ids=str)
 def test_bad_answers_leave_it_waiting(ready, llama, answer):
     llama.answer = answer
     ingest(ready, qnb(), sender="QNB")
@@ -267,6 +265,19 @@ def test_bad_answers_leave_it_waiting(ready, llama, answer):
     m = inbox(ready)[0]
     assert m["kind"] == "unknown" and m["reader_state"] == "failed" and ready.bank_balance() == 10000
     assert ready.get("/api/bank-sms")["reader"]["queued"] == 0
+
+
+@pytest.mark.parametrize("answer", [form("debit_purchase", amount="99999"), form("transfer_in", amount="250.00"),
+                                    form("ad"), form("unknown")], ids=["amount", "kind", "ad", "unknown"])
+def test_a_slip_is_put_right_from_the_message_but_still_waits(ready, llama, answer):
+    """The message names one amount and one card, so a wrong detail doesn't lose it.
+    Nothing is recorded until the user confirms the wording."""
+    llama.answer = answer
+    ingest(ready, qnb(), sender="QNB")
+    work(ready)
+    m = inbox(ready)[0]
+    assert m["kind"] == "debit_card" and m["amount"] == 250 and m["status"] == "pending"
+    assert ready.bank_balance() == 10000
 
 
 def test_slow_answers_time_out(ready, llama, L, monkeypatch):

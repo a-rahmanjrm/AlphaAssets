@@ -282,7 +282,7 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 ## 11. Known Issues & Gotchas
 - **One web process only:** the write locks, the SMS worker thread and cached connections live in the process.
 - **Public access needs HTTPS** (`WFA_HTTPS=1` behind a proxy) and a lawyer's look at `/privacy` and `/terms` (Law 151/2020).
-- **Unmeasured:** the LLM's accuracy and speed on the server. Run `deploy/llm/llm_selftest.py` there first.
+- **LLM on the server:** about 20 s per message. Its accuracy on real messages from other banks is unknown.
 - **Android:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK (Kotlin not compiled yet).
 - **Server file ownership:** the service runs as `dietpi` (`/opt/AlphaAssets`, systemd unit `alphaassets`). Files copied in as root must be `chown`ed to `dietpi`, or opening the DB fails with HTTP 500.
 - **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
@@ -302,6 +302,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-23: LLM reader measured on the server; one slip no longer loses a message
+- **Request:** The self-test on base-alpha (Core 2 Duo E7400, Qwen3-0.6B Q4_0): 6 of 25 right, 19 left for the user, 0 wrong, about 20 s per message, 65 s for the first. The test said not good enough.
+- **Changed:** `llm_reader.py`: `settle()` and `wording_kind()` put right what the message itself settles (one amount, one card number, one balance, clear words); a kind the words contradict is marked unsure. `llm_selftest.py --show` prints the model's own answers. `tests/test_reader_settle.py` (new).
+- **Tested:** imitated bad models on 43 invented messages: no wrong money. Even a model that knows nothing gives 22 of the 25. Not yet rerun with the real model.
+- **Why / decisions:** the first message of each wording still waits for one tap.
+- **Commit:** this commit.
+- **Open TODOs:** rerun the self-test on the server; real messages from other banks are the real test.
+
 ### 2026-12-23: LLM install continues after a power cut
 - **Request:** The power went off half-way through the LLM install on base-alpha; how to resume.
 - **Changed:** `deploy/llm/install-llm.sh`: keeps the build folder, continues it (also one left by the older script), remakes empty and last-written files, continues the model download.
