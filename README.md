@@ -128,14 +128,11 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 `android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
 
-### Reaching the server from anywhere (Tailscale)
+### Opening it from any browser
 
-1. Install [Tailscale](https://tailscale.com/download) on the PC and the phone, and sign in to the same account on both.
-2. Note the PC's Tailscale name (for example `my-pc`) or its `100.x.y.z` address.
-3. Run `python app.py` on the PC. If Windows Firewall asks, allow Python on **private** networks (Tailscale counts as private).
-4. On the phone's browser, check that `http://my-pc:5050` opens the login page.
+`bash deploy/go-public.sh app.example.com` on the server puts the app at your own address with HTTPS, through a Cloudflare Tunnel: no router ports, no VPN for visitors. It needs a domain on Cloudflare and a tunnel's token. `--undo` goes back to the home network. Cloudflare can technically read the traffic, and the privacy page says so.
 
-The tunnel is encrypted by Tailscale, and the server is never exposed to the public internet.
+For private use only, keep it on your own network or a VPN such as Tailscale, at `http://<server>:5050`.
 
 ### Build and install
 
@@ -151,7 +148,7 @@ Or open `android/` in Android Studio and press **Run**.
 
 ### Using the app
 
-- On first launch, enter the server address, for example `my-pc:5050` or `100.64.0.5`. Port `5050` is added if you leave it out.
+- On first launch, enter the server address, for example `https://app.example.com` or `my-pc:5050`.
 - To change the server later, long-press the app icon and choose **Server settings**, or tap **Change server** on the "Can't reach AlphaAssets" screen.
 - Sessions last 31 days. Pull down to refresh. CSV exports go to **Downloads**. The status bar follows your theme.
 
@@ -185,7 +182,7 @@ WFA/
 
 ## Security notes
 
-- Passwords are hashed (Werkzeug), and sessions use a signed cookie over **plain HTTP**. The server binds to all interfaces, so run it only on a trusted network or over Tailscale. Never expose it directly to the internet.
+- Passwords are hashed (Werkzeug). Without `WFA_HTTPS=1` the app speaks **plain HTTP** on all interfaces: keep that on a trusted network. For the internet use `deploy/go-public.sh`; never forward port 5050 on the router.
 - Personal data lives only in the SQLite files in the parent folder. `*.db` files are git-ignored.
 - `/api/bank-sms/ingest` is the one endpoint that works without a session: it needs the Bank SMS token (only a hash is stored; make a new one or disconnect it on the Bank SMS page).
 

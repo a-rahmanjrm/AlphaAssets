@@ -33,6 +33,11 @@ from auth_store import TERMS_OPERATOR
 # Change this when privacy.html or terms.html changes in a way people should know
 # about: everyone is asked to accept again before they carry on.
 TERMS_VERSION = "2026-12-22"
+# The company whose network carries visitors to this server (deploy/go-public.sh
+# sets it). The privacy page names it, and everyone accepts again once.
+CARRIER = os.environ.get("WFA_CARRIER", "").strip()
+if CARRIER:
+    TERMS_VERSION += f", through {CARRIER}"
 
 DELETED_KEEP_DAYS = 30
 MAX_PENDING = 200               # stops a flood of sign-ups filling the server
@@ -76,7 +81,7 @@ def configure(app) -> None:
     """Called once by app.py, before anything else uses the app."""
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
     if _on("WFA_HTTPS"):
-        # A proxy on this machine (Caddy, nginx, tailscale serve) handles HTTPS and
+        # A proxy on this machine (cloudflared, Caddy, nginx) handles HTTPS and
         # says who the visitor is. Only trusted when this is set.
         from werkzeug.middleware.proxy_fix import ProxyFix
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
@@ -198,6 +203,9 @@ def visitor() -> str:
 
 def check_request():
     """A refusal, or None. Runs before sign-in is looked at."""
+    if current_app.config["SESSION_COOKIE_SECURE"] and request.headers.get("X-Forwarded-Proto") == "http":
+        # Typed without https. Sign-in can't work there, so move to the safe address.
+        return redirect(request.url.replace("http://", "https://", 1), 308)
     if request.method in ("GET", "HEAD", "OPTIONS"):
         return None
     size = request.content_length or 0
@@ -387,7 +395,7 @@ def register(app, ctx) -> None:
     @app.context_processor
     def inject():
         return {"contact": os.environ.get("WFA_CONTACT", "").strip(), "password_rules": PASSWORD_RULES,
-                "password_min": PASSWORD_MIN, "deleted_keep_days": DELETED_KEEP_DAYS}
+                "password_min": PASSWORD_MIN, "deleted_keep_days": DELETED_KEEP_DAYS, "carrier": CARRIER}
 
     # ── signing in and out ──
 

@@ -761,6 +761,25 @@ def test_https_mode(sandbox):
     """, WFA_HTTPS="1", WFA_ADMIN_PASSWORD="pw")
 
 
+def test_public_through_a_carrier(sandbox):
+    run(sandbox, """
+        import app
+        c = app.app.test_client()
+        h = {'X-Forwarded-Proto': 'http', 'X-Forwarded-Host': 'money.example'}
+        r = c.get('/login?next=/bills', headers=h)
+        assert (r.status_code, r.location) == (308, 'https://money.example/login?next=/bills')
+        assert c.get('/login').status_code == 200          # the health check on the server itself
+        h['X-Forwarded-Proto'] = 'https'
+        page = c.get('/privacy', headers=h).text
+        assert 'Cloudflare, the company' in page and 'شركة Cloudflare' in page and 'through Cloudflare' in page
+        # The visitor is the last address: anything before it was typed by the visitor.
+        seen = []
+        app.app.view_functions['terms'] = lambda: seen.append(app.accounts_auth.visitor()) or 'ok'
+        c.get('/terms', headers={**h, 'X-Forwarded-For': '1.1.1.1, 9.9.9.9'})
+        assert seen == ['9.9.9.9']
+    """, WFA_HTTPS="1", WFA_CARRIER="Cloudflare", WFA_ADMIN_PASSWORD="pw")
+
+
 def test_plain_start_and_env(sandbox):
     """`python app.py` with nothing set listens on 0.0.0.0:5050 as before."""
     out = run(sandbox, """

@@ -22,7 +22,7 @@ New: /signup /agree /privacy /terms /forgot /reset/<token> /account/people; /api
 Changed: POST /api/workspaces/<id>/members invites instead of adding; DELETE /api/users/<id> needs {password}. Removed: POST /api/users.
 
 ## Environment (all optional)
-WFA_HOST, WFA_PORT, WFA_HTTPS=1 (Secure cookies, HSTS, trusts ONE proxy's headers, listens on 127.0.0.1 unless WFA_HOST is set), WFA_CONTACT (shown on legal pages), WFA_BACKUP_DIR.
+WFA_HOST, WFA_PORT, WFA_HTTPS=1 (Secure cookies, HSTS, trusts ONE proxy's headers, listens on 127.0.0.1 unless WFA_HOST is set), WFA_CARRIER (company that carries the traffic, e.g. Cloudflare: named on /privacy, asks everyone to accept again), WFA_CONTACT (shown on legal pages), WFA_BACKUP_DIR.
 
 ## Before and after deploying
 - Everyone is signed out once and asked to accept the terms once (owner too). Old passwords work.

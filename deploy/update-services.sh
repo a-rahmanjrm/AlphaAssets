@@ -24,7 +24,7 @@ g() {   # git in $1, as the folder's owner, so files keep their owner and root n
   if [ "$owner" = root ] || [ "$owner" = "$(id -un)" ]; then command git -c safe.directory="$dir" -C "$dir" "$@"
   else home=$(getent passwd "$owner" | cut -d: -f6); runuser -u "$owner" -- env HOME="$home" GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; fi
 }
-own_units() { find "$UNITS" -maxdepth 1 -type f -name '*.service' ! -name update-services.service -printf '%f\n' 2>/dev/null | sort; }
+own_units() { find "$UNITS" -maxdepth 1 -type f -name '*.service' ! -name update-services.service ! -name 'cloudflared*' -printf '%f\n' 2>/dev/null | sort; }
 units_of() {   # services that run from folder $1
   local u; for u in $(own_units); do
     systemctl show -p WorkingDirectory -p ExecStart "$u" 2>/dev/null | grep -qE "$(sed 's/[.[\*^$+?(){}|]/\\&/g' <<<"$1")(/|[ ;]|\$)" && echo "$u"
@@ -90,6 +90,16 @@ work() {
     if systemctl is-failed -q "$u"; then fail "$u" "this service has failed"
     elif [ $found = no ]; then note "$u" "not updated: it doesn't run from a git folder"; fi
   done
+  # What connects this server to the internet (deploy/go-public.sh) comes from apt, not git.
+  if [ "$MODE" = update ] && dpkg -s cloudflared >/dev/null 2>&1; then
+    found=$(dpkg-query -W -f '${Version}' cloudflared)
+    if apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --only-upgrade cloudflared >/dev/null 2>&1; then
+      d=$(dpkg-query -W -f '${Version}' cloudflared)
+      if [ "$d" = "$found" ]; then note cloudflared "up to date ($d)"
+      else systemctl restart cloudflared; sleep 5
+        if running cloudflared; then note cloudflared "UPDATED $found -> $d"; else fail cloudflared "$d doesn't run"; fi; fi
+    else fail cloudflared "could not check for a new version"; fi
+  fi
   echo; echo "===== SUMMARY ====="; printf '%s\n' "${SUMMARY[@]:-Nothing found to update.}"
   # Use the newest copy of this script from now on.
   if [ "$MODE" = update ] && [ -f "$APP/deploy/update-services.sh" ] && bash -n "$APP/deploy/update-services.sh"; then

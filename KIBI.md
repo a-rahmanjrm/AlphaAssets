@@ -65,6 +65,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
 | Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
 | Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
+| Public address (internet) | `deploy/go-public.sh <host>` / `--undo` (on the server), `accounts_auth.configure/serve/check_request`, `templates/privacy.html` | Cloudflare Tunnel; systemd drop-in `alphaassets.service.d/public.conf` sets WFA_HTTPS, WFA_HOST=127.0.0.1, WFA_CARRIER, WFA_CONTACT; app is locked down before the tunnel opens |
 | Updating the server (all services) | `deploy/update-services.sh` (`update-services [check\|update\|report]` on the server), `deploy/install-updates.sh` (sets it up with a nightly systemd timer, 04:30) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; reports in `/var/lib/update-services` (DietPi empties `/var/log`) |
 | Putting another service on GitHub | `deploy/connect-github.sh <folder or file> owner/repo` (on the server, as root) | For services copied there by hand (`engagement`, `serverdash`). Own deploy key per private repo, lists the files and asks before uploading |
 | Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
@@ -304,6 +305,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-23: Public address without Tailscale
+- **Request:** "I don't want the idea of tailscale": public DNS, opens in any browser.
+- **Changed:** `deploy/go-public.sh` (new), `deploy/update-services.sh` (keeps cloudflared updated), `features/accounts_auth.py` (http to https redirect, WFA_CARRIER), `templates/privacy.html`, `templates/bank_sms.html`, Android address box (uncompiled), README, tests.
+- **Why / decisions:** Cloudflare Tunnel, because it needs no public IP or router ports; the cost is that Cloudflare can read the traffic, so the privacy page names it and everyone accepts again. Tested with the real app behind a stand-in for Cloudflare, not the real one. SSH stays private (Tailscale or home network).
+- **Commit:** this one.
+- **Open TODOs:** the user buys a domain, makes the tunnel, runs the script; then change the address in the iPhone Shortcut / Android app. Nightly backups still waiting for a yes. Lawyer (Law 151/2020), database encryption, second sign-in step.
 
 ### 2026-12-23: Connect the other services to GitHub
 - **Request:** make `engagement.service` and `serverdash.service` update every night too.

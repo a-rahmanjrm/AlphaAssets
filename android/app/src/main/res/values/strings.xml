@@ -4,12 +4,12 @@
     <string name="setup_title">Server</string>
     <string name="shortcut_server">Server settings</string>
     <string name="setup_heading">Connect to your server</string>
-    <string name="setup_help">Enter the address of the PC running the AlphaAssets web app. Over Tailscale, use its machine name or 100.x.y.z address, for example alpha-pc:5050. Port 5050 is added when you leave it out.</string>
-    <string name="setup_hint">alpha-pc:5050</string>
+    <string name="setup_help">Enter the address you open AlphaAssets at, for example app.example.com. For a server on your own network, use its name or number, for example alpha-pc:5050.</string>
+    <string name="setup_hint">app.example.com</string>
     <string name="setup_connect">Connect</string>
     <string name="setup_checking">Checking…</string>
     <string name="setup_invalid">Enter a server address</string>
-    <string name="setup_failed">Could not reach %1$s. Is the server running and Tailscale connected?</string>
+    <string name="setup_failed">Could not reach %1$s. Check the address and your internet connection.</string>
     <string name="setup_save_anyway">Save anyway</string>
     <string name="download_started">Downloading %1$s</string>
     <string name="download_permission">Allow storage access, then tap export again</string>

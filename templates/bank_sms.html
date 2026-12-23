@@ -68,7 +68,7 @@
         <b>Method</b> POST; <b>Headers</b>: add <code>Authorization</code> with the value <code>Bearer </code> followed by your token;
         <b>Request Body</b> JSON: add a Text field named <code>text</code> and set it to <b>Shortcut Input</b> (its Content). Optional: another Text field named <code>sender</code> with your bank’s name.</li>
       <li>Optional: add <b>Show Notification</b> with <b>Contents of URL</b> to see what WFA did with each SMS.</li>
-      <li>Keep <b>Tailscale</b> connected on the iPhone (turn on VPN On Demand), so the phone can reach this server. A message that can't get through can be pasted here later.</li>
+      <li>{% if not request.is_secure %}Keep <b>Tailscale</b> connected on the iPhone (turn on VPN On Demand), so the phone can reach this server. {% endif %}A message that can't get through can be pasted here later.</li>
     </ol>
     <div class="ws-actions">
       <button class="btn btn-primary" id="tokenMakeBtn" onclick="makeToken()">Make a token</button>
@@ -85,7 +85,7 @@
     <p class="small muted" id="phoneStatus" style="margin-bottom:12px"></p>
     <ul class="sms-steps" style="padding-left:18px">
       <li>The app reads only messages from your bank (today that is <b>CIB</b>) and sends each one here as it arrives, with the time it came in.</li>
-      <li>With no connection it keeps them and sends them later. Keep <b>Tailscale</b> on (Always-on VPN).</li>
+      <li>With no connection it keeps them and sends them later.{% if not request.is_secure %} Keep <b>Tailscale</b> on (Always-on VPN).{% endif %}</li>
       <li>On Realme and other phones that close apps in the background, set AlphaAssets' battery use to <b>Allow background activity</b>.</li>
     </ul>
     <div class="ws-actions">
