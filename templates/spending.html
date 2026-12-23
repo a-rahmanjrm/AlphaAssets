@@ -52,6 +52,13 @@
   <button class="modal-close" aria-label="Close" onclick="closeModal('addSheet')">✕</button>
   <div class="modal-title">Add spending</div>
   <div class="form-group"><label for="addAmount">Amount (EGP)</label><input type="number" id="addAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <details class="sp-fx" id="fxBox"><summary>Paid in another currency?</summary>
+    <div class="row-2">
+      <div class="form-group"><label for="fxAmount">Amount in that currency</label><input type="number" id="fxAmount" step="0.01" min="0" placeholder="0.00" data-unit=""></div>
+      <div class="form-group"><label for="fxCode">Currency</label><select id="fxCode"></select></div>
+    </div>
+    <p class="sp-help" id="fxSays"></p>
+  </details>
   <div class="form-group"><label for="addWhat">What was it?</label><input type="text" id="addWhat" maxlength="80" placeholder="e.g. Vegetables"></div>
   <div class="row-2">
     <div class="form-group"><label for="addCat">Category</label><select id="addCat"></select></div>
@@ -183,9 +190,27 @@ const catOptions = (picked, none) => `<option value="">${none}</option>` + data.
   `<option value="${esc(c.name)}"${c.name === picked ? " selected" : ""}>${esc(c.name)}</option>`).join("");
 
 /* ── quick add ── */
+async function fxFill() {
+  const amount = parseFloat($("fxAmount").value);
+  if (!(amount > 0) || !$("fxCode").value) { $("fxSays").textContent = ""; return; }
+  const r = await call(`/api/fx/convert?amount=${encodeURIComponent(amount)}&currency=${encodeURIComponent($("fxCode").value)}`);
+  if (!r) return;
+  $("addAmount").value = r.total;
+  $("fxSays").textContent = `${r.currency} ${fmtAmount(amount)} is about ${egp(r.total)}, at the sell rate of ${dayName(r.rate_day)} from ${r.source_name}. Change the EGP amount if you paid differently.`;
+}
+$("fxAmount").addEventListener("change", fxFill);
+$("fxCode").addEventListener("change", fxFill);
+$("fxBox").addEventListener("toggle", async () => {
+  if (!$("fxBox").open || $("fxCode").options.length) return;
+  const r = await call("/api/fx");
+  if (!r) return;
+  $("fxCode").innerHTML = r.currencies.map(c => `<option>${esc(c)}</option>`).join("");
+  if (!r.currencies.length) $("fxSays").textContent = "There are no exchange rates yet. Enter the amount in EGP.";
+});
 $("openAdd").onclick = () => {
   if (!data) return;
-  $("addAmount").value = $("addWhat").value = "";
+  $("addAmount").value = $("addWhat").value = $("fxAmount").value = $("fxSays").textContent = "";
+  $("fxBox").open = false;
   $("addCat").innerHTML = catOptions("", "Work it out");
   $("addDay").value = $("addDay").max = data.today;
   $("addFrom").innerHTML = `<option value="cash">Cash</option>` + data.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");

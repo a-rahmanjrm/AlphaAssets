@@ -59,6 +59,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Loans, compounding, payoff, riba wording | `features/loans.py`, `loan_math.py`, `loan_texts.py`; `docs/fiqh.md` | Religious text only from `docs/fiqh.md` |
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
+| Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | Alerts, limits, "Can I buy this?" | `features/alerts.py` | One central hook |
 | Reports, score, success data | `features/reports.py`, `features/insights.py`; `docs/success-data.md` | `month_plans` can't be recomputed: never drop it |
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
@@ -154,7 +155,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 
 Feature module routes are listed in `docs/modules/*.md`.
 
-**External APIs:** none. The only outside requests are the Google Fonts CSS and font files loaded by `base.html`.
+**External APIs:** the Central Bank's exchange rate page and exchangerate-api.com, from the server, a few times a day at most (`features/fx.py`). The only outside requests are the Google Fonts CSS and font files loaded by `base.html`.
 
 ## 7. UI
 Screens were captured on 2026-11-22 at phone size (412 px wide) from a sandbox copy of the real data. The images are git-ignored (real data, public repo), so they only render locally, not on GitHub. In full-page shots the fixed bottom nav shows mid-page.
@@ -302,6 +303,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+### 2026-12-23: Foreign charges in EGP with the bank's fee
+- **Request:** When a charge is in another currency, convert it with the Central Bank of Egypt's rates, add the foreign transaction fee, and update the manual tests.
+- **Changed:** `features/fx.py` (rates, `/api/fx`, `/api/fx/convert`), `app.py` BANK SMS (`_sms_fx`, `_sms_egp`, `_sms_fx_open`, `_fx_arrived`, `/api/bank-sms/<id>/real-amount`), `features/banks.py` `foreign_fee()`, CIB 3% in `data/banks_eg.json`, Bank SMS, Spending and Credit Cards pages, `tests/test_fx.py`.
+- **Why / decisions:** money out = sell rate + the card's fee, as one card transaction; refund = buy rate, no fee. Always marked an estimate, since banks convert at the settlement day's rate; "Enter the real amount" replaces it. The bank's fee has no SMS, so a gap no bigger than the open fee + 3% is left alone for 10 days; anything else still follows the bank's figure. Rates within 7 days are used by themselves, older ones ask. Currencies the Central Bank doesn't list, or a refused page, use exchangerate-api.com (attribution link required). The app says who it is when it asks; never disguise it as a browser if the page refuses.
+- **Tested:** the real page's layout (read in a browser), made-up pages, 19 tests, Chrome 412 px. Fetching from the server is untested: run `python3 -m features.fx` there.
+- **Commit:** this commit.
+- **Open TODOs:** CIB's own tariff to confirm the 3% (source is a news report).
+
 ### 2026-12-23: LLM reader measured on the server; one slip no longer loses a message
 - **Request:** The self-test on base-alpha (Core 2 Duo E7400, Qwen3-0.6B Q4_0): 6 of 25 right, 19 left for the user, 0 wrong, about 20 s per message, 65 s for the first. The test said not good enough.
 - **Changed:** `llm_reader.py`: `settle()` and `wording_kind()` put right what the message itself settles (one amount, one card number, one balance, clear words); a kind the words contradict is marked unsure. `llm_selftest.py --show` prints the model's own answers. `tests/test_reader_settle.py` (new).

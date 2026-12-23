@@ -160,11 +160,29 @@ function when(stamp) {
   return t ? `${day} ${t.slice(0, 5)}` : day;
 }
 
+// A foreign charge: what it comes to in EGP, once there is a rate or the real figure.
+const isForeign = (m) => !!m.currency && m.currency !== "EGP";
+const inEgp = (m) => m.status === "applied" ? (m.result.amount ?? null) : m.fx ? m.fx.total : null;
+function fxLine(m) {
+  const f = m.fx;
+  if (!isForeign(m)) return "";
+  const what = `${esc(m.currency)} ${fmtAmount(m.amount)}`;
+  if (!f) return "";
+  if (!f.estimated) return `${what}, recorded at the amount you entered.`;
+  const out = m.direction === "out";
+  const fee = !out ? "" : f.fee_percent == null
+    ? (m.account_kind === "card" ? ` The card's foreign fee isn't known, so it isn't in here. <a href="/accounts">Add it</a>.` : "")
+    : f.fee ? ` + ${Number(f.fee_percent)}% foreign fee ${egp(f.fee)}` : " + no foreign fee";
+  const link = f.source === "cbe" ? "https://www.cbe.org.eg/en/economic-research/statistics/exchange-rates" : "https://www.exchangerate-api.com";
+  return `${what} × ${Number(f.rate)} = ${egp(f.egp)}${fee.startsWith(" The") ? "." : ""}${fee}${fee && !fee.startsWith(" The") ? ` = ${egp(f.total)}` : ""}
+    <span class="muted">Estimate. ${out ? "Sell" : "Buy"} rate of ${when(f.rate_day)}, <a href="${link}" target="_blank" rel="noopener noreferrer">${esc(f.source_name)}</a>. The bank uses its own rate.</span>`;
+}
+
 function signedAmount(m) {
   if (m.amount == null) return "";
-  const cur = m.currency && m.currency !== "EGP" ? `${m.currency} ${fmtAmount(m.amount)}` : egp(m.amount);
+  const cur = isForeign(m) ? (inEgp(m) == null ? `${esc(m.currency)} ${fmtAmount(m.amount)}` : egp(inEgp(m))) : egp(m.amount);
   const sign = m.direction === "out" ? "−" : m.direction === "in" ? "+" : "";
-  return `<span class="sms-amt ${m.direction}">${sign}${cur}</span>`;
+  return `<span class="sms-amt ${m.direction}">${isForeign(m) && m.fx && m.fx.estimated ? "≈ " : ""}${sign}${cur}</span>`;
 }
 
 function accountOptions(kind, selected) {
@@ -188,7 +206,7 @@ function cardPreviewLine(m, included) {
     const day = m.card_preview.verified ? ` you checked on ${when(m.card_preview.verified)}` : "";
     return `${acc}'s available limit${day} already includes this, so nothing moves.`;
   }
-  return `${acc}'s available limit goes ${m.kind === "card_charge" ? "down" : "up"} by ${egp(m.amount)}.`;
+  return `${acc}'s available limit goes ${m.kind === "card_charge" ? "down" : "up"} by ${isForeign(m) && inEgp(m) == null ? "the EGP amount" : egp(isForeign(m) ? inEgp(m) : m.amount)}.`;
 }
 
 // What a tag tells the user. Tags come from the message's words or the reader.
@@ -226,6 +244,7 @@ function readingBox(m) {
 
 function pendingControls(m) {
   const parts = [readingBox(m)];
+  if (fxLine(m)) parts.push(`<p class="small sms-field">${fxLine(m)}</p>`);
   if (m.holder) {
     parts.push(`<p class="small sms-field">${m.holder.charge ? "Goes on" : "Comes off"} ${esc(m.holder.name)}'s debts (${esc(m.holder.label)}).</p>`);
   }
@@ -292,6 +311,7 @@ function effectLines(m) {
   if (["card_charge", "card_refund"].includes(m.kind) && "available_after" in r) {
     lines.push(`${acc}: available ${egp(r.available_before)} → ${egp(r.available_after)}`);
   }
+  if (fxLine(m)) lines.push(`${fxLine(m)}${m.fx.estimated ? ` <button class="btn btn-secondary btn-sm" onclick="realAmount(${m.id})">Enter the real amount</button>` : ""}`);
   if (r.explains) lines.push("An earlier SMS's bank figure already counted this. The app's match there was undone, so this is counted once.");
   if (m.account_kind === "card" && r.included) {
     lines.push(`${acc}'s available limit${r.verified ? ` you checked on ${when(r.verified)}` : ""} already included this, so nothing moved.`);
@@ -303,6 +323,7 @@ function effectLines(m) {
           : m.check.auto && m.check.app_has != null
           ? `Set to the bank's available limit, ${egp(m.check.bank_says)}. The app had ${egp(m.check.app_has)}: a fee or charge with no SMS of its own.`
           : `Matched the bank's available limit, ${egp(m.check.bank_says)}.`)
+      : m.check.fx_open ? `The bank has ${egp(m.check.bank_says)} available and the app ${egp(m.check.app_has)}. That fits a foreign fee or final rate the bank hasn't added yet, so nothing was changed.`
       : `<span class="sms-warn">The bank says ${egp(m.check.bank_says)} available; the app has ${egp(m.check.app_has)}.${m.check.waiting ? ` A message for this card is still waiting and may explain it.` : ""}</span>
          <button class="btn btn-secondary btn-sm" onclick="matchBank(${m.id})">Use the bank's figure</button>`);
   }
@@ -571,7 +592,8 @@ async function applyMsg(id) {
     if (holder && holder.value) body.holder_uid = holder.value;
   }
   if (m.currency && m.currency !== "EGP") {
-    const amount = await askAmount({ title: "Amount in EGP", subtitle: `${m.title}: ${m.currency} ${fmtAmount(m.amount)}`, confirmText: "Apply" });
+    const amount = await askAmount({ title: "Amount in EGP", subtitle: `${m.title}: ${m.currency} ${fmtAmount(m.amount)}`, value: m.fx ? m.fx.total : undefined,
+      hint: m.fx ? () => ({ text: "Our estimate. Change it if your statement says otherwise." }) : undefined, confirmText: "Apply" });
     if (amount == null) return;
     body.amount = amount;
   }
@@ -591,6 +613,13 @@ async function applyMsg(id) {
   if (!res) return;
   toast(res.also_applied ? `Recorded, and ${res.also_applied} more like it` : "Recorded");
   load();
+}
+
+async function realAmount(id) {
+  const m = smsData.applied.find(x => x.id === id);
+  const amount = await askAmount({ title: "What did the bank take?", subtitle: `${m.title}: ${m.currency} ${fmtAmount(m.amount)}. Include the foreign fee.`, value: m.result.amount, confirmText: "Save" });
+  if (amount == null) return;
+  if (await call(`/api/bank-sms/${id}/real-amount`, "POST", { amount })) { toast("Saved"); load(); }
 }
 
 async function ignoreMsg(id) {

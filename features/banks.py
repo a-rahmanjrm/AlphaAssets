@@ -509,6 +509,17 @@ def minimum_only(balance: float, rate: float, percent: float, floor: float) -> d
     return {**out, "months": months, "total_interest": round(interest, 2)}
 
 
+def foreign_fee(card: dict) -> float | None:
+    """The card's fee on foreign purchases in percent: what the user has in Accounts, else what
+    the card's bank publishes. None = not known."""
+    figure = (_stored(card).get("figures") or {}).get("foreign_transaction_fee")
+    if not figure:
+        code = card.get("bank_code")
+        product = card.get("product_type") or "credit_card"
+        figure = published(code, product, card.get("tier") or "").get("foreign_transaction_fee") if code else None
+    return figure["value"] if figure else None
+
+
 def card_costs(card: dict, balance: float, foreign: float | None = None) -> dict:
     """The credit card page's cost panel for a statement of *balance*."""
     figures = _stored(card).get("figures") or {}

@@ -217,7 +217,23 @@
    "sms_senders": [
     "CIB"
    ],
-   "figures": {}
+   "figures": {
+    "foreign_transaction_fee": [
+     {
+      "products": [
+       "credit_card"
+      ],
+      "tier": null,
+      "value": 3,
+      "unit": "percent",
+      "note": "All credit cards since 13 August 2025, as reported by Egypt Today. Check CIB's current tariff.",
+      "source_url": "https://www.egypttoday.com/Article/3/141676/Travelers-gain-easier-access-to-foreign-currency-as-banks-relax",
+      "as_of": "2025-08-13",
+      "as_of_kind": "published",
+      "confidence": "press"
+     }
+    ]
+   }
   },
   {
    "code": "qnb",

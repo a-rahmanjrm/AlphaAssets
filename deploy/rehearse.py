@@ -101,7 +101,7 @@ print("RESULT" + json.dumps({"seen": seen, "bad": bad, "roles": [[u["id"], wfa.a
 
 
 def run(code: str, cwd: Path) -> dict:
-    env = {**os.environ, "WFA_SECRET_KEY": "rehearsal-only", "WFA_LLM_URL": "", "WFA_SMS_WORKER": "0",
+    env = {**os.environ, "WFA_SECRET_KEY": "rehearsal-only", "WFA_LLM_URL": "", "WFA_SMS_WORKER": "0", "WFA_FX": "0",
            "PYTHONDONTWRITEBYTECODE": "1"}
     done = subprocess.run([sys.executable, "-c", code], cwd=cwd, env=env, capture_output=True, text=True, timeout=1500)
     for line in reversed(done.stdout.splitlines()):

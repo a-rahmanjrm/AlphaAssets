@@ -49,6 +49,7 @@ from features import moods as feature_moods  # noqa: E402
 import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
+from features import fx  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -1710,9 +1711,51 @@ def _sms_account(msg: dict) -> dict | None:
     return db.get_account(msg["account_id"]) if msg.get("account_id") else None
 
 
+SMS_FX_KINDS = ("card_charge", "card_refund", "debit_card", "debit_card_refund")
+FX_SETTLES = 10       # days a bank may take to add its foreign fee and final rate
+FX_DRIFT = 0.03       # how far the bank's own rate may be from the published one
+
+
+def _sms_fx(msg: dict) -> dict | None:
+    """A foreign charge in EGP, at its own day's rate and with the card's fee (features/fx.py).
+    None: not foreign, or no rate for it."""
+    p, kind = msg["parsed"], msg["kind"]
+    if p.get("currency", "EGP") == "EGP" or kind not in SMS_FX_KINDS:
+        return None
+    account = _sms_account(msg)
+    fee = bank_terms.foreign_fee(account) if account and account["kind"] == "card" else None
+    return fx.convert(p.get("amount") or 0.0, p["currency"], bank_sms.event_date(msg["event_at"]), fee,
+                      incoming=bank_sms.KINDS[kind] == "credit")
+
+
+def _sms_egp(msg: dict) -> float:
+    """The message's amount in EGP: what was recorded, else its own figure or the estimate."""
+    p = msg["parsed"]
+    if p.get("currency", "EGP") == "EGP":
+        return p.get("amount") or 0.0
+    if msg.get("egp") is not None:
+        return msg["egp"]
+    if msg["status"] == "applied":
+        return msg["result"].get("amount") or 0.0
+    return (_sms_fx(msg) or {}).get("total", 0.0)
+
+
+def _sms_fx_open(msg: dict, card: dict, gap: float) -> bool:
+    """Whether the bank's figure differs only by what a foreign purchase of the last days
+    still has to settle: its fee comes later with no SMS, and the bank's rate isn't final."""
+    day = date.fromisoformat(bank_sms.event_date(msg["event_at"]))
+    fees = size = 0.0
+    for m in db.list_bank_messages("applied", limit=300):
+        rate = m["result"].get("fx") or {}
+        if (m["account_id"] == card["id"] and rate.get("estimated") and not m["result"].get("included")
+                and 0 <= (day - date.fromisoformat(bank_sms.event_date(m["event_at"]))).days <= FX_SETTLES):
+            fees, size = fees + rate["fee"], size + rate["egp"]
+    return bool(size) and -size * FX_DRIFT - 0.005 <= gap <= fees + size * FX_DRIFT + 0.005
+
+
 def _sms_signed_amount(msg: dict) -> float:
     """What the message does to its bank account: negative = money out."""
-    amount = msg["parsed"].get("amount") or 0.0
+    amount = _sms_egp(msg)
     return amount if msg["kind"] in SMS_MONEY_IN else -amount
 
 
@@ -1745,7 +1788,12 @@ def _sms_waiting_reason(msg: dict) -> str:
         return (f"The first message like this{' from ' + p['bank'] if p.get('bank') else ''}. "
                 "Check it once; the next ones record themselves.")
     if p.get("currency", "EGP") != "EGP":
-        return f"Charged in {p['currency']}. Enter the EGP amount from the card's statement."
+        rate = _sms_fx(msg)
+        if rate is None:
+            return f"In {p['currency']}, and there is no exchange rate for it yet. Enter the amount in EGP."
+        if not rate["near"]:
+            return (f"In {p['currency']}. The nearest exchange rate is from {rate['rate_day']}, so check the "
+                    "amount in EGP.")
     if kind == "account_credit":
         if "salary" in p.get("tags", []):
             return "This looks like your salary. Use Add paycheck on the dashboard, then ignore this."
@@ -1770,7 +1818,7 @@ def _sms_unusual(msg: dict, account: dict | None) -> str:
     reason = sms_guard.future(bank_sms.event_date(msg["event_at"]), date.fromisoformat(_sms_today()))
     if reason:
         return reason
-    amount = p.get("amount") or 0.0
+    amount = _sms_egp(msg)
     signed = amount if bank_sms.KINDS[kind] == "credit" else -amount
     if _sms_older_than_check(msg, account):
         return ""                               # already in the balance: moves nothing
@@ -1795,7 +1843,7 @@ def _sms_unusual(msg: dict, account: dict | None) -> str:
     if figure is not None:
         return sms_guard.gap(figure, expected, size, what) if known else ""
     since = (date.fromisoformat(_sms_today()) - timedelta(days=sms_guard.HISTORY_DAYS)).isoformat()
-    same = [m["parsed"].get("amount") or 0.0 for m in earlier
+    same = [_sms_egp(m) for m in earlier
             if bank_sms.KINDS[m["kind"]] == bank_sms.KINDS[kind] and m["event_at"] >= since]
     reason = sms_guard.large(amount, same, holds) if known else ""
     if not reason and msg.get("note") == sms_guard.HELD:
@@ -2195,16 +2243,28 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
     amount = p.get("amount") or 0.0
     # Only an SMS with its own date can vouch for "the balance is right today".
     own_date = not (p.get("undated") or p.get("date_from_paste"))
+    rate = None
     if p.get("currency", "EGP") != "EGP":
-        try:
-            amount = round(float(opts.get("amount")), 2)
-            if not math.isfinite(amount) or amount <= 0:
-                raise ValueError
-        except (TypeError, ValueError):
-            raise SmsError("Enter the amount in EGP") from None
+        rate = _sms_fx(msg)
+        if opts.get("amount") not in (None, ""):
+            try:
+                amount = round(float(opts["amount"]), 2)
+                if not math.isfinite(amount) or not 0 < amount <= 1e9:
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                raise SmsError("Enter the amount in EGP") from None
+            if rate is None or abs(amount - rate["total"]) > 0.004:
+                rate = {"currency": p["currency"], "amount": p.get("amount"), "estimated": False}   # the real figure
+        elif rate is None:
+            raise SmsError("Enter the amount in EGP")
+        else:
+            amount = rate["total"]
+        msg = {**msg, "egp": amount}
     when = bank_sms.event_date(msg["event_at"])
     label = p.get("merchant") or SMS_KIND_LABELS[kind]
     result: dict = {"amount": amount}
+    if rate:
+        result["fx"] = rate
     if opts.get("linked"):
         result["linked"] = opts["linked"]
     balance_set = 0
@@ -2340,6 +2400,8 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
     if (kind in ("card_charge", "card_refund") and p.get("card_available") is not None
             and not result.get("included") and own_date):
         check = _sms_card_check(db.get_bank_message(msg["id"]), account)
+        if check and _sms_fx_open(msg, account, round(check["bank_says"] - check["app_has"], 2)):
+            return result       # the bank hasn't added its foreign fee yet: a later figure settles it
         if check:
             # The bank's available limit is a real figure too: the gap is something no
             # SMS states (e.g. a foreign-transaction fee), so the card follows the bank.
@@ -2623,6 +2685,22 @@ def _sms_apply_clear_waiting() -> int:
     return count
 
 
+def _fx_arrived() -> None:
+    """New exchange rates: record the foreign charges that waited for one, in every database."""
+    for ws in auth.list_all_workspaces():
+        if not os.path.exists(ws["db_file"]) or not sms_reader.file_has_foreign(ws["db_file"]):
+            continue
+        with app.app_context():
+            g.user, g.workspace = None, auth.get_workspace(ws["id"])
+            with _sms_lock:
+                for msg in sorted(db.list_bank_messages("pending", limit=500), key=lambda m: (m["event_at"], m["id"])):
+                    if msg["parsed"].get("currency", "EGP") != "EGP" and _sms_can_apply(msg):
+                        try:
+                            _apply_sms(db.get_bank_message(msg["id"]), {"auto": True})
+                        except SmsError:
+                            pass
+
+
 # ── the reader (a tiny model on this server) ─────────────────────────────────
 
 def _sms_use_event(msg: dict, event: dict, reader: str) -> dict:
@@ -2867,7 +2945,7 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         "bank_preview": None, "card_preview": None,
         "suggest_uid": _sms_person_for(p.get("counterparty", "")) if pending and kind == "instapay_in" else "",
         "bank_balance": p.get("bank_balance"), "card_available": p.get("card_available"),
-        "check": None, "holder": None,
+        "check": None, "holder": None, "fx": r.get("fx") if msg["status"] == "applied" else _sms_fx(msg),
         "older": bool(pending and account and _sms_older_than_check(msg, account)),
         # What read it, and what the reader added.
         "bank": p.get("bank", ""), "reader": p.get("reader", ""), "reader_state": msg.get("reader_state", ""),
@@ -2894,6 +2972,8 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
                              "auto": bool(r["check"].get("auto")), "matched": True,
                              "explained_by": r["check"].get("explained_by")}
         elif view["check"]:
+            view["check"]["fx_open"] = _sms_fx_open(msg, account, round(view["check"]["bank_says"]
+                                                                        - view["check"]["app_has"], 2))
             # A card payment or charge still waiting may explain the difference.
             view["check"]["waiting"] = sum(1 for m in db.list_bank_messages("pending", limit=300)
                                            if m["account_id"] == account["id"])
@@ -3073,6 +3153,24 @@ def api_bank_sms_apply(msg_id):
         if data.get("remember") or learned:
             also = _sms_apply_clear_waiting()
     return jsonify({"ok": True, "also_applied": also})
+
+
+@app.route("/api/bank-sms/<int:msg_id>/real-amount", methods=["POST"])
+@atomic
+def api_bank_sms_real_amount(msg_id):
+    """The statement is here: replace a foreign charge's estimate with what the bank really took."""
+    amount = amount_in(_json_object().get("amount"), "amount")
+    with _sms_lock:
+        msg = _sms_or_404(msg_id)
+        if msg["status"] != "applied" or not msg["result"].get("fx"):
+            return jsonify({"ok": False, "error": "Only a recorded foreign charge has an estimate"}), 422
+        included = bool(msg["result"].get("included"))
+        _undo_sms(msg)
+        try:
+            _apply_sms(db.get_bank_message(msg_id), {"amount": amount, **({"already": True} if included else {})})
+        except SmsError as exc:
+            raise InputError(str(exc)) from None
+    return jsonify({"ok": True})
 
 
 @app.route("/api/bank-sms/<int:msg_id>/undo", methods=["POST"])
@@ -5568,6 +5666,7 @@ features.register_all(app, SimpleNamespace(
         # checking input: bad values raise InputError, answered as {"error": ...} 400
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
         text_in=text_in, day_in=day_in, not_found=not_found,
+        fx_arrived=_fx_arrived,
         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
     ),
     files=SimpleNamespace(   # used by accounts_auth

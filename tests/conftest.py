@@ -38,7 +38,7 @@ def wfa(tmp_path_factory):
     code = root / "WFA"
     shutil.copytree(_source(), code, ignore=shutil.ignore_patterns(
         ".git", "android", "docs", "tests", "__pycache__", "*.db", "*.db.bak*", ".venv", "venv"))
-    os.environ.update(WFA_SECRET_KEY="test-only-key", WFA_ADMIN_USER=ADMIN[0],
+    os.environ.update(WFA_SECRET_KEY="test-only-key", WFA_FX="0", WFA_ADMIN_USER=ADMIN[0],
                       WFA_ADMIN_PASSWORD=ADMIN[1])
     sys.path.insert(0, str(code))
 

@@ -116,6 +116,19 @@ def file_has_queue(db_file: str) -> bool:
         return False
 
 
+def file_has_foreign(db_file: str) -> bool:
+    """Whether a database has a waiting message in another currency."""
+    try:
+        conn = sqlite3.connect(f"file:{_uri_path(db_file)}?mode=ro", uri=True, timeout=2)
+        try:
+            return conn.execute("SELECT 1 FROM bank_messages WHERE status = 'pending' AND "
+                                "COALESCE(json_extract(parsed_json, '$.currency'), 'EGP') <> 'EGP' LIMIT 1").fetchone() is not None
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return False
+
+
 def _uri_path(path: str) -> str:
     from urllib.parse import quote
     return quote(path.replace("\\", "/"))
