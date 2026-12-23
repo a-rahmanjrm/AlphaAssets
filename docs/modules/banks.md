@@ -26,4 +26,4 @@ Edited: `app.py` ACCOUNTS (parse/save/view hooks, NaN and infinity refused for l
 - Fee dates are period ends, not the bank's real day.
 - `bank_sms.html` still says "CIB" in its text (llm's file). With a new APK the phone reads the listed senders.
 
-**Not tested.** Kotlin is uncompiled (no Android SDK). The spending link was tested with a stand-in, not the real module. Catalog figures were re-read by machine for 3 banks only.
+**Not tested.** Kotlin compiles (2026-12-24) but was never run on a phone. The spending link was tested with a stand-in, not the real module. Catalog figures were re-read by machine for 3 banks only.

@@ -1,10 +1,10 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-23   **Last synced commit:** the 2026-12-22 "go live" merge on `main`   **Branch:** main
+**Last updated:** 2026-12-24   **Last synced commit:** the 2026-12-24 "prompts for native apps" commit on `main` (code as of `2fa44ad`)   **Branch:** main
 
 ## 1. Purpose
-WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
+WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address.
 
 Core flows:
 - **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
@@ -29,7 +29,7 @@ Core flows:
 | LLM (optional) | llama.cpp server on 127.0.0.1:8081, Qwen3-0.6B Q4_0 | n/a | Installed by `deploy/llm/install-llm.sh`; the app works without it |
 | Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
 | Fonts | Manrope, served from `static/fonts/` (OFL) | n/a | No request goes to another site |
-| Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI. Tests: `python3 -m pytest tests -q`. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets`; for anything that migrates data use `deploy/go-live.sh` (backup, rehearsal on a copy, deploy, rollback). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
+| Hosting / CI | Home server base-alpha (`/opt/AlphaAssets`, systemd `alphaassets`); the PC is for development | n/a | No CI. Tests: `python3 -m pytest tests -q`. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets`; for anything that migrates data use `deploy/go-live.sh` (backup, rehearsal on a copy, deploy, rollback). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
 
 ## 3. Architecture
 ```
@@ -49,7 +49,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - Settings live as key/value rows in `app_settings`, one set per workspace. Keys include `pay_day`, `cash_denominations`, `cash_verified_at`, `debts_verified_at`, `monthly_donation_target`, `donation_*`, `last_paycheck_amount`, `budget_cycle_period`, `budget_last_paycheck_date`, `budget_auto_reset_day`, `cc_limit` (primary card, used by the desktop app), `cc_autobill_ran_on`, `cc_hold_state`, `sms_people` (bank SMS sender name → person uid), `marriage_*`, `next_month_expected_income`, and the Life plan keys in `LIFE_DEFAULTS`. The Life plan on/off switch is **not** a workspace setting: it is per user in `auth.db` (`users.life_plan`).
 
 ## 4. Code Map (where to look)
-`app.py` and `db_manager.py` are large (about 4.5k and 2.8k lines). Jump to the section banner or function name; don't read them whole.
+`app.py` and `db_manager.py` are large (about 5.7k and 3.0k lines). Jump to the section banner or function name; don't read them whole.
 
 | If the task involves… | Open these | Notes |
 |---|---|---|
@@ -97,6 +97,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Styling | `static/style.css` | Bump the `?v=` query in `base.html` after CSS or JS changes |
 | PWA | `static/manifest.webmanifest`, `static/icons/` | |
 | Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge `AlphaAssetsApp`: theme/modal state, and `smsState`/`connectSms`/`disconnectSms`/`catchUp` for Bank SMS; SMS permission; downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); Bank SMS: `SmsLink.kt` (token, queue in SharedPreferences, POST to ingest, inbox catch-up, notifications; senders allow-list `SENDERS` = `CIB`), `SmsReceiver.kt` (SMS_RECEIVED), `SmsSendJob.kt` (JobScheduler retry when back online); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
+| **Native apps (planned, nothing built)** | `docs/native/`: `ios-prompt.md`, `android-prompt.md`, `api-contract.md` (every call, shape and limit), `server-part.md` + `server/server.patch` (tested, **not applied**), `server/sandbox.py` (practice server with invented data) | Both prompts share sections word for word: change both. When a call or its answer changes, update the contract |
 | DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
 | Tests | `tests/` (pytest; `conftest.py` copies the code to a temp folder with made-up data); real-data checks: sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
 
@@ -108,7 +109,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 - `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
 - `bank_sms.py`: the CIB SMS parser (stdlib `re` only).
 - `__pycache__/`: should be git-ignored (see §11).
-- `features/`, `data/`, `deploy/`, `tests/`, `docs/modules/`: see the Code Map.
+- `features/`, `data/`, `deploy/`, `tests/`, `docs/modules/`, `docs/native/`: see the Code Map.
 
 ## 5. Data Model
 All finance tables are created and migrated in `db_manager._initialize_schema()`. Auth tables are in `auth_store._initialize_schema()`.
@@ -256,7 +257,7 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
 - **Commits:** commit after each task with a clear message, KIBI.md update included.
 - **Push + deploy (2026-12-20):** after every commit or change, run `git push` then `ssh root@100.126.12.39 deploy-alphaassets`. Standing approval; no need to ask. Since 2026-12-22 the server also updates itself from `main` every night; to update at once, run `update-services` on it.
 - **Branching:** work on the current branch (`main`).
-- **Tests:** check every change in an isolated sandbox, UI changes included (recipe in §10). There is no automated test suite.
+- **Tests:** check every change in an isolated sandbox, UI changes included (recipe in §10). The automated suite is in `tests/` (command in §10).
 - **New dependencies:** avoid unless essential (stdlib first); ask if one is needed.
 - **Off-limits:** desktop app files in the parent folder (`../main.py`, the older `../db_manager.py`). Don't edit them unless asked.
 - **Other:** never write to the live databases (`../finance.db`, `../auth.db`, `../workspaces/*.db`) while testing. Session Log entries are short paragraphs.
@@ -266,6 +267,9 @@ Databases (open, start fresh, share, rename, delete), password, themes, bottom-b
 # install and run (from WFA/)
 python -m venv .venv; .\.venv\Scripts\Activate.ps1; python -m pip install -r requirements.txt
 python app.py                                  # http://localhost:5050 (the live server usually runs already)
+
+# tests (pip install pytest); each works on a throwaway copy. On Windows 4 in test_auth.py fail (they check Linux file permissions) and 7 in test_two_step.py can't clean up
+python -m pytest -q
 
 # Android APK
 cd android; .\gradlew.bat assembleDebug        # → app\build\outputs\apk\debug\app-debug.apk
@@ -288,7 +292,7 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **One web process only:** the write locks, the SMS worker thread and cached connections live in the process.
 - **Public access needs HTTPS** (`WFA_HTTPS=1` behind a proxy) and a lawyer's look at `/privacy` and `/terms` (Law 151/2020).
 - **LLM on the server:** about 20 s per message. Its accuracy on real messages from other banks is unknown.
-- **Android:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK (Kotlin not compiled yet).
+- **Android:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK; the current code compiles (tried in a copy, 2026-12-24). Before building, add `RECEIVE_BOOT_COMPLETED` to the manifest: `SmsLink.scheduleRetry()` uses `setPersisted(true)`, which throws without it, so the app closes when the server can't be reached (the SMS stays queued). Also in the 1.1 APK; lint reports it; not tried on a phone.
 - **Server file ownership:** the service runs as `dietpi` (`/opt/AlphaAssets`, systemd unit `alphaassets`). Files copied in as root must be `chown`ed to `dietpi`, or opening the DB fails with HTTP 500.
 - **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
 - **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
@@ -302,11 +306,19 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **Bank SMS duplicates:** the same text twice is one alert only when it names its own time or reference (or moves no money). CIB really does send identical untimed texts (two equal refunds on the same day), so a Shortcut that fired twice for an untimed alert would record it twice. A paste only adds copies beyond those already stored. An Android copy (it carries its arrival time) is the same SMS as a stored `shortcut`/`android` copy received within 3 minutes of it (`_sms_same_arrival`), so retries, catch-ups and both phones on one number don't double it.
 - **CIB fees have no SMS:** international card charges cost 3% more, charged later. That shows up as a gap at the next card figure, and the card follows CIB. A fee on a supplementary card's charge stays the user's (no SMS says which card it belongs to).
 - **Live finance.db migration pending (2026-12-20):** the next start of the live server creates `card_holders` (idempotent `CREATE TABLE IF NOT EXISTS`). Take dated backups first.
-- **Big files:** `app.py` (about 4.5k lines) and `db_manager.py` (about 2.8k) hold nearly all the logic; splitting them is on the cleanup list.
+- **Big files:** `app.py` (about 5.7k lines) and `db_manager.py` (about 3.0k) hold nearly all the logic; splitting them is on the cleanup list.
 - **Security posture:** without set-up the app is plain HTTP on `0.0.0.0` with unencrypted files (development, trusted LAN). On the server: `deploy/secure.sh` (encryption, systemd limits, nightly backups), then `deploy/go-public.sh` (HTTPS). The key is in `/etc/alphaassets/key`; lose it and data and backups are gone. The operator, and code running as the app, can still read the data. CSP keeps 'unsafe-inline'. No credentials are in the code: the first admin comes from env vars or a printed random password.
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-24: Prompts for native iPhone, iPad, watch and Android apps
+- **Request:** Reverse engineer the whole app, then make three things: suggestions that help it, a detailed prompt to build it from scratch for iPhone, iPad and Apple Watch, and a new Android build for phones, tablets and watches.
+- **Changed (documents only, no app code):** `docs/native/` (new, see the Code Map); `.gitattributes` (`*.patch` keeps its line endings); outdated facts here and in `docs/modules/alerts.md` and `banks.md`. The suggestions are private: `../wfa-suggestions.md`, not in this repo.
+- **Why / decisions:** the native apps are clients of this server, and only the server works out money. Offline they show the last answers and queue simple additions, each with an id so that a repeat counts once. The watches ask the server themselves over the public address; the phone only hands them the sign-in. No push messages in version 1. The Android part is a prompt and plan first; the app itself waits for the user's OK.
+- **Tested:** `server.patch` in throwaway clones of `2fa44ad`: its 14 tests, plain and encrypted, and the full suite with the same results as without it. The app's sign-in asks for the two-step code too. Every call the prompts name exists. The Android versions and modules in the prompt compiled for phone and watch. Every web page opened at phone and tablet size. Nothing native is built, and the iPhone part can't be tried on Windows. Live DB fingerprints unchanged.
+- **Commit:** this commit.
+- **Open TODOs:** the user decides on building the Android app and applying `server.patch`. The native apps need the public address (2026-12-23 entries). Build a new APK with the missing permission before that address goes live: when the old one stops, the 1.1 app closes at every bank SMS.
 
 ### 2026-12-23: Encryption, two-step sign-in, server lock-down
 - **Request:** before going public: encrypt data, add 2FA, secure the app, traffic and data on the server.
@@ -328,6 +340,7 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **Why / decisions:** neither ran from git, so there was nothing to pull. A single file (`/opt/serverdash.py`) moves to its own folder and its unit follows; it is put back if the service doesn't start. Tested on a fake server with a real terminal, not against GitHub itself.
 - **Commit:** this one.
 - **Open TODOs:** the user makes two empty private repos and runs it; nightly backups (offered, waiting for a yes).
+
 ### 2026-12-23: Foreign charges in EGP with the bank's fee
 - **Request:** When a charge is in another currency, convert it with the Central Bank of Egypt's rates, add the foreign transaction fee, and update the manual tests.
 - **Changed:** `features/fx.py` (rates, `/api/fx`, `/api/fx/convert`), `app.py` BANK SMS (`_sms_fx`, `_sms_egp`, `_sms_fx_open`, `_fx_arrived`, `/api/bank-sms/<id>/real-amount`), `features/banks.py` `foreign_fee()`, CIB 3% in `data/banks_eg.json`, Bank SMS, Spending and Credit Cards pages, `tests/test_fx.py`.

@@ -25,6 +25,6 @@
 **Phone.** Ingest body `alerts`: true = list in the answer (new app), false = none (silent catch-up), missing = first alert added to `summary` (older app, iPhone Shortcut). With the LLM reader, alerts from a message it reads later reach the phone with the next SMS; the app's badge polls every 2 minutes while open.
 
 **Not done / untested**
-- Kotlin is uncompiled. No web push (needs a dependency and HTTPS). Nothing reaches a phone when no SMS arrives and the app is closed, so bill reminders need the app opened.
+- Kotlin compiles (2026-12-24), but no APK was made from it yet. No web push (needs a dependency and HTTPS). Nothing reaches a phone when no SMS arrives and the app is closed, so bill reminders need the app opened.
 - Trial merge with llm: one conflict (MODULE_NAMES, keep both), then all 416 tests passed. Not tried with core. The background hook was tested with a stand-in for the reader's thread, not a real model.
 - /api/alerts/unread needs the sign-in cookie; the SMS token deliberately can't read alerts.

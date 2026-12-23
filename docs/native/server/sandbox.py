@@ -1,0 +1,216 @@
+"""A practice WFA server full of invented data, for building and testing the native apps.
+
+    python docs/native/server/sandbox.py               # http://127.0.0.1:5099
+    python docs/native/server/sandbox.py --lan         # also reachable from phones on this network
+    python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
+
+It copies this checkout's code (never its databases) into a temporary folder, fills a new
+database there, and deletes the folder when it stops. Sign in with:
+    nour / sandbox-pass-9     the owner, with something on every screen
+    sami / sandbox-pass-9     an ordinary person with an empty database (the first steps)
+    lina / sandbox-pass-9     the same, with two-step sign-in: LINA_KEY below, for an authenticator app
+From an Android emulator the address is http://10.0.2.2:5099.
+Needs what the app itself needs: pip install -r requirements.txt
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+PASSWORD = "sandbox-pass-9"
+LINA_KEY = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"   # invented, for this practice server only
+SHOPS = [("Carrefour", "Groceries", 780), ("Seoudi", "Groceries", 460), ("Talabat", "Eating Out & Fun", 260),
+         ("Starbucks", "Eating Out & Fun", 140), ("Uber", "Transport & Fuel", 95), ("El Ezaby Pharmacy", "Health", 320),
+         ("Zara", "Clothing", 1450), ("Cinema", "Eating Out & Fun", 300)]
+BUDGET = [("Housing & Rent", "Rent", 9000, 1), ("Utility Bills", "Electricity", 850, 12),
+          ("Phone & Internet", "Home Internet", 620, 18), ("Groceries", "Groceries", 5200, 0),
+          ("Transport & Fuel", "Fuel", 1800, 0), ("Family & Kids", "Help for Parents", 2500, 3),
+          ("Subscriptions", "Netflix", 240, 27), ("Subscriptions", "Spotify", 90, 8),
+          ("Eating Out & Fun", "Outings", 1500, 0), ("Savings", "Emergency Fund", 3000, 0)]
+CARD_BUYS = [(34, 1450.0, "CARREFOUR MAADI"), (29, 640.5, "SHELL ZAMALEK"), (21, 2199.0, "ZARA CITY STARS"),
+             (12, 389.0, "TALABAT"), (6, 975.25, "SEOUDI MARKET"), (2, 220.0, "STARBUCKS")]
+PEOPLE = [("Sample Friend", "Gave", 1800, "Lunch and tickets", 14), ("Mona Example", "Gave", 650, "Pharmacy", 8),
+          ("Karim Example", "Got", 2400, "Borrowed for the car", 25), ("Ali Example", "Got", 300, "Taxi", 5)]
+
+
+def start_app(root: Path):
+    """Import the app from a copy of its code, with its data in the same temporary folder."""
+    code = root / "WFA"
+    shutil.copytree(Path(__file__).resolve().parents[3], code, ignore=shutil.ignore_patterns(
+        ".git", "android", "native", "docs", "tests", "__pycache__", "*.db", "*.db.bak*", ".venv", "venv"))
+    os.environ.update(WFA_SECRET_KEY="sandbox-only-key", WFA_ADMIN_USER="nour", WFA_ADMIN_PASSWORD=PASSWORD,
+                      WFA_FX="0", WFA_LLM_URL="", WFA_SMS_WORKER="0", WFA_HTTPS="", WFA_CARRIER="")
+    sys.path.insert(0, str(code))
+    sys.dont_write_bytecode = True
+    import app as wfa
+    import vault
+    assert Path(wfa.DATA_DIR).resolve() == root.resolve(), "this must never open real data"
+    conn = vault.connect(root / "auth.db", read_only=True)
+    for (file,) in conn.execute("SELECT db_file FROM workspaces").fetchall():
+        assert root.resolve() in Path(file).resolve().parents, "this must never open real data"
+    conn.close()
+    return wfa
+
+
+def fill(wfa) -> None:
+    today = dt.date.today()
+    http, problems = wfa.app.test_client(), []
+
+    def ago(days):
+        return (today - dt.timedelta(days=days)).isoformat()
+
+    def call(method, path, body=None):
+        r = http.open(path, method=method, data=json.dumps(body or {}), content_type="application/json")
+        if r.status_code != 200:
+            problems.append((method, path, body, r.status_code, r.get_data(as_text=True)[:160]))
+        return r.get_json(silent=True)
+
+    def post(path, body=None):
+        return call("POST", path, body)
+
+    def get(path):
+        return http.get(path).get_json()
+
+    assert http.post("/login", data={"username": "nour", "password": PASSWORD}).status_code == 302
+    nour = wfa.auth.get_user_by_name("nour")["id"]
+    wfa.auth.accept_terms(nour, wfa.accounts_auth.TERMS_VERSION)
+    wfa.auth.set_life_plan(nour, True)
+    if not wfa.auth.get_user(nour)["active_workspace_id"]:
+        post("/api/workspaces", {"name": "Home"})
+
+    post("/api/life/settings", {"paycheck_donation_percent": 10})
+    accounts = get("/api/accounts")
+    bank, card = accounts["banks"][0]["id"], accounts["cards"][0]["id"]
+    call("PUT", f"/api/accounts/{bank}", {"name": "Main Bank", "sms_digits": "4444,5555", "bank_code": "cib",
+                                          "product_type": "current"})
+    post("/api/dashboard/payroll", {"account_id": bank, "amount": 61250.4, "description": "Checked"})
+    post("/api/accounts", {"kind": "bank", "name": "Second Bank", "balance": 8200, "sms_digits": "7777"})
+    call("PUT", f"/api/accounts/{card}", {"name": "Gold Card", "credit_limit": 60000, "cutoff_day": 0,
+                                          "sms_digits": "1111", "bank_code": "cib", "product_type": "credit_card"})
+    post("/api/accounts", {"kind": "card", "name": "Store Card", "credit_limit": 20000, "cutoff_day": 5,
+                           "sms_digits": "3333"})
+    post("/api/dashboard/cash", {"denominations": {"200": 6, "100": 3, "50": 4, "10": 7}})
+    post("/api/dashboard/cc-balance", {"card_id": card, "balance": 52500, "date": ago(40), "description": "Opening"})
+    for days, amount, shop in CARD_BUYS:
+        post("/api/cc/transaction", {"card_id": card, "amount": amount, "type": "Debit", "description": shop,
+                                     "date": ago(days)})
+    for category, name, amount, day in BUDGET:
+        post("/api/budget", {"category": category, "description": name, "amount": amount, "billing_day": day})
+    items = {i["description"]: i["id"] for i in get("/api/budget")["items"]}
+    for name in ("Rent", "Help for Parents", "Spotify"):
+        post(f"/api/budget/{items[name]}/check")
+    post(f"/api/budget/{items['Groceries']}/pay", {"amount": 2100})
+    for name, kind, amount, what, days in PEOPLE:
+        post("/api/debt-transaction", {"name": name, "type": kind, "amount": amount, "description": what,
+                                       "date": ago(days)})
+    post("/api/installments", {"product": "Laptop", "total_amount": 24000, "months": 12, "plan_type": "triple_zero",
+                               "start_date": ago(100), "is_cc": True, "card_id": card})
+    post("/api/installments", {"product": "Sofa set", "total_amount": 9000, "months": 10, "plan_type": "with_fees",
+                               "fee_amount": 500, "start_date": ago(75), "payment_day": 15})
+    post("/api/donations/target", {"target": 1500})
+    post("/api/donations", {"amount": 400, "description": "Food bank"})
+    post("/api/savings", {"amount": 26000})
+    post("/api/life/backup", {"amount": 18000})
+    post("/api/assets", {"asset_name": "Gold", "quantity": 20, "unit": "g", "value": 128000})
+
+    def ahead(days):
+        return (today + dt.timedelta(days=days)).isoformat()
+    for goal, aside in (({"name": "Emergency fund", "target": 60000, "type": "emergency", "priority": 1}, 15000),
+                        ({"name": "Weekend in Dahab", "target": 7000, "type": "treat", "priority": 2,
+                          "planned_date": ahead(70)}, 2500),
+                        ({"name": "New phone", "target": 22000, "type": "needed", "priority": 3,
+                          "planned_date": ahead(200)}, 0)):
+        made = post("/api/goals", goal)
+        if aside:
+            post(f"/api/goals/{made['id']}/set-aside", {"amount": aside})
+    post("/api/next-month/copy-budget")
+    post("/api/next-month/expected", {"amount": 38000})
+    post("/api/marriage/plan", {"enabled": True})
+    post("/api/marriage/settings", {"target": f"{today.year + 1}-10", "budget": 250000, "fund_balance": 20000,
+                                    "monthly_saving": 6000})
+    post("/api/marriage/purchases", {"category": "Kitchen", "room": "Kitchen", "name": "Fridge", "estimate": 32000,
+                                     "planned_month": f"{today.year + 1}-04"})
+    post("/api/marriage/contributions", {"name": "Family gift", "amount": 30000,
+                                         "expected_month": f"{today.year + 1}-05"})
+    post("/api/loans", {"kind": "bank", "name": "Car loan", "lender": "Main Bank", "method": "reducing",
+                        "principal": 120000, "annual_rate": 24, "months": 36, "start_date": ago(210), "due_day": 5,
+                        "paid_months": 6})
+    post("/api/loans", {"kind": "qard", "name": "From uncle", "lender": "Uncle", "method": "free",
+                        "principal": 12000, "months": 12, "start_date": ago(60), "due_day": 20})
+    for n in range(1, 118, 3):
+        shop, category, usual = SHOPS[(n // 3) % len(SHOPS)]
+        post("/api/spending", {"source": "cash", "amount": round(usual * (0.8 + (n % 7) / 14), 2), "day": ago(n),
+                               "category": category, "merchant": shop, "anyway": True})
+    for limit in ({"kind": "wants_spend", "period": "month", "amount": 4000},
+                  {"kind": "bank_below", "target": str(bank), "amount": 5000},
+                  {"kind": "category_spend", "target": "Eating Out & Fun", "period": "month", "amount": 2000}):
+        post("/api/alerts/limits", limit)
+    post("/api/alerts/waits", {"what": "Headphones", "amount": 2600, "category": "Other"})
+
+    ready = get(f"/api/paycheck/readiness?account_id={bank}")
+    paid = post("/api/dashboard/payroll", {
+        "mode": "paycheck", "account_id": bank, "paycheck_amount": 38000, "balance_after": 99125.4,
+        "description": "Salary",
+        "precheck": {"banks": {}, "cards": {}, "confirmed": [row["key"] for row in ready["rows"]]}})
+    post("/api/paycheck/apply", {"run_id": paid["run_id"], "amount": 38000})
+
+    # Bank messages after the paycheck: a clear one, an unknown card, a foreign charge, an Arabic one.
+    def day(days):
+        return (today - dt.timedelta(days=days)).strftime("%d/%m/%y")
+    for text in (
+            f"Your credit card ending with#1111 was charged for EGP 120.00 at SAMPLE CAFE on {day(1)} at 11:30."
+            " Card available limit is EGP 46406.25.",
+            f"Your credit card ending with#9999 was charged for EGP 450.00 at SAMPLE SHOP on {day(0)} at 00:05."
+            " Card available limit is EGP 1000.00.",
+            f"Your credit card ending with#1111 was charged for USD 9.99 at SAMPLE APP on {day(0)} at 00:10."
+            " Card available limit is EGP 46000.00.",
+            f"تم خصم EGP 125.00 من بطاقة الخصم المباشر # **5555 باستخدام Apple Pay عند SAMPLE BAKERY في {day(0)} 00:15"
+            "الرصيد المتاح EGP99000.40."):
+        post("/api/bank-sms/paste", {"text": text})
+
+    for name in ("sami", "lina"):
+        person = wfa.auth.create_user(name, PASSWORD, terms_version=wfa.accounts_auth.TERMS_VERSION)
+        wfa.auth.set_active_workspace(person, wfa._new_workspace(person, "Home"))
+    wfa.auth._execute("UPDATE users SET totp_secret = ? WHERE id = ?", (LINA_KEY, person))
+    if problems:
+        print("These calls were refused:", *problems, sep="\n  ")
+    dash = get("/api/dashboard")
+    print(f"Free to spend for nour: EGP {dash['disc']:,.2f}")
+
+
+def main() -> None:
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("--port", type=int, default=5099)
+    ask.add_argument("--lan", action="store_true", help="listen on this network, for real phones")
+    ask.add_argument("--code", action="store_true", help="print lina's sign-in code for now, and stop")
+    args = ask.parse_args()
+    if args.code:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+        from two_step import code_at
+        return print(code_at(LINA_KEY, int(time.time() // 30)))
+    home = tempfile.mkdtemp(prefix="wfa-sandbox-")
+    root = Path(home).resolve() / "AlphaAssets"
+    root.mkdir()
+    try:
+        wfa = start_app(root)
+        fill(wfa)
+        host = "0.0.0.0" if args.lan else "127.0.0.1"
+        print(f"Practice server: http://{host}:{args.port}   nour / {PASSWORD}   (Ctrl+C stops and deletes it)", flush=True)
+        try:
+            import waitress
+            waitress.serve(wfa.app, host=host, port=args.port, threads=8)
+        except ImportError:
+            wfa.app.run(host=host, port=args.port, debug=False)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

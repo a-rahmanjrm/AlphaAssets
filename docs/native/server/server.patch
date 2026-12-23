@@ -1,0 +1,728 @@
+diff --git a/app.py b/app.py
+index a78d7d0..d94fc68 100644
+--- a/app.py
++++ b/app.py
+@@ -150,7 +150,7 @@ db = LocalProxy(get_db)
+ PUBLIC_ENDPOINTS = {"static", "api_bank_sms_ingest",   # the SMS Shortcut sends a token
+                     *accounts_auth.PUBLIC_ENDPOINTS}
+ NO_WORKSPACE_PATHS = ("/account", "/logout", "/agree", "/api/account", "/api/users", "/api/workspaces",
+-                      "/api/invites")
++                      "/api/invites", "/api/mobile/")
+ 
+ 
+ @app.before_request
+@@ -163,7 +163,11 @@ def load_user_and_workspace():
+     if request.endpoint in PUBLIC_ENDPOINTS:
+         return None
+ 
+-    user = auth.session_user(session["sid"]) if session.get("sid") else None
++    g.sid = session.get("sid") or ""
++    bearer = request.headers.get("Authorization", "")
++    if not g.sid and bearer.startswith("Bearer ") and request.path.startswith("/api/"):
++        g.sid = bearer[7:].strip()   # the phone app: the same session, without a cookie
++    user = auth.session_user(g.sid) if g.sid else None
+     if user is None:
+         if session:   # leave a request that came without a cookie alone
+             session.clear()
+@@ -179,6 +183,11 @@ def load_user_and_workspace():
+         return unset
+ 
+     ws_id = user["active_workspace_id"]
++    named = request.headers.get("X-Workspace", "")
++    if named:   # an app says which database it means, so a queued change can't land in another
++        ws_id = int(named) if named.isdigit() and len(named) < 10 else 0
++        if not auth.is_member(ws_id, user["id"]):
++            return jsonify({"ok": False, "error": "no_workspace", "code": "no_workspace"}), 409
+     if ws_id and auth.is_member(ws_id, user["id"]):
+         g.workspace = auth.get_workspace(ws_id)
+     else:
+@@ -190,7 +199,7 @@ def load_user_and_workspace():
+ 
+     if g.workspace is None and not request.path.startswith(NO_WORKSPACE_PATHS):
+         if request.path.startswith("/api/"):
+-            return jsonify({"ok": False, "error": "no_workspace"}), 409
++            return jsonify({"ok": False, "error": "no_workspace", "code": "no_workspace"}), 409
+         return redirect(url_for("account"))
+     if g.workspace is not None:
+         if (request.method in ("POST", "PUT") and not request.path.startswith(NO_WORKSPACE_PATHS)
+@@ -1215,7 +1224,10 @@ def api_marriage_update_contribution(contribution_id):
+ 
+ @app.route("/api/marriage/contributions/<int:contribution_id>/toggle", methods=["POST"])
+ def api_marriage_toggle_contribution(contribution_id):
+-    db.toggle_marriage_contribution(contribution_id)
++    to = (request.get_json(silent=True) or {}).get("to")
++    now = next((c["is_received"] for c in db.get_marriage_plan()["contributions"] if c["id"] == contribution_id), None)
++    if not isinstance(to, bool) or to != bool(now):
++        db.toggle_marriage_contribution(contribution_id)
+     return jsonify({"ok": True})
+ 
+ 
+@@ -2515,7 +2527,7 @@ def _sms_pair(msg: dict) -> None:
+                                result={"paired_with": payment["id"]})
+ 
+ 
+-SMS_LIVE_SOURCES = ("shortcut", "android")   # sent by a phone as each SMS arrives
++SMS_LIVE_SOURCES = ("shortcut", "android", "iphone")   # sent by a phone as each SMS arrives
+ SMS_SAME_ARRIVAL = timedelta(minutes=3)      # a phone sends an SMS within this of its arrival
+ 
+ 
+@@ -3023,6 +3035,7 @@ def api_bank_sms():
+              for status, limit in (("pending", 300), ("applied", 80), ("ignored", 40))}
+     token = auth.get_sms_token_info(g.user["id"], g.workspace["id"])
+     phone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "android")
++    iphone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "iphone")
+     return jsonify({
+         **lists,
+         "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"]}
+@@ -3031,6 +3044,7 @@ def api_bank_sms():
+                     for p in db.get_all_person_balances(False)],
+         "token": dict(token) if token else None,
+         "phone_token": dict(phone) if phone else None,
++        "iphone_token": dict(iphone) if iphone else None,
+         "reader": sms_reader_worker.status(),
+         "hold_unusual": sms_guard.enabled(db),
+         "subscriptions": _sms_subscriptions(),
+@@ -3430,8 +3444,8 @@ def api_bank_sms_ingest():
+     if accounts_auth.sms_flood(row["id"]) or accounts_auth.database_full(workspace["db_file"]):
+         # 503 and not 429: the Android app drops a message on any 4xx, but tries again on 5xx.
+         return jsonify({"ok": False, "error": "Too many messages at once. Try again in a few minutes."}), 503
+-    source = "android" if row["device"] == "android" else "shortcut"
+-    at = _sms_arrival(data.get("received_at")) if source == "android" else None
++    source = row["device"]
++    at = _sms_arrival(data.get("received_at")) if source != "shortcut" else None
+     _auto_bill_cards()
+     with _sms_lock:
+         try:
+@@ -3648,6 +3662,9 @@ def api_budget_check(row_id):
+     item = db.get_budget_item(row_id)
+     if not item:
+         return not_found()
++    to = (request.get_json(silent=True) or {}).get("to")
++    if isinstance(to, bool) and to == bool(item["is_checked"]):
++        return jsonify({"ok": True, "is_checked": to})   # already so: nothing to do
+     old_disc = disc_now()
+     checked = not item["is_checked"]
+     full = float(item["paid_amount"] or 0) >= float(item["amount"])
+@@ -3996,9 +4013,12 @@ def api_next_month_update(row_id):
+ 
+ @app.route("/api/next-month/<int:row_id>/toggle", methods=["POST"])
+ def api_next_month_toggle(row_id):
+-    if not _next_month_item(row_id):
++    item = _next_month_item(row_id)
++    if not item:
+         return not_found()
+-    db.toggle_next_month_item(row_id)
++    to = (request.get_json(silent=True) or {}).get("to")
++    if not isinstance(to, bool) or to != bool(item["is_included"]):
++        db.toggle_next_month_item(row_id)
+     return jsonify({"ok": True})
+ 
+ 
+@@ -5670,6 +5690,7 @@ features.register_all(app, SimpleNamespace(
+         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
+         text_in=text_in, day_in=day_in, not_found=not_found,
+         fx_arrived=_fx_arrived,
++        page_context=inject_account,   # mobile
+         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
+     ),
+     files=SimpleNamespace(   # used by accounts_auth
+diff --git a/auth_store.py b/auth_store.py
+index 14f3e6a..4b89699 100644
+--- a/auth_store.py
++++ b/auth_store.py
+@@ -822,7 +822,7 @@ class AuthStore:
+     def _token_hash(token: str) -> str:
+         return hashlib.sha256(token.encode("utf-8")).hexdigest()
+ 
+-    SMS_DEVICES = ("shortcut", "android")
++    SMS_DEVICES = ("shortcut", "android", "iphone")
+ 
+     def create_sms_token(self, user_id: int, workspace_id: int, device: str = "shortcut") -> str:
+         """Make a new token for this person, database and device kind, replacing
+diff --git a/features/__init__.py b/features/__init__.py
+index cb9bc57..3599638 100644
+--- a/features/__init__.py
++++ b/features/__init__.py
+@@ -10,7 +10,7 @@ Modules never import app.py: it runs as __main__, so importing it would load it
+ import importlib
+ 
+ # Order matters: a later module may use tables of an earlier one.
+-MODULE_NAMES: list[str] = ["sms_reader", "spending", "goals", "loans", "banks", "fx", "accounts_auth", "setup", "insights", "reports", "alerts", "moods"]
++MODULE_NAMES: list[str] = ["sms_reader", "spending", "goals", "loans", "banks", "fx", "accounts_auth", "setup", "insights", "reports", "alerts", "moods", "mobile"]
+ 
+ _modules = None
+ 
+diff --git a/features/accounts_auth.py b/features/accounts_auth.py
+index dbb59fd..439804b 100644
+--- a/features/accounts_auth.py
++++ b/features/accounts_auth.py
+@@ -43,7 +43,7 @@ if CARRIER:
+ 
+ DELETED_KEEP_DAYS = 30
+ MAX_PENDING = 200               # stops a flood of sign-ups filling the server
+-PUBLIC_ENDPOINTS = {"login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms"}
++PUBLIC_ENDPOINTS = {"api_mobile_login", "mobile_web_page", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms"}
+ 
+ MB = 1024 * 1024
+ MAX_BODY = MB                   # 200 pasted bank SMS are well under half of this
+@@ -224,7 +224,7 @@ def check_request():
+     return None
+ 
+ 
+-TERMS_FREE_ENDPOINTS = {"agree", "logout", "api_account_delete", "api_account_export"}
++TERMS_FREE_ENDPOINTS = {"api_mobile_web_link", "api_mobile_logout", "agree", "logout", "api_account_delete", "api_account_export"}
+ 
+ 
+ def terms_gate(user):
+@@ -233,7 +233,8 @@ def terms_gate(user):
+         return None
+     if request.path.startswith("/api/"):
+         # 409 makes the page's api() go to /account, which lands on /agree.
+-        return jsonify({"ok": False, "error": "Please open the app again and accept the updated terms"}), 409
++        return jsonify({"ok": False, "code": "terms",
++                        "error": "Please open the app again and accept the updated terms"}), 409
+     return redirect(url_for("agree", next=request.full_path.rstrip("?") if request.method == "GET" else None))
+ 
+ 
+@@ -250,7 +251,8 @@ def two_step_gate(user, auth):
+     if user["totp_secret"] or request.endpoint in TWO_STEP_FREE_ENDPOINTS or not must_use_two_step(user, auth.two_step_for_all()):
+         return None
+     if request.path.startswith("/api/"):
+-        return jsonify({"ok": False, "error": "Please open the app again and set up two-step sign-in"}), 409
++        return jsonify({"ok": False, "code": "two_step_setup",
++                        "error": "Please open the app again and set up two-step sign-in"}), 409
+     return redirect(url_for("account_two_step"))
+ 
+ 
+@@ -419,12 +421,16 @@ def register(app, ctx) -> None:
+     def signer():
+         return URLSafeSerializer(app.secret_key, salt="known-device")
+ 
+-    def login_rules(username: str) -> tuple[list, str]:
++    def known_mark(username: str) -> str:
++        """What a device keeps after signing in: browsers in a cookie, the phone app next to its token."""
++        return signer().dumps(hashlib.sha256(username.lower()[:64].encode()).hexdigest())
++
++    def login_rules(username: str, mark: str | None = None) -> tuple[list, str]:
+         """Limits for this attempt. Someone else guessing a name from many addresses
+         slows that name down for strangers, but not on a device that has signed
+         in to it before, so nobody can lock a person out of their own account."""
+         name, ip = username.lower()[:64], visitor()
+-        cookie = request.cookies.get("wfa_known", "")
++        cookie = request.cookies.get("wfa_known", "") if mark is None else mark
+         try:
+             known = signer().loads(cookie) == hashlib.sha256(name.encode()).hexdigest()
+         except BadSignature:
+@@ -483,8 +489,7 @@ def register(app, ctx) -> None:
+     def finish(user):
+         sign_in(user)
+         response = redirect(safe_next(request.args.get("next")))
+-        name = user["username"].lower()[:64]
+-        response.set_cookie("wfa_known", signer().dumps(hashlib.sha256(name.encode()).hexdigest()),
++        response.set_cookie("wfa_known", known_mark(user["username"]),
+                             max_age=365 * 86400, httponly=True, samesite="Lax",
+                             secure=app.config["SESSION_COOKIE_SECURE"])
+         return response
+@@ -510,6 +515,44 @@ def register(app, ctx) -> None:
+             error = "That code didn't work. Wait for the next one in your app and try again"
+         return render_template("login.html", step="code", error=error)
+ 
++    @app.route("/api/mobile/login", methods=["POST"])
++    def api_mobile_login():
++        """The phone app signs in once and keeps the session's token instead of a cookie.
++        With two-step sign-in it asks for the code and sends everything again with it."""
++        data = _body()
++        username, password = _text(data, "username").strip(), _text(data, "password")
++        rules, _name = login_rules(username, _text(data, "known"))
++        wait = auth.throttle(rules)
++        if wait:
++            return too_many(wait)
++        user = auth.verify_login(username, password)
++        if not user:
++            app.logger.warning("Failed app sign-in from %s", request.remote_addr)
++            return _error("Wrong username or password", 401)
++        auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
++        if user["status"] != "active":
++            return jsonify({"ok": False, "error": "This account isn't active yet", "code": user["status"]}), 403
++        if user["totp_secret"]:
++            code, key = _text(data, "code")[:40].strip(), f"code:{user['id']}"   # the web page's count too
++            if not code:
++                return jsonify({"ok": False, "code": "two_step", "error": "Enter the code from your authenticator app"}), 401
++            wait = auth.throttle([(key, 5, 60, 3600, 86400)])
++            if wait:
++                return too_many(wait)
++            if not auth.two_step_check(user["id"], code):
++                app.logger.warning("Right password but wrong code from %s", request.remote_addr)
++                return jsonify({"ok": False, "code": "two_step",
++                                "error": "That code didn't work. Wait for the next one in your authenticator app and try again"}), 401
++            auth.throttle_success([key])
++        name = " ".join(_text(data, "device_name").split())[:40] or "Phone"
++        return jsonify({"ok": True, "token": auth.start_session(user["id"], f"AlphaAssets app on {name}"),
++                        "known": known_mark(user["username"])})
++
++    @app.route("/api/mobile/logout", methods=["POST"])
++    def api_mobile_logout():
++        auth.end_session(g.sid)
++        return jsonify({"ok": True})
++
+     @app.route("/logout", methods=["POST"])
+     def logout():
+         auth.end_session(session.get("sid", ""))
+@@ -650,12 +693,12 @@ def register(app, ctx) -> None:
+         problem = password_problem(_text(data, "new"), g.user["username"])
+         if problem:
+             return _error(problem)
+-        auth.set_password(g.user["id"], _text(data, "new"), keep_session=session["sid"])
++        auth.set_password(g.user["id"], _text(data, "new"), keep_session=g.sid)
+         return jsonify({"ok": True})
+ 
+     @app.route("/api/account/sessions")
+     def api_account_sessions():
+-        return jsonify(auth.list_sessions(g.user["id"], session["sid"]))
++        return jsonify(auth.list_sessions(g.user["id"], g.sid))
+ 
+     @app.route("/api/account/sessions/<int:session_id>", methods=["DELETE"])
+     def api_account_session_end(session_id):
+@@ -694,7 +737,7 @@ def register(app, ctx) -> None:
+         wait = auth.throttle([(key, 10, 60, 900, 3600)])
+         if wait:
+             return too_many(wait)
+-        if not auth.two_step_confirm(g.user["id"], _text(_body(), "code")[:40], session["sid"]):
++        if not auth.two_step_confirm(g.user["id"], _text(_body(), "code")[:40], g.sid):
+             return _error("That code didn't work. Check that your phone's clock is right, and try the next code")
+         auth.throttle_success([key])
+         auth.log(g.user["username"], "turned on two-step sign-in")
+@@ -733,7 +776,7 @@ def register(app, ctx) -> None:
+             "own_themes": ctx.helpers.rows_to_list(auth.list_user_themes(user["id"])),
+             "signed_in_devices": [{**s, **{k: datetime.fromtimestamp(s[k]).isoformat(" ")
+                                           for k in ("created_at", "last_seen")}}
+-                                  for s in auth.list_sessions(user["id"], session["sid"])],
++                                  for s in auth.list_sessions(user["id"], g.sid)],
+             "databases": [{"name": w["name"], "created": w["created_at"],
+                            "shared_with": [m["username"] for m in auth.list_members(w["id"]) if m["role"] == "member"]}
+                           for w in owned],
+diff --git a/features/mobile.py b/features/mobile.py
+new file mode 100644
+index 0000000..c6a185d
+--- /dev/null
++++ b/features/mobile.py
+@@ -0,0 +1,138 @@
++"""Phone and watch apps: changes that are safe to send twice, and small answers for
++widgets and watches. Nothing here works out money: every figure comes from the functions
++the pages use. Signing in lives in accounts_auth.py, next to the web sign-in."""
++import hashlib
++import json
++import re
++import secrets
++import time
++from datetime import datetime
++
++from flask import Response, g, jsonify, redirect, request, session, url_for
++
++import themes
++from features import accounts_auth, alerts, moods
++
++KEY_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
++KEEP_SECONDS = 7 * 86400
++RUNNING_SECONDS = 120
++LINK_SECONDS = 60
++_links: dict[str, tuple] = {}
++
++
++def _sha(text) -> str:
++    return hashlib.sha256(text if isinstance(text, bytes) else text.encode()).hexdigest()
++
++
++def migrate(conn) -> None:
++    conn.execute("CREATE TABLE IF NOT EXISTS sent_changes (key TEXT PRIMARY KEY, what TEXT NOT NULL,"
++                 " started_at INTEGER NOT NULL, status INTEGER, answer TEXT)")
++
++
++def register(app, ctx) -> None:
++    db, auth, helpers = ctx.db, ctx.auth, ctx.helpers
++
++    def refuse(message, code, status=422):
++        return jsonify({"ok": False, "error": message, "code": code}), status
++
++    @app.before_request
++    def repeated_change():
++        key = request.headers.get("Idempotency-Key", "")
++        if not key or g.get("workspace") is None or request.method in ("GET", "HEAD", "OPTIONS"):
++            return None
++        if not KEY_RE.fullmatch(key):
++            return refuse("Bad Idempotency-Key", "bad_key", 400)
++        what = _sha(f"{g.user['id']} {request.method} {request.full_path}\n".encode() + request.get_data())
++        now = int(time.time())
++        with db.transaction():
++            row = db._execute("SELECT * FROM sent_changes WHERE key = ?", (key,), fetch="one")
++            if row is None:
++                db._execute("DELETE FROM sent_changes WHERE started_at < ?", (now - KEEP_SECONDS,))
++                db._execute("INSERT INTO sent_changes (key, what, started_at) VALUES (?, ?, ?)", (key, what, now))
++                g.change_key = key
++                return None
++        if row["what"] != what:
++            return refuse("This id was already used for another change", "key_reused")
++        if row["status"] is not None:
++            return Response(row["answer"], row["status"], {"Idempotent-Replay": "1"}, mimetype="application/json")
++        if now - row["started_at"] < RUNNING_SECONDS:
++            return refuse("This change is still being saved. Try again in a moment.", "still_saving", 503)
++        return refuse("This may already be saved. Check the list before adding it again.", "outcome_unknown")
++
++    @app.after_request
++    def remember_answer(response):
++        key = g.pop("change_key", None)
++        if key:
++            if 200 <= response.status_code < 300 and response.is_json:
++                db._execute("UPDATE sent_changes SET status = ?, answer = ? WHERE key = ?",
++                            (response.status_code, response.get_data(as_text=True), key))
++            else:   # refused: nothing was saved, so the same change may be tried again
++                db._execute("DELETE FROM sent_changes WHERE key = ?", (key,))
++        return response
++
++    @app.route("/api/mobile/start")
++    def api_mobile_start():
++        """What the app needs before its first screen. Works without a database too."""
++        page, user, ws = helpers.page_context(), g.user, g.workspace
++        return jsonify({
++            "today": helpers.today(), "user": {k: user[k] for k in ("id", "username", "role")},
++            "workspace": {"id": ws["id"], "name": ws["name"], "shared_by": page["shared_by"]} if ws else None,
++            "workspaces": [{"id": w["id"], "name": w["name"]} for w in auth.list_workspaces_for(user["id"])],
++            "theme": page["theme"], "life_plan": page["life_plan"], "marriage_plan": page["marriage_plan"],
++            "nav": {"pins": page["nav_pins"],
++                    "groups": [{"name": name, "pages": [{"key": i[0], "path": i[1], "label": i[2]} for i in items]}
++                               for name, items in page["nav_groups"]]},
++            "recovery_codes_left": auth.recovery_codes_left(user["id"]),
++            "two_step": {"on": bool(user["totp_secret"]), "everyone": auth.two_step_for_all(),
++                         "must": accounts_auth.must_use_two_step(user, auth.two_step_for_all())},
++        })
++
++    @app.route("/api/mobile/summary")
++    def api_mobile_summary():
++        if g.workspace is None:
++            return refuse("no_workspace", "no_workspace", 409)
++        with db.transaction():
++            disc = db.get_discretionary_balance()
++            figures = moods.figures(db, disc, db.get_disc_breakdown()) or {}
++        manager = db._get_current_object()
++        top = alerts.open_alerts(manager)[:1]
++        bills, enjoy = figures.get("bills") or {}, figures.get("enjoy") or {}
++        data = {
++            "workspace": {"id": g.workspace["id"], "name": g.workspace["name"]},
++            "free": disc["discretionary"],
++            "bills": {"left": bills.get("total"), "count": bills.get("count"), "done": bills.get("done"),
++                      "next": [{k: i[k] for k in ("name", "amount", "due", "overdue", "kind")}
++                               for i in bills.get("items", [])[:3]]},
++            "enjoy": {k: enjoy.get(k) for k in ("state", "today", "pool", "text")},
++            "alerts": {"unread": alerts.unread_count(manager),
++                       "top": {k: top[0][k] for k in ("id", "level", "title")} if top else None},
++            "theme": themes.resolve(g.user["theme"], auth.list_user_themes(g.user["id"])),
++        }
++        tag = f'"{_sha(json.dumps(data, sort_keys=True, default=str))[:20]}"'
++        if request.headers.get("If-None-Match") == tag:
++            return Response(status=304, headers={"ETag": tag})
++        response = jsonify({"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **data})
++        response.headers["ETag"] = tag
++        return response
++
++    @app.route("/api/mobile/web-link", methods=["POST"])
++    def api_mobile_web_link():
++        """A page not built into the app yet, opened inside it: a link that works once."""
++        body = request.get_json(silent=True) or {}
++        now, one = time.time(), secrets.token_urlsafe(32)
++        for old in [k for k, v in _links.items() if v[3] < now]:
++            _links.pop(old, None)
++        _links[_sha(one)] = (g.sid, g.workspace["id"] if g.workspace else 0, accounts_auth.safe_next(body.get("path")), now + LINK_SECONDS)
++        return jsonify({"ok": True, "path": f"/m/{one}"})
++
++    @app.route("/m/<one>")
++    def mobile_web_page(one):
++        sid, ws, path, until = _links.pop(_sha(one), (None, None, None, 0))
++        user = auth.session_user(sid) if sid and until > time.time() else None
++        if user is None:
++            return redirect(url_for("login"))
++        if auth.is_member(ws, user["id"]):
++            auth.set_active_workspace(user["id"], ws)   # pages always show the active database
++        session.clear()
++        session["user_id"], session["sid"] = user["id"], sid
++        return redirect(path)
+diff --git a/templates/bank_sms.html b/templates/bank_sms.html
+index 42a570b..4868609 100644
+--- a/templates/bank_sms.html
++++ b/templates/bank_sms.html
+@@ -680,7 +680,7 @@ async function submitPaste() {
+   load();
+ }
+ 
+-const SOURCE_TAG = { shortcut: " · Shortcut", android: " · Android" };
++const SOURCE_TAG = { shortcut: " · Shortcut", android: " · Android", iphone: " · iPhone" };
+ 
+ // ── This phone (Android app) ──
+ const phoneApp = window.AlphaAssetsApp && typeof AlphaAssetsApp.smsState === "function" ? AlphaAssetsApp : null;
+diff --git a/tests/test_access.py b/tests/test_access.py
+index 5b4ac5f..6e53b50 100644
+--- a/tests/test_access.py
++++ b/tests/test_access.py
+@@ -11,7 +11,8 @@ from conftest import Api
+ 
+ PW = "correct horse battery"
+ MARK = "ZQX-PRIVATE"
+-PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest"}
++PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest",
++          "api_mobile_login", "mobile_web_page"}
+ # Everything a client might try to smuggle in.
+ GREEDY = {
+     "role": "owner", "is_admin": True, "status": "active", "max_workspaces": 50, "terms_version": "x",
+diff --git a/tests/test_mobile.py b/tests/test_mobile.py
+new file mode 100644
+index 0000000..38179a1
+--- /dev/null
++++ b/tests/test_mobile.py
+@@ -0,0 +1,248 @@
++"""What the phone and watch apps need: a token instead of a cookie, changes that are safe to
++send twice, the database a change names, and the small answers for widgets. Invented figures."""
++import json
++import sys
++import threading
++import time
++
++import pytest
++
++from conftest import ADMIN
++
++KEY = "one-change-made-up-key"
++SPEND = {"source": "cash", "amount": 77.5, "category": "Groceries", "merchant": "Sample shop"}
++
++
++class Phone:
++    """Talks like the app: a token, no cookies."""
++
++    def __init__(self, module, username=ADMIN[0], password=ADMIN[1]):
++        self.http = module.app.test_client(use_cookies=False)
++        r = self.http.post("/api/mobile/login", json={"username": username, "password": password,
++                                                      "device_name": "  Sample   phone "})
++        assert r.status_code == 200 and "Set-Cookie" not in r.headers
++        self.token = r.get_json()["token"]
++
++    def ask(self, method, path, body=None, key="", workspace="", token=None, **headers):
++        headers = {k.replace("_", "-"): v for k, v in headers.items()}
++        headers["Authorization"] = f"Bearer {self.token if token is None else token}"
++        if key:
++            headers["Idempotency-Key"] = key
++        if workspace:
++            headers["X-Workspace"] = str(workspace)
++        kwargs = {} if body is None else {"data": json.dumps(body), "content_type": "application/json"}
++        return self.http.open(path, method=method, headers=headers, **kwargs)
++
++    def get(self, path, **kw):
++        r = self.ask("GET", path, **kw)
++        assert r.status_code == 200, r.get_data(as_text=True)[:300]
++        return r.get_json()
++
++    def spent(self):
++        return self.get("/api/spending")["total"]
++
++
++@pytest.fixture
++def phone(wfa, admin):
++    wfa.auth._execute("DELETE FROM throttle")
++    yield Phone(wfa)
++    wfa.auth._execute("DELETE FROM throttle")
++
++
++def test_signing_in_gives_a_token_and_no_cookie(wfa, phone):
++    wrong = phone.http.post("/api/mobile/login", json={"username": ADMIN[0], "password": "not the password"})
++    assert wrong.status_code == 401
++    assert phone.get("/api/dashboard")["disc"] == 0
++    assert "Set-Cookie" not in phone.ask("GET", "/api/dashboard").headers
++    assert phone.ask("GET", "/api/dashboard", token="x" * 43).status_code == 401
++    assert phone.ask("GET", "/dashboard").status_code == 302          # pages need the web sign-in
++    here = [s["device"] for s in phone.get("/api/account/sessions") if s["current"]]
++    assert here == ["AlphaAssets app on Sample phone"]
++    assert phone.ask("POST", "/api/spending", SPEND, Origin="https://other.example").status_code == 403
++    assert phone.ask("POST", "/api/mobile/logout", {}).status_code == 200
++    assert phone.ask("GET", "/api/dashboard").status_code == 401
++
++
++def test_guessing_is_slowed_down_and_waiting_people_are_told(wfa, phone):
++    name, password = "phone.waiting", "blue river stone"
++    old = wfa.auth.get_user_by_name(name)
++    if old:
++        wfa.auth.delete_user(old["id"])
++    waiting = wfa.auth.create_user(name, password, status="pending")
++    r = phone.http.post("/api/mobile/login", json={"username": name, "password": password})
++    assert r.status_code == 403 and r.get_json()["code"] == "pending"
++    seen = [phone.http.post("/api/mobile/login", json={"username": name, "password": "wrong"}).status_code
++            for _ in range(8)]
++    assert seen[0] == 401 and seen[-1] == 429
++    wfa.auth.delete_user(waiting)
++
++
++@pytest.fixture
++def person(wfa, phone):
++    """An ordinary person with a database of their own: (id, name, password)."""
++    name, password = "phone.careful", "green river stone"
++    old = wfa.auth.get_user_by_name(name)
++    if old:
++        wfa.auth.delete_user(old["id"])
++    uid = wfa.auth.create_user(name, password, terms_version=wfa.accounts_auth.TERMS_VERSION)
++    ws = wfa._new_workspace(uid, "Careful")
++    wfa.auth.set_active_workspace(uid, ws)
++    yield uid, name, password
++    wfa.auth.set_two_step_for_all(False)
++    wfa.auth.delete_workspace(ws)
++    wfa.auth.delete_user(uid)
++
++
++def test_strangers_guessing_a_name_dont_lock_its_phone_out(wfa, phone, person):
++    _, name, password = person
++
++    def sign_in(password, address, **more):
++        return phone.http.post("/api/mobile/login", json={"username": name, "password": password, **more},
++                               environ_base={"REMOTE_ADDR": address})
++    known = sign_in(password, "192.0.2.1").get_json()["known"]
++    assert 429 in [sign_in("a wrong guess", f"198.51.100.{i}").status_code for i in range(1, 25)]
++    assert sign_in(password, "192.0.2.2").status_code == 429, "a new device has to wait"
++    assert sign_in(password, "192.0.2.2", known=known[:-4] + "abcd").status_code == 429
++    assert sign_in(password, "192.0.2.2", known=known).status_code == 200
++
++
++def test_two_step_sign_in_holds_for_the_app_too(wfa, phone, person):
++    uid, name, password = person
++    code_at, now = sys.modules["two_step"].code_at, lambda: int(time.time() // 30)
++    mine, other = Phone(wfa, name, password), Phone(wfa, name, password)
++    secret = mine.ask("POST", "/api/account/two-step/start", {"password": password}).get_json()["secret"].replace(" ", "")
++    spare = mine.ask("POST", "/api/account/two-step/confirm", {"code": code_at(secret, now())}).get_json()["codes"]
++    assert mine.ask("GET", "/api/dashboard").status_code == 200, "the phone it was set up on stays signed in"
++    assert other.ask("GET", "/api/dashboard").status_code == 401, "one that gave only the password doesn't"
++
++    def sign_in(**more):
++        r = phone.http.post("/api/mobile/login", json={"username": name, "password": password, **more})
++        return r.status_code, r.get_json()
++    status, answer = sign_in()
++    assert status == 401 and answer["code"] == "two_step" and "token" not in answer
++    assert sign_in(code=spare[0])[1]["token"] and sign_in(code=spare[0])[1].get("code") == "two_step"   # good once
++    wfa.auth._execute("UPDATE users SET totp_step = 0 WHERE id = ?", (uid,))                             # 30 seconds on
++    token = sign_in(code=code_at(secret, now()))[1]["token"]
++    assert mine.ask("GET", "/api/dashboard", token=token).status_code == 200
++    # Wrong codes count together with the web page's, so the app is no second set of tries.
++    assert [sign_in(code="000000")[0] for _ in range(6)] == [401] * 5 + [429]
++    web = wfa.app.test_client()
++    web.post("/login", data={"username": name, "password": password})
++    assert web.post("/login/code", data={"code": "000000"}).status_code == 429
++
++
++def test_someone_who_must_set_up_two_step_is_sent_there(wfa, phone, person):
++    _, name, password = person
++    mine = Phone(wfa, name, password)
++    wfa.auth.set_two_step_for_all(True)
++    refused = mine.ask("GET", "/api/dashboard")
++    assert refused.status_code == 409 and refused.get_json()["code"] == "two_step_setup"
++    link = mine.ask("POST", "/api/mobile/web-link", {"path": "/account/two-step"}).get_json()["path"]
++    view = wfa.app.test_client()
++    assert view.get(link).headers["Location"].endswith("/account/two-step") and view.get("/account/two-step").status_code == 200
++    secret = view.post("/api/account/two-step/start", json={"password": password}).get_json()["secret"].replace(" ", "")
++    code = sys.modules["two_step"].code_at(secret, int(time.time() // 30))
++    assert view.post("/api/account/two-step/confirm", json={"code": code}).status_code == 200
++    assert mine.get("/api/mobile/start")["two_step"] == {"on": True, "everyone": True, "must": True}, "and the app goes on"
++
++
++def test_a_change_sent_twice_counts_once(phone):
++    first = phone.ask("POST", "/api/spending", SPEND, key=KEY)
++    again = phone.ask("POST", "/api/spending", SPEND, key=KEY)
++    assert first.status_code == again.status_code == 200 and first.get_json() == again.get_json()
++    assert again.headers["Idempotent-Replay"] == "1" and phone.spent() == 77.5
++    other = phone.ask("POST", "/api/spending", {**SPEND, "amount": 5}, key=KEY)
++    assert other.status_code == 422 and other.get_json()["code"] == "key_reused" and phone.spent() == 77.5
++    assert phone.ask("POST", "/api/spending", SPEND, key="short").status_code == 400
++
++
++def test_a_refused_change_leaves_its_key_free(phone):
++    assert phone.ask("POST", "/api/spending", {**SPEND, "amount": -5}, key=KEY).status_code == 422
++    assert phone.ask("POST", "/api/spending", SPEND, key=KEY).status_code == 200
++
++
++def test_the_same_change_at_the_same_moment_counts_once(phone):
++    codes = []
++    threads = [threading.Thread(target=lambda: codes.append(phone.ask("POST", "/api/spending", SPEND, key=KEY).status_code))
++               for _ in range(6)]
++    [t.start() for t in threads]
++    [t.join(30) for t in threads]
++    assert codes == [200] * 6 and phone.spent() == 77.5
++
++
++def test_a_change_that_stopped_half_way_is_never_repeated_silently(phone, admin):
++    assert phone.ask("POST", "/api/spending", SPEND, key=KEY).status_code == 200
++    admin.db._execute("UPDATE sent_changes SET status = NULL, answer = NULL")
++    busy = phone.ask("POST", "/api/spending", SPEND, key=KEY)
++    assert busy.status_code == 503 and busy.get_json()["code"] == "still_saving"
++    admin.db._execute("UPDATE sent_changes SET started_at = ?", (int(time.time()) - 600,))
++    unknown = phone.ask("POST", "/api/spending", SPEND, key=KEY)
++    assert unknown.status_code == 422 and unknown.get_json()["code"] == "outcome_unknown"
++    assert phone.spent() == 77.5
++
++
++def test_a_request_names_its_database(wfa, phone, admin, new_workspace):
++    first = phone.get("/api/mobile/start")["workspace"]["id"]
++    phone.ask("POST", "/api/spending", SPEND, workspace=first)
++    new_workspace(ADMIN[0])                                       # now another one is active
++    assert phone.spent() == 0
++    assert phone.get("/api/spending", workspace=first)["total"] == 77.5
++    refused = phone.ask("GET", "/api/spending", workspace=987654)
++    assert refused.status_code == 409 and refused.get_json()["code"] == "no_workspace"
++
++
++def test_switches_can_be_told_what_to_be(phone, admin):
++    item = admin.budget(100)
++    ticks = [phone.ask("POST", f"/api/budget/{item}/check", body).get_json()["is_checked"]
++             for body in ({"to": True}, {"to": True}, {"to": False}, {}, {})]
++    assert ticks == [True, True, False, True, False]
++    admin.post("/api/next-month", {"category": "Health", "description": "Dentist", "amount": 10})
++    admin.post("/api/marriage/plan", {"enabled": True})
++    admin.post("/api/marriage/contributions", {"name": "Sample uncle", "amount": 10, "expected_month": "2027-05"})
++    for path, rows, field in (("/api/next-month", "items", "is_included"),
++                              ("/api/marriage", "contributions", "is_received")):
++        def now():
++            return admin.get(path)[rows][0]
++        url, seen = f"{path}/{now()['id']}/toggle" if rows == "items" else f"{path}/contributions/{now()['id']}/toggle", []
++        for body in ({"to": False}, {"to": False}, {"to": True}, {"to": True}, {}):
++            assert phone.ask("POST", url, body).status_code == 200
++            seen.append(now()[field])
++        assert seen == [0, 0, 1, 1, 0], path
++
++
++def test_summary_is_the_dashboards_figure(phone, admin):
++    admin.bank(20000)
++    admin.budget(3000, "Rent")
++    r = phone.ask("GET", "/api/mobile/summary")
++    got = r.get_json()
++    assert got["free"] == admin.disc and got["bills"]["left"] == 3000
++    assert [b["name"] for b in got["bills"]["next"]] == ["Rent"] and got["alerts"]["unread"] >= 0
++    same = phone.ask("GET", "/api/mobile/summary", If_None_Match=r.headers["ETag"])
++    assert same.status_code == 304 and not same.data
++    admin.bank(21000)
++    assert phone.ask("GET", "/api/mobile/summary", If_None_Match=r.headers["ETag"]).status_code == 200
++
++
++def test_a_page_link_works_once_and_stays_here(wfa, phone):
++    link = phone.ask("POST", "/api/mobile/web-link", {"path": "/loans"}).get_json()["path"]
++    view = wfa.app.test_client()
++    assert view.get(link).headers["Location"].endswith("/loans") and view.get("/loans").status_code == 200
++    assert wfa.app.test_client().get(link).headers["Location"].endswith("/login")
++    away = phone.ask("POST", "/api/mobile/web-link", {"path": "https://other.example"}).get_json()["path"]
++    assert wfa.app.test_client().get(away).headers["Location"].endswith("/dashboard")
++
++
++def test_the_iphone_has_its_own_sms_key(phone, admin, clock):
++    old = admin.post("/api/bank-sms/token", {"device": "shortcut"})["token"]
++    own = admin.post("/api/bank-sms/token", {"device": "iphone"})["token"]
++    text = "Your account ending with 4444 was debited for transfer EGP 12.25"
++
++    def send(token, **more):
++        return phone.http.post("/api/bank-sms/ingest", json={"text": text, **more},
++                               headers={"Authorization": f"Bearer {token}"}).get_json()
++    came = int(clock.now.timestamp() * 1000) - 3 * 3600 * 1000            # sent three hours late
++    assert [send(own, received_at=came)["status"] == "duplicate" for _ in range(2)] == [False, True]
++    assert send(old)["ok"]                                        # the Shortcut's key still works
++    lists = admin.get("/api/bank-sms")
++    assert lists["iphone_token"] and lists["token"] and not lists["phone_token"]
++    assert [m["event_at"][11:16] for m in lists["pending"] if m["source"] == "iphone"] == ["09:00"]
