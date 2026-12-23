@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-22   **Last synced commit:** the 2026-12-22 "go live" merge on `main`   **Branch:** main
+**Last updated:** 2026-12-23   **Last synced commit:** the 2026-12-22 "go live" merge on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over Tailscale.
@@ -66,6 +66,7 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
 | Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
 | Updating the server (all services) | `deploy/update-services.sh` (`update-services [check\|update\|report]` on the server), `deploy/install-updates.sh` (sets it up with a nightly systemd timer, 04:30) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; reports in `/var/lib/update-services` (DietPi empties `/var/log`) |
+| Putting another service on GitHub | `deploy/connect-github.sh <folder or file> owner/repo` (on the server, as root) | For services copied there by hand (`engagement`, `serverdash`). Own deploy key per private repo, lists the files and asks before uploading |
 | Startup, paths, per-workspace DB, auth hook | `app.py` top: "Paths", "Flask setup", `_relocate_workspace_files()`, "auth hooks", `load_user_and_workspace()`, `handle_unexpected_error()` (any unhandled error: logged with traceback; `/api/` gets JSON `{"error": "Server error: ..."}`) | `PUBLIC_ENDPOINTS`, `NO_WORKSPACE_PATHS` |
 | Login, users, workspaces, sharing, password | `auth_store.py` (first admin: `seed_admin()`); `app.py` end of file: `login()`, `/api/account/*`, `/api/users*`, `/api/workspaces*`, `_require_admin/_require_owner`; `templates/login.html`, `templates/account.html` | Deleted workspaces move to `workspaces/_deleted/`; Main can't be deleted |
 | **DISC formula** | `db_manager.get_discretionary_balance()` (the only formula), `get_disc_breakdown()` (must add up to it); `app.py` `api_dashboard()`, `_dashboard_overview()` | Log changes with `log_disc_event(name, old, new, note)` |
@@ -303,6 +304,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-23: Connect the other services to GitHub
+- **Request:** make `engagement.service` and `serverdash.service` update every night too.
+- **Changed:** `deploy/connect-github.sh` (new), `README.md`.
+- **Why / decisions:** neither ran from git, so there was nothing to pull. A single file (`/opt/serverdash.py`) moves to its own folder and its unit follows; it is put back if the service doesn't start. Tested on a fake server with a real terminal, not against GitHub itself.
+- **Commit:** this one.
+- **Open TODOs:** the user makes two empty private repos and runs it; nightly backups (offered, waiting for a yes).
 ### 2026-12-23: Foreign charges in EGP with the bank's fee
 - **Request:** When a charge is in another currency, convert it with the Central Bank of Egypt's rates, add the foreign transaction fee, and update the manual tests.
 - **Changed:** `features/fx.py` (rates, `/api/fx`, `/api/fx/convert`), `app.py` BANK SMS (`_sms_fx`, `_sms_egp`, `_sms_fx_open`, `_fx_arrived`, `/api/bank-sms/<id>/real-amount`), `features/banks.py` `foreign_fee()`, CIB 3% in `data/banks_eg.json`, Bank SMS, Spending and Credit Cards pages, `tests/test_fx.py`.

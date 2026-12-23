@@ -180,6 +180,7 @@ WFA/
 - Backup: `python3 backup.py` (schedule it; see its header).
 - Upgrade a server safely: `deploy/go-live.sh` backs up, tries the new version on a copy, deploys, and rolls back on failure.
 - Nightly updates of every service, set up on the server: `deploy/install-updates.sh`. Then `update-services check`, `update-services`, `update-services report`.
+- A service that isn't in git yet: make an empty private GitHub repository, then `bash deploy/connect-github.sh /opt/its-folder owner/repo` on the server.
 - Bank message reader: `deploy/llm/install-llm.sh`, then `deploy/llm/llm_selftest.py`.
 
 ## Security notes
