@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-one">
-<link rel="stylesheet" href="/static/features/moods.css?v=20261222-one">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261223-two">
+<link rel="stylesheet" href="/static/features/moods.css?v=20261223-two">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -122,9 +122,15 @@
   <button type="submit" class="btn btn-secondary btn-full">Update password</button>
 </form>
 
+<div class="section-title" id="two-step">Two-step sign-in</div>
+<div class="card" style="margin-bottom:16px">
+  <p class="account-note" style="margin-top:0">{% if current_user.totp_secret %}<strong>On.</strong> Signing in takes your password and a code from your phone.{% else %}<strong>Off.</strong> Anyone who learns your password can open your account. Add a code from your phone to stop that.{% endif %}</p>
+  <a class="btn {{ 'btn-secondary' if current_user.totp_secret else 'btn-primary' }} btn-full" href="/account/two-step">{{ "Change" if current_user.totp_secret else "Set it up" }}</a>
+</div>
+
 <div class="section-title" id="recovery">Recovery codes</div>
 <div class="card" style="margin-bottom:16px">
-  <p class="account-note" id="recoveryNote" style="margin-top:0">{% if recovery_left %}You have {{ recovery_left }} unused {{ "code" if recovery_left == 1 else "codes" }}.{% else %}You have none.{% endif %} One code lets you set a new password if you forget yours. New codes replace the old ones.</p>
+  <p class="account-note" id="recoveryNote" style="margin-top:0">{% if recovery_left %}You have {{ recovery_left }} unused {{ "code" if recovery_left == 1 else "codes" }}.{% else %}You have none.{% endif %} One code lets you set a new password if you forget yours, or stands in for your authenticator app. New codes replace the old ones.</p>
   <div id="recoveryCodes" hidden>
     <p class="account-note"><strong>Save these now. They are shown only once.</strong></p>
     {% include "_code_list.html" %}
@@ -180,8 +186,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261222-one"></script>
-<script src="/static/features/moods.js?v=20261222-one"></script>
+<script src="/static/features/accounts.js?v=20261223-two"></script>
+<script src="/static/features/moods.js?v=20261223-two"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};

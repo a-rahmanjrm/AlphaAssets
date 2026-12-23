@@ -29,6 +29,10 @@ fi
 host=${host#https://}; host=${host%%/*}
 [[ $host =~ ^([a-z0-9-]+\.)+[a-z]{2,}$ ]] || { sed -n '2,8p' "$0"; exit 2; }
 grep -q WFA_CARRIER "$APP/features/accounts_auth.py" || { echo "Update the app first: update-services"; exit 1; }
+if [ "${UNSAFE:-}" != yes ]; then
+  [ -f "$UNITS/$SERVICE.service.d/secure.conf" ] || { echo "Encrypt and lock down the server first: bash deploy/secure.sh"; exit 1; }
+  bash "$APP/deploy/secure.sh" --owner-has-two-step || { echo "Set up two-step sign-in for the owner first: in the app, Account > Two-step sign-in."; exit 1; }
+fi
 
 say "1/4 What is needed"
 py=$(systemctl show -p ExecStart --value "$SERVICE" 2>/dev/null | grep -oE '/[^ ;]*python[0-9.]*' | head -1 || true); py=${py:-python3}

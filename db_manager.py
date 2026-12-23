@@ -8,7 +8,6 @@ Handles all SQLite interactions: schema initialization and CRUD operations.
 import calendar
 import json
 import math
-import sqlite3
 import threading
 import uuid
 from contextlib import contextmanager
@@ -17,8 +16,10 @@ from typing import Any
 
 import categories
 import features
+import vault
 from features import spending as ledger
 from marriage_template import MARRIAGE_TEMPLATE
+from vault import sqlite3
 
 # Balance keys of the original accounts. The desktop app reads and writes these
 # rows directly, so they are kept (and those accounts can't be removed).
@@ -169,7 +170,7 @@ class DatabaseManager:
     def _get_connection(self) -> sqlite3.Connection:
         """Return a thread-local connection with row factory enabled."""
         if self._connection is None:
-            self._connection = sqlite3.connect(self.db_path, check_same_thread=False)
+            self._connection = vault.connect(self.db_path, check_same_thread=False)
             self._connection.row_factory = sqlite3.Row
             self._connection.execute("PRAGMA foreign_keys = ON")
             self._connection.execute("PRAGMA secure_delete = ON")   # deleted rows are overwritten

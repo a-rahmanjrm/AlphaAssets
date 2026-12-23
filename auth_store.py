@@ -15,13 +15,16 @@ stored only as SHA-256 hashes. Times that code compares are epoch seconds.
 import hashlib
 import os
 import secrets
-import sqlite3
 import threading
 import time
 from contextlib import contextmanager
 from typing import Any
 
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import two_step
+import vault
+from vault import sqlite3
 
 # The first admin is created only when the users table is empty (a brand-new
 # install). No credentials live in the code: they come from WFA_ADMIN_USER and
@@ -70,7 +73,7 @@ class AuthStore:
 
     def _get_connection(self) -> sqlite3.Connection:
         if self._connection is None:
-            self._connection = sqlite3.connect(self.db_path, check_same_thread=False)
+            self._connection = vault.connect(self.db_path, check_same_thread=False)
             self._connection.row_factory = sqlite3.Row
             self._connection.execute("PRAGMA foreign_keys = ON")
             self._connection.execute("PRAGMA secure_delete = ON")   # deleted people leave no trace
@@ -239,6 +242,10 @@ class AuthStore:
             "CREATE TABLE IF NOT EXISTS auth_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
         ):
             conn.execute(statement)
+        # Two-step sign-in: the secret in use, one being set up, and the last code's time step.
+        for name, kind in (("totp_secret", "TEXT"), ("totp_pending", "TEXT"), ("totp_step", "INTEGER NOT NULL DEFAULT 0")):
+            if name not in user_cols:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {kind}")
 
     def ensure_owner(self, main_db_file: str) -> None:
         """Pick the one owner if there is none yet: whoever owns the Main database
@@ -337,6 +344,7 @@ class AuthStore:
         return self._execute(
             """
             SELECT u.id, u.username, u.is_admin, u.role, u.status, u.max_workspaces, u.created_at,
+                   u.totp_secret IS NOT NULL AS two_step,
                    (SELECT COUNT(*) FROM workspaces w WHERE w.owner_id = u.id) AS owned
               FROM users u
              ORDER BY u.status = 'pending' DESC, u.username
@@ -435,6 +443,51 @@ class AuthStore:
 
     def end_all_sessions(self, user_id: int) -> None:
         self._execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+    # ------------------------------------------------------------------
+    # Two-step sign-in
+    # ------------------------------------------------------------------
+
+    def two_step_start(self, user_id: int) -> str:
+        """A new secret to scan. It counts only after two_step_confirm()."""
+        secret = two_step.new_secret()
+        self._execute("UPDATE users SET totp_pending = ? WHERE id = ?", (secret, user_id))
+        return secret
+
+    def two_step_confirm(self, user_id: int, code: str, keep_session: str) -> bool:
+        """Turn it on if *code* shows the app has the secret. Other devices, which
+        signed in with a password alone, are signed out."""
+        with self._transaction() as conn:
+            row = conn.execute("SELECT totp_pending FROM users WHERE id = ? AND totp_secret IS NULL", (user_id,)).fetchone()
+            step = two_step.matching_step(row["totp_pending"], code) if row and row["totp_pending"] else None
+            if step is None:
+                return False
+            conn.execute("UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_step = ? WHERE id = ?",
+                         (step, user_id))
+            conn.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (user_id, _sha(keep_session)))
+        return True
+
+    def two_step_check(self, user_id: int, code: str) -> bool:
+        """A code from the app, each one good once, or an unused recovery code."""
+        with self._transaction() as conn:
+            row = conn.execute("SELECT totp_secret, totp_step FROM users WHERE id = ?", (user_id,)).fetchone()
+            if not row or not row["totp_secret"]:
+                return False
+            step = two_step.matching_step(row["totp_secret"], code, after=row["totp_step"])
+            if step is not None:
+                conn.execute("UPDATE users SET totp_step = ? WHERE id = ?", (step, user_id))
+                return True
+            return conn.execute("DELETE FROM recovery_codes WHERE user_id = ? AND code_hash = ?",
+                                (user_id, _sha(self._clean_code(code)))).rowcount == 1
+
+    def two_step_off(self, user_id: int) -> None:
+        self._execute("UPDATE users SET totp_secret = NULL, totp_pending = NULL WHERE id = ?", (user_id,))
+
+    def two_step_for_all(self) -> bool:
+        return self._execute("SELECT 1 FROM auth_meta WHERE key = 'two_step_for_all' AND value = '1'", fetch="one") is not None
+
+    def set_two_step_for_all(self, on: bool) -> None:
+        self._execute("INSERT OR REPLACE INTO auth_meta (key, value) VALUES ('two_step_for_all', ?)", (str(int(on)),))
 
     # ------------------------------------------------------------------
     # Getting back in: recovery codes and one-time reset links

@@ -13,7 +13,6 @@ The choice belongs to the person, not the database: table dashboard_moods in aut
 import json
 import logging
 import math
-import sqlite3
 from datetime import timedelta
 
 from flask import g, jsonify
@@ -22,6 +21,7 @@ import categories
 import db_manager
 from db_manager import next_period, prev_period
 from features import banks, goals, loans
+from vault import sqlite3
 
 log = logging.getLogger(__name__)
 STRICT = False   # tests: let errors through

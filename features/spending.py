@@ -16,7 +16,6 @@ import logging
 import math
 import os
 import re
-import sqlite3
 import threading
 import unicodedata
 import uuid
@@ -24,6 +23,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
 from flask import jsonify, render_template, request
+
+from vault import sqlite3
 
 try:
     import categories

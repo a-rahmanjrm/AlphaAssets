@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import re
-import sqlite3
 from datetime import date, timedelta
 
 import bank_sms
+import vault
+from vault import sqlite3
 
 ENABLED_SETTING = "sms_reader_enabled"          # "1" (default) or "0"
 DISMISSED_SETTING = "sms_subscriptions_dismissed"
@@ -106,7 +107,7 @@ def file_has_queue(db_file: str) -> bool:
     """Whether a database that may not be open has messages to read. Uses its
     own short read-only connection, so a restart doesn't open every database."""
     try:
-        conn = sqlite3.connect(f"file:{_uri_path(db_file)}?mode=ro", uri=True, timeout=2)
+        conn = vault.connect(db_file, read_only=True, timeout=2)
         try:
             return conn.execute("SELECT 1 FROM bank_messages WHERE reader_state = ? LIMIT 1",
                                 (QUEUED,)).fetchone() is not None
@@ -119,7 +120,7 @@ def file_has_queue(db_file: str) -> bool:
 def file_has_foreign(db_file: str) -> bool:
     """Whether a database has a waiting message in another currency."""
     try:
-        conn = sqlite3.connect(f"file:{_uri_path(db_file)}?mode=ro", uri=True, timeout=2)
+        conn = vault.connect(db_file, read_only=True, timeout=2)
         try:
             return conn.execute("SELECT 1 FROM bank_messages WHERE status = 'pending' AND "
                                 "COALESCE(json_extract(parsed_json, '$.currency'), 'EGP') <> 'EGP' LIMIT 1").fetchone() is not None
@@ -129,9 +130,6 @@ def file_has_foreign(db_file: str) -> bool:
         return False
 
 
-def _uri_path(path: str) -> str:
-    from urllib.parse import quote
-    return quote(path.replace("\\", "/"))
 
 
 def save_reading(db, msg_id: int, kind: str, parsed: dict, event_at: str, account_id: int | None,

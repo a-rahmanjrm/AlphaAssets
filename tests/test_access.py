@@ -2,6 +2,7 @@
 strangers, people waiting for approval, paused people, people who haven't accepted the
 terms, and a signed-in user going after someone else's data with every id there is.
 A route added later is covered without touching this file."""
+import sys
 import sqlite3
 
 import pytest
@@ -10,7 +11,7 @@ from conftest import Api
 
 PW = "correct horse battery"
 MARK = "ZQX-PRIVATE"
-PUBLIC = {"static", "login", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest"}
+PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest"}
 # Everything a client might try to smuggle in.
 GREEDY = {
     "role": "owner", "is_admin": True, "status": "active", "max_workspaces": 50, "terms_version": "x",
@@ -36,8 +37,10 @@ def urls(wfa, ids):
 
 
 def dump(path):
-    conn = sqlite3.connect(path)
+    conn = sys.modules["vault"].connect(path)
     try:
+        if not hasattr(conn, "iterdump"):   # SQLCipher's module has none
+            return sys.modules["vault"].fingerprint(path)
         return "\n".join(conn.iterdump())
     finally:
         conn.close()

@@ -10,10 +10,8 @@
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=20261222-one">
+  <link rel="stylesheet" href="/static/fonts/manrope.css">
+  <link rel="stylesheet" href="/static/style.css?v=20261223-two">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -68,8 +66,8 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script>const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20261222-one"></script>
-  <script src="/static/sheets.js?v=20261222-one"></script>
+  <script src="/static/app.js?v=20261223-two"></script>
+  <script src="/static/sheets.js?v=20261223-two"></script>
   {% include "_alerts_badge.html" %}
   {% block scripts %}{% endblock %}
 </body>

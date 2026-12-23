@@ -24,11 +24,11 @@ Core flows:
 |---|---|---|---|
 | Frontend | Jinja templates + vanilla JS, one CSS file | n/a | Each page template carries its own `<script>`; shared helpers are in `static/app.js` |
 | Backend | Flask | 3.1.x (`flask>=3.0`) | Runs locally on Python 3.14 (README says 3.10+). One process, threaded dev server, port 5050 |
-| Database | SQLite (stdlib `sqlite3`) | n/a | One shared connection per DB file, guarded by a lock; schema is created and migrated in code |
+| Database | SQLite; SQLCipher (`sqlcipher3` 0.7.0, pinned in `deploy/sqlcipher.txt`) when the machine has a key | n/a | Always open through `vault.connect()` and take errors/Row from `vault.sqlite3`, never `import sqlite3`. One shared connection per DB file, guarded by a lock; schema is created and migrated in code |
 | Auth | Werkzeug password hashes + server-side sessions table | n/a | `auth.db`; cookie holds a session id; roles owner/admin/user |
 | LLM (optional) | llama.cpp server on 127.0.0.1:8081, Qwen3-0.6B Q4_0 | n/a | Installed by `deploy/llm/install-llm.sh`; the app works without it |
 | Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
-| Fonts | Google Fonts (Manrope) | n/a | Linked in `base.html` |
+| Fonts | Manrope, served from `static/fonts/` (OFL) | n/a | No request goes to another site |
 | Hosting / CI | User's own PC, reached over Tailscale | n/a | No CI. Tests: `python3 -m pytest tests -q`. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets`; for anything that migrates data use `deploy/go-live.sh` (backup, rehearsal on a copy, deploy, rollback). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
 
 ## 3. Architecture
@@ -65,6 +65,8 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
 | Categories | `categories.py`, `templates/_category_picker.html` | Unknown name counts as a need |
 | Backup, go-live, rehearsal | `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` | |
+| Encryption, key, locking the server down | `vault.py`, `deploy/secure.sh`, `deploy/sqlcipher.txt`, `tests/test_vault.py` | Suite also runs encrypted: `WFA_KEY_FILE=<key> pytest tests` |
+| Two-step sign-in | `two_step.py` (codes, QR), `auth_store.two_step_*`, `features/accounts_auth.py` (`login_code`, `two_step_gate`), `templates/two_step.html`, `tests/test_two_step.py` | Must be on for admins when public, for everyone if the owner says so. Lost phone and codes: `python3 two_step.py off NAME` on the server |
 | Public address (internet) | `deploy/go-public.sh <host>` / `--undo` (on the server), `accounts_auth.configure/serve/check_request`, `templates/privacy.html` | Cloudflare Tunnel; systemd drop-in `alphaassets.service.d/public.conf` sets WFA_HTTPS, WFA_HOST=127.0.0.1, WFA_CARRIER, WFA_CONTACT; app is locked down before the tunnel opens |
 | Updating the server (all services) | `deploy/update-services.sh` (`update-services [check\|update\|report]` on the server), `deploy/install-updates.sh` (sets it up with a nightly systemd timer, 04:30) | Finds git folders under `/opt`, `/srv`, `/var/www`, `/home`, `/root`; AlphaAssets always goes through `go-live.sh`; reports in `/var/lib/update-services` (DietPi empties `/var/log`) |
 | Putting another service on GitHub | `deploy/connect-github.sh <folder or file> owner/repo` (on the server, as root) | For services copied there by hand (`engagement`, `serverdash`). Own deploy key per private repo, lists the files and asks before uploading |
@@ -157,7 +159,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 
 Feature module routes are listed in `docs/modules/*.md`.
 
-**External APIs:** the Central Bank's exchange rate page and exchangerate-api.com, from the server, a few times a day at most (`features/fx.py`). The only outside requests are the Google Fonts CSS and font files loaded by `base.html`.
+**External APIs:** the Central Bank's exchange rate page and exchangerate-api.com, from the server, a few times a day at most (`features/fx.py`). Nothing else leaves; fonts are local (before 2026-12-23: Google Fonts CSS and font files loaded by `base.html`.
 
 ## 7. UI
 Screens were captured on 2026-11-22 at phone size (412 px wide) from a sandbox copy of the real data. The images are git-ignored (real data, public repo), so they only render locally, not on GitHub. In full-page shots the fixed bottom nav shows mid-page.
@@ -301,10 +303,17 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **CIB fees have no SMS:** international card charges cost 3% more, charged later. That shows up as a gap at the next card figure, and the card follows CIB. A fee on a supplementary card's charge stays the user's (no SMS says which card it belongs to).
 - **Live finance.db migration pending (2026-12-20):** the next start of the live server creates `card_holders` (idempotent `CREATE TABLE IF NOT EXISTS`). Take dated backups first.
 - **Big files:** `app.py` (about 4.5k lines) and `db_manager.py` (about 2.8k) hold nearly all the logic; splitting them is on the cleanup list.
-- **Security posture:** plain HTTP; the server binds `0.0.0.0`. It is meant for a trusted LAN or Tailscale only. No credentials are in the code: the first admin comes from env vars or a printed random password (see §3).
+- **Security posture:** without set-up the app is plain HTTP on `0.0.0.0` with unencrypted files (development, trusted LAN). On the server: `deploy/secure.sh` (encryption, systemd limits, nightly backups), then `deploy/go-public.sh` (HTTPS). The key is in `/etc/alphaassets/key`; lose it and data and backups are gone. The operator, and code running as the app, can still read the data. CSP keeps 'unsafe-inline'. No credentials are in the code: the first admin comes from env vars or a printed random password.
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-23: Encryption, two-step sign-in, server lock-down
+- **Request:** before going public: encrypt data, add 2FA, secure the app, traffic and data on the server.
+- **Changed:** `vault.py`, `two_step.py`, `deploy/secure.sh`, `deploy/sqlcipher.txt`, `static/fonts/`, `templates/two_step.html` (new); every module that opened a database; `backup.py`, `deploy/go-live.sh`, `deploy/rehearse.py` (work on encrypted files); `deploy/go-public.sh` (refuses until secured and the owner has two-step); privacy page; two new test files.
+- **Why / decisions:** SQLCipher, because the standard library can't encrypt and backups come out encrypted too. One key per server, given to the app by systemd. By default it stays on the disk so the app survives power cuts; `--ask-after-restart` keeps it off. Nightly backups are included. Tested encrypted and plain, and on a fake server; the systemd limits were only syntax-checked, so secure.sh falls back to encryption alone if the app won't start under them.
+- **Commit:** this one.
+- **Open TODOs:** the user runs secure.sh, saves the key, sets up two-step, then go-public.sh. Lawyer (Law 151/2020); CSP without 'unsafe-inline'; backups to another disk.
 
 ### 2026-12-23: Public address without Tailscale
 - **Request:** "I don't want the idea of tailscale": public DNS, opens in any browser.

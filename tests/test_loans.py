@@ -421,7 +421,7 @@ def test_migration_of_an_existing_database(wfa, tmp_path):
     db = db_manager.DatabaseManager(path)
     db.add_installment("Kept", 1200, 12, "triple_zero", start_date="2026-12-01")
     db.close()
-    raw = sqlite3.connect(path)
+    raw = sys.modules["vault"].connect(path)
     raw.executescript("DROP TABLE loans; DROP TABLE loan_payments;")
     raw.close()
     for _ in range(2):

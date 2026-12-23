@@ -15,7 +15,6 @@ import calendar
 import json
 import logging
 import math
-import sqlite3
 from datetime import date, timedelta
 
 from flask import Response, g, jsonify, request
@@ -24,6 +23,7 @@ import db_manager
 from features import loan_math as lm
 from features import loans, spending
 from features.spending import InputError, json_body, json_errors
+from vault import sqlite3
 
 log = logging.getLogger(__name__)
 

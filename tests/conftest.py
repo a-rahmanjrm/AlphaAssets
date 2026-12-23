@@ -50,6 +50,15 @@ def wfa(tmp_path_factory):
         conn.execute("PRAGMA synchronous = OFF")
         return conn
     sqlite3.connect = fast_connect
+    if os.environ.get("WFA_KEY_FILE"):   # the whole suite can also run encrypted
+        import vault
+        open_database = vault.connect
+
+        def fast_vault(*args, **kwargs):
+            conn = open_database(*args, **kwargs)
+            conn.execute("PRAGMA synchronous = OFF")
+            return conn
+        vault.connect = fast_vault
 
     module = importlib.import_module("app")
     assert Path(module.__file__).resolve().parent == code.resolve()

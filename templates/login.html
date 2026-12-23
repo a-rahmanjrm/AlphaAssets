@@ -8,6 +8,19 @@
   <p>Your password is right and your account is waiting for approval. The person who runs this server checks each new account by hand.</p>
   <p>Once they approve it, sign in here as usual.</p>
   <a class="btn btn-secondary btn-full" href="/login">Try again later</a>
+  {% elif step == "code" %}
+  <div class="section-title" style="margin-top:0">Enter your code</div>
+  <p>Open your authenticator app and type the 6 numbers it shows for AlphaAssets.</p>
+  {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">
+    <div class="form-group">
+      <label for="code">Code</label>
+      <input type="text" id="code" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required autofocus>
+    </div>
+    <button type="submit" class="btn btn-primary btn-full">Sign in</button>
+  </form>
+  <p class="account-note" style="margin-top:14px">No phone with you? Type one of your recovery codes instead. Each works once.</p>
+  <div class="auth-links"><a href="/login">Start again</a></div>
   {% elif waiting %}
   <div class="section-title" style="margin-top:0">Account paused</div>
   <p>This account is paused, and its data is still here. Please talk to {{ contact or "the person who runs this server" }}.</p>

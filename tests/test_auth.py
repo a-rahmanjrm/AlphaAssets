@@ -210,7 +210,7 @@ def test_ordinary_user_has_no_admin_routes(wfa, A, person):
 
 def test_only_one_owner_possible(A):
     uid = A.create_user(new_name(), PW)
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(sys.modules["vault"].sqlite3.IntegrityError):
         A._execute("UPDATE users SET role = 'owner' WHERE id = ?", (uid,))
     A.set_role(uid, "admin")   # and the store still works afterwards
     A.delete_user(uid)
@@ -625,7 +625,7 @@ def test_errors_keep_their_details_in_the_log(wfa, person, monkeypatch):
     http, _, _ = person()
 
     def broken(*args, **kwargs):
-        raise sqlite3.OperationalError("no such table: secret_table")
+        raise sys.modules["vault"].sqlite3.OperationalError("no such table: secret_table")
     monkeypatch.setattr(wfa.auth, "list_sessions", broken)
     r = http.get("/api/account/sessions")
     assert r.status_code == 500 and "secret_table" not in r.text and "Reference" in r.json["error"]
@@ -817,7 +817,7 @@ def test_backup(sandbox, tmp_path):
     names = sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file())
     assert names[0] == "auth.db" and names[1] == "finance.db" and names[2] == "manifest.json" and len(names) == 4
     assert all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in folder.rglob("*") if p.is_file())
-    assert sqlite3.connect(folder / "finance.db").execute("SELECT full_name FROM persons").fetchone()[0] == "Kept"
+    assert sys.modules["vault"].connect(folder / "finance.db").execute("SELECT full_name FROM persons").fetchone()[0] == "Kept"
     assert backup("--verify").returncode == 0
     # rotation keeps the newest and never touches anything else
     (dest / "holiday photos").mkdir()

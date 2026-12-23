@@ -15,7 +15,8 @@ databases (workspaces/_deleted) are left out on purpose, so that they really go.
 
 To restore: stop the app, copy the files back over the originals, start the app.
 Everyone may have to sign in again. The secret key file is not in the backup; the
-app makes a new one if it is missing.
+app makes a new one if it is missing. Copies of encrypted databases are encrypted
+with the same key, which is NOT in the backup: see vault.py.
 Nightly on Linux (cron):  15 3 * * *  cd /opt/AlphaAssets/WFA && python3 backup.py
 """
 
@@ -25,10 +26,12 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import sys
 from datetime import datetime
 from pathlib import Path
+
+import vault
+from vault import sqlite3
 
 DATA_DIR = Path(__file__).resolve().parent.parent
 KEEP = 14
@@ -38,7 +41,7 @@ MANIFEST = "manifest.json"
 
 
 def read_only(path: Path) -> sqlite3.Connection:
-    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+    return vault.connect(path, read_only=True, timeout=30)
 
 
 def describe(path: Path) -> dict:
@@ -100,7 +103,7 @@ def make_backup(data_dir: Path, dest: Path, keep: int = KEEP) -> Path:
     try:
         manifest = {}
         for name, path in found.items():
-            source, copy = read_only(path), sqlite3.connect(partial / name)
+            source, copy = read_only(path), vault.connect(partial / name, plain=vault.is_plain(path))
             try:
                 source.backup(copy)
             finally:

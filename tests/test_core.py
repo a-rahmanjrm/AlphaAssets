@@ -1,4 +1,5 @@
 """Categories, first steps, the opt-in marriage plan, Drafts removal and safe exports."""
+import sys
 import json
 import re
 import sqlite3
@@ -132,7 +133,7 @@ def old_database(path, sql=""):
     """A database as the previous version left it: made now, then stripped."""
     import db_manager
     db_manager.DatabaseManager(str(path)).close()
-    conn = sqlite3.connect(path)
+    conn = sys.modules["vault"].connect(path)
     conn.executescript("""
         DELETE FROM app_settings;
         DROP TABLE budget_categories;

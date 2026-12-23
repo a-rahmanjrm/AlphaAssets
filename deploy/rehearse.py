@@ -12,13 +12,14 @@ import argparse
 import json
 import os
 import shutil
-import sqlite3
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 NEW_CODE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(NEW_CODE))
+import vault   # noqa: E402
 # Rows these tables lose or gain on purpose during an upgrade.
 MAY_SHRINK = {"sqlite_sequence"}
 
@@ -32,7 +33,7 @@ def lay_out(backup: Path, code: Path, root: Path) -> Path:
     (root / "workspaces").mkdir()
     for f in (backup / "workspaces").glob("*.db"):
         shutil.copy2(f, root / "workspaces" / f.name)
-    conn = sqlite3.connect(root / "auth.db")
+    conn = vault.connect(root / "auth.db")
     for ws_id, stored in conn.execute("SELECT id, db_file FROM workspaces").fetchall():
         name = stored.replace("\\", "/").rsplit("/", 1)[-1]
         target = root / name if name == "finance.db" else root / "workspaces" / name
@@ -49,7 +50,7 @@ def counts(root: Path) -> dict:
     for f in [root / "auth.db", root / "finance.db", *(root / "workspaces").glob("*.db")]:
         if not f.exists():
             continue
-        conn = sqlite3.connect(f)
+        conn = vault.connect(f)
         for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
             found[f"{f.name}:{t}"] = conn.execute('SELECT COUNT(*) FROM "%s"' % t).fetchone()[0]
         conn.close()
@@ -59,9 +60,13 @@ def counts(root: Path) -> dict:
 FREE = """
 import json, sqlite3, os, sys
 sys.path.insert(0, os.getcwd())
+try:
+    from vault import connect
+except ImportError:   # a version from before encryption
+    connect = sqlite3.connect
 from db_manager import DatabaseManager
 out = {}
-for ws_id, path in sqlite3.connect("../auth.db").execute("SELECT id, db_file FROM workspaces").fetchall():
+for ws_id, path in connect("../auth.db").execute("SELECT id, db_file FROM workspaces").fetchall():
     if not os.path.exists(path):
         out[ws_id] = "no file"
         continue

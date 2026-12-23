@@ -30,3 +30,8 @@ a.btn { text-decoration: none; }
 .account-note { font-size: .85rem; line-height: 1.5; color: var(--muted); margin: 6px 0 10px; }
 .member-row > span { min-width: 0; overflow-wrap: anywhere; }
 .log-row { font-size: .82rem; padding: 6px 0; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Two-step sign-in */
+.qr { width: min(240px, 100%); margin: 12px auto; }
+.qr svg { display: block; width: 100%; border-radius: 8px; }
+.setup-key { font-family: ui-monospace, monospace; word-spacing: 2px; overflow-wrap: anywhere; margin: 8px 0; }

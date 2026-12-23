@@ -698,7 +698,7 @@ def test_everything_at_once_loses_nothing(server):
     assert start["banks"][0]["balance"] - end["banks"][0]["balance"] == pytest.approx(rounds * (11 + 13 + 17 + 3))
     assert start["cards"][0]["available"] - end["cards"][0]["available"] == pytest.approx(rounds * (7 + 19))
     # The log is one unbroken line, though everything was logged from ten threads.
-    conn = sqlite3.connect(server.root / "finance.db")
+    conn = sys.modules["vault"].connect(server.root / "finance.db")
     log = conn.execute("SELECT balance_before, balance_after FROM disc_log ORDER BY id").fetchall()
     conn.close()
     assert all(a[1] == pytest.approx(b[0], abs=0.011) for a, b in zip(log, log[1:]))

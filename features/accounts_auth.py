@@ -14,7 +14,6 @@ import json
 import math
 import os
 import re
-import sqlite3
 import tempfile
 import time
 import zipfile
@@ -28,7 +27,10 @@ from flask import (
 from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.serving import WSGIRequestHandler
 
+import two_step
+import vault
 from auth_store import TERMS_OPERATOR
+from vault import sqlite3
 
 # Change this when privacy.html or terms.html changes in a way people should know
 # about: everyone is asked to accept again before they carry on.
@@ -41,7 +43,7 @@ if CARRIER:
 
 DELETED_KEEP_DAYS = 30
 MAX_PENDING = 200               # stops a flood of sign-ups filling the server
-PUBLIC_ENDPOINTS = {"login", "signup", "forgot", "reset_link", "privacy", "terms"}
+PUBLIC_ENDPOINTS = {"login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms"}
 
 MB = 1024 * 1024
 MAX_BODY = MB                   # 200 pasted bank SMS are well under half of this
@@ -117,7 +119,7 @@ def serve(app) -> None:
 # rest still stops scripts from, and data going to, any other site.
 CSP = "; ".join((
     "default-src 'self'", "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'", "font-src 'self'",
     "img-src 'self' data: blob:", "connect-src 'self'", "object-src 'none'", "base-uri 'none'",
     "form-action 'self'", "frame-ancestors 'none'",
 ))
@@ -235,6 +237,23 @@ def terms_gate(user):
     return redirect(url_for("agree", next=request.full_path.rstrip("?") if request.method == "GET" else None))
 
 
+TWO_STEP_FREE_ENDPOINTS = TERMS_FREE_ENDPOINTS | {"account_two_step", "api_two_step_start", "api_two_step_confirm"}
+
+
+def must_use_two_step(user, for_all: bool) -> bool:
+    """Admins can reach other people's accounts, so on a public server they need it."""
+    return for_all or (user["role"] != "user" and current_app.config["SESSION_COOKIE_SECURE"])
+
+
+def two_step_gate(user, auth):
+    """Send someone who has to set up two-step sign-in, and hasn't, to do so."""
+    if user["totp_secret"] or request.endpoint in TWO_STEP_FREE_ENDPOINTS or not must_use_two_step(user, auth.two_step_for_all()):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"ok": False, "error": "Please open the app again and set up two-step sign-in"}), 409
+    return redirect(url_for("account_two_step"))
+
+
 # ── Small helpers ────────────────────────────────────────────────────────────
 
 def safe_next(target: str | None) -> str:
@@ -311,10 +330,9 @@ def _add_database(archive: zipfile.ZipFile, folder: str, db_file: str) -> None:
     """One database: a copy of the file, and every table as CSV."""
     with tempfile.TemporaryDirectory() as tmp:
         copy_path = os.path.join(tmp, "data.db")
-        source = sqlite3.connect(Path(db_file).resolve().as_uri() + "?mode=ro", uri=True)
-        copy = sqlite3.connect(copy_path)
+        vault.copy_as(db_file, copy_path, encrypted=False)   # theirs to read anywhere
+        copy = vault.connect(copy_path)
         try:
-            source.backup(copy)
             tables = [r[0] for r in copy.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
             for table in tables:
@@ -327,7 +345,6 @@ def _add_database(archive: zipfile.ZipFile, folder: str, db_file: str) -> None:
                 # The BOM makes Excel read Arabic correctly.
                 archive.writestr(f"{folder}/{table}.csv", "\ufeff" + out.getvalue())
         finally:
-            source.close()
             copy.close()
         archive.write(copy_path, f"{folder}/data.db")
 
@@ -395,7 +412,7 @@ def register(app, ctx) -> None:
     @app.context_processor
     def inject():
         return {"contact": os.environ.get("WFA_CONTACT", "").strip(), "password_rules": PASSWORD_RULES,
-                "password_min": PASSWORD_MIN, "deleted_keep_days": DELETED_KEEP_DAYS, "carrier": CARRIER}
+                "password_min": PASSWORD_MIN, "deleted_keep_days": DELETED_KEEP_DAYS, "carrier": CARRIER, "encrypted": vault.KEY is not None}
 
     # ── signing in and out ──
 
@@ -453,12 +470,45 @@ def register(app, ctx) -> None:
         auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
         if user["status"] != "active":   # only said after the right password
             return page(waiting=user["status"])
+        if user["totp_secret"]:
+            session.clear()
+            session["half"] = [user["id"], int(time.time()), half_mark(user)]
+            return redirect(url_for("login_code", next=request.args.get("next")))
+        return finish(user)
+
+    def half_mark(user) -> str:
+        """Changes with the password, so a half-done sign-in ends when it does."""
+        return hashlib.sha256(user["password_hash"].encode()).hexdigest()[:16]
+
+    def finish(user):
         sign_in(user)
         response = redirect(safe_next(request.args.get("next")))
+        name = user["username"].lower()[:64]
         response.set_cookie("wfa_known", signer().dumps(hashlib.sha256(name.encode()).hexdigest()),
                             max_age=365 * 86400, httponly=True, samesite="Lax",
                             secure=app.config["SESSION_COOKIE_SECURE"])
         return response
+
+    @app.route("/login/code", methods=["GET", "POST"])
+    def login_code():
+        """The second step. Only someone who just gave the right password gets here."""
+        user_id, at, mark = session.get("half") or (0, 0, "")
+        user = auth.get_user(user_id) if time.time() - at < 600 else None
+        if not user or user["status"] != "active" or not user["totp_secret"] or mark != half_mark(user):
+            session.pop("half", None)
+            return redirect(url_for("login", next=request.args.get("next")))
+        error = None
+        if request.method == "POST":
+            key = f"code:{user_id}"
+            wait = auth.throttle([(key, 5, 60, 3600, 86400)])
+            if wait:
+                return too_many(wait)
+            if auth.two_step_check(user_id, _text(request.form, "code")[:40]):
+                auth.throttle_success([key])
+                return finish(user)
+            app.logger.warning("Right password but wrong code from %s", request.remote_addr)
+            error = "That code didn't work. Wait for the next one in your app and try again"
+        return render_template("login.html", step="code", error=error)
 
     @app.route("/logout", methods=["POST"])
     def logout():
@@ -622,6 +672,50 @@ def register(app, ctx) -> None:
     def api_account_recovery_codes():
         return confirm_password() or jsonify({"ok": True, "codes": auth.new_recovery_codes(g.user["id"])})
 
+    @app.route("/account/two-step")
+    def account_two_step():
+        return render_template("two_step.html", on=bool(g.user["totp_secret"]),
+                               must=must_use_two_step(g.user, auth.two_step_for_all()))
+
+    @app.route("/api/account/two-step/start", methods=["POST"])
+    def api_two_step_start():
+        if g.user["totp_secret"]:
+            return _error("It is already on")
+        refused = confirm_password()
+        if refused:
+            return refused
+        secret = auth.two_step_start(g.user["id"])
+        link = two_step.address(secret, g.user["username"])
+        return jsonify({"ok": True, "secret": " ".join(re.findall("....", secret)), "link": link, "qr": two_step.qr_svg(link)})
+
+    @app.route("/api/account/two-step/confirm", methods=["POST"])
+    def api_two_step_confirm():
+        key = f"code:{g.user['id']}"
+        wait = auth.throttle([(key, 10, 60, 900, 3600)])
+        if wait:
+            return too_many(wait)
+        if not auth.two_step_confirm(g.user["id"], _text(_body(), "code")[:40], session["sid"]):
+            return _error("That code didn't work. Check that your phone's clock is right, and try the next code")
+        auth.throttle_success([key])
+        auth.log(g.user["username"], "turned on two-step sign-in")
+        return jsonify({"ok": True, "codes": auth.new_recovery_codes(g.user["id"])})
+
+    @app.route("/api/account/two-step/off", methods=["POST"])
+    def api_two_step_off():
+        refused = confirm_password()
+        if refused:
+            return refused
+        key = f"code:{g.user['id']}"
+        wait = auth.throttle([(key, 5, 60, 3600, 86400)])
+        if wait:
+            return too_many(wait)
+        if not auth.two_step_check(g.user["id"], _text(_body(), "code")[:40]):
+            return _error("That code didn't work. Wait for the next one, or use a recovery code")
+        auth.throttle_success([key])
+        auth.two_step_off(g.user["id"])
+        auth.log(g.user["username"], "turned off two-step sign-in")
+        return jsonify({"ok": True})
+
     @app.route("/api/account/export")
     def api_account_export():
         """Everything this person owns, as a zip. A plain GET, because the Android
@@ -745,7 +839,7 @@ def register(app, ctx) -> None:
     def people():
         if not g.user["is_admin"]:
             return redirect(url_for("account"))
-        return render_template("people.html")
+        return render_template("people.html", two_step_for_all=auth.two_step_for_all())
 
     @app.route("/api/users")
     def api_users():
@@ -813,6 +907,29 @@ def register(app, ctx) -> None:
         url = url_for("reset_link", token=auth.create_reset_link(user_id), _external=True)
         auth.log(g.user["username"], "made a reset link", target["username"])
         return jsonify({"ok": True, "url": url})
+
+    @app.route("/api/users/<int:user_id>/two-step-off", methods=["POST"])
+    def api_users_two_step_off(user_id):
+        """For someone who lost their phone and their recovery codes."""
+        target, refused = managed(user_id)
+        refused = refused or confirm_password()
+        if refused:
+            return refused
+        auth.two_step_off(user_id)
+        auth.end_all_sessions(user_id)
+        auth.log(g.user["username"], "turned off two-step sign-in for", target["username"])
+        return jsonify({"ok": True})
+
+    @app.route("/api/users/two-step", methods=["PUT"])
+    def api_users_two_step_for_all():
+        if g.user["role"] != "owner":
+            return _error("Only the owner can change this", 403)
+        on = _body().get("on")
+        if not isinstance(on, bool):
+            return _error("Choose on or off")
+        auth.set_two_step_for_all(on)
+        auth.log(g.user["username"], f"two-step sign-in for everyone: {'on' if on else 'off'}")
+        return jsonify({"ok": True})
 
     @app.route("/api/users/<int:user_id>/role", methods=["POST"])
     def api_users_role(user_id):

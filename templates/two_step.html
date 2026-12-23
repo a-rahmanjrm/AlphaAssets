@@ -1,0 +1,83 @@
+{% extends "_auth_base.html" %}
+{% block title %}Two-step sign-in — AlphaAssets{% endblock %}
+
+{% block content %}
+<div class="card auth-card">
+  <div class="section-title" style="margin-top:0">Two-step sign-in</div>
+  {% if on %}
+  <p><strong>It is on.</strong> Signing in takes your password and a code from your phone, so a stolen password isn't enough.</p>
+  <p class="account-note">New phone? Turn it off here, then set it up again on the new one.{% if must %} You need it on this server, so you'll be asked to set it up again at once.{% endif %}</p>
+  <form onsubmit="event.preventDefault(); turnOff()">
+    <div class="form-group">
+      <label for="offCode">Code from your app, or a recovery code</label>
+      <input type="text" id="offCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20" required>
+    </div>
+    <button type="submit" class="btn btn-secondary btn-full">Turn off</button>
+  </form>
+  <div class="auth-links"><a href="/account">Back to Account</a></div>
+  {% else %}
+  <div id="stepStart">
+    <p>{% if must %}<strong>This server needs it for your account.</strong> {% endif %}After your password, you type a 6-number code from your phone. Someone who learns your password still can't get in.</p>
+    <p class="account-note">You need a free authenticator app, such as Google Authenticator, Microsoft Authenticator or Aegis.</p>
+    <button type="button" class="btn btn-primary btn-full" onclick="start()">Set it up</button>
+  </div>
+  <div id="stepScan" hidden>
+    <p><strong>1.</strong> In your authenticator app, add an account and scan this:</p>
+    <div class="qr" id="qr"></div>
+    <p class="account-note">On this phone? <a id="openApp" href="#">Open it in your app</a>, or copy this key into the app:</p>
+    <p class="setup-key" id="setupKey"></p>
+    <button type="button" class="btn btn-secondary btn-sm" onclick="copyText(document.getElementById('setupKey').textContent.replace(/ /g, ''))">Copy key</button>
+    <form onsubmit="event.preventDefault(); confirmCode()" style="margin-top:16px">
+      <div class="form-group">
+        <label for="newCode"><strong>2.</strong> Type the 6 numbers it shows</label>
+        <input type="text" id="newCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-full">Turn on</button>
+    </form>
+  </div>
+  <div id="stepDone" hidden>
+    <p><strong>It is on.</strong> Your other devices were signed out.</p>
+    <p class="account-note"><strong>Save these recovery codes now, somewhere other than this phone.</strong> They are shown only once and replace any older ones. Each works once: instead of a code from your app, or to set a new password.</p>
+    {% include "_code_list.html" %}
+    <a class="btn btn-primary btn-full" style="margin-top:12px" href="/dashboard">I saved them</a>
+  </div>
+  <div class="auth-links">{% if must %}<form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>{% else %}<a href="/account">Back to Account</a>{% endif %}</div>
+  {% endif %}
+</div>
+{% include "_password_sheet.html" %}
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+const el = (id) => document.getElementById(id);
+const post = (what, data) => call("/api/account/two-step/" + what, "POST", data);
+
+async function start() {
+  const password = await askPassword("Set up two-step sign-in?", "Enter your password to continue.", "Continue");
+  if (password === null) return;
+  const res = await post("start", { password });
+  if (!res) return;
+  el("qr").innerHTML = res.qr;
+  el("setupKey").textContent = res.secret;
+  el("openApp").href = res.link;
+  el("stepStart").hidden = true;
+  el("stepScan").hidden = false;
+  el("newCode").focus({ preventScroll: true });
+}
+
+async function confirmCode() {
+  const res = await post("confirm", { code: el("newCode").value });
+  if (!res) { el("newCode").select(); return; }
+  el("codeList").innerHTML = res.codes.map(c => `<li>${esc(c)}</li>`).join("");
+  el("stepScan").hidden = true;
+  el("stepDone").hidden = false;
+}
+
+async function turnOff() {
+  const password = await askPassword("Turn off two-step sign-in?", "Your password alone will be enough to sign in.", "Turn off", true);
+  if (password === null) return;
+  if (await post("off", { password, code: el("offCode").value })) location.reload();
+}
+</script>
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}People — AlphaAssets{% endblock %}
 {% block page_title %}People{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261222-one">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261223-two">{% endblock %}
 {% block top_right %}<a class="btn btn-secondary btn-sm" href="/account">Account</a>{% endblock %}
 
 {% block content %}
@@ -13,6 +13,10 @@
 <div id="userList"></div>
 
 {% if current_user.role == "owner" %}
+<div class="section-title">Two-step sign-in</div>
+<label class="card check-row" style="margin-bottom:6px"><input type="checkbox" id="forAll" {% if two_step_for_all %}checked{% endif %} onchange="twoStepForAll(this)"> Everyone must use it</label>
+<p class="account-note">Each person sets it up the next time they open the app. On a public address, admins always need it.</p>
+
 <div class="section-title">Recent account actions</div>
 <div class="card" id="logList"><div class="empty">Loading…</div></div>
 {% endif %}
@@ -30,7 +34,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261222-one"></script>
+<script src="/static/features/accounts.js?v=20261223-two"></script>
 <script>
 const IS_OWNER = {{ (current_user.role == "owner")|tojson }};
 const ME = {{ current_user.id }};
@@ -41,6 +45,7 @@ const find = (id) => users.find(u => u.id === id);
 function tags(u) {
   return (u.role === "user" ? "" : `<span class="ws-tag active">${esc(u.role)}</span>`)
     + (u.status === "suspended" ? '<span class="ws-tag">paused</span>' : "")
+    + (u.two_step ? '<span class="ws-tag">two-step on</span>' : "")
     + (u.id === ME ? '<span class="ws-tag">you</span>' : "");
 }
 
@@ -59,6 +64,7 @@ function userCard(u) {
   const actions = !u.can_manage ? "" : `<div class="ws-actions">
       ${u.role === "user" ? `<button class="btn btn-secondary btn-sm" onclick="setLimit(${u.id})">Limit</button>` : ""}
       <button class="btn btn-secondary btn-sm" onclick="resetLink(${u.id})">Reset link</button>
+      ${u.two_step ? `<button class="btn btn-secondary btn-sm" onclick="twoStepOff(${u.id})">Turn off two-step</button>` : ""}
       ${IS_OWNER && u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="setRole(${u.id})">${u.role === "admin" ? "Remove admin" : "Make admin"}</button>` : ""}
       ${u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="pause(${u.id})">Pause</button>`
         : `<button class="btn btn-primary btn-sm" onclick="change(${u.id}, 'restore', 'Active again')">Resume</button>`}
@@ -117,6 +123,18 @@ async function resetLink(id) {
   document.getElementById("linkUrl").textContent = res.url;
   openModal("linkSheet");
   load();
+}
+
+async function twoStepOff(id) {
+  const name = find(id).username;
+  const password = await askPassword(`Turn off two-step sign-in for ${name}?`, "Only if they lost their phone and their recovery codes, and you are sure it is them asking. They are signed out everywhere. Enter your own password to continue.", "Turn off", true);
+  if (password === null) return;
+  if (await call(`/api/users/${id}/two-step-off`, "POST", { password })) toast("Turned off");
+  load();
+}
+
+async function twoStepForAll(box) {
+  if (await call("/api/users/two-step", "PUT", { on: box.checked })) toast("Saved"); else box.checked = !box.checked;
 }
 
 async function setRole(id) {

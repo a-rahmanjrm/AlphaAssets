@@ -1,0 +1,6 @@
+# The one library that opens encrypted databases (vault.py). Fixed version, checked by hash.
+sqlcipher3==0.7.0 \
+    --hash=sha256:4f591e66633374af77e6096259987522b0568ea8f849f22563923fb015d5ada5 \
+    --hash=sha256:575328351a82041a9c6371ae5a8da357bb00b5adca4cf32c3c8f22c8231c9151 \
+    --hash=sha256:5ab13166805cfabd688736af34ef0ded456121fed470ec994b8f562cf8e85393 \
+    --hash=sha256:f9528a5c1406565b92685d52a43c7e3056655b2edb0122ce7e57b6018cf48349

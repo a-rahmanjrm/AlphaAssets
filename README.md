@@ -128,6 +128,10 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 `android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
 
+### Encrypting and locking down a server
+
+`bash deploy/secure.sh` on the server encrypts every database and backup (SQLCipher, AES-256), limits what the app can touch, and backs up every night. It shows a key once: **without it nobody can open your data, so keep a copy off the server.** `--check` lists what is and isn't protected. Each person can add two-step sign-in under Account; admins must have it on a public address.
+
 ### Opening it from any browser
 
 `bash deploy/go-public.sh app.example.com` on the server puts the app at your own address with HTTPS, through a Cloudflare Tunnel: no router ports, no VPN for visitors. It needs a domain on Cloudflare and a tunnel's token. `--undo` goes back to the home network. Cloudflare can technically read the traffic, and the privacy page says so.

@@ -1,5 +1,6 @@
 """The bank SMS reader: checks on the model's answers, the queue, learned shapes, one-time codes.
 Every message, name and number here is invented, and the model is a fake (tests/fake_llama.py)."""
+import sys
 import re
 import threading
 import time
@@ -483,7 +484,7 @@ def test_migration_is_repeatable(ready):
     import sqlite3
     from features import sms_reader
     path = ready.app.auth.get_workspace(ready.ws)["db_file"]
-    conn = sqlite3.connect(path)
+    conn = sys.modules["vault"].connect(path)
     sms_reader.migrate(conn), sms_reader.migrate(conn)
     conn.close()
 

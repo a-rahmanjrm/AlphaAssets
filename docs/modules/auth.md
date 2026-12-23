@@ -29,7 +29,7 @@ WFA_HOST, WFA_PORT, WFA_HTTPS=1 (Secure cookies, HSTS, trusts ONE proxy's header
 - After upgrading, check on /account/people that the right person is owner, then make recovery codes for the owner. Without codes an owner who forgets the password must be reset on the server:
   `python3 -c "from auth_store import AuthStore; a=AuthStore('../auth.db'); print(a.new_recovery_codes(a.get_user_by_name('NAME')['id']))"` then use /forgot.
 - Files already in workspaces/_deleted are erased 30 days after the first start of this version. Move out anything worth keeping.
-- backup.py must be scheduled (cron line in its header). Default folder is on the same disk; a different disk is better. Copies are not encrypted.
+- backup.py must be scheduled (cron line in its header). Default folder is on the same disk; a different disk is better. Copies are encrypted when the server is (`vault.py`).
 - Behind a proxy WITHOUT WFA_HTTPS=1, all visitors share one address and one sign-in limit.
 
 ## Legal: a lawyer must check
@@ -39,6 +39,5 @@ privacy.html and terms.html were written from the code, not by a lawyer. Have th
 - Not tried on a real Android phone. MainActivity.kt was read: normal cookies, http, GET download with the cookie; nothing used here conflicts. Its privacy/terms links probably open in the same WebView, so a half-filled sign-up form may be lost on Back.
 - HTTPS tested with forwarded headers, not a real Caddy/nginx/Tailscale proxy.
 - CSP keeps 'unsafe-inline' (every page uses inline handlers), so it doesn't stop injected scripts by itself. Audit #1 still depends on esc() in the other pages.
-- Google Fonts is still loaded (disclosed in the policy). Self-hosting Manrope would remove it.
-- No read-only sharing role; databases on disk are not encrypted; open databases are not closed when idle.
+- No read-only sharing role; open databases are not closed when idle.
 - Existing weak passwords are not forced to change. The sign-up page does reveal that a name is taken (rate limited).

@@ -25,7 +25,7 @@ git archive "$NEW" | tar -x -C "$NEXT"
 say "1/4 Backup to $SAFE"
 # backup.py finds the data next to its own folder, so run it from there.
 mkdir "$DATA/.wfa-next"; trap 'rm -rf "$NEXT" "$DATA/.wfa-next"' EXIT
-cp "$NEXT/backup.py" "$DATA/.wfa-next/"; "$PY" "$DATA/.wfa-next/backup.py" --dest "$SAFE" --keep 14
+cp "$NEXT/backup.py" "$NEXT/vault.py" "$DATA/.wfa-next/"; "$PY" "$DATA/.wfa-next/backup.py" --dest "$SAFE" --keep 14
 COPY=$(find "$SAFE" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
 "$PY" "$DATA/.wfa-next/backup.py" --verify "$COPY"
 [ -d "$DATA/workspaces/_deleted" ] && tar -czf "$SAFE/deleted-databases.tar.gz" -C "$DATA/workspaces" _deleted

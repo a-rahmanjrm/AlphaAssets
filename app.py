@@ -174,6 +174,9 @@ def load_user_and_workspace():
     unagreed = accounts_auth.terms_gate(user)
     if unagreed:
         return unagreed
+    unset = accounts_auth.two_step_gate(user, auth)
+    if unset:
+        return unset
 
     ws_id = user["active_workspace_id"]
     if ws_id and auth.is_member(ws_id, user["id"]):
