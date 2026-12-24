@@ -5,6 +5,9 @@ import java.math.RoundingMode
 import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 // The parts of the server's answers the app uses. docs/native/api-contract.md describes all of them.
 
@@ -232,14 +235,77 @@ interface Standing {
     val currency: String, val amount: Amount, val rate: Amount, val egp: Amount, val feeKnown: Flag = false, val feePercent: Amount? = null, val fee: Amount? = null, val total: Amount, val rateDay: Day = null, val sourceName: String = "")
 
 @Serializable data class Unread(val alerts: List<Alert> = emptyList(), val unread: Int = 0)
-@Serializable data class Alert(val id: Int, val level: String, val title: String, val text: String = "", val href: String = "", val read: Boolean = false, val createdAt: String = "")
+@Serializable data class Alert(
+    val id: Int, val level: String, val title: String, val text: String = "", val href: String = "", val read: Boolean = false, val createdAt: String = "", val snoozedUntil: Day = null, /** The day it was over. */ val resolvedAt: Day = null) {
+    companion object { const val NOTE = "info"; const val WARNING = "warning"; const val EXCEEDED = "exceeded" }
+}
+/** The alerts page: what is true now, the person's own limits, what they gave a day to think about, and what is over. */
+@Serializable data class Alerts(
+    val alerts: List<Alert> = emptyList(), val snoozed: List<Alert> = emptyList(), val history: List<Alert> = emptyList(), val guard: Guard, val limits: List<Limit> = emptyList(), val kinds: List<LimitKind> = emptyList(),
+    val suggestions: List<Idea> = emptyList(), /** The checks nobody has to set up. */ val auto: List<AutoCheck> = emptyList(), val prefs: JsonObject = JsonObject(emptyMap()), val banks: List<Target> = emptyList(),
+    val cards: List<Target> = emptyList(), val categories: List<Category> = emptyList(), val waits: List<Wait> = emptyList(), val letGo: LetGo = LetGo(), /** The server's clock. */ val now: String = "") {
+    /** Is this automatic check switched on? */
+    fun on(key: String): Boolean = (prefs[key] as? JsonPrimitive)?.booleanOrNull == true
+    /** How many days before its day a bill is told. */
+    val dueDays: Int? get() = (prefs["due_days"] as? JsonPrimitive)?.intOrNull
+    /** What a limit of this kind can watch. */
+    fun targets(kind: LimitKind): List<Target> = when (kind.target) { "bank" -> banks; "card" -> cards; "category" -> categories.map { Target(it.name, it.name) }; else -> emptyList() }
+}
+/** What went on wants, next to the person's own limit, if they have one. */
+@Serializable data class Guard(
+    val spent: Amount, val limit: Amount? = null, /** Below zero: that much over. */ val left: Amount? = null, val period: String = "", val from: Day = null, val until: Day = null, val tip: String = "",
+    /** Has no category yet, so it isn't in [spent]. */ val unsorted: Amount, /** Null until there are two whole months to compare with. */ val pace: WantsPace? = null, val ayah: Flag = false)
+@Serializable data class WantsPace(val spent: Amount, val usualSoFar: Amount, val usualMonth: Amount)
+/** A figure the person wants to hear about: a [FLOOR] it shouldn't fall under, a [CEILING] it shouldn't go over, or one [PURCHASE] above it. */
+@Serializable data class Limit(
+    val id: Int, val kind: String, val target: String = "", val period: String = "", val amount: Amount, val unit: String = "EGP", val way: String, val label: String, val on: Flag, /** Percent. 100: no early warning. */ val warnAt: Int,
+    /** The account it watched isn't there any more. */ val gone: Flag = false, val value: Amount? = null, /** Where the early warning starts. */ val line: Amount? = null, val until: Day = null) {
+    companion object { const val FLOOR = "floor"; const val CEILING = "ceiling"; const val PURCHASE = "event" }
+}
+@Serializable data class LimitKind(val key: String, val label: String, val target: String = "", val way: String, val unit: String = "EGP", /** How often it can start again. */ val periods: List<String> = emptyList())
+@Serializable data class Target(val id: String, val name: String)
+/** A limit worked out from the person's own figures. It isn't set until they choose it. */
+@Serializable data class Idea(val key: String, val kind: String, val target: String = "", val period: String = "", val amount: Amount, val label: String, val why: String = "")
+@Serializable data class AutoCheck(val key: String, val label: String)
+/** Something the person gave a day before buying it. */
+@Serializable data class Wait(val id: Int, val what: String, val amount: Amount, val remindAt: String)
+@Serializable data class LetGo(val count: Int = 0, val amount: Amount = BigDecimal.ZERO)
+/** What buying something would do. */
+@Serializable data class CanBuy(
+    val amount: Amount, val want: Flag = false, /** yes, close or no */ val verdict: String, val freeBefore: Amount, val freeAfter: Amount, val payDay: Day = null,
+    /** The part of what is free that isn't meant for anything yet. Only known for wants. */ val safe: Amount? = null, val fitsUpTo: Amount, val checks: List<Reason> = emptyList(), val bills: List<NextBill> = emptyList(),
+    val billsSetAside: Amount, val treat: Treat? = null) {
+    @Serializable data class Reason(val text: String, val level: String = "")
+    /** [waits]: it only counts from the next paycheck on. */
+    @Serializable data class NextBill(val name: String, val amount: Amount, val due: Day = null, val waits: Flag = false)
+    @Serializable data class Treat(val name: String, val plannedDate: Day = null, val cost: Amount, val saved: Amount)
+}
 
 @Serializable data class Spending(
-    val month: String, val today: Day = null, val total: Amount, val prevTotal: Amount? = null, val items: List<Spent> = emptyList(),
+    val month: String, val today: Day = null, val total: Amount, val prevTotal: Amount? = null, val items: List<Spent> = emptyList(), /** What the person, or the app, took out of the total. */ val skipped: List<Spent> = emptyList(),
+    val byCategory: Map<String, Amount> = emptyMap(), val byNeed: Map<String, Amount> = emptyMap(), /** The first day anything was spent. */ val firstDay: Day = null,
     val categories: List<Category> = emptyList(), val banks: List<SpendingBank> = emptyList())
 @Serializable data class Spent(
-    val id: Int? = null, val label: String = "", val merchant: String = "", val amount: Amount, val day: Day = null, val direction: String = "out", val category: String = "",
-    val source: String = "", val accountId: Int? = null, val account: String = "", val refKind: String = "", val note: String = "")
+    val id: Int? = null, val label: String = "", val merchant: String = "", val amount: Amount, val day: Day = null, val direction: String = "out", val category: String = "", /** need, want or [UNSORTED] */ val need: String = "",
+    val source: String = "", val accountId: Int? = null, val account: String = "", val refKind: String = "", val refId: String = "", val note: String = "", /** The same money, recorded in other places too. */ val covers: List<Covered> = emptyList(),
+    /** Its shop can keep a category from now on. */ val canLearn: Flag = false, /** It was taken off the bank's balance when it was added. */ val bankMoved: Flag = false, /** And nobody has checked that balance since. */ val putBack: Flag = false,
+    /** Why it isn't counted. */ val reason: String = "") {
+    val refund get() = direction == "refund"
+    /** Added by hand, so it can be deleted here. Everything else is undone where it was recorded. */
+    val byHand get() = refKind == "manual"
+    /** A charge of a card or a bank. It can't be the same as another one. */
+    val charge get() = refKind in CHARGES
+    companion object {
+        /** The category of what has none. */
+        const val NO_CATEGORY = "Uncategorised"
+        const val UNSORTED = "unsorted"
+        private val CHARGES = setOf("sms", "card_txn", "card_gap")
+    }
+}
+@Serializable data class Covered(val label: String = "", val source: String = "", val kind: String, val ref: String)
+/** Charges of a card or a bank around the day of an entry, the likeliest first. */
+@Serializable data class Charges(val charges: List<Charge> = emptyList())
+@Serializable data class Charge(val id: Int, val label: String = "", val day: Day = null, val amount: Amount)
 @Serializable data class Category(val name: String, /** need, want or save */ val need: String = "", /** The person made it. */ val ownId: Int? = null, val presets: List<Preset> = emptyList()) {
     /** Everything in it is taken by itself every month. */
     val auto get() = name == "Subscriptions"
@@ -249,6 +315,20 @@ interface Standing {
 @Serializable data class SpendingBank(val id: Int, val name: String, val balance: Amount, val sms: Boolean = false)
 /** What the server found when an entry may already be there: it saved nothing yet. */
 @Serializable data class Same(val label: String = "", val amount: Amount? = null, val day: Day = null, val account: String = "", val id: Int? = null)
+
+/** What the person saves for. Setting money aside is a label on the savings: it moves nothing. */
+@Serializable data class Goals(
+    val goals: List<Goal> = emptyList(), val savings: Amount, val setAside: Amount, /** Not set aside yet. Below zero: the savings are less than what is set aside. */ val free: Amount, val emergency: Emergency,
+    val today: Day = null, val banks: List<SpendingBank> = emptyList(), val categories: List<Category> = emptyList())
+@Serializable data class Goal(
+    val id: Int, val name: String, val type: String, val target: Amount, val saved: Amount, val priority: Int = 2, val plannedDate: Day = null, val note: String = "", val done: Flag = false, val bought: Purchase? = null,
+    // from here on only while it isn't done
+    val state: String = "", val left: Amount? = null, /** What to set aside each month to get there in time. */ val monthly: Amount? = null, val monthsLeft: Int? = null) {
+    @Serializable data class Purchase(val amount: Amount, val day: Day = null)
+    companion object { const val GOAL = "goal"; const val TREAT = "treat"; const val NEEDED = "needed"; const val EMERGENCY = "emergency"; const val READY = "ready"; const val ON_TRACK = "on_track"; const val BEHIND = "behind" }
+}
+/** Three months of what the person's needs cost, or why that can't be said yet. */
+@Serializable data class Emergency(val enough: Flag, val months: Int = 0, val reason: String = "", val amount: Amount? = null, val monthlyNeeds: Amount? = null, val monthlyUnsorted: Amount? = null)
 
 @Serializable data class Loans(val summary: LoanSummary = LoanSummary(), val period: String = "")
 @Serializable data class LoanSummary(val loans: List<Loan> = emptyList())

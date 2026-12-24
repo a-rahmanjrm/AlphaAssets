@@ -1,0 +1,144 @@
+{
+ "banks": [
+  {
+   "balance": 99000.4,
+   "id": 1,
+   "name": "Main Bank"
+  },
+  {
+   "balance": 8200.0,
+   "id": 3,
+   "name": "Second Bank"
+  }
+ ],
+ "categories": [
+  {
+   "name": "Housing & Rent",
+   "need": "need"
+  },
+  {
+   "name": "Utility Bills",
+   "need": "need"
+  },
+  {
+   "name": "Phone & Internet",
+   "need": "need"
+  },
+  {
+   "name": "Groceries",
+   "need": "need"
+  },
+  {
+   "name": "Household",
+   "need": "need"
+  },
+  {
+   "name": "Transport & Fuel",
+   "need": "need"
+  },
+  {
+   "name": "Health",
+   "need": "need"
+  },
+  {
+   "name": "Education",
+   "need": "need"
+  },
+  {
+   "name": "Family & Kids",
+   "need": "need"
+  },
+  {
+   "name": "Personal Care",
+   "need": "need"
+  },
+  {
+   "name": "Clothing",
+   "need": "want"
+  },
+  {
+   "name": "Eating Out & Fun",
+   "need": "want"
+  },
+  {
+   "name": "Subscriptions",
+   "need": "want"
+  },
+  {
+   "name": "Gifts & Occasions",
+   "need": "want"
+  },
+  {
+   "name": "Fees & Obligations",
+   "need": "need"
+  },
+  {
+   "name": "Other",
+   "need": "want"
+  }
+ ],
+ "emergency": {
+  "amount": 8782.23,
+  "enough": true,
+  "monthly_needs": 2927.41,
+  "monthly_unsorted": 0.0,
+  "months": 3
+ },
+ "free": -3000.0,
+ "goals": [
+  {
+   "bought": null,
+   "done": false,
+   "id": 1,
+   "left": 45000.0,
+   "monthly": null,
+   "months_left": null,
+   "name": "Emergency fund",
+   "note": "",
+   "planned_date": "",
+   "priority": 1,
+   "saved": 15000.0,
+   "state": "open",
+   "target": 60000.0,
+   "type": "emergency",
+   "type_label": "Emergency fund"
+  },
+  {
+   "bought": null,
+   "done": false,
+   "id": 3,
+   "left": 22000.0,
+   "monthly": 3142.86,
+   "months_left": 7,
+   "name": "New phone",
+   "note": "",
+   "planned_date": "2027-07-13",
+   "priority": 3,
+   "saved": 0,
+   "state": "on_track",
+   "target": 22000.0,
+   "type": "needed",
+   "type_label": "Needed purchase"
+  },
+  {
+   "bought": {
+    "amount": 6800.0,
+    "day": "2026-12-25",
+    "paid_from": "savings"
+   },
+   "done": true,
+   "id": 2,
+   "name": "Weekend in Dahab",
+   "note": "",
+   "planned_date": "2027-03-05",
+   "priority": 2,
+   "saved": 0,
+   "target": 7000.0,
+   "type": "treat",
+   "type_label": "Treat"
+  }
+ ],
+ "savings": 12000.0,
+ "set_aside": 15000.0,
+ "today": "2026-12-25"
+}

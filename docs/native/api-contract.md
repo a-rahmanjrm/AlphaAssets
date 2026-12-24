@@ -776,12 +776,13 @@ Off until the person turns it on: `POST /api/marriage/plan {enabled: b}`. **`GET
 `source`: `card` `sms` `budget` `cash` `manual` `loan`. `direction`: `out` or `refund` (counts as minus). `need` can also be
 `unsorted`, `category` then `Uncategorised`. `covers` lists the same money recorded elsewhere (counted once). `skipped` are
 entries the person took out; `reason` says why. The month's total never includes savings, donations' target or debts.
+`by_need` and `by_category` can be below zero: a month with more refunds than spending in one of them.
 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/spending` | `{source: "bank"\|"cash", amount, day, category, merchant, note, account_id, take_off: b, anyway: b}` | `{ok, id, recorded: b, recount_cash: b, same?}` |
 | `PUT /api/spending/{id}` | `{category, always: b, note}`; always = for this shop from now on | `{ok, also: i}`; how many others changed |
-| `DELETE /api/spending/{id}` | only hand-added ones | `{ok}` |
+| `DELETE /api/spending/{id}` | only hand-added ones; `{put_back: b}` when the row said `put_back: true`: the money goes back on the account it came off | `{ok, put_back: b}` |
 | `POST /api/spending/{id}/skip` | `{}`: doesn't count | `{ok}` |
 | `POST /api/spending/restore` | `{kind, ref}` from the skipped row's `ref_kind`, `ref_id` | `{ok}` |
 | `GET /api/spending/{id}/charges` | charges this could be the same as | `{charges: [{amount: n, day: date, id: i, label}]}` |
@@ -929,8 +930,8 @@ already in Free to spend, so their payment isn't counted again.
   history: [Alert], kinds: [{key, label, periods: [text], target, unit, way}],
   let_go: {amount: n, count: i},
   limits: [{
-    amount: n, gone: b, id: i, kind, label, level, line: n, on: b, period, target, unit, until: date|"",
-    value: n, warn_at: i, way
+    amount: n, gone: b, id: i, kind, label, level, line: n|null, on: b, period, target, unit, until: date|"",
+    value: n|null, warn_at: i, way
   }],
   now: stamp,
   prefs: {
@@ -945,7 +946,7 @@ already in Free to spend, so their payment isn't counted again.
 Limit kinds: `bank_below` (a bank) · `cash_below` · `savings_below` · `free_below` · `card_available_below` (a card) ·
 `card_used_above` (a card, percent) · `category_spend` (a category; `month` or `cycle`) · `wants_spend` (`month` or
 `week`, which starts on Saturday) · `single_purchase`. `way`: `floor` `ceiling` `event`. `line` = where the warning
-starts. `gone` = the account or category it watched isn't there any more.
+starts. `gone` = the account or category it watched isn't there any more; `value` and `line` are null then.
 
 `guard` is the "Staying in balance" card. `let_go` = wants the person waited on and then skipped.
 
@@ -958,8 +959,8 @@ starts. `gone` = the account or category it watched isn't there any more.
 | `DELETE /api/alerts/limits/{id}` | | `{ok}` |
 | `POST /api/alerts/prefs` | any of `prefs`; `due_days` 1 to 14 | `{ok}` |
 | `POST /api/alerts/suggestions/dismiss` | `{key}` | `{ok}` |
-| `POST /api/alerts/can-buy` | `{amount, category}`; saves nothing | below |
-| `POST /api/alerts/waits` | `{what, amount, category}`: remind me in 24 hours | `{ok, id}` |
+| `POST /api/alerts/can-buy` | `{amount, category}`, one of `categories`; saves nothing | below |
+| `POST /api/alerts/waits` | `{what, amount, category}`, one of `categories`: remind me in 24 hours | `{ok, id}` |
 | `POST /api/alerts/waits/{id}` | `{status: "bought"\|"skipped"}` | `{ok}` |
 
 ```
@@ -971,7 +972,8 @@ starts. `gone` = the account or category it watched isn't there any more.
 ```
 
 `verdict`: `yes`, `close` (fits, but look at `checks`), `no`. `safe` = the part of Free to spend not meant for anything
-yet; null for needs. `bills[].waits` = a card month that isn't taken off yet.
+yet; null for needs. `bills[].waits` = a card month that isn't taken off yet. `bills_set_aside`
+also counts what is left of the month's donation and leaves out the ones that wait, so it isn't the sum of `bills`.
 
 ## 18. Reports
 
@@ -1037,7 +1039,9 @@ yet; null for needs. `bills[].waits` = a card month that isn't taken off yet.
 
 ## 19. Log
 
-`GET /api/log/{budget|cc|debts|disc|donations|events|savings}`: `{monthly: […], rows: […]}`, newest first.
+`GET /api/log/{budget|cc|debts|disc|donations|events|savings}`: `{monthly: […], rows: […]}`. Rows come newest first, but
+the ones of `savings` oldest first, and `monthly` always has the oldest month first. `budget`, `disc` and `events` hold the
+latest 2,000 rows; the months of `disc` and `events` are counted from those.
 
 ```
 {

@@ -1,0 +1,561 @@
+{
+ "alerts": [
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/loans",
+   "id": 12,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "If you paid, record it. If not, talk to the lender early.",
+   "title": "From uncle: no payment recorded for December 2026"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/loans",
+   "id": 11,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "If you paid, record it. If not, talk to the lender early.",
+   "title": "Car loan: no payment recorded for December 2026"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/spending",
+   "id": 10,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "EGP 12,232.29 since 1 Dec, EGP 8,232.29 over. It starts again on 1 Jan. Most of it was Eating Out & Fun (EGP 8,265.43). Can the next one wait until 1 Jan?",
+   "title": "Wants went over your EGP 4,000 limit"
+  },
+  {
+   "created_at": "2026-12-25 00:34:47",
+   "href": "/spending",
+   "id": 13,
+   "level": "exceeded",
+   "read": true,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "EGP 8,265.43 since 1 Dec, EGP 6,265.43 over. It starts again on 1 Jan.",
+   "title": "Eating Out & Fun went over your EGP 2,000 limit"
+  }
+ ],
+ "auto": [
+  {
+   "key": "bills",
+   "label": "Loans, installments and card bills due soon"
+  },
+  {
+   "key": "missed",
+   "label": "A month with no payment recorded"
+  },
+  {
+   "key": "overdue",
+   "label": "Budget items past their day"
+  },
+  {
+   "key": "minimum",
+   "label": "An account under its bank's minimum"
+  },
+  {
+   "key": "card_full",
+   "label": "A card used 90% or more"
+  },
+  {
+   "key": "interest",
+   "label": "A loan payment that doesn't cover its interest"
+  },
+  {
+   "key": "goals",
+   "label": "A goal that is behind"
+  },
+  {
+   "key": "pace",
+   "label": "Wants above your usual pace"
+  }
+ ],
+ "banks": [
+  {
+   "id": "1",
+   "name": "Main Bank"
+  }
+ ],
+ "cards": [
+  {
+   "id": "2",
+   "name": "Gold Card"
+  },
+  {
+   "id": "4",
+   "name": "Store Card"
+  }
+ ],
+ "categories": [
+  {
+   "name": "Housing & Rent",
+   "need": "need"
+  },
+  {
+   "name": "Utility Bills",
+   "need": "need"
+  },
+  {
+   "name": "Phone & Internet",
+   "need": "need"
+  },
+  {
+   "name": "Groceries",
+   "need": "need"
+  },
+  {
+   "name": "Household",
+   "need": "need"
+  },
+  {
+   "name": "Transport & Fuel",
+   "need": "need"
+  },
+  {
+   "name": "Health",
+   "need": "need"
+  },
+  {
+   "name": "Education",
+   "need": "need"
+  },
+  {
+   "name": "Family & Kids",
+   "need": "need"
+  },
+  {
+   "name": "Personal Care",
+   "need": "need"
+  },
+  {
+   "name": "Clothing",
+   "need": "want"
+  },
+  {
+   "name": "Eating Out & Fun",
+   "need": "want"
+  },
+  {
+   "name": "Subscriptions",
+   "need": "want"
+  },
+  {
+   "name": "Gifts & Occasions",
+   "need": "want"
+  },
+  {
+   "name": "Fees & Obligations",
+   "need": "need"
+  },
+  {
+   "name": "Other",
+   "need": "want"
+  }
+ ],
+ "free": 64803.71,
+ "guard": {
+  "ayah": true,
+  "from": "2026-12-19",
+  "left": -5855.0,
+  "level": "exceeded",
+  "limit": 1500.0,
+  "limit_id": 6,
+  "pace": {
+   "above": true,
+   "months": 3,
+   "spent": 12232.29,
+   "usual_month": 2685.24,
+   "usual_so_far": 2534.76
+  },
+  "period": "week",
+  "spent": 7355.0,
+  "tip": "Most of it was Eating Out & Fun (EGP 7,265). Can the next one wait until 26 Dec?",
+  "unsorted": 0,
+  "until": "2026-12-25"
+ },
+ "history": [
+  {
+   "created_at": "2026-12-25 00:34:47",
+   "href": "/accounts",
+   "id": 15,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:47",
+   "snoozed_until": "",
+   "text": "Second Bank has EGP 0, EGP 1,000 under your limit.",
+   "title": "Second Bank is below EGP 1,000"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/alerts",
+   "id": 9,
+   "level": "info",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 5,187.29 so far. You are usually near EGP 2,534.76. Most of it was Other (EGP 2,199).",
+   "title": "Wants are EGP 2,652.53 above your usual by this day"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/loans",
+   "id": 8,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 1,000 left for this month. Paid already? Record it on the Loans page.",
+   "title": "From uncle was due on 20 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/loans",
+   "id": 7,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 4,707.94 left for this month. Paid already? Record it on the Loans page.",
+   "title": "Car loan was due on 5 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/installments",
+   "id": 6,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 950 for this month. Paid already? Tick it on the Installments page.",
+   "title": "Sofa set installment was due on 15 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/budget",
+   "id": 5,
+   "level": "warning",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 90 isn't marked as paid yet. Tick it if it is.",
+   "title": "Spotify was due on 8 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/budget",
+   "id": 4,
+   "level": "warning",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 2,500 isn't marked as paid yet. Tick it if it is.",
+   "title": "Help for Parents was due on 3 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/budget",
+   "id": 3,
+   "level": "warning",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 620 isn't marked as paid yet. Tick it if it is.",
+   "title": "Home Internet was due on 18 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/budget",
+   "id": 2,
+   "level": "warning",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 850 isn't marked as paid yet. Tick it if it is.",
+   "title": "Electricity was due on 12 Dec"
+  },
+  {
+   "created_at": "2026-12-25 00:34:31",
+   "href": "/budget",
+   "id": 1,
+   "level": "warning",
+   "read": false,
+   "resolved_at": "2026-12-25 00:34:31",
+   "snoozed_until": "",
+   "text": "EGP 9,000 isn't marked as paid yet. Tick it if it is.",
+   "title": "Rent was due on 1 Dec"
+  }
+ ],
+ "kinds": [
+  {
+   "key": "bank_below",
+   "label": "Bank account below",
+   "periods": [],
+   "target": "bank",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "cash_below",
+   "label": "Cash below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "savings_below",
+   "label": "Savings below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "free_below",
+   "label": "Free to spend below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "card_available_below",
+   "label": "Card has less than",
+   "periods": [],
+   "target": "card",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "card_used_above",
+   "label": "Card used above",
+   "periods": [],
+   "target": "card",
+   "unit": "%",
+   "way": "ceiling"
+  },
+  {
+   "key": "category_spend",
+   "label": "One category",
+   "periods": [
+    "month",
+    "cycle"
+   ],
+   "target": "category",
+   "unit": "EGP",
+   "way": "ceiling"
+  },
+  {
+   "key": "wants_spend",
+   "label": "All wants together",
+   "periods": [
+    "month",
+    "week"
+   ],
+   "target": "",
+   "unit": "EGP",
+   "way": "ceiling"
+  },
+  {
+   "key": "single_purchase",
+   "label": "One purchase above",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "event"
+  }
+ ],
+ "let_go": {
+  "amount": 2600.0,
+  "count": 1
+ },
+ "limits": [
+  {
+   "amount": 4000.0,
+   "gone": false,
+   "id": 1,
+   "kind": "wants_spend",
+   "label": "All wants each month",
+   "level": "exceeded",
+   "line": 3200.0,
+   "on": true,
+   "period": "month",
+   "target": "",
+   "unit": "EGP",
+   "until": "2026-12-31",
+   "value": 12232.29,
+   "warn_at": 80,
+   "way": "ceiling"
+  },
+  {
+   "amount": 5000.0,
+   "gone": false,
+   "id": 2,
+   "kind": "bank_below",
+   "label": "Main Bank below",
+   "level": "",
+   "line": 6250.0,
+   "on": true,
+   "period": "",
+   "target": "1",
+   "unit": "EGP",
+   "until": "",
+   "value": 98925.4,
+   "warn_at": 80,
+   "way": "floor"
+  },
+  {
+   "amount": 2000.0,
+   "gone": false,
+   "id": 3,
+   "kind": "category_spend",
+   "label": "Eating Out & Fun each month",
+   "level": "exceeded",
+   "line": 1600.0,
+   "on": true,
+   "period": "month",
+   "target": "Eating Out & Fun",
+   "unit": "EGP",
+   "until": "2026-12-31",
+   "value": 8265.43,
+   "warn_at": 80,
+   "way": "ceiling"
+  },
+  {
+   "amount": 1000.0,
+   "gone": true,
+   "id": 4,
+   "kind": "bank_below",
+   "label": "Removed account",
+   "level": "",
+   "line": null,
+   "on": true,
+   "period": "",
+   "target": "3",
+   "unit": "EGP",
+   "until": "",
+   "value": null,
+   "warn_at": 80,
+   "way": "floor"
+  },
+  {
+   "amount": 70.0,
+   "gone": false,
+   "id": 5,
+   "kind": "card_used_above",
+   "label": "Gold Card used above",
+   "level": "",
+   "line": 70.0,
+   "on": false,
+   "period": "",
+   "target": "2",
+   "unit": "%",
+   "until": "",
+   "value": 22.1,
+   "warn_at": 100,
+   "way": "ceiling"
+  },
+  {
+   "amount": 1500.0,
+   "gone": false,
+   "id": 6,
+   "kind": "wants_spend",
+   "label": "All wants each week",
+   "level": "exceeded",
+   "line": 1350.0,
+   "on": true,
+   "period": "week",
+   "target": "",
+   "unit": "EGP",
+   "until": "2026-12-25",
+   "value": 7355.0,
+   "warn_at": 90,
+   "way": "ceiling"
+  },
+  {
+   "amount": 1500.0,
+   "gone": false,
+   "id": 7,
+   "kind": "single_purchase",
+   "label": "One purchase above",
+   "level": "",
+   "line": null,
+   "on": true,
+   "period": "",
+   "target": "",
+   "unit": "EGP",
+   "until": "",
+   "value": null,
+   "warn_at": 80,
+   "way": "event"
+  }
+ ],
+ "now": "2026-12-25 00:34:48",
+ "prefs": {
+  "ayah": true,
+  "bills": true,
+  "card_full": true,
+  "due_days": 3,
+  "goals": true,
+  "interest": true,
+  "minimum": true,
+  "missed": true,
+  "overdue": true,
+  "pace": true
+ },
+ "snoozed": [
+  {
+   "created_at": "2026-12-25 00:34:47",
+   "href": "/spending",
+   "id": 14,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "2026-12-28 00:34:47",
+   "text": "EGP 7,355 since 19 Dec, EGP 5,855 over. It starts again on 26 Dec. Most of it was Eating Out & Fun (EGP 7,265). Can the next one wait until 26 Dec?",
+   "title": "Wants went over your EGP 1,500 limit"
+  }
+ ],
+ "suggestions": [
+  {
+   "amount": 1800.0,
+   "key": "category_spend:Clothing",
+   "kind": "category_spend",
+   "label": "Clothing each month",
+   "period": "month",
+   "target": "Clothing",
+   "why": "Your average over the last 3 months"
+  },
+  {
+   "amount": 1300.0,
+   "key": "free_below:",
+   "kind": "free_below",
+   "label": "Free to spend below",
+   "period": "",
+   "target": "",
+   "why": "About a week of what you usually spend"
+  }
+ ],
+ "unread": 3,
+ "waits": [
+  {
+   "amount": 900.0,
+   "category": "Clothing",
+   "created_at": "2026-12-25 00:34:47",
+   "decided_at": "",
+   "id": 2,
+   "remind_at": "2026-12-26 00:34:47",
+   "status": "waiting",
+   "what": "Clothing"
+  }
+ ]
+}

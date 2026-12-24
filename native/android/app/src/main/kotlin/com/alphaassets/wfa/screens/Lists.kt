@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -79,12 +80,13 @@ fun asOf(shown: Shown<*>): String? {
     return if ((shown.failure != null || !online) && shown.at > 0) stringResource(R.string.offline_as_of, moment(shown.at)) else null
 }
 
-/** A page that is one answer of the server. [content] is asked for once the answer is there. */
+/** A page that is one answer of the server. [content] is asked for once the answer is there. [head]: what picks another answer, such as another month, stays above it meanwhile. */
 @Composable
-fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> Unit, end: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit) = Page(title, onBack, scroll = false, end = end) {
+fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> Unit, end: @Composable RowScope.() -> Unit = {}, head: (@Composable ColumnScope.() -> Unit)? = null, content: LazyListScope.() -> Unit) = Page(title, onBack, scroll = false, end = end) {
     val from = asOf(shown)
     Pull(paths) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (head != null) item("head") { Column(Modifier.fillMaxWidth(), content = head) }
             if (from != null) item("from") { Words(from, 14, 600, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20) }
             if (shown.value == null) item("nothing") { Column(Modifier.fillMaxWidth()) { Nothing(shown) } } else content()
         }
@@ -97,20 +99,33 @@ fun Plus(says: String, onClick: () -> Unit) = Box(Modifier.size(48.dp).clip(Roun
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.accent), Alignment.Center) { Sign(Icons.plus, 22, shades.onAccent) }
 }
 
+/** Which month a page is about, between the arrows to the ones around it. */
+@Composable
+fun Pager(month: String, before: Boolean, after: Boolean, onBefore: () -> Unit, onAfter: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(Icons.left, stringResource(R.string.month_before), onBefore, enabled = before)
+    Words(month, 18, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -1f, line = 25, align = TextAlign.Center)
+    IconButton(Icons.right, stringResource(R.string.month_after), onAfter, enabled = after)
+}
+
 /** The name of a part of a page. */
 @Composable
 fun Title(text: String) = Words(text, 18, 800, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp).semantics { heading() }, tight = -1f, line = 25)
 
-/** One line of a list: what it is, what there is to know about it, and its figure. */
+/** One line of a list: what it is, what there is to know about it in up to so many [lines], and its figure. [small]: a few words under the figure. */
 @Composable
-fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, start: (@Composable () -> Unit)? = null) = Row(
+fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, small: String = "", lines: Int = 3, start: (@Composable () -> Unit)? = null) = Row(
     modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(58.dp).padding(14.dp, 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     start?.invoke()
-    Beside({ if (amount.isNotEmpty()) Words(amount, 15, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
+    Beside({
+        if (amount.isNotEmpty() || small.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
+            if (amount.isNotEmpty()) Words(amount, 15, 700, line = 20, lines = 1)
+            if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, lines = 1)
+        }
+    }, Modifier.weight(1f), middle = true) {
         Column {
             Words(title, 15, 700, line = 20, lines = 2)
-            if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = 3)
+            if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = lines)
         }
     }
 }

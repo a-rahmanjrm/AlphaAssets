@@ -23,8 +23,15 @@ object Money {
 
     fun egp(value: BigDecimal): String = of("EGP", value)
 
+    /** The same without ".00", as the server writes it in its sentences: EGP 4,000 but EGP 5,432.29. */
+    fun brief(value: BigDecimal): String = egp(value).removeSuffix(".00")
+
     /** The space between the two never breaks, so that a line doesn't end with a lonely "EGP". */
     fun of(currency: String, value: BigDecimal): String = amount(value).let { if (it[0] == MINUS) "$MINUS$currency\u00A0${it.drop(1)}" else "$currency\u00A0$it" }
+
+    /** The server's sentences have plain spaces: "EGP 2,199" must not be torn apart at the end of a line. */
+    fun tied(sentence: String): String = if ("EGP " in sentence) sentence.replace(TORN, "EGP\u00A0") else sentence
+    private val TORN = Regex("EGP (?=\\d)")
 
     /** 6 for 6.00, 6.25 for 6.250: for a figure that goes back into the keypad. */
     fun plain(value: BigDecimal): String = value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()

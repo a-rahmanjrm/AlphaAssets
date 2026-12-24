@@ -90,9 +90,10 @@ fun rememberEntry(): Entry {
 /**
  * The page every addition is made on: its card with the amount on it, what goes with it, the app's keypad and Save. What is saved
  * waits on the phone until the server has it, so [add] never needs a connection. [said]: the words for the answer that came at once.
+ * [extra]: something else that can be done with this one, in the list behind the title.
  */
 @Composable
-fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
+fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, extra: Option? = null, said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
     val voice = LocalVoice.current
     val res = LocalResources.current
     val doing = rememberDoing()
@@ -159,19 +160,20 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
     when (asked) {
         "day" -> DaySheet(day, { asked = "" }) { day = it }
         "note" -> NoteSheet(stringResource(R.string.add_note), note, { asked = "" }, limit, stringResource(R.string.note_text)) { note = it }
-        "what" -> SomethingElse(place) { asked = "" }
+        "what" -> SomethingElse(place, extra) { asked = "" }
     }
     same?.let { change -> Settle(change, { same = null }) { doing.problem = it } }
 }
 
-/** Everything that is added with the +. Spending comes first, because it is what is added most. */
+/** Everything that is added with the +. Spending comes first, because it is what is added most. [extra]: something this page can do besides. */
 @Composable
-private fun SomethingElse(now: Place, onClose: () -> Unit) {
+private fun SomethingElse(now: Place, extra: Option?, onClose: () -> Unit) {
     val go = LocalGo.current
     val back = LocalBack.current
     val all = listOf(Triple(Icons.spending, R.string.spending, Place.Add()), Triple(Icons.debts, R.string.money_with_someone, Place.AddDebt()), Triple(Icons.donation, R.string.donation, Place.AddDonation),
         Triple(Icons.paycheck, R.string.one_paycheck, Place.Paycheck()), Triple(Icons.cash, R.string.count_cash, Place.Count))
     Sheet(onClose, stringResource(R.string.add_something_else)) {
+        if (extra != null) { Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(extra.icon, extra.name, onClick = { onClose(); extra.go() }) }; Gap(10) }
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
             for ((icon, name, place) in all) {
                 val here = place::class == now::class
@@ -222,11 +224,12 @@ fun AddCard(name: String, icon: ImageVector, sum: Sum, modifier: Modifier = Modi
     bottom()
 }
 
-/** One of a row to pick from: a rounded square with something in it, and its name. [inside] gets the color to draw in. */
+/** One of a row to pick from: a rounded square with something in it, and its name. [inside] gets the color to draw in. [sub]: a figure under the name. */
 @Composable
-fun Square(name: String, on: Boolean, onClick: () -> Unit, says: String = name, inside: @Composable (Color) -> Unit) = Column(
-    Modifier.widthIn(72.dp, 108.dp).clip(RoundedCornerShape(20.dp)).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 2.dp).semantics(mergeDescendants = true) { contentDescription = says },
+fun Square(name: String, on: Boolean, onClick: () -> Unit, says: String = name, sub: String = "", inside: @Composable (Color) -> Unit) = Column(
+    Modifier.widthIn(72.dp, 108.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).clip(RoundedCornerShape(20.dp)).selectable(on, role = Role.RadioButton, onClick = onClick).padding(vertical = 2.dp).semantics(mergeDescendants = true) { contentDescription = says },
     horizontalAlignment = Alignment.CenterHorizontally) {
     Box(Modifier.size(56.dp, fit(46, 56).dp).clip(RoundedCornerShape(fit(17, 20).dp)).background(if (on) shades.accent else shades.panel), Alignment.Center) { inside(if (on) shades.onAccent else shades.word) }
-    Words(name, 13, if (on) 800 else 600, if (on) shades.ink else shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 4.dp), lines = if (LocalDensity.current.fontScale > 1.25f) 2 else 1, line = 18, align = TextAlign.Center)
+    Words(name, 13, if (on) 800 else 600, if (on) shades.ink else shades.sub, Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = if (sub.isEmpty()) 4.dp else 0.dp), lines = if (LocalDensity.current.fontScale > 1.25f) 2 else 1, line = 18, align = TextAlign.Center)
+    if (sub.isNotEmpty()) Words(sub, 13, 700, modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp), lines = 1, line = 18, align = TextAlign.Center)
 }

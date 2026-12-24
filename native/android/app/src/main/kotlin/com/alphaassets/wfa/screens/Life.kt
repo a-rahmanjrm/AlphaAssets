@@ -118,6 +118,7 @@ fun LifePage(onBack: () -> Unit) {
         } else item("card") {
             BigCard(stringResource(R.string.savings), Icons.category("Savings"), p.savings, stringResource(R.string.kept_apart), listOf(Act(stringResource(R.string.new_balance)) { asked = "savings" }, Act(stringResource(R.string.history)) { asked = "savings history" }))
         }
+        item("goals") { QuietButton(stringResource(R.string.for_your_goals), { go(Place.Goals) }, Modifier.fillMaxWidth(), Icons.goal) }
         item("paychecks") { Headed(stringResource(R.string.paychecks_title), addPaycheck) { go(Place.Paycheck()) } }
         item("paychecks text") { Words(stringResource(if (l.runs.isEmpty()) R.string.no_paychecks else R.string.paychecks_text), 14, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 4.dp), line = 20) }
         if (l.runs.isEmpty()) item("first paycheck") { QuietButton(addPaycheck, { go(Place.Paycheck()) }, Modifier.fillMaxWidth(), Icons.paycheck) }

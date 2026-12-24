@@ -1,0 +1,52 @@
+{
+ "charges": [
+  {
+   "amount": 220.0,
+   "day": "2026-12-23",
+   "id": 7,
+   "label": "STARBUCKS"
+  },
+  {
+   "amount": 125.0,
+   "day": "2026-12-25",
+   "id": 52,
+   "label": "SAMPLE BAKERY"
+  },
+  {
+   "amount": 120.0,
+   "day": "2026-12-24",
+   "id": 51,
+   "label": "SAMPLE CAFE"
+  },
+  {
+   "amount": 389.0,
+   "day": "2026-12-13",
+   "id": 5,
+   "label": "TALABAT"
+  },
+  {
+   "amount": 640.5,
+   "day": "2026-11-26",
+   "id": 3,
+   "label": "SHELL ZAMALEK"
+  },
+  {
+   "amount": 975.25,
+   "day": "2026-12-19",
+   "id": 6,
+   "label": "SEOUDI MARKET"
+  },
+  {
+   "amount": 1450.0,
+   "day": "2026-11-21",
+   "id": 2,
+   "label": "CARREFOUR MAADI"
+  },
+  {
+   "amount": 2199.0,
+   "day": "2026-12-04",
+   "id": 4,
+   "label": "ZARA CITY STARS"
+  }
+ ]
+}

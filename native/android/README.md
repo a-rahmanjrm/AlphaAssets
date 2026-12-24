@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan. To come: goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts and the log. To come: loans, marriage, people, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -48,8 +48,9 @@ cd native/android
   seven tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
   answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
-  answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts), and
-  with `payday` a whole pay day (the server must run with `--payday`, and goes through it).
+  answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
+  with `payday` a whole pay day (the server must run with `--payday`, and goes through it), and with `used` goals,
+  spending and alerts after someone worked with them. `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
 - **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
   too (`english()` in [`WalletApp.kt`](app/src/main/kotlin/com/alphaassets/wfa/WalletApp.kt)); that goes once
   `strings.xml` has a translation. Try it with `adb shell cmd locale set-app-locales com.alphaassets.wfa.dev --locales
@@ -69,6 +70,7 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Look      the colors, Tone the color maths            Keypad    the calculator behind every amount
           Paths     every page's address on the server, and what the full copy fetches
           Links     where the server's web addresses lead       Plans     small previews while something is typed
+          Log       the server's seven logs as one kind of line
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
@@ -107,7 +109,7 @@ the menu, and what would lead to it can't be tapped.
 | Colors from the web theme | the Wallet design with three sets, or two or three colors of one's own ([`Look.kt`](core/src/main/kotlin/com/alphaassets/core/Look.kt)) | the owner's choice |
 | Pinned pages at the bottom | Wallet, Bills, +, Messages, Reports; the menu is at the top right | the design the owner approved |
 | A message the server refuses is dropped | it waits for the person, with the server's sentence | nothing gets lost in silence |
-| "Undo" and "Mark as read" on notifications | tapping one opens the message | an undo changes money, so it belongs where the figures are. The alerts page is step 4 |
+| "Undo" and "Mark as read" on notifications | tapping one opens the message | an undo changes money, so it belongs where the figures are |
 | No plain http in release builds | only to private addresses: the home network, Tailscale, names such as `server.local` | that is how the server is reached until it has a public address |
 
 ## Good to know

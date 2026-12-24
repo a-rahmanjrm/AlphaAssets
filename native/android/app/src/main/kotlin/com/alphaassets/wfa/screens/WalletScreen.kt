@@ -81,7 +81,6 @@ import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Notice
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
-import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
@@ -89,6 +88,7 @@ import com.alphaassets.wfa.design.card
 import com.alphaassets.wfa.design.fit
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /** What a tap on a card's button opens. Kept as text, so that it survives turning the phone. */
@@ -99,7 +99,6 @@ private const val PAY = "pay"
 private const val UPDATE = "update"
 private const val MOVES = "moves"
 private const val ATTENTION = "attention"
-private const val ALERTS = "alerts"
 private const val HOW = "how"
 private const val FIRST_BANK = "first"
 
@@ -109,15 +108,15 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
     val wallet = LocalWallet.current
     val go = LocalGo.current
     val dashboard = known<Dashboard>(Paths.DASHBOARD)
-    val spending = known<Spending>("/api/spending")
-    val unread = known<Unread>("/api/alerts/unread")
+    val spending = known<Spending>(Paths.SPENDING)
+    val unread = known<Unread>(Paths.UNREAD)
     val count by wallet.unread.collectAsStateWithLifecycle()
     val entries = unsent(Waiting.SPENDING)
     LaunchedEffect(unread.at) { unread.value?.let { wallet.unread(it.unread) } }
     var sheet by rememberSaveable { mutableStateOf("") }
-    Pull(listOf(Paths.DASHBOARD, "/api/spending", "/api/alerts/unread")) {
+    Pull(listOf(Paths.DASHBOARD, Paths.SPENDING, Paths.UNREAD)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Header(dashboard, count ?: unread.value?.unread ?: 0, { sheet = ALERTS }, { go(Place.Menu) })
+            Header(dashboard, count ?: unread.value?.unread ?: 0, { go(Place.Alerts()) }, { go(Place.Menu) })
             val d = dashboard.value
             if (d == null) { Nothing(dashboard); return@Column }
             Free(d) { sheet = HOW }
@@ -141,7 +140,6 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             when (sheet.substringBefore(' ')) {
                 HOW -> HowItAddsUp(d.disc, d.discBreakdown, close)
                 ATTENTION -> Notes(notes, close)
-                ALERTS -> Alerts(unread, close)
                 MOVES -> about?.let { Movements(it.name, spending.value?.of(it).orEmpty(), close, unsent = unsent(it)) }
                 BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS) SavingsBalance(it.amount, close) else NewBalance(it, close) }
                 UPDATE -> about?.let { UpdateCard(it, close) }
@@ -323,7 +321,7 @@ private fun Movement(unsent: Waiting?, spent: Spent?, onClick: () -> Unit) {
 }
 
 /** −125.00 for something bought, +125.00 for money back. */
-fun signed(spent: Spent): String = if (spent.direction == "refund") "+${Money.amount(spent.amount.abs())}" else "${Money.MINUS}${Money.amount(spent.amount.abs())}"
+fun signed(spent: Spent): String = (if (spent.refund) "+" else Money.MINUS.toString()) + Money.amount(spent.amount.abs())
 
 @Composable
 private fun FirstBank(onAdd: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
@@ -336,53 +334,29 @@ private fun FirstBank(onAdd: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
 /** Everything the person should look at, in the server's own words. One that has a page leads there. */
 @Composable
 private fun Notes(notes: List<Attention>, onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.needs_a_look)) {
-    notes.forEach { Note(it.title, it.text, it.href, onClose); Gap(8) }
-}
-
-/** One thing the server says. [below]: what can be done about it right here. */
-@Composable
-private fun Note(title: String, text: String, href: String, onClose: () -> Unit, below: @Composable ColumnScope.() -> Unit = {}) {
     val go = LocalGo.current
-    val place = lead(href)
-    Panel(Modifier.fillMaxWidth(), onClick = place?.let { { onClose(); go(it) } }) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Words(title, 16, 700, modifier = Modifier.weight(1f), line = 22); if (place != null) Sign(Icons.right, 18, shades.sub) }
-        if (text.isNotEmpty()) Words(text, 15, 500, shades.sub, line = 21)
-        below()
-    }
-}
-
-@Composable
-private fun Alerts(shown: Shown<Unread>, onClose: () -> Unit) {
-    val wallet = LocalWallet.current
-    val doing = rememberDoing()
-    val all = shown.value?.alerts.orEmpty()
-    Sheet(onClose, stringResource(R.string.alerts)) {
-        if (all.isEmpty()) Words(stringResource(if (shown.value == null) R.string.loading else R.string.no_alerts), 16, 500, shades.sub, line = 23)
-        Refusal(doing)
-        for (alert in all) key(alert.id) {
-            Note(alert.title, alert.text, alert.href, onClose) {
-                Gap(10)
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Words(near(com.alphaassets.core.Days.read(alert.createdAt)), 13, 600, shades.sub, Modifier.weight(1f))
-                    QuietButton(stringResource(R.string.mark_read), { doing.go({ wallet.change("POST", "/api/alerts/${alert.id}/read") }) }, fill = shades.up)
-                }
-            }
-            Gap(8)
+    for (note in notes) {
+        val place = lead(note.href)
+        Panel(Modifier.fillMaxWidth(), onClick = place?.let { { onClose(); go(it) } }) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Words(note.title, 16, 700, modifier = Modifier.weight(1f), line = 22); if (place != null) Sign(Icons.right, 18, shades.sub) }
+            if (note.text.isNotEmpty()) Words(note.text, 15, 500, shades.sub, line = 21)
         }
-        if (all.size > 1) QuietButton(stringResource(R.string.mark_all_read), { doing.go({ wallet.change("POST", "/api/alerts/read-all") }) { onClose() } }, Modifier.fillMaxWidth(), Icons.check)
+        Gap(8)
     }
 }
 
-/** What was spent from one card, or in one category, this month. */
+/** What was spent from one card, or in one category, this month. A tap on one shows what it counts as, where that can be changed. */
 @Composable
 fun Movements(title: String, moves: List<Spent>, onClose: () -> Unit, sub: String = stringResource(R.string.this_month), unsent: List<Waiting> = emptyList()) = Sheet(onClose, title, sub) {
+    var open by rememberSaveable { mutableStateOf<Int?>(null) }
     for (change in unsent) Item(change.title, stringResource(R.string.not_sent), modifier = Modifier.padding(bottom = 6.dp)) { Sign(Icons.clock, 22, shades.word) }
     if (moves.isEmpty() && unsent.isEmpty()) Words(stringResource(R.string.no_moves), 16, 500, shades.sub, line = 23)
-    var day: java.time.LocalDate? = null
+    var day: LocalDate? = null
     for (move in moves) {
         if (move.day != day) { day = move.day; Words(near(day).replaceFirstChar(Char::uppercase), 14, 700, shades.sub, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp)) }
-        Item(move.label, listOf(move.category, move.account, move.note).filter { it.isNotEmpty() && it != move.label }.joinToString(", "), signed(move), Modifier.padding(bottom = 6.dp)) { Sign(Icons.category(move.category), 22, shades.word) }
+        Item(move.label, listOf(categoryName(move.category), move.account, move.note).filter { it.isNotEmpty() && it != move.label && it != title }.joinToString(", "), signed(move), Modifier.padding(bottom = 6.dp), move.id?.let { { open = it } }) { Sign(Icons.category(move.category), 22, shades.word) }
     }
+    moves.find { it.id == open && open != null }?.let { SpentSheet(it) { open = null } }
 }
 
 /** "How it adds up", with the web page's own sentences: what there is, what is still to pay, and what is left. */

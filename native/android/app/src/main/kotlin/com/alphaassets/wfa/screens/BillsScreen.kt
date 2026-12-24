@@ -168,7 +168,7 @@ private fun PayLoan(bill: Due, onClose: () -> Unit) {
     val voice = LocalVoice.current
     val doing = rememberDoing()
     val loans = known<Loans>("/api/loans")
-    val banks = known<Spending>("/api/spending").value?.banks.orEmpty()
+    val banks = known<Spending>(Paths.SPENDING).value?.banks.orEmpty()
     val loan = loans.value?.summary?.loans?.find { it.id == bill.id }
     val sum = rememberSum(bill.amount, Accepts(min = BigDecimal("0.01")))
     var bankId by rememberSaveable { mutableStateOf<Int?>(null) }

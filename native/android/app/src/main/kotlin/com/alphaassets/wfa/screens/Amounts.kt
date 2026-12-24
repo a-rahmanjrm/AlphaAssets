@@ -58,9 +58,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
+import com.alphaassets.core.Converted
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Held
 import com.alphaassets.core.Money
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Sum
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
@@ -80,6 +82,7 @@ import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.fit
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
+import com.alphaassets.wfa.design.tiny
 import com.alphaassets.wfa.design.type
 import java.math.BigDecimal
 import java.time.Instant
@@ -101,15 +104,15 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
     Sheet(onClose, title, sub, foot = {
         Refusal(doing)
         if (doing.problem != null) Gap(10)
-        Keys(sum, high = if (small) 48.dp else fit(48, 54).dp, onEnter = ::save)
-        Gap(10)
+        Keys(sum, high = if (tiny) 44.dp else if (small) 48.dp else fit(48, 54).dp, onEnter = ::save)
+        Gap(if (tiny) 8 else 10)
         if (needsServer && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
         MainButton(button, ::save, enabled = can, busy = doing.busy)
     }) {
         head()
-        Typed(sum.value, fit(42, 48), fit(22, 24), Modifier.fillMaxWidth(), unit = unit)
+        Typed(sum.value, if (tiny) 36 else fit(42, 48), if (tiny) 20 else fit(22, 24), Modifier.fillMaxWidth(), unit = unit, beside = tiny)
         Words(if (sum.value.fresh && line.isEmpty()) stringResource(R.string.type_to_replace) else line, 14, 600, shades.sub, Modifier.heightIn(20.dp), line = 20)
-        Gap(12)
+        Gap(if (tiny) 8 else 12)
         extras()
     }
 }
@@ -121,6 +124,19 @@ fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: A
     val (value, most) = sum.value.value to accepts.max
     val line = if (value != null && most != null && value > most) stringResource(R.string.no_more_than, if (unit.isEmpty()) Money.egp(most) else "${Money.plain(most)}\u00A0$unit") else ""
     AmountSheet(title, "", sum, stringResource(if (doing == null) R.string.done else R.string.save), doing ?: rememberDoing(), onClose, line, needsServer = doing != null, unit = unit) { onDone(it); if (doing == null) onClose() }
+}
+
+/** An amount in another currency, and what it comes to: the server knows the rates, so it needs a connection. [card]: with the fee of that card. [last]: what was asked before. */
+@Composable
+fun AskForeign(title: String, sub: String, card: Int?, currencies: List<String>, last: Converted?, onClose: () -> Unit, onDone: (Converted) -> Unit) {
+    val wallet = LocalWallet.current
+    val doing = rememberDoing()
+    val sum = rememberSum(last?.amount, Accepts(min = BigDecimal("0.01")))
+    var picked by rememberSaveable { mutableStateOf(last?.currency.orEmpty()) }
+    val currency = picked.ifEmpty { currencies.find { it == "USD" } ?: currencies.firstOrNull().orEmpty() }          // the list may still be on its way
+    AmountSheet(title, sub, sum, stringResource(R.string.done), doing, onClose, enabled = currency.isNotEmpty(), unit = currency, small = true, extras = {
+        if (currencies.isEmpty()) Words(stringResource(R.string.no_rates), 15, 600, modifier = Modifier.padding(bottom = 12.dp), line = 21) else Choices("", currencies.map { it to it }, currency, row = true) { picked = it }
+    }) { amount -> doing.go({ wallet.ask("${Paths.RATES}/convert?amount=${amount.toPlainString()}&currency=$currency${card?.let { "&card_id=$it" }.orEmpty()}").read<Converted>() }) { onDone(it); onClose() } }
 }
 
 /** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. With [doing] they are saved right away: the sheet stays until [onDone] closes it, so that they aren't lost when the server says no. */
@@ -139,24 +155,25 @@ fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 30
     MainButton(button ?: stringResource(R.string.done), ::done, enabled = can, busy = doing?.busy == true)
 }
 
-/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. */
+/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. [onNone]: no day is an answer too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DaySheet(day: LocalDate, onClose: () -> Unit, later: Boolean = false, onPick: (LocalDate) -> Unit) {
+fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
     val today = LocalWallet.current.today()
     fun LocalDate.stamp() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val state = rememberDatePickerState(day.stamp(), yearRange = today.year - 10..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
+    val state = rememberDatePickerState(day?.stamp(), (day ?: today).stamp(), yearRange = today.year - 10..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
         override fun isSelectableDate(utcTimeMillis: Long) = later || utcTimeMillis <= today.stamp()
         override fun isSelectableYear(year: Int) = later || year <= today.year
     })
     fun pick(picked: LocalDate) { onPick(picked); onClose() }
     LaunchedEffect(state.selectedDateMillis) { state.selectedDateMillis?.let { val picked = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); if (picked != day) pick(picked) } }
     Sheet(onClose, stringResource(R.string.which_day)) {
-        Abreast {
+        if (onNone != null) QuietButton(stringResource(R.string.no_day), { onNone(); onClose() }, Modifier.fillMaxWidth())
+        else Abreast {
             QuietButton(stringResource(R.string.today), { pick(today) })
             QuietButton(stringResource(R.string.yesterday), { pick(today.minusDays(1)) })
         }
-        DatePicker(state, Modifier.calendar(), title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = shades.bg))
+        DatePicker(state, Modifier.calendar(), title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = shades.bg, todayContentColor = shades.word, todayDateBorderColor = shades.word))
     }
 }
 

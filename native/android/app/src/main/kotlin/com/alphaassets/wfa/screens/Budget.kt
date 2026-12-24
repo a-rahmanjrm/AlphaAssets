@@ -183,18 +183,18 @@ fun CategoryMark(name: String, done: Boolean = false) = Box(Modifier.size(40.dp)
 
 /** Part of a list that opens and closes with a tap on its first line. */
 @Composable
-fun Fold(open: Boolean, onTurn: () -> Unit, modifier: Modifier = Modifier, start: @Composable () -> Unit, title: String, sub: String, figure: String, small: String = "", content: @Composable () -> Unit) = Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(shades.panel)) {
+fun Fold(open: Boolean, onTurn: () -> Unit, modifier: Modifier = Modifier, start: (@Composable () -> Unit)?, title: String, sub: String, figure: String, small: String = "", content: @Composable () -> Unit) = Column(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(shades.panel)) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onTurn).semantics { if (open) collapse { onTurn(); true } else expand { onTurn(); true } }.heightIn(64.dp).padding(14.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        start()
+        start?.invoke()
         Beside({
-            Column(horizontalAlignment = Alignment.End) {
+            if (figure.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
                 Words(figure, 15, 800, line = 20, lines = 1)
                 if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, lines = 1)
             }
         }, Modifier.weight(1f), middle = true) {
             Column {
                 Words(title, 15, 700, line = 20, lines = 2)
-                Words(sub, 13, 500, shades.sub, line = 18)
+                if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18)
             }
         }
         Sign(if (open) Icons.up else Icons.down, 16, shades.sub)

@@ -43,6 +43,7 @@ import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Session
+import com.alphaassets.core.Spending
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.BuildConfig
 import com.alphaassets.wfa.R
@@ -76,6 +77,8 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val people = o?.people?.let { p -> listOfNotNull(p.owedToMe.some()?.let { stringResource(R.string.amount_owed_to_you, it) }, p.iOwe.some()?.let { stringResource(R.string.amount_you_owe, it) }).joinToString("\n").ifEmpty { stringResource(R.string.nothing_open) } }
     val owed = d?.discBreakdown?.toPay?.cardOwed ?: BigDecimal.ZERO
     val none = stringResource(R.string.none_yet)
+    val news by LocalWallet.current.unread.collectAsStateWithLifecycle()
+    val spent = known<Spending>(Paths.SPENDING).value?.total
     return listOf(
         R.string.money to listOf(
             Tile(Icons.bank, R.string.accounts, if (d != null && d.banks.all { it.unused }) none else d?.moods?.where?.let { stringResource(R.string.in_banks, Money.amount(it.banks)) }.orEmpty(), Place.Accounts),
@@ -86,7 +89,12 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.bills, R.string.budget, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Budget),
             Tile(Icons.nextMonth, R.string.next_month, o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
             if (d == null || d.life != null) Tile(Icons.shield, R.string.life, d?.life?.let { stageShort(it) }.orEmpty(), Place.Life) else Tile(Icons.category("Savings"), R.string.savings, Money.amount(d.savings ?: BigDecimal.ZERO), Place.Life),
-            Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations)))
+            Tile(Icons.goal, R.string.goals, o?.bucket?.let { if (it.total == 0) none else stringResource(R.string.n_of_done, it.done, it.total) }.orEmpty(), Place.Goals),
+            Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations)),
+        R.string.insights to listOf(
+            Tile(Icons.spending, R.string.spending, spent?.let { stringResource(R.string.amount_this_month, Money.amount(it)) }.orEmpty(), Place.Spending()),
+            Tile(Icons.bell, R.string.alerts, news?.let { if (it > 0) stringResource(R.string.n_new, it) else stringResource(R.string.nothing_new) }.orEmpty(), Place.Alerts()),
+            Tile(Icons.log, R.string.log, o?.let { if (it.logToday > 0) stringResource(R.string.n_today, it.logToday) else stringResource(R.string.nothing_today) }.orEmpty(), Place.Log)))
 }
 
 @Composable

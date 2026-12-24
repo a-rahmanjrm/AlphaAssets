@@ -214,7 +214,6 @@
     <string name="your_bank_text">Add your bank and what’s in it, and the app can say what you’re free to spend.</string>
     <string name="add_it">Add it</string>
     <string name="needs_a_look">Needs a look</string>
-    <string name="no_alerts">No new alerts.</string>
     <string name="mark_read">Mark as read</string>
     <string name="mark_all_read">Mark all as read</string>
     <plurals name="changes_waiting">
@@ -327,6 +326,10 @@
     <string name="was_it_saved">Was it saved?</string>
     <string name="add_it_again">Add it again</string>
     <string name="it_is_the_same">No, it’s the same one</string>
+
+    <string name="paid_in_other">Paid in another currency?</string>
+    <string name="foreign_is">%1$s is about %2$s, at the sell rate of %3$s from %4$s. Change the EGP amount if you paid differently.</string>
+    <string name="foreign_with_fee">%1$s is about %2$s with this card’s fee, at the sell rate of %3$s from %4$s. Change the EGP amount if you paid differently.</string>
 
     <!-- Bills -->
     <string name="budget">Budget</string>
@@ -577,6 +580,8 @@
     <string name="counted_in">Counted in</string>
     <string name="estimated_value">Estimated value</string>
     <string name="delete_asset_text">It leaves the list of what you own.</string>
+
+    <string name="for_your_goals">Set it aside for your goals</string>
 
     <!-- Life: what happens with each paycheck -->
     <string name="plan_settings">Plan settings</string>
@@ -1094,6 +1099,14 @@
     <string name="parts_license">License of the building blocks</string>
     <string name="parts_license_text">AndroidX, Kotlin, OkHttp and Okio, Apache License 2.0</string>
 
+    <string name="insights">Insights</string>
+    <string name="n_of_done">%1$d of %2$d done</string>
+    <string name="amount_this_month">%s this month</string>
+    <string name="n_new">%d new</string>
+    <string name="nothing_new">Nothing new</string>
+    <string name="n_today">%d today</string>
+    <string name="nothing_today">Nothing today</string>
+
     <!-- Colors -->
     <string name="look_blue">Blue and gold</string>
     <string name="look_green">Green and gold</string>
@@ -1285,4 +1298,294 @@
     <string name="about_total">About</string>
     <string name="rate_text">Sell rate of %1$s, %2$s. Your bank uses its own rate on the day it settles the purchase.</string>
     <string name="no_rates">There are no exchange rates yet.</string>
+
+    <!-- Goals -->
+    <string name="goals">Goals</string>
+    <string name="a_goal">Goal</string>
+    <string name="a_treat">Treat</string>
+    <string name="treats">Treats</string>
+    <string name="a_needed">Needed purchase</string>
+    <string name="needed">Needed</string>
+    <string name="emergency_fund">Emergency fund</string>
+    <string name="emergency">Emergency</string>
+    <string name="add_a_goal">Add a goal</string>
+    <string name="edit_goal">Edit goal</string>
+    <string name="not_set_aside">Not set aside yet</string>
+    <string name="savings_and_aside">%1$s in savings, %2$s set aside for goals</string>
+    <string name="aside_is_a_label">Setting money aside is a label on your savings. It moves nothing and never changes Free to spend.</string>
+    <string name="savings_short">Your savings are %s less than what you set aside. Lower one of the goals, or update your savings.</string>
+    <string name="no_goals">No goals yet. Add something to look forward to, or something you need.</string>
+    <string name="type_bought">%1$s, bought %2$s for %3$s</string>
+    <string name="fully_covered">Fully covered. Well done.</string>
+    <string name="money_is_there">The money is there. Enjoy it when the day comes.</string>
+    <string name="add_a_cost">Add a cost to see what to set aside.</string>
+    <string name="to_go_add_date">%s to go. Add a date to get a monthly amount.</string>
+    <string name="to_go_date_passed">The date has passed with %s to go. Pick a new date when it suits you.</string>
+    <plurals name="gets_you_there">
+        <item quantity="one">%1$s a month gets you there.</item>
+        <item quantity="other">%1$s a month gets you there in %2$d months.</item>
+    </plurals>
+    <string name="ready">Ready</string>
+    <string name="on_track">On track</string>
+    <string name="behind">Behind</string>
+    <string name="high_priority">high priority</string>
+    <string name="of_amount">of %s</string>
+    <string name="needs_cost">Your needs cost about %1$s a month (last %2$d full months). Three months of that is %3$s.</string>
+    <string name="unsorted_too">Another %s a month isn’t sorted, so it may be low.</string>
+    <string name="start_it">Start it</string>
+    <string name="sort_it">Sort it</string>
+    <string name="no_data_yet">Not enough data yet to suggest an amount. It needs two full months of spending.</string>
+    <string name="not_sorted_enough">Not enough of your spending is sorted into needs to suggest an amount.</string>
+    <string name="see_spending">See spending</string>
+    <string name="set_money_aside">Set money aside</string>
+    <string name="all_set_aside">All your savings are already set aside.</string>
+    <string name="add_savings_first">Add your savings balance first.</string>
+    <string name="savings_have">Your savings have %s for this</string>
+    <string name="amount_to_go">%s to go</string>
+    <string name="covers_it">Covers it</string>
+    <string name="name_up_to">%1$s, up to %2$s</string>
+    <string name="add_this_month">With this month: %s</string>
+    <string name="all_of_it">All of it: %s</string>
+    <string name="spent_stays">What you spent on it stays in Spending.</string>
+    <string name="aside_stays">The money set aside stays in your savings.</string>
+    <string name="no_way_back">It can’t be brought back.</string>
+    <string name="not_done_yet">Not done yet</string>
+    <string name="put_back_ask">Put %s back on the list?</string>
+    <string name="put_back_text">Its spending entry and any balance change are undone.</string>
+    <string name="put_it_back">Put it back</string>
+    <string name="back_on_list">Back on the list</string>
+    <string name="goal_hint">Weekend in Dahab</string>
+    <string name="goal_type">Type</string>
+    <string name="priority">Priority</string>
+    <string name="high">High</string>
+    <string name="normal">Normal</string>
+    <string name="low">Low</string>
+    <string name="cost">Cost</string>
+    <string name="planned_for">Planned for</string>
+    <string name="no_day">No day</string>
+
+    <!-- Goals: it was bought -->
+    <string name="bought_it">Bought it</string>
+    <string name="bought_name">Bought: %s</string>
+    <string name="what_it_cost">What it cost</string>
+    <string name="day">Day</string>
+    <string name="savings_amount">Savings (%s)</string>
+    <string name="credit_card">Credit card</string>
+    <string name="take_off_bank">Take it off the %1$s balance (%2$s now)</string>
+    <string name="untick_if_there">Turn it off if the balance already shows this.</string>
+    <string name="savings_go_down">Your savings go down by what it cost.</string>
+    <string name="charge_is_matched">The card’s own charge is matched to this, so it counts once. Your card balance isn’t changed here.</string>
+    <string name="recount_cash">Recount your cash afterwards, so your balance stays right.</string>
+    <string name="category">Category</string>
+    <string name="work_it_out">Work it out</string>
+    <string name="enjoy_it">Enjoy it</string>
+    <string name="enjoy_recount">Enjoy it. Recount your cash when you can</string>
+
+    <!-- Spending -->
+    <string name="before_whole_month">%1$s: %2$s for the whole month</string>
+    <string name="before_month">%1$s: %2$s</string>
+    <string name="everything_spent">Everything you spent</string>
+    <string name="none_with_filter">Nothing here with this filter.</string>
+    <string name="nothing_spent_yet">Nothing spent this month yet. Tap + to add something, or let your bank messages fill it in.</string>
+    <string name="nothing_spent">Nothing was spent that month.</string>
+    <string name="not_counted">Not counted</string>
+    <string name="owed_before">owed before you started here</string>
+    <string name="marked_not_spending">you marked it as not spending</string>
+    <string name="what_counts">What counts here?</string>
+    <string name="what_counts_text">Card charges, bank messages, budget items you paid, and what you add yourself. A bill paid by card counts once.</string>
+    <string name="what_doesnt_text">Not counted: paying the card’s bill, moving money between your accounts, savings, loans to people, and charges someone else owes you. Installment months and donations stay on their own pages.</string>
+    <string name="by_card">card</string>
+    <string name="by_message">bank message</string>
+    <string name="by_budget">budget</string>
+    <string name="by_cash">cash</string>
+    <string name="by_you">added by you</string>
+    <string name="by_loan">loan</string>
+    <string name="budget_item">budget item</string>
+    <string name="refund_of">Refund of %s</string>
+
+    <!-- Spending: one entry -->
+    <plurals name="saved_and_more">
+        <item quantity="one">Saved, and %d more changed</item>
+        <item quantity="other">Saved, and %d more changed</item>
+    </plurals>
+    <string name="also_pays">Also pays %1$s (%2$s), counted once</string>
+    <string name="count_both">Count both</string>
+    <string name="both_count">Both count now</string>
+    <string name="always_use">Always use this for %s</string>
+    <string name="same_as_charge">Same as a card charge</string>
+    <string name="which_charge">Which charge paid it?</string>
+    <string name="which_charge_text">Only the charge will count, so it isn’t spent twice.</string>
+    <string name="no_charge_near">No card or bank charge around that day.</string>
+    <string name="counts_once">Counted once now</string>
+    <string name="not_spending">Not spending</string>
+    <string name="moved_out">Moved to Not counted</string>
+    <string name="counted_again">Counted</string>
+    <string name="put_amount_back">Put %1$s back on %2$s?</string>
+    <string name="came_off_balance">It came off the balance when you added this.</string>
+    <string name="balance_checked_since">%s was checked since, so its balance stays as it is.</string>
+    <string name="put_back_and_delete">Put it back and delete</string>
+    <string name="count_it_ask">Count this as spending?</string>
+    <string name="count_it">Count it</string>
+
+    <!-- Alerts: now -->
+    <string name="now">Now</string>
+    <string name="can_i_buy">Can I buy?</string>
+    <string name="limits">Limits</string>
+    <string name="all_clear">All clear. Nothing needs you right now.</string>
+    <string name="needs_you">Needs you</string>
+    <string name="heads_up">Heads-up</string>
+    <string name="a_note">Note</string>
+    <string name="later">Later</string>
+    <string name="remind_later">Remind me later</string>
+    <string name="remind_later_text">It comes back if it’s still true, or sooner if it gets worse.</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="in_three_days">In 3 days</string>
+    <string name="in_a_week">In a week</string>
+    <string name="will_remind">I’ll remind you</string>
+    <string name="snoozed">Snoozed</string>
+    <string name="back_on">Back on %s</string>
+    <string name="show_now">Show now</string>
+    <string name="staying_in_balance">Staying in balance · إسراف</string>
+    <string name="brief_left">%s left</string>
+    <string name="brief_over">%s over</string>
+    <string name="for_wants_until">for wants until %s</string>
+    <string name="of_your">%1$s of your %2$s</string>
+    <string name="on_wants_since">on wants since %s</string>
+    <string name="no_usual_yet">After 2 full months, your own usual shows here too.</string>
+    <string name="your_usual">Your usual by this day of the month: %1$s, and %2$s for a whole month.</string>
+    <string name="this_month_so_far">This month so far: %s.</string>
+    <string name="not_sorted_not_counted">%s isn’t sorted yet, so it isn’t counted.</string>
+    <string name="set_my_limit">Set my own limit</string>
+    <string name="praised_way">The praised way to spend is neither wasteful nor stingy, but in between.</string>
+    <string name="ayah_source">Quran 25:67 (meaning)</string>
+
+    <!-- Alerts: can I buy this? -->
+    <string name="can_i_buy_text">See what it does to your month before you pay. Nothing is recorded.</string>
+    <string name="price">Price</string>
+    <string name="choose">Choose…</string>
+    <string name="what_optional">What is it? (optional)</string>
+    <string name="headphones">Headphones</string>
+    <string name="check_it">Check</string>
+    <string name="yes_it_fits">Yes, it fits</string>
+    <string name="it_is_close">It fits, but it’s close</string>
+    <string name="not_right_now">Not right now</string>
+    <string name="money_is_tight">Money is tight for this</string>
+    <string name="free_now">Free to spend now</string>
+    <string name="this_purchase">This purchase</string>
+    <string name="left_until">Left until %s</string>
+    <string name="not_meant_for_else">%s of it isn’t meant for anything else, and this fits inside that.</string>
+    <string name="up_to_fits">Up to %s fits today.</string>
+    <string name="no_room_for_extras">There is no room for extras until your next pay day.</string>
+    <string name="look_for_a_bill">If it can’t wait, look for a bill that can.</string>
+    <string name="next_bills">Next bills</string>
+    <string name="this_month_small">this month</string>
+    <string name="was_due_small">was due %s</string>
+    <string name="after_pay_day">%s, after pay day</string>
+    <string name="bills_taken_off">%s for bills is already taken off Free to spend.</string>
+    <string name="treat_on">%1$s on %2$s</string>
+    <string name="planned_treat_saved">You already planned something nice: %1$s, %2$s of %3$s saved.</string>
+    <string name="planned_treat">You already planned something nice: %s.</string>
+    <string name="wait_a_day">Wait 24 hours, then ask me</string>
+    <string name="ask_you_tomorrow">Saved. I’ll ask you tomorrow</string>
+    <string name="waiting_a_day">Waiting a day</string>
+    <string name="still_want_it">A day has passed. Do you still want it?</string>
+    <string name="ask_you_on">I’ll ask you on %1$s at %2$s</string>
+    <string name="skip_it">I’ll skip it</string>
+    <string name="good_choice">Good choice, the money stays yours</string>
+    <string name="i_bought_it">I bought it</string>
+    <string name="enjoy_and_add">Enjoy it. Add it under Spending if your bank didn’t</string>
+    <plurals name="you_skipped">
+        <item quantity="one">You chose to skip %1$d thing worth %2$s.</item>
+        <item quantity="other">You chose to skip %1$d things worth %2$s.</item>
+    </plurals>
+
+    <!-- Alerts: limits -->
+    <string name="add_a_limit">Add a limit</string>
+    <string name="your_limits">Your limits</string>
+    <string name="no_limits">No limits yet. Pick the figure you’d like to hear about.</string>
+    <string name="limit_gone">This account or card is gone. You can delete the limit.</string>
+    <string name="limit_purchase">Tells you when one unplanned purchase is above it. Bills in your budget don’t count</string>
+    <string name="limit_now">Now %s</string>
+    <string name="limit_used_until">%1$s used, until %2$s</string>
+    <string name="limit_used">%s used now</string>
+    <string name="limit_warns">warns from %s</string>
+    <string name="ideas">Ideas from your own numbers</string>
+    <string name="ideas_text">Nothing is set until you choose it, and you can change the figure first.</string>
+    <string name="hide_idea">Hide this idea</string>
+    <string name="always_on">Always on, unless you switch it off</string>
+    <string name="show_ayah">Show the ayah about balance in spending</string>
+    <string name="bills_this_early">Tell me about bills this early</string>
+    <string name="limit_saved">Limit saved</string>
+    <string name="watch">Watch</string>
+    <string name="which_one">Which one</string>
+    <string name="starts_again_every">Starts again every</string>
+    <string name="every_month">Month</string>
+    <string name="every_week">Week (from Saturday)</string>
+    <string name="every_cycle">Pay cycle</string>
+    <string name="percent_of_card">Percent of the card’s limit</string>
+    <string name="not_counted_there">Bills from your budget, loan payments and goals you bought don’t count.</string>
+    <string name="early_warning">Early warning</string>
+    <string name="at_percent">At %d%%</string>
+    <string name="warns_when_falls">You’ll get an early warning when it falls to %s.</string>
+    <string name="warns_at">You’ll get an early warning at %s.</string>
+    <string name="delete_limit">Delete this limit?</string>
+
+    <!-- Alerts: history -->
+    <string name="nothing_here_yet">Nothing here yet.</string>
+    <string name="alerts_over">Alerts that are over.</string>
+    <string name="over_on">over on %s</string>
+    <string name="over_the_same_day">%s, over the same day</string>
+
+    <!-- The log -->
+    <string name="log">Log</string>
+    <string name="everything">Everything</string>
+    <string name="find">Find</string>
+    <string name="find_hint">A name or an amount</string>
+    <string name="nothing_found">Nothing found.</string>
+    <string name="only_the_latest">This list holds the latest %s lines.</string>
+    <string name="no_changes">No changes yet.</string>
+    <string name="no_card_entries">No card transactions yet.</string>
+    <string name="nothing_ticked">Nothing ticked yet.</string>
+    <string name="no_debts_recorded">No debts recorded yet.</string>
+    <string name="no_donations_yet">No donations yet.</string>
+    <string name="no_savings_records">No savings records yet.</string>
+    <string name="nothing_logged">Nothing yet.</string>
+    <plurals name="changes_count">
+        <item quantity="one">%d change</item>
+        <item quantity="other">%d changes</item>
+    </plurals>
+    <string name="then_amount">then %s</string>
+    <string name="paid_small">paid</string>
+    <string name="unpaid_again">unpaid again</string>
+    <string name="you_gave_small">you gave</string>
+    <string name="you_got_small">you got</string>
+    <string name="amount_spent">%s spent</string>
+    <string name="amount_paid_back">%s paid back</string>
+    <string name="amount_paid_small">%s paid</string>
+    <string name="amount_unpaid_again">%s unpaid again</string>
+    <string name="gave_amount">you gave %s</string>
+    <string name="got_amount">you got %s</string>
+    <string name="amount_in_all">%s in all</string>
+    <string name="log_bill_added">Bill added</string>
+    <string name="log_bill_deleted">Bill deleted</string>
+    <string name="log_bill_changed">Bill changed</string>
+    <string name="log_part_payment">Part payment</string>
+    <string name="log_card">Card</string>
+    <string name="log_card_undone">Card entry undone</string>
+    <string name="log_card_updated">Card balance updated</string>
+    <string name="log_statement_paid">Card statement paid</string>
+    <string name="log_next_bill">Next card bill</string>
+    <string name="log_asset_added">Asset added</string>
+    <string name="log_asset_deleted">Asset deleted</string>
+    <string name="log_installment_added">Installment added</string>
+    <string name="log_installment_deleted">Installment deleted</string>
+    <string name="log_installment_paid">Installment paid</string>
+    <string name="log_installment_undone">Installment payment undone</string>
+    <string name="log_installment_settled">Installment settled</string>
+    <string name="log_installment_billed">Installment billed</string>
+    <string name="log_billing_undone">Installment billing undone</string>
+    <string name="log_donation_undone">Donation undone</string>
+    <string name="log_person_deleted">Person deleted</string>
+    <string name="log_bank">Bank</string>
+    <string name="log_message">Bank message</string>
 </resources>

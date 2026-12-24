@@ -28,10 +28,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.alphaassets.core.Category
+import com.alphaassets.core.Converted
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Held
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
+import com.alphaassets.core.Rates
 import com.alphaassets.core.Spending
 import com.alphaassets.core.Sum
 import com.alphaassets.core.Waiting
@@ -65,7 +67,7 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
     val go = LocalGo.current
     val voice = LocalVoice.current
     val res = LocalResources.current
-    val spending = known<Spending>("/api/spending").value
+    val spending = known<Spending>(Paths.SPENDING).value
     val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
     val cards = remember(dashboard, cash) {
         dashboard?.held(cash, saved)?.filter { it.place != Held.Place.SAVINGS }?.asReversed() ?: listOf(Held(Held.Place.CASH, null, cash, BigDecimal.ZERO))
@@ -82,8 +84,11 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
     val bank = spending?.banks?.find { it.id == card.id }.takeIf { card.place == Held.Place.BANK }
     /** A bank that sends messages takes its money off by itself; the others only when the person leaves this on. */
     val takeOff = card.place == Held.Place.BANK && (lower ?: (bank?.sms == false))
+    var converting by rememberSaveable { mutableStateOf(false) }
+    /** What was paid in another currency, and the card it was worked out for: another one may take another fee. */
+    var foreign by remember { mutableStateOf<Pair<Converted, String>?>(null) }
 
-    Adding(stringResource(R.string.add_spending), Place.Add(), entry, onClose, hint = if (cards.size > 1) stringResource(R.string.swipe_to_change) else "", limit = 300, said = {
+    Adding(stringResource(R.string.add_spending), Place.Add(), entry, onClose, hint = if (cards.size > 1) stringResource(R.string.swipe_to_change) else "", limit = 300, extra = Option(stringResource(R.string.paid_in_other), Icons.globe) { converting = true }, said = {
         if (card.place == Held.Place.CASH) voice.say(res.getString(R.string.saved_recount), res.getString(R.string.count_cash)) { go(Place.Count) } else voice.say(res.getString(R.string.saved))
     }, add = { amount ->
         val (day, note) = entry.day.value to entry.note.value
@@ -94,7 +99,7 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
             wallet.add(Waiting.SPENDING, "POST", "/api/cc/transaction", body("card_id" to card.id, "amount" to amount, "type" to "Debit", "description" to words, "date" to day), title, card.name, category)
         } else {
             val fromCash = card.place == Held.Place.CASH
-            wallet.add(Waiting.SPENDING, "POST", "/api/spending", body("source" to if (fromCash) "cash" else "bank", "account_id" to card.id, "amount" to amount, "day" to day, "category" to category,
+            wallet.add(Waiting.SPENDING, "POST", Paths.SPENDING, body("source" to if (fromCash) "cash" else "bank", "account_id" to card.id, "amount" to amount, "day" to day, "category" to category,
                 "merchant" to note.take(80), "note" to if (note.length > 80) note else "", "take_off" to takeOff), title, card.name)
         }
     }) {
@@ -102,8 +107,16 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
             val away = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
             Face(cards[page], entry.sum.value, away, if (cards[page].key == card.key) takeOff else null) { lower = it }
         }
+        foreign?.takeIf { (_, key) -> key == card.key && entry.sum.value.fresh }?.let { (c) ->
+            Words(stringResource(if (c.feeKnown && (c.fee ?: BigDecimal.ZERO).signum() > 0) R.string.foreign_with_fee else R.string.foreign_is, Money.of(c.currency, c.amount), Money.egp(c.total), c.rateDay?.let { days.short(it, wallet.today()) }.orEmpty(), c.sourceName),
+                13, 600, shades.sub, Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp), line = 18)
+        }
         Gap(fit(8, 12))
         Categories(spending?.categories.orEmpty(), category) { category = if (category == it) "" else it }
+    }
+    if (converting) AskForeign(stringResource(R.string.paid_in_other), card.name, card.id.takeIf { card.place == Held.Place.CARD }, known<Rates>(Paths.RATES).value?.currencies.orEmpty(), foreign?.first, { converting = false }) {
+        foreign = it to card.key
+        entry.sum.value = Sum.of(it.total, entry.sum.value.accepts)
     }
 }
 
@@ -135,7 +148,7 @@ private fun Categories(all: List<Category>, picked: String, onPick: (String) -> 
     if (all.isEmpty()) return
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         // The app's own names are pairs, "Transport & Fuel": the first half is enough next to its picture.
-        items(all, key = { it.name }) { c -> Square(if (Icons.knows(c.name)) c.name.substringBefore(" & ") else c.name, c.name == picked, { onPick(c.name) }, c.name) { Sign(Icons.category(c.name), 26, it) } }
+        items(all, key = { it.name }) { c -> Square(brief(c.name), c.name == picked, { onPick(c.name) }, c.name) { Sign(Icons.category(c.name), 26, it) } }
     }
     Gap(fit(4, 8))
 }

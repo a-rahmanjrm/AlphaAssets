@@ -23,7 +23,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.alphaassets.core.Accepts
 import com.alphaassets.core.Accounts
 import com.alphaassets.core.Banks
 import com.alphaassets.core.CardEntry
@@ -50,7 +49,6 @@ import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Words
-import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
 import java.time.YearMonth
@@ -203,9 +201,7 @@ private fun CanCost(costs: Costs, onAdd: () -> Unit) = Panel(Modifier.fillMaxWid
 private fun Foreign(card: CreditCard, currencies: List<String>) {
     val wallet = LocalWallet.current
     var asking by rememberSaveable { mutableStateOf(false) }
-    var currency by rememberSaveable { mutableStateOf(currencies.find { it == "USD" } ?: currencies.firstOrNull().orEmpty()) }
     var result by remember { mutableStateOf<Converted?>(null) }
-    val doing = rememberDoing()
     Panel(Modifier.fillMaxWidth().padding(top = 4.dp), onClick = if (currencies.isEmpty()) null else ({ asking = true })) {
         Words(stringResource(R.string.other_currency), 15, 700, line = 21)
         val r = result
@@ -218,11 +214,7 @@ private fun Foreign(card: CreditCard, currencies: List<String>) {
             Words(stringResource(R.string.rate_text, r.rateDay?.let { days.short(it, wallet.today()) }.orEmpty(), r.sourceName), 13, 500, shades.sub, Modifier.padding(top = 4.dp), line = 18)
         }
     }
-    if (!asking) return
-    val sum = rememberSum(result?.amount, Accepts(min = BigDecimal("0.01")))
-    AmountSheet(stringResource(R.string.other_currency), card.name, sum, stringResource(R.string.done), doing, { asking = false; doing.problem = null }, unit = currency, small = true, extras = {
-        Choices("", currencies.map { it to it }, currency, row = true) { currency = it }
-    }) { amount -> doing.go({ wallet.ask("/api/fx/convert?amount=${amount.toPlainString()}&currency=$currency&card_id=${card.id}").read<Converted>() }) { result = it; asking = false } }
+    if (asking) AskForeign(stringResource(R.string.other_currency), card.name, card.id, currencies, result, { asking = false }) { result = it }
 }
 
 /** The day the bank makes this card's statement. */

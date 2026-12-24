@@ -71,6 +71,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -112,7 +113,7 @@ val LocalInk = compositionLocalOf { Color.Unspecified }
 
 @Composable
 fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(text, modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(Money.tied(text), modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
 private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
@@ -244,7 +245,7 @@ private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.selectedStat
 /** The design's switch: 44 by 26, in a place of 60 by 48 that takes the tap. */
 @Composable
 fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, says: String, modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = shades.up, edge: Color = shades.edge, knob: Color = shades.sub) = Box(
-    modifier.size(60.dp, 48.dp).clip(RoundedCornerShape(14.dp)).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange).semantics { contentDescription = says }, Alignment.Center) { Knob(on, track, edge, knob) }
+    modifier.size(60.dp, 48.dp).clip(RoundedCornerShape(14.dp)).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange).semantics { contentDescription = says }.alpha(if (enabled) 1f else .45f), Alignment.Center) { Knob(on, track, edge, knob) }
 
 /** A sentence with its switch: the whole line takes the tap and is read out as one thing. */
 @Composable

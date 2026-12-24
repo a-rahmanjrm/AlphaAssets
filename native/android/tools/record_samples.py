@@ -7,8 +7,12 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py codes    only the security code cases, without a server
     python native/android/tools/record_samples.py known    only the ones with a bank's published figures; needs the server with --rates
     python native/android/tools/record_samples.py payday   only the ones around a paycheck; needs the server with --payday
+    python native/android/tools/record_samples.py used     only goals, spending and alerts after someone used them
+
+PRACTICE=http://127.0.0.1:5098 asks a practice server on another port.
 """
 import json
+import os
 import re
 import sys
 import urllib.request
@@ -17,7 +21,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 import bank_sms
 
-BASE = "http://127.0.0.1:5099"
+BASE = os.environ.get("PRACTICE", "http://127.0.0.1:5099")
 OUT = Path(__file__).resolve().parents[1] / "core" / "src" / "test" / "resources" / "samples"
 PASSWORD = "sandbox-pass-9"
 CALLS = {
@@ -124,6 +128,44 @@ def payday():
     call("/api/mobile/logout", token, {})
 
 
+def used():
+    """A goal that was bought, and less in savings than what is set aside. Spending that doesn't count, that is one with a card charge, that isn't sorted, and money that came back.
+    An alert that was put off, a thing that was skipped, and a limit whose account is gone. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    goals = {goal["name"]: goal["id"] for goal in call("/api/goals", token)["goals"]}
+    call(f"/api/goals/{goals['Weekend in Dahab']}/buy", token, {"amount": 6800, "paid_from": "savings", "category": "Eating Out & Fun"})
+    call("/api/savings", token, {"amount": 12000})
+    keep("nour-goals-used", call("/api/goals", token))
+
+    accounts = call("/api/accounts", token)
+    (bank, other), card = [b["id"] for b in accounts["banks"]], accounts["cards"][0]["id"]
+    entry = lambda **fields: call("/api/spending", token, fields)["id"]
+    entry(source="bank", account_id=bank, amount=75, take_off=True, merchant="Sample Market", category="Groceries", note="For the party")
+    entry(source="cash", amount=48.5, merchant="Zzyzx")
+    call(f"/api/spending/{entry(source='cash', amount=310, merchant='Lent to a friend')}/skip", token, {})
+    call("/api/cc/transaction", token, {"card_id": card, "amount": 90, "type": "Credit", "description": "Refund SAMPLE SHOP"})
+    coffee = entry(source="cash", amount=220, merchant="Coffee with Mona")
+    charges = call(f"/api/spending/{coffee}/charges", token)
+    keep("nour-charges", charges)
+    call(f"/api/spending/{coffee}/same-as", token, {"id": charges["charges"][0]["id"]})
+    keep("nour-spending-used", call("/api/spending", token))
+
+    limit = lambda **fields: call("/api/alerts/limits", token, fields)["id"]
+    limit(kind="bank_below", target=str(other), amount=1000)
+    call(f"/api/alerts/limits/{limit(kind='card_used_above', target=str(card), amount=70, warn_at=100)}", token, {"on": False}, "PUT")
+    limit(kind="wants_spend", period="week", amount=1500, warn_at=90)
+    limit(kind="single_purchase", amount=1500)
+    call("/api/dashboard/payroll", token, {"account_id": other, "amount": 0, "description": ""})          # only an empty account can go
+    call(f"/api/accounts/{other}", token, method="DELETE")
+    first = call("/api/alerts", token)
+    call(f"/api/alerts/{first['alerts'][0]['id']}/snooze", token, {"days": 3})
+    call(f"/api/alerts/{first['alerts'][1]['id']}/read", token, {})
+    call(f"/api/alerts/waits/{first['waits'][0]['id']}", token, {"status": "skipped"})
+    call("/api/alerts/waits", token, {"what": "", "amount": 900, "category": "Clothing"})
+    keep("nour-alerts-used", call("/api/alerts", token))
+    call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -135,6 +177,9 @@ if __name__ == "__main__":
         sys.exit()          # not with the others: their foreign charge has no rate yet
     if "payday" in sys.argv:
         payday()
+        sys.exit()
+    if "used" in sys.argv:
+        used()
         sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:

@@ -105,6 +105,17 @@ sealed interface Place : NavKey {
     @Serializable data object Life : Place
     @Serializable data object LifeSettings : Place
     @Serializable data object AddAsset : Place
+    @Serializable data object Goals : Place
+    /** Adds a goal, or changes the one with [id]. [emergency]: it starts as the emergency fund the app worked out. */
+    @Serializable data class GoalForm(val id: Int? = null, val emergency: Boolean = false) : Place
+    @Serializable data class BuyGoal(val id: Int) : Place
+    /** [month]: as 2026-11, this month when empty. [need]: only needs, only wants, or only what isn't sorted. */
+    @Serializable data class Spending(val month: String = "", val need: String = "") : Place
+    /** [tab]: which part of the page, by its name in the web page's addresses. */
+    @Serializable data class Alerts(val tab: String = "") : Place
+    /** Sets a limit, or changes the one with [id]. [kind]: what it watches. [idea]: one of the app's ideas to start from. */
+    @Serializable data class LimitForm(val id: Int? = null, val kind: String = "", val idea: String = "") : Place
+    @Serializable data object Log : Place
     @Serializable data object Accounts : Place
     @Serializable data class Bank(val id: Int) : Place
     /** [id]: null for the first card. */
@@ -138,6 +149,10 @@ fun lead(href: String): Place? {
         "accounts" -> Place.Accounts
         "next-month" -> Place.NextMonth
         "life", "savings-assets" -> Place.Life
+        "bucket-list" -> Place.Goals
+        "spending" -> Place.Spending(link.asks["month"].orEmpty())
+        "alerts" -> Place.Alerts(link.part)
+        "disc-log" -> Place.Log
         "credit-card" -> Place.Card(link.number("card"))
         else -> null
     }
@@ -180,6 +195,13 @@ fun Pages(session: Session) {
                     Place.Life -> LifePage(back)
                     Place.LifeSettings -> LifeSettingsPage(back)
                     Place.AddAsset -> AddAsset(back)
+                    Place.Goals -> GoalsPage(back)
+                    is Place.GoalForm -> GoalForm(place.id, place.emergency, back)
+                    is Place.BuyGoal -> BuyGoal(place.id, back)
+                    is Place.Spending -> SpendingPage(place.month, place.need, back)
+                    is Place.Alerts -> AlertsPage(place.tab, back)
+                    is Place.LimitForm -> LimitForm(place.id, place.kind, place.idea, back)
+                    Place.Log -> LogPage(back)
                     Place.Accounts -> AccountsPage(back)
                     is Place.Bank -> BankPage(place.id, back)
                     is Place.Card -> CardPage(place.id, back)

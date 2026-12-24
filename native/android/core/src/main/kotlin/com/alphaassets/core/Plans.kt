@@ -2,6 +2,7 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.YearMonth
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -28,6 +29,32 @@ fun <T> List<T>.byCategory(all: List<Category>, category: (T) -> String): List<P
 fun List<BudgetItem>.byNeed(all: List<Category>): List<Share> {
     val kinds = all.associate { it.name to it.need }
     return listOf("need", "want", "save").map { kind -> Share(kind, filter { (kinds[it.category] ?: "need") == kind }.sumOf { it.amount }) }.filter { it.amount.signum() > 0 }
+}
+
+/** What the savings have for this goal: what isn't set aside yet, and what it has itself. */
+fun Goals.room(goal: Goal): BigDecimal = (free + goal.saved).max(BigDecimal.ZERO)
+
+/** What can be set aside for a goal with one tap: with this month's part, and all of it. Null where that says nothing new, or where the savings don't have it. */
+fun Goals.offers(goal: Goal): Pair<BigDecimal?, BigDecimal?> {
+    val all = goal.target.takeIf { it.signum() > 0 && it <= room(goal) }
+    val month = goal.monthly?.let { (goal.saved + it).min(room(goal)) }?.takeIf { it > goal.saved && it.compareTo(goal.target) != 0 }
+    return month to all
+}
+
+/** The months before this one, from the first one that anything was spent in. */
+fun Spending.earlier(): List<YearMonth> {
+    val (first, now) = (firstDay?.let(YearMonth::from) ?: return emptyList()) to (Days.month(month) ?: return emptyList())
+    return generateSequence(now.minusMonths(1)) { it.minusMonths(1) }.takeWhile { it >= first }.toList().asReversed()
+}
+
+/** What was spent, less what came back. */
+fun List<Spent>.net(): BigDecimal = sumOf { if (it.refund) it.amount.negate() else it.amount }
+
+/** Where the early warning of a limit starts: above a floor, under a ceiling. Null: there is none. Only for the form, the server works it out itself. */
+fun warnsFrom(way: String, amount: BigDecimal, warnAt: Int): BigDecimal? {
+    val (hundred, share) = BigDecimal(100) to BigDecimal(warnAt)
+    return if (warnAt !in 1..99 || amount.signum() <= 0 || way == Limit.PURCHASE) null
+        else if (way == Limit.FLOOR) amount.multiply(hundred).divide(share, 2, RoundingMode.HALF_UP) else amount.multiply(share).divide(hundred, 2, RoundingMode.HALF_UP)
 }
 
 /** What the person said about the rows of a [Readiness]: "still correct", or another amount. The same rules as on the web page. */

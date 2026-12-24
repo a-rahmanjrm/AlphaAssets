@@ -19,6 +19,8 @@ class MoneyTest {
         assertEquals("\u22121,000,000.01", Money.amount(d("-1000000.005")))
         assertEquals("0.00", Money.amount(d("-0.004")))
         assertEquals("72,988" to ".71", Money.parts(d("72988.71")))
+        assertEquals(listOf("EGP\u00A04,000", "\u2212EGP\u00A01,432.29", "EGP\u00A02,044.50"), listOf("4000.0", "-1432.29", "2044.5").map { Money.brief(d(it)) })
+        assertEquals("Most of it was Other (EGP\u00A02,199). Change the EGP amount.", Money.tied("Most of it was Other (EGP 2,199). Change the EGP amount."))
         assertEquals("125", Money.amount(d("125.4"), 0))
         assertEquals("6", Money.plain(d("6.00")))
         assertEquals("100", Money.plain(d("100")))

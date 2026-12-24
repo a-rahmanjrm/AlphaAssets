@@ -24,6 +24,8 @@ object Icons {
     val spending = icon("M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2zM8 9h8M8 13h5")
     val loan = icon("M3 7h13a4 4 0 0 1 0 8H8M11 12L8 15L11 18M21 21H3M6 4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z")
     val reports = icon("M4 20V4M4 20h16M9 12h1a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM14 8h1a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1zM19 5h1a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1z")
+    val log = icon("M22 12h-4l-3 9L9 3l-3 9H2")
+    val globe = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18")
     val bell = icon("M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10.5 20a2 2 0 0 0 3 0")
     val person = icon("M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z")
     val plus = icon("M12 5v14M5 12h14")

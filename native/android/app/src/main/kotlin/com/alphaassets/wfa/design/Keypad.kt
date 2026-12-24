@@ -121,10 +121,10 @@ fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: C
     @Composable fun asTyped(modifier: Modifier = Modifier) = Text(line, modifier, color = sub, style = type(15, 600, 20), maxLines = 1, softWrap = false, overflow = TextOverflow.StartEllipsis)
     val color = if (sum.typed.isEmpty() || sum.fresh) sub else ink
     val number = Money.plain(sum.value ?: BigDecimal.ZERO)
+    @Composable fun result(modifier: Modifier = Modifier) = if (unit.isEmpty()) Figure(sum.value ?: BigDecimal.ZERO, size, cents, modifier, color)
+        else Text(buildAnnotatedString { append(number); withStyle(SpanStyle(fontSize = cents.sp)) { append("\u00A0$unit") } }, modifier, color = color, style = type(size, 800, size + 8, -3f), maxLines = 1)
     if (!beside) asTyped()
-    if (beside && line.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Figure(sum.value ?: BigDecimal.ZERO, size, cents, Modifier.weight(3f, fill = false), color); asTyped(Modifier.weight(2f, fill = false)) }
-    else if (unit.isEmpty()) Figure(sum.value ?: BigDecimal.ZERO, size, cents, color = color)
-    else Text(buildAnnotatedString { append(number); withStyle(SpanStyle(fontSize = cents.sp)) { append("\u00A0$unit") } }, color = color, style = type(size, 800, size + 8, -3f), maxLines = 1)
+    if (beside && line.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { result(Modifier.weight(3f, fill = false)); asTyped(Modifier.weight(2f, fill = false)) } else result()
     Spoken(wrong ?: sum.value?.let { if (unit.isEmpty()) Money.egp(it) else "$number $unit" }.orEmpty())
 }
 

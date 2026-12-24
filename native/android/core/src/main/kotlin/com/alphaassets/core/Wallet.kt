@@ -248,6 +248,9 @@ class Wallet(
         try { return client.get(Caller(s.server, s.token, s.database?.id), path) } catch (e: Failure) { notice(e, s.token); throw e }
     }
 
+    /** The same for a question with more to it, such as "can I buy this?". The server records nothing, so no screen has to load again. */
+    suspend fun question(path: String, body: JsonObject): Reply = call("POST", path, body)
+
     inner class Page<T>(val path: String, private val read: (Reply) -> T) {
         private val session = checkNotNull(_session.value)
         private val database = checkNotNull(session.database).id

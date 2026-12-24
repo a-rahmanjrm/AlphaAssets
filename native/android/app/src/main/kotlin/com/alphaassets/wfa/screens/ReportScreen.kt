@@ -53,10 +53,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alphaassets.core.Days
 import com.alphaassets.core.Money
 import com.alphaassets.core.Pace
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Report
 import com.alphaassets.core.Share
 import com.alphaassets.core.Spending
@@ -65,6 +67,8 @@ import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.MenuRow
+import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
@@ -82,6 +86,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ReportScreen() {
     val wallet = LocalWallet.current
+    val go = LocalGo.current
     var period by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
     val path = "/api/reports?kind=month" + if (period.isEmpty()) "" else "&period=$period"
@@ -117,11 +122,12 @@ fun ReportScreen() {
                 Gap(8)
             }
         }
+        if (report.hasSpending) Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(Icons.spending, stringResource(R.string.everything_spent), onClick = { go(Place.Spending(month.toString())) }) }
         Gap(barRoom().value.toInt())
     } }
     if (category.isNotEmpty()) {
-        val spending = known<Spending>("/api/spending?month=$month")
-        Movements(category, spending.value?.items?.filter { it.category == category }.orEmpty(), { category = "" }, days.month(month, today))
+        val spending = known<Spending>(Paths.spending(month, YearMonth.from(today)))
+        Movements(categoryName(category), spending.value?.items?.filter { it.category == category }.orEmpty(), { category = "" }, days.month(month, today))
     }
 }
 
@@ -245,8 +251,9 @@ private fun CategoryTile(share: Share, total: BigDecimal, modifier: Modifier, on
     Arrangement.spacedBy(if (narrow) 8.dp else 12.dp), Alignment.CenterVertically) {
     Box(Modifier.size(if (narrow) 36.dp else 40.dp).clip(RoundedCornerShape(14.dp)).background(shades.up), Alignment.Center) { Sign(Icons.category(share.name), 22, shades.word) }
     Column(Modifier.weight(1f)) {
-        Words(share.name.ifEmpty { stringResource(R.string.not_sorted) }, 14, 600, shades.sub, line = 19, lines = 2)
-        Words(Money.amount(share.amount), 17, 800, tight = -1f, line = 23, lines = 1)
+        val name = categoryName(share.name)
+        if (' ' in name) Words(name, 14, 600, shades.sub, line = 19, lines = 2) else OneLine(name, 14, 10, 600, shades.sub, align = TextAlign.Start)          // a single word can't be shared between two lines
+        OneLine(Money.amount(share.amount), 17, 11, 800, shades.ink, align = TextAlign.Start)
         if (total.signum() > 0 && share.amount.signum() > 0) Words("${percent(share.amount, total)}%", 13, 600, shades.sub, line = 17)
     }
 }
