@@ -1,0 +1,167 @@
+package com.alphaassets.core
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+@Serializable data class BankMessages(
+    val pending: List<Message> = emptyList(), val applied: List<Message> = emptyList(), val ignored: List<Message> = emptyList(), val accounts: List<SmsAccount> = emptyList(),
+    val persons: List<Person> = emptyList(), val reader: ReaderState = ReaderState())
+@Serializable data class SmsAccount(val id: Int, val kind: String, val name: String, val smsDigits: String = "")
+@Serializable data class Person(val uid: String, val fullName: String)
+@Serializable data class ReaderState(val state: String = "", val queued: Int = 0, val enabled: Boolean = true)
+
+@Serializable data class Message(
+    val id: Int, val kind: String, val kindLabel: String = "", val status: String, val direction: String = "none", val title: String = "", val name: String = "", val amount: Amount? = null,
+    val currency: String = "EGP", val accountId: Int? = null, val accountKind: String = "", val accountName: String = "", val digits: String = "", val bank: String = "",
+    val eventAt: String = "", val receivedAt: String = "", val rawText: String = "", val reason: String = "", val askWhose: Boolean = false, val checkReading: Boolean = false,
+    val choices: List<NumberChoice> = emptyList(), val digitChoices: List<String> = emptyList(), val suggestUid: String = "", val older: Boolean = false, val tags: List<String> = emptyList(),
+    val bankBalance: Amount? = null, val cardAvailable: Amount? = null, val bankPreview: BankPreview? = null, val cardPreview: CardPreview? = null, val holder: Holder? = null,
+    val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", val result: Result = Result()) {
+
+    @Serializable data class NumberChoice(val text: String, val value: Amount? = null, val balance: Boolean = false)
+    @Serializable data class BankPreview(val before: Amount, val after: Amount, val included: Boolean = false, val figure: Boolean = false, val bankName: String = "")
+    @Serializable data class CardPreview(val included: Boolean = false, val verified: Day = null)
+    @Serializable data class Holder(val name: String, val label: String = "", val charge: Boolean = true)
+    @Serializable data class Pair(val id: Int, val status: String = "", val kindLabel: String = "", val accountName: String = "", val eventAt: String = "")
+    @Serializable data class Fx(val currency: String = "", val total: Amount? = null, val rate: Amount? = null, val rateDay: Day = null, val feePercent: Amount? = null, val estimated: Boolean = false)
+    @Serializable data class Check(val bankSays: Amount? = null, val appHas: Amount? = null, val auto: Boolean = false, val matched: Boolean = false, val explainedBy: Int? = null,
+        val fxOpen: Boolean = false, val waiting: Int? = null)
+    @Serializable data class Result(
+        val amount: Amount? = null, val before: Amount? = null, val after: Amount? = null, val included: Boolean = false, val figure: Boolean = false, val verified: String = "",
+        val availableBefore: Amount? = null, val availableAfter: Amount? = null, val pairedWith: Int? = null, val explains: Int? = null, val bankMoved: Boolean? = null, val bankId: Int? = null,
+        val bankBefore: Amount? = null, val bankAfter: Amount? = null, val selfTransfer: Boolean = false, val linked: Linked? = null, val person: Payer? = null, val debtExisting: Boolean = false,
+        val fromPerson: Payer? = null, val holder: Holder? = null, val holderDebtExisting: Boolean = false, val subName: String = "", val subChecked: Boolean = false,
+        val subAlreadyPaid: Boolean = false, val subUpdate: SubUpdate? = null)
+    @Serializable data class Linked(val digits: String = "", val account: String = "", val why: String = "")
+    @Serializable data class Payer(val name: String, val owed: Amount? = null, val auto: Boolean = false)
+    @Serializable data class SubUpdate(val amountOld: Amount? = null, val amountNew: Amount? = null, val dayOld: Int = 0, val dayNew: Int = 0, val done: Boolean = false)
+
+    val foreign: Boolean get() = currency.isNotEmpty() && currency != "EGP"
+    /** What it comes to in pounds, once that is known. */
+    val inPounds: BigDecimal? get() = if (status == "applied") result.amount ?: amount.takeIf { !foreign } else if (foreign) fx?.total else amount
+    val movesMoney: Boolean get() = kind !in NOTHING
+    val estimated: Boolean get() = foreign && fx?.estimated == true
+    /** What the card had left right after this: the bank's own figure when the card was set to it. */
+    val left: BigDecimal? get() = check?.takeIf { it.matched && it.explainedBy == null }?.bankSays ?: result.availableAfter
+
+    companion object { private val NOTHING = setOf("ad", "notice", "unknown") }
+}
+
+/** The one thing to ask about a waiting message. When there is nothing left to ask, it can be recorded. */
+enum class Ask { WHICH_ACCOUNT, WHOSE_CARD, HOW_MUCH, FROM_WHOM, IS_IT_RIGHT, WHAT_IS_IT, RECORD }
+
+/** What the person answered so far about one message. */
+@Serializable
+data class Given(
+    val account: Int? = null, val holder: String? = null, val amount: Amount? = null, val from: String? = null, val moneyIn: Boolean = false,
+    /** "It already shows this": null leaves what the server thinks. */
+    val already: Boolean? = null, val bankAlready: Boolean? = null)
+
+fun Message.ask(given: Given): Ask = when {
+    kind == "unknown" -> Ask.WHAT_IS_IT
+    checkReading && accountId == null && given.account == null -> Ask.IS_IT_RIGHT
+    accountId == null && given.account == null -> Ask.WHICH_ACCOUNT
+    accountId == null && askWhose && given.holder == null -> Ask.WHOSE_CARD
+    kind == "instapay_in" && given.from == null && !given.moneyIn -> Ask.FROM_WHOM
+    foreign && given.amount == null -> Ask.HOW_MUCH
+    checkReading -> Ask.IS_IT_RIGHT
+    else -> Ask.RECORD
+}
+
+/** What `apply` needs, exactly as the web page sends it. */
+fun Message.applyBody(given: Given): JsonObject {
+    val fields = mutableListOf<kotlin.Pair<String, Any?>>()
+    if (accountId == null && given.account != null) {
+        fields += "account_id" to given.account
+        fields += "remember" to true
+        if (!given.holder.isNullOrEmpty()) fields += "holder_uid" to given.holder
+    }
+    if (foreign && given.amount != null) fields += "amount" to given.amount
+    if (kind == "instapay_in") {
+        fields += "as" to if (given.from != null) "person" else "money"
+        if (given.from != null) fields += "uid" to given.from
+    }
+    val card = cardPreview?.let { given.already ?: it.included }
+    val bankSide = bankPreview?.let { (if (kind == "card_payment") given.bankAlready else given.already) ?: it.included }
+    if (kind == "card_payment") {
+        if (card != null) fields += "already" to card
+        if (bankSide != null) fields += "bank_already" to bankSide
+    } else (card ?: bankSide)?.let { fields += "already" to it }
+    return body(*fields.toTypedArray())
+}
+
+/** What the bank's balance becomes, when the person says whether it already shows this. */
+fun Message.bankAfter(already: Boolean): Message.BankPreview? = bankPreview?.let { p ->
+    when {
+        already -> p.copy(included = true, after = p.before)
+        p.figure && bankBalance != null -> p.copy(included = false, after = bankBalance)
+        !p.included -> p
+        else -> p.copy(included = false, figure = false, after = (p.before + (amount ?: BigDecimal.ZERO).let { if (direction == "in") it else it.negate() }).setScale(2, RoundingMode.HALF_UP))
+    }
+}
+
+/** Every sentence a recorded message can say. The words are in the app's strings, the choice is the web page's effectLines(). */
+enum class Say {
+    PAIRED, LINKED, AVAILABLE_MOVED, REAL_AMOUNT_USED, ESTIMATE, COUNTED_ONCE, LIMIT_HAD_IT, LIMIT_HAD_IT_SINCE, LATER_ONE_COUNTS, SET_WITH_FEE, MATCHED_BANK, FOREIGN_OPEN, BANK_DIFFERS, BANK_DIFFERS_WAITING,
+    BANK_MOVED, BANK_BY_PAIR, BANK_BY_TRANSFER, STAYED, SET_TO_BANK, MOVED, SELF_TRANSFER, DEBT_WAS_THERE, PAID_BACK, IN_DEBTS, OWED_NOTHING, HOLDER_WAS_THERE, HOLDER_ADDED, HOLDER_TAKEN,
+    BILL_PAID, BILL_WAS_PAID, BILL_UPDATED, BILL_DAY_DIFFERS, BILL_DIFFERS, CASH_OUT, READER_DIFFERS
+}
+
+enum class Fix { REAL_AMOUNT, USE_BANK_FIGURE, UPDATE_BILL, IT_IS_RIGHT }
+
+data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fix? = null)
+
+fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
+    val r = result
+    fun say(what: Say, vararg words: String, fix: Fix? = null) { add(Line(what, words.toList(), fix)) }
+    fun egp(value: BigDecimal?) = value?.let(Money::egp) ?: "–"
+    if (r.pairedWith != null) say(Say.PAIRED)
+    r.linked?.let { say(Say.LINKED, it.digits, it.account, it.why) }
+    if (kind in setOf("card_charge", "card_refund") && r.availableAfter != null) say(Say.AVAILABLE_MOVED, accountName, egp(r.availableBefore), egp(r.availableAfter))
+    if (foreign && fx != null) {
+        val charged = amount?.let { Money.of(currency, it) } ?: "$currency –"
+        if (fx.estimated) say(Say.ESTIMATE, charged, egp(r.amount ?: fx.total), fix = Fix.REAL_AMOUNT) else say(Say.REAL_AMOUNT_USED, charged)
+    }
+    if (r.explains != null) say(Say.COUNTED_ONCE)
+    if (accountKind == "card" && r.included) if (r.verified.isEmpty()) say(Say.LIMIT_HAD_IT, accountName) else say(Say.LIMIT_HAD_IT_SINCE, accountName, r.verified)
+    check?.let { c ->
+        when {
+            c.matched && c.explainedBy != null -> say(Say.LATER_ONE_COUNTS)
+            c.matched && c.auto && c.appHas != null -> say(Say.SET_WITH_FEE, egp(c.bankSays), egp(c.appHas))
+            c.matched -> say(Say.MATCHED_BANK, egp(c.bankSays))
+            c.fxOpen -> say(Say.FOREIGN_OPEN, egp(c.bankSays), egp(c.appHas))
+            (c.waiting ?: 0) > 0 -> say(Say.BANK_DIFFERS_WAITING, egp(c.bankSays), egp(c.appHas), fix = Fix.USE_BANK_FIGURE)
+            else -> say(Say.BANK_DIFFERS, egp(c.bankSays), egp(c.appHas), fix = Fix.USE_BANK_FIGURE)
+        }
+    }
+    if (kind == "card_payment" && r.bankMoved != null) {
+        val bank = accounts.find { it.id == r.bankId }?.name.orEmpty()
+        when { r.bankMoved -> say(Say.BANK_MOVED, bank, egp(r.bankBefore), egp(r.bankAfter)); pair != null -> say(Say.BANK_BY_PAIR, bank); else -> say(Say.BANK_BY_TRANSFER) }
+    }
+    if (r.before != null && r.after != null) when {
+        r.included -> say(Say.STAYED, accountName, egp(r.before))
+        r.figure -> say(Say.SET_TO_BANK, accountName, egp(r.before), egp(r.after))
+        else -> say(Say.MOVED, accountName, egp(r.before), egp(r.after))
+    }
+    if (r.selfTransfer) say(Say.SELF_TRANSFER)
+    r.person?.let { if (r.debtExisting) say(Say.DEBT_WAS_THERE, it.name) else if (it.auto) say(Say.PAID_BACK, it.name, egp(amount), egp(it.owed)) else say(Say.IN_DEBTS, it.name) }
+    r.fromPerson?.let { say(Say.OWED_NOTHING, it.name) }
+    r.holder?.let { if (r.holderDebtExisting) say(Say.HOLDER_WAS_THERE, it.name) else if (it.charge) say(Say.HOLDER_ADDED, it.name, it.label) else say(Say.HOLDER_TAKEN, it.name, it.label) }
+    if (r.subChecked) say(Say.BILL_PAID, r.subName)
+    if (r.subAlreadyPaid) say(Say.BILL_WAS_PAID, r.subName)
+    r.subUpdate?.let { u ->
+        val (old, new) = egp(u.amountOld) to egp(u.amountNew)
+        when {
+            u.done -> say(Say.BILL_UPDATED, r.subName, new, "${u.dayNew}")
+            old == new -> say(Say.BILL_DAY_DIFFERS, r.subName, "${u.dayOld}", "${u.dayNew}", fix = Fix.UPDATE_BILL)
+            else -> say(Say.BILL_DIFFERS, r.subName, old, new, "${u.dayNew}", fix = Fix.UPDATE_BILL)
+        }
+    }
+    if ("cash" in tags) say(Say.CASH_OUT)
+    if (differs.isNotEmpty()) say(Say.READER_DIFFERS, differs, inPounds?.let(Money::egp) ?: "–", fix = Fix.IT_IS_RIGHT)
+}
+
+/** Who a wallet's messages belong to and what they are, for the "What does it say?" sheet. */
+val MESSAGE_KINDS = listOf("card_charge", "debit_card", "account_debit", "account_credit", "instapay_out", "instapay_in", "card_payment", "card_refund", "debit_card_refund", "notice")

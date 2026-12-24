@@ -1,0 +1,46 @@
+package com.alphaassets.wfa
+
+import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import com.alphaassets.core.Client
+import com.alphaassets.core.Waiting
+import com.alphaassets.core.Wallet
+import com.alphaassets.wfa.data.CopyWork
+import com.alphaassets.wfa.data.HasWallet
+import com.alphaassets.wfa.data.PhoneKeep
+import com.alphaassets.wfa.data.SendWork
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Holds the one wallet every screen and every piece of background work shares. */
+class WalletApp : Application(), HasWallet {
+    /** Outlives the screens, so that closing one never breaks off a change on its way. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device()) }
+    val lock by lazy { Lock(wallet) }
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            wallet.load()
+            launch { wallet.waiting.map { all -> all.any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
+            launch { wallet.session.map { it?.database != null }.distinctUntilChanged().collect { if (it) CopyWork.plan(this@WalletApp) else CopyWork.stop(this@WalletApp) } }
+        }
+        val network = getSystemService(ConnectivityManager::class.java)
+        wallet.online(network.activeNetwork != null)
+        network.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { scope.launch { wallet.ready.first { it }; wallet.online(true) } }
+            override fun onLost(network: Network) = wallet.online(false)
+        })
+    }
+
+    /** How this phone is called in the list of signed-in devices. */
+    private fun device(): String = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}"
+}

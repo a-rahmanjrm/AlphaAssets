@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plain http is allowed here because Android can't limit it to a range of addresses. The app does: Address.private() in
+  core lets it through only to a home network or Tailscale, which encrypts everything by itself (Client.kt, tested).
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
+</network-security-config>

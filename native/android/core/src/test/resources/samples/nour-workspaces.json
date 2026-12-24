@@ -1,0 +1,22 @@
+[
+ {
+  "active": true,
+  "created_at": "2026-12-24 14:53:24",
+  "id": 1,
+  "invites": [],
+  "is_owner": true,
+  "member_count": 1,
+  "members": [
+   {
+    "added_at": "2026-12-24 14:53:24",
+    "id": 1,
+    "role": "owner",
+    "username": "nour"
+   }
+  ],
+  "name": "Main",
+  "owner_id": 1,
+  "owner_name": "nour",
+  "role": "owner"
+ }
+]

@@ -1,0 +1,49 @@
+{
+ "alerts": [
+  {
+   "created_at": "2026-12-24 14:53:25",
+   "href": "/loans",
+   "id": 12,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "If you paid, record it. If not, talk to the lender early.",
+   "title": "From uncle: no payment recorded for December 2026"
+  },
+  {
+   "created_at": "2026-12-24 14:53:25",
+   "href": "/loans",
+   "id": 11,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "If you paid, record it. If not, talk to the lender early.",
+   "title": "Car loan: no payment recorded for December 2026"
+  },
+  {
+   "created_at": "2026-12-24 14:53:25",
+   "href": "/spending",
+   "id": 10,
+   "level": "exceeded",
+   "read": false,
+   "resolved_at": "",
+   "snoozed_until": "",
+   "text": "EGP 5,432.29 since 1 Dec, EGP 1,432.29 over. It starts again on 1 Jan. Most of it was Other (EGP 2,199). Can the next one wait until 1 Jan?",
+   "title": "Wants went over your EGP 4,000 limit"
+  }
+ ],
+ "top": {
+  "created_at": "2026-12-24 14:53:25",
+  "href": "/loans",
+  "id": 12,
+  "level": "exceeded",
+  "read": false,
+  "resolved_at": "",
+  "snoozed_until": "",
+  "text": "If you paid, record it. If not, talk to the lender early.",
+  "title": "From uncle: no payment recorded for December 2026"
+ },
+ "unread": 3
+}

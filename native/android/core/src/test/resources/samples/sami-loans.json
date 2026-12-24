@@ -1,0 +1,50 @@
+{
+ "banks": [
+  {
+   "balance": 0.0,
+   "id": 1,
+   "name": "Payroll",
+   "sms": false
+  }
+ ],
+ "cards": [
+  {
+   "id": 2,
+   "name": "Credit Card",
+   "owed": 0.0
+  }
+ ],
+ "free_to_spend": 0.0,
+ "ok": true,
+ "period": "2026-12",
+ "plan": {
+  "base_ends": null,
+  "base_interest": 0.0,
+  "base_months": 0,
+  "can_save": false,
+  "ends": null,
+  "extra": 0.0,
+  "interest": 0.0,
+  "interest_saved": 0.0,
+  "milestones": [],
+  "months": 0,
+  "months_saved": 0,
+  "next_step": null,
+  "order": [],
+  "riba_first": true,
+  "strategy": "avalanche"
+ },
+ "summary": {
+  "loans": [],
+  "monthly_due": 0,
+  "monthly_payments": 0,
+  "next_payoff": null,
+  "riba_ahead": 0,
+  "riba_never_ends": false,
+  "riba_owed": 0,
+  "riba_paid": 0,
+  "riba_total": 0,
+  "total_owed": 0
+ },
+ "today": "2026-12-24"
+}

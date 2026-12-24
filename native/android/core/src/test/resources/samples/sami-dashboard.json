@@ -1,0 +1,205 @@
+{
+ "active_debt_net": 0,
+ "active_expenses": 0.0,
+ "assets": 0.0,
+ "banks": [
+  {
+   "balance": 0.0,
+   "balance_key": "Payroll",
+   "bank_code": null,
+   "credit_limit": 0.0,
+   "cutoff_day": 0,
+   "id": 1,
+   "is_archived": 0,
+   "is_primary": true,
+   "kind": "bank",
+   "last_verified": "",
+   "min_balance": null,
+   "name": "Payroll",
+   "product_type": null,
+   "sms_digits": "",
+   "terms_json": "{}",
+   "unused": true
+  }
+ ],
+ "cards": [
+  {
+   "amount_on_hold": 0,
+   "available": 0.0,
+   "balance_key": "Credit Card",
+   "bank_code": null,
+   "credit": 0.0,
+   "credit_limit": 0.0,
+   "cutoff_day": 0,
+   "days_to_cutoff": 28,
+   "held_installments_total": 0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 0,
+   "id": 2,
+   "installments_held": true,
+   "is_archived": 0,
+   "is_primary": true,
+   "kind": "card",
+   "last_verified": "",
+   "min_balance": null,
+   "name": "Credit Card",
+   "next_cutoff": "2027-01-21",
+   "outstanding": 0.0,
+   "product_type": null,
+   "raw_outstanding": 0.0,
+   "sms_digits": "",
+   "statement_due": {
+    "installments": [],
+    "installments_total": 0,
+    "spending": 0.0,
+    "total": 0.0
+   },
+   "statement_estimate": 0.0,
+   "statement_installments": [],
+   "statement_installments_total": 0,
+   "statement_owed": 0.0,
+   "statement_period": "2027-01",
+   "terms_json": "{}",
+   "unused": true,
+   "warning": "Set this card's credit limit. Without it, what you owe on the card can't be counted."
+  }
+ ],
+ "cash": 0,
+ "cc_spent": 0.0,
+ "disc": 0.0,
+ "disc_breakdown": {
+  "disc": 0.0,
+  "have": {
+   "banks": [
+    {
+     "amount": 0.0,
+     "name": "Payroll"
+    }
+   ],
+   "cash": 0,
+   "people_net": 0,
+   "total": 0.0
+  },
+  "paycheck": {
+   "amount": 0.0,
+   "count": 0,
+   "date": ""
+  },
+  "to_pay": {
+   "budget": [],
+   "budget_total": 0,
+   "card_held": [],
+   "card_owed": 0.0,
+   "donation": 0.0,
+   "installments": [],
+   "installments_total": 0,
+   "loans": [],
+   "loans_total": 0,
+   "total": 0.0
+  }
+ },
+ "life": null,
+ "moods": {
+  "attention": [],
+  "bills": {
+   "count": 0,
+   "credit": -0.0,
+   "done": 0,
+   "items": [],
+   "total": 0.0
+  },
+  "debt": {
+   "ends": null,
+   "months_left": null,
+   "never": [],
+   "next_payoff": null,
+   "riba_owed": 0,
+   "rows": [],
+   "step": null,
+   "total": 0,
+   "undated": []
+  },
+  "enjoy": {
+   "changes_on": "",
+   "days": 8,
+   "how": {
+    "kept": [],
+    "limit": null,
+    "pool_raw": 0.0,
+    "share": 0.0,
+    "spent_today": 0,
+    "start": 0.0
+   },
+   "next_pay": "2027-01-01",
+   "pay_day_set": false,
+   "pool": 0.0,
+   "state": "empty",
+   "step": {
+    "href": "/accounts",
+    "label": "Add your bank",
+    "text": ""
+   },
+   "text": "Add what is in your bank and your wallet, and this becomes a real figure.",
+   "today": 0.0,
+   "treat": null
+  },
+  "told": [],
+  "told_unread": 0,
+  "where": {
+   "bank_names": [
+    "Payroll"
+   ],
+   "banks": 0.0,
+   "bills": 0.0,
+   "cash": 0,
+   "for_goals": 0,
+   "free": 0.0,
+   "owed_to_you": 0,
+   "savings": 0.0,
+   "you_owe": 0
+  }
+ },
+ "overview": {
+  "bank_sms_waiting": 0,
+  "bucket": {
+   "done": 0,
+   "left_cost": 0,
+   "spent": 0,
+   "total": 0
+  },
+  "budget": {
+   "paid": 0,
+   "total": 0,
+   "unpaid": 0
+  },
+  "donation": {
+   "given": 0,
+   "target": 0.0
+  },
+  "flow_in": [],
+  "flow_out": [],
+  "installments": {
+   "held": 0,
+   "monthly": 0,
+   "plans": []
+  },
+  "log_today": 0,
+  "marriage": null,
+  "next_month": {
+   "expected": 0.0,
+   "needed": 0.0,
+   "period": "2027-01",
+   "planned": false
+  },
+  "people": {
+   "i_owe": 0,
+   "i_owe_count": 0,
+   "owed_to_me": 0,
+   "owed_to_me_count": 0
+  }
+ },
+ "pay": 0,
+ "paycheck_account_id": 1,
+ "recv": 0,
+ "savings": 0.0
+}

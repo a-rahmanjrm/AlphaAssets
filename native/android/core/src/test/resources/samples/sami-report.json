@@ -1,0 +1,131 @@
+{
+ "bills": [],
+ "budget": null,
+ "by_category": [],
+ "by_need": [],
+ "coach": {
+  "hidden": [],
+  "items": [],
+  "past": []
+ },
+ "compared": {
+  "average_of": 0,
+  "days": 24,
+  "prev": ""
+ },
+ "end": "2026-12-31",
+ "end_is_guess": false,
+ "full_period": false,
+ "good": null,
+ "good_period": "",
+ "has_spending": false,
+ "history": [
+  {
+   "debt": null,
+   "income": null,
+   "label": "December 2026",
+   "open": true,
+   "out": null,
+   "period": "2026-12",
+   "riba": null,
+   "savings_rate": null
+  }
+ ],
+ "kind": "month",
+ "kinds": [
+  "month"
+ ],
+ "label": "December 2026",
+ "merchants": {
+  "more": 0,
+  "rows": []
+ },
+ "money": {
+  "bank_fees": 0,
+  "bills_due": 0,
+  "bills_on_time": 0,
+  "debt_end": null,
+  "debt_new": null,
+  "debt_start": null,
+  "donations": 0,
+  "emergency_months": null,
+  "free_low": null,
+  "free_low_day": null,
+  "income": null,
+  "installments_paid": 0,
+  "left_over": null,
+  "loan_principal_paid": null,
+  "monthly_needs": null,
+  "paychecks": null,
+  "people_owed_end": 0,
+  "riba_paid": null,
+  "saved": null,
+  "savings_end": null,
+  "savings_rate": null,
+  "savings_start": null,
+  "spent": null
+ },
+ "open": true,
+ "pace": {
+  "days": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "gone": 24,
+  "left_days": null,
+  "left_per_day": null,
+  "length": 31,
+  "per_day": null,
+  "planned": null,
+  "prev": null,
+  "prev_label": "",
+  "start": "2026-12-01"
+ },
+ "period": "2026-12",
+ "periods": [
+  {
+   "label": "December 2026",
+   "open": true,
+   "period": "2026-12"
+  }
+ ],
+ "score": null,
+ "spending_link": "/spending?month=2026-12",
+ "spent": {
+  "amount": null,
+  "avg": null,
+  "prev": null
+ },
+ "start": "2026-12-01",
+ "subscriptions": {
+  "rows": [],
+  "yearly": 0
+ },
+ "today": "2026-12-24",
+ "unsorted": {
+  "amount": 0,
+  "count": 0
+ }
+}

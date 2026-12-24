@@ -1,0 +1,155 @@
+{
+ "life_plan": true,
+ "look": null,
+ "marriage_plan": true,
+ "nav": {
+  "groups": [
+   {
+    "name": "Money",
+    "pages": [
+     {
+      "key": "dashboard",
+      "label": "Dashboard",
+      "path": "/dashboard"
+     },
+     {
+      "key": "accounts",
+      "label": "Accounts",
+      "path": "/accounts"
+     },
+     {
+      "key": "credit-card",
+      "label": "Cards",
+      "path": "/credit-card"
+     },
+     {
+      "key": "debts",
+      "label": "Debts",
+      "path": "/debts"
+     },
+     {
+      "key": "installments",
+      "label": "Installments",
+      "path": "/installments"
+     },
+     {
+      "key": "loans",
+      "label": "Loans",
+      "path": "/loans"
+     },
+     {
+      "key": "bank-sms",
+      "label": "Bank SMS",
+      "path": "/bank-sms"
+     }
+    ]
+   },
+   {
+    "name": "Plan",
+    "pages": [
+     {
+      "key": "budget",
+      "label": "Budget",
+      "path": "/budget"
+     },
+     {
+      "key": "next-month",
+      "label": "Next Month",
+      "path": "/next-month"
+     },
+     {
+      "key": "life",
+      "label": "Life",
+      "path": "/life"
+     },
+     {
+      "key": "bucket-list",
+      "label": "Goals",
+      "path": "/bucket-list"
+     },
+     {
+      "key": "donations",
+      "label": "Donations",
+      "path": "/donations"
+     },
+     {
+      "key": "marriage",
+      "label": "Marriage",
+      "path": "/marriage"
+     }
+    ]
+   },
+   {
+    "name": "Insights",
+    "pages": [
+     {
+      "key": "reports",
+      "label": "Reports",
+      "path": "/reports"
+     },
+     {
+      "key": "spending",
+      "label": "Spending",
+      "path": "/spending"
+     },
+     {
+      "key": "alerts",
+      "label": "Alerts",
+      "path": "/alerts"
+     },
+     {
+      "key": "disc-log",
+      "label": "Log",
+      "path": "/disc-log"
+     }
+    ]
+   },
+   {
+    "name": "Settings",
+    "pages": [
+     {
+      "key": "account",
+      "label": "Account",
+      "path": "/account"
+     }
+    ]
+   }
+  ],
+  "pins": [
+   "dashboard",
+   "budget",
+   "debts"
+  ]
+ },
+ "recovery_codes_left": 0,
+ "theme": {
+  "c1": "#0a0a0a",
+  "c2": "#007ba7",
+  "c3": "#ff2d95",
+  "ink": "#0a0a0a",
+  "mode": "dark",
+  "ref": "preset:neon"
+ },
+ "today": "2026-12-24",
+ "two_step": {
+  "everyone": false,
+  "must": false,
+  "on": false
+ },
+ "user": {
+  "id": 1,
+  "role": "owner",
+  "username": "nour"
+ },
+ "workspace": {
+  "id": 1,
+  "name": "Main",
+  "shared_by": ""
+ },
+ "workspaces": [
+  {
+   "id": 1,
+   "name": "Main"
+  }
+ ]
+}

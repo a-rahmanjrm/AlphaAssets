@@ -22,7 +22,7 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - **Five dashboard views:** Bills first, Calm, Enjoy with peace of mind, Debt-free, Full map.
 - Activity logs and CSV exports.
 - Open sign-up with approval by the owner, up to 3 databases per person, sharing by invitation, custom colour themes and a bottom bar you can customise.
-- Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included.
+- Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included, and a fully native one is being built in [`native/android/`](native/android/README.md).
 
 ## Requirements
 
@@ -128,6 +128,8 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 `android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
 
+A fully native app is being built in [`native/android/`](native/android/README.md). It shows no web page, works without a connection, keeps an encrypted copy of your data on the phone, and lets you choose its colors. Ready so far: Wallet, Bills, Add spending, Bank messages and the month report. It will replace the first app once it can also read bank SMS on the phone. How to build it is in its README.
+
 ### Encrypting and locking down a server
 
 `bash deploy/secure.sh` on the server encrypts every database and backup (SQLCipher, AES-256), limits what the app can touch, and backs up every night. It shows a key once: **without it nobody can open your data, so keep a copy off the server.** `--check` lists what is and isn't protected. Each person can add two-step sign-in under Account; admins must have it on a public address.
@@ -138,7 +140,7 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 For private use only, keep it on your own network or a VPN such as Tailscale, at `http://<server>:5050`.
 
-### Build and install
+### Build and install the first app
 
 Requirements: JDK 17 and the Android SDK (Android Studio installs it; the build finds it through `android/local.properties` or `ANDROID_HOME`).
 
@@ -150,7 +152,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 Or open `android/` in Android Studio and press **Run**.
 
-### Using the app
+### Using the first app
 
 - On first launch, enter the server address, for example `https://app.example.com` or `my-pc:5050`.
 - To change the server later, long-press the app icon and choose **Server settings**, or tap **Change server** on the "Can't reach AlphaAssets" screen.
@@ -172,7 +174,8 @@ WFA/
 ├── templates/             # One Jinja page per screen (each with its own script), partials start with _
 ├── static/                # app.js (shared helpers), style.css, PWA manifest and icons
 ├── docs/                  # bank-sms-events.md: the event every SMS reader returns
-└── android/               # Android WebView app
+├── native/android/        # Native Android app (being built)
+└── android/               # Android WebView app, until the native one replaces it
 ```
 
 ## Tests, backup and deploy

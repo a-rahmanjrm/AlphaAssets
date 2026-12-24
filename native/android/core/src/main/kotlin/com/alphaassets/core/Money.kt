@@ -1,0 +1,48 @@
+package com.alphaassets.core
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+
+/** Money the way the web app writes it: 1,234.50 and EGP 1,234.50, with a real minus sign. Never a binary float. */
+object Money {
+    const val MINUS = '\u2212'
+
+    /** The whole part and the cents apart, for the big figures: "72,988" and ".71". */
+    fun parts(value: BigDecimal): Pair<String, String> {
+        val text = amount(value)
+        return text.substringBefore('.') to "." + text.substringAfter('.')
+    }
+
+    fun amount(value: BigDecimal, places: Int = 2): String {
+        val rounded = value.setScale(places, RoundingMode.HALF_UP)
+        val plain = rounded.abs().toPlainString()
+        val whole = plain.substringBefore('.')
+        val grouped = whole.reversed().chunked(3).joinToString(",").reversed()
+        return (if (rounded.signum() < 0) "$MINUS" else "") + grouped + if (places > 0) "." + plain.substringAfter('.') else ""
+    }
+
+    fun egp(value: BigDecimal): String = of("EGP", value)
+
+    /** The space between the two never breaks, so that a line doesn't end with a lonely "EGP". */
+    fun of(currency: String, value: BigDecimal): String = amount(value).let { if (it[0] == MINUS) "$MINUS$currency\u00A0${it.drop(1)}" else "$currency\u00A0$it" }
+
+    /** 6 for 6.00, 6.25 for 6.250: for a figure that goes back into the keypad. */
+    fun plain(value: BigDecimal): String = value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
+
+    /** What someone pasted: "1,234.50", "EGP 1,234.50", Arabic digits. Null when it isn't one number. */
+    fun read(text: String): BigDecimal? {
+        val clean = western(text).replace(Regex("(?i)egp|le|جنيه|ج\\.م\\.?"), "").replace(Regex("[\\s,\u200E\u200F\u00A0]"), "").replace(MINUS, '-')
+        return if (Regex("-?(\\d+(\\.\\d*)?|\\.\\d+)").matches(clean)) clean.toBigDecimal() else null
+    }
+
+    /** Arabic and Persian digits as Western ones. */
+    fun western(text: String): String = buildString {
+        for (c in text) append(when (c) {
+            in '\u0660'..'\u0669' -> '0' + (c - '\u0660')
+            in '\u06F0'..'\u06F9' -> '0' + (c - '\u06F0')
+            '\u066B' -> '.'
+            '\u066C' -> ','
+            else -> c
+        })
+    }
+}

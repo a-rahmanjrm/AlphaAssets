@@ -1,0 +1,230 @@
+package com.alphaassets.wfa.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.Session
+import com.alphaassets.core.Waiting
+import com.alphaassets.wfa.BuildConfig
+import com.alphaassets.wfa.R
+import com.alphaassets.wfa.data.CopyWork
+import com.alphaassets.wfa.design.Field
+import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.MainButton
+import com.alphaassets.wfa.design.MenuRow
+import com.alphaassets.wfa.design.Page
+import com.alphaassets.wfa.design.Panel
+import com.alphaassets.wfa.design.Problem
+import com.alphaassets.wfa.design.QuietButton
+import com.alphaassets.wfa.design.Sheet
+import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Words
+import com.alphaassets.wfa.design.shades
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Everything about the app itself, not about the money. */
+@Composable
+fun Menu(session: Session, onBack: () -> Unit) {
+    val wallet = LocalWallet.current
+    val go = LocalGo.current
+    val settings by wallet.settings.collectAsStateWithLifecycle()
+    val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    var leaving by remember { mutableStateOf(false) }
+    Page(stringResource(R.string.menu), onBack) {
+        Words(session.user?.username.orEmpty(), 18, 800, modifier = Modifier.padding(horizontal = 4.dp), tight = -1f)
+        Words(session.server.substringAfter("://"), 14, 500, shades.sub, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+            if (waiting.isNotEmpty()) MenuRow(Icons.clock, stringResource(R.string.unsent), pluralStringResource(R.plurals.changes_waiting, waiting.size, waiting.size), { go(Place.Unsent) })
+            MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
+            MenuRow(Icons.drop, stringResource(R.string.colors), stringResource(lookName(settings.look?.set)), { go(Place.Colors) })
+        }
+        Gap(10)
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+            if (LocalUnlock.current != null) MenuRow(Icons.lock, stringResource(R.string.app_lock), stringResource(if (settings.lock) R.string.on else R.string.off), { go(Place.AppLock) })
+            MenuRow(Icons.shield, stringResource(R.string.two_step), stringResource(if (session.twoStep.on) R.string.on else R.string.off), { go(Place.TwoStep) })
+            MenuRow(Icons.save, stringResource(R.string.my_copy), if (settings.copiedAt > 0) stringResource(R.string.copied_at, moment(settings.copiedAt)) else stringResource(R.string.no_copy_yet), { go(Place.MyCopy) })
+        }
+        Gap(10)
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+            MenuRow(Icons.page, stringResource(R.string.privacy), onClick = { go(Place.Text(true)) })
+            MenuRow(Icons.page, stringResource(R.string.terms), onClick = { go(Place.Text(false)) })
+            MenuRow(Icons.info, stringResource(R.string.about), onClick = { go(Place.About) })
+            MenuRow(Icons.out, stringResource(R.string.sign_out), onClick = { leaving = true })
+        }
+        Gap(24)
+    }
+    if (leaving) SignOutSheet { leaving = false }
+}
+
+/** What was done on this phone and isn't on the server yet. Nothing leaves this list without the person knowing. */
+@Composable
+fun Unsent(onBack: () -> Unit) {
+    val wallet = LocalWallet.current
+    val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    var going by remember { mutableStateOf<Waiting?>(null) }
+    Page(stringResource(R.string.unsent), onBack) {
+        Words(stringResource(if (waiting.isEmpty()) R.string.unsent_none else R.string.unsent_text), 16, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 23)
+        Problem(doing.problem, Modifier.padding(bottom = 10.dp))
+        for (change in waiting) key(change.key) {
+            Panel(Modifier.fillMaxWidth()) {
+                Words(change.title, 16, 700, line = 22)
+                Words(listOf(change.detail, moment(change.made)).filter { it.isNotEmpty() }.joinToString(", "), 14, 500, shades.sub, line = 20, lines = 3)
+                val says = when {
+                    change.same != null -> already(change.same!!)
+                    change.state == Waiting.State.NEEDS_YOU -> change.refusal
+                    change.state == Waiting.State.TOO_OLD -> stringResource(R.string.too_old)
+                    else -> ""
+                }
+                if (says.isNotEmpty()) { Gap(8); Problem(says) }
+                Gap(10)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                    if (change.state != Waiting.State.WAITING) QuietButton(stringResource(when { change.same != null -> R.string.add_it_too; change.unsure -> R.string.add_it_again; change.state == Waiting.State.TOO_OLD -> R.string.send_it_now; else -> R.string.try_again }),
+                        { doing.go({ wallet.retry(change, anyway = change.same != null) }) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, enabled = !doing.busy)
+                    QuietButton(stringResource(if (change.same != null || change.unsure) R.string.it_is_the_same else R.string.remove),
+                        { if (change.same != null || change.unsure) doing.go({ wallet.remove(change) }) else going = change }, Modifier.weight(1f), fill = shades.up, enabled = !doing.busy)
+                }
+            }
+            Gap(8)
+        }
+        if (waiting.any { it.state == Waiting.State.WAITING }) { Gap(6); MainButton(stringResource(R.string.send_now), { doing.go({ wallet.send(atOnce = true) }) }, busy = doing.busy) }
+        Gap(24)
+    }
+    going?.let { change ->
+        Sheet({ going = null }, stringResource(R.string.remove_it), stringResource(R.string.remove_it_text, change.title)) {
+            MainButton(stringResource(R.string.remove), { going = null; doing.go({ wallet.remove(change) }) })
+            Gap(8)
+            QuietButton(stringResource(R.string.keep_it), { going = null }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+fun AppLock(onBack: () -> Unit) {
+    val wallet = LocalWallet.current
+    val lock = LocalLock.current
+    val unlock = LocalUnlock.current
+    val settings by wallet.settings.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    Page(stringResource(R.string.app_lock), onBack) {
+        Panel(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
+            // Turning it off asks too: whoever holds the open phone must not be able to.
+            ToggleRow(stringResource(R.string.lock_switch), settings.lock, { on -> unlock?.invoke { ok -> if (ok) { lock.open(); doing.go({ wallet.set { it.copy(lock = on, lockAsked = true) } }) } } }, 16, 700)
+        }
+        Words(stringResource(R.string.lock_offer_text), 15, 500, shades.sub, Modifier.padding(4.dp, 12.dp), line = 22)
+        Problem(doing.problem)
+        if (settings.lock) {
+            Gap(8)
+            Choices(stringResource(R.string.lock_after), listOf(1, 5, 15).map { it to pluralStringResource(R.plurals.minutes, it, it) }, settings.lockAfter) { doing.go({ wallet.set { s -> s.copy(lockAfter = it) } }) }
+        }
+    }
+}
+
+@Composable
+fun TwoStep(session: Session, onBack: () -> Unit) {
+    val wallet = LocalWallet.current
+    val doing = rememberDoing()
+    val (password, code) = remember { TextFieldState() to TextFieldState() }
+    var off by remember { mutableStateOf(false) }
+    Page(stringResource(R.string.two_step), onBack) {
+        if (!session.twoStep.on) { TwoStepSetup(onBack); Gap(24); return@Page }
+        Words(stringResource(R.string.two_step_is_on), 16, 500, line = 23)
+        Words(pluralStringResource(R.plurals.codes_left, session.codesLeft, session.codesLeft), 15, 500, shades.sub, Modifier.padding(top = 8.dp), line = 21)
+        Gap(18)
+        if (!off) { QuietButton(stringResource(R.string.turn_off), { off = true }, Modifier.fillMaxWidth()); return@Page }
+        fun go() = doing.go({ wallet.twoStepOff(password.text.toString(), code.text.toString()) }) { onBack() }
+        if (session.twoStep.must) { Words(stringResource(R.string.two_step_again), 15, 500, shades.sub, line = 21); Gap(12) }
+        Field(password, stringResource(R.string.your_password), keyboard = KeyboardOptions(imeAction = ImeAction.Next), secret = true, fills = ContentType.Password)
+        Gap(10)
+        Field(code, stringResource(R.string.code_or_recovery), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), done = ::go, limit = 40)
+        Gap(12)
+        Problem(doing.problem)
+        Gap(12)
+        MainButton(stringResource(R.string.turn_off), ::go, enabled = password.text.isNotEmpty() && code.text.isNotBlank(), busy = doing.busy)
+        Gap(24)
+    }
+}
+
+/** The person's own full copy: on this phone, sealed, and as a file wherever they like. */
+@Composable
+fun MyCopy(onBack: () -> Unit) {
+    val wallet = LocalWallet.current
+    val voice = LocalVoice.current
+    val res = LocalResources.current
+    val context = LocalContext.current
+    val settings by wallet.settings.collectAsStateWithLifecycle()
+    val (doing, saving) = rememberDoing() to rememberDoing()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { place ->
+        if (place != null) saving.go({
+            val file = wallet.copy()
+            file != null && withContext(Dispatchers.IO) { runCatching { context.contentResolver.openOutputStream(place, "wt")!!.use { it.write(file) } }.isSuccess }
+        }) { ok -> if (ok) voice.say(res.getString(R.string.file_saved)) else saving.problem = res.getString(R.string.file_not_saved) }
+    }
+    Page(stringResource(R.string.my_copy), onBack) {
+        Words(stringResource(R.string.my_copy_text), 16, 500, line = 23)
+        Gap(16)
+        Panel(Modifier.fillMaxWidth()) {
+            Words(stringResource(R.string.last_copy), 14, 600, shades.sub, line = 19)
+            Words(if (settings.copiedAt > 0) moment(settings.copiedAt) else stringResource(R.string.no_copy_yet), 20, 800, tight = -1f, line = 28)
+            Words(stringResource(R.string.every_day), 14, 500, shades.sub, line = 19)
+        }
+        Gap(12)
+        Problem(doing.problem)
+        Gap(8)
+        MainButton(stringResource(R.string.copy_now), { doing.go({ wallet.copyNow(CopyWork.PATHS) }) }, busy = doing.busy)
+        Gap(26)
+        Words(stringResource(R.string.as_a_file), 18, 800, tight = -1f)
+        Words(stringResource(R.string.as_a_file_text), 15, 500, shades.sub, line = 22)
+        Gap(12)
+        Problem(saving.problem)
+        QuietButton(stringResource(R.string.save_file), { pick.launch("AlphaAssets ${LocalDate.now()}.zip") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.save, enabled = settings.copiedAt > 0 && !saving.busy, high = 56.dp)
+        Gap(24)
+    }
+}
+
+@Composable
+fun About(session: Session, onBack: () -> Unit) {
+    val context = LocalContext.current
+    var reading by rememberSaveable { mutableStateOf("") }
+    val text = remember(reading) { if (reading.isEmpty()) "" else context.assets.open(reading).use { it.readBytes().decodeToString() }.trim('\n') }
+    Page(stringResource(R.string.about), onBack) {
+        Panel(Modifier.fillMaxWidth()) {
+            Words(stringResource(R.string.app_name), 20, 800, tight = -1f)
+            Words(stringResource(R.string.version, BuildConfig.VERSION_NAME), 15, 500, shades.sub, line = 21)
+            Words(session.server, 15, 500, shades.sub, line = 21)
+        }
+        Words(stringResource(R.string.made_with), 15, 500, shades.sub, Modifier.padding(4.dp, 14.dp), line = 22)
+        Panel(Modifier.fillMaxWidth(), PaddingValues()) {
+            for ((file, title, whose) in listOf(Triple("manrope-license.txt", R.string.font_license, R.string.font_license_text), Triple("apache-license.txt", R.string.parts_license, R.string.parts_license_text)))
+                MenuRow(Icons.page, stringResource(title), stringResource(whose), { reading = if (reading == file) "" else file }) { Sign(if (reading == file) Icons.down else Icons.right, 18, shades.sub) }
+        }
+        if (reading.isNotEmpty()) Words(text, 13, 500, shades.sub, Modifier.padding(4.dp, 12.dp), line = 19)
+        Gap(24)
+    }
+}

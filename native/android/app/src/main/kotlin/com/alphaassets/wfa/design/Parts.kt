@@ -1,0 +1,327 @@
+package com.alphaassets.wfa.design
+
+import android.os.Build
+import android.view.View
+import android.view.Window
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicSecureTextField
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.maxLengthReject
+import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.editableText
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
+import com.alphaassets.core.Money
+import com.alphaassets.wfa.R
+import java.math.BigDecimal
+import kotlin.math.roundToInt
+
+/** The color words have when nothing else is said: the page's, or a card's own. */
+val LocalInk = compositionLocalOf { Color.Unspecified }
+
+@Composable
+fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
+    Text(text, modifier, color = pick(color), style = type(size, weight, line, tight), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+
+@Composable
+private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
+
+/** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. */
+@Composable
+fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center) =
+    BasicText(text, modifier, style = type(size, weight).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+
+/** A big figure: the cents smaller, and everything smaller when it wouldn't fit. */
+@Composable
+fun Figure(value: BigDecimal?, size: Int, cents: Int, modifier: Modifier = Modifier, color: Color = Color.Unspecified, tight: Float = -4f) {
+    val text = if (value == null) AnnotatedString("–") else remember(value, size, cents) {
+        val (whole, rest) = Money.parts(value)
+        buildAnnotatedString { append(whole); withStyle(SpanStyle(fontSize = (cents.toFloat() / size).em, letterSpacing = (-.01f).em)) { append(rest) } }
+    }
+    BasicText(text, modifier, style = type(size, 800, size + 8, tight).copy(color = pick(color)), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(14.sp, size.sp, 1.sp))
+}
+
+@Composable
+fun Sign(icon: ImageVector, size: Int = 24, color: Color = Color.Unspecified, modifier: Modifier = Modifier, says: String? = null) = Icon(icon, says, modifier.size(size.dp), tint = pick(color))
+
+/** A round-cornered area that takes a tap of at least 48 dp and says what it does. */
+@Composable
+fun IconButton(icon: ImageVector, says: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Int = 24, color: Color = Color.Unspecified, enabled: Boolean = true, badge: Int = 0) = Box(
+    modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(enabled, says, Role.Button, onClick = onClick).semantics { contentDescription = says }, Alignment.Center) {
+    Sign(icon, size, if (enabled) color else shades.rest)
+    if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset((-3).dp, 4.dp))
+}
+
+/** A count on the corner of a picture. [says]: how it is read out, when nothing around it does. */
+@Composable
+fun Badge(count: Int, modifier: Modifier = Modifier, says: String = "") = Box(modifier.clearAndSetSemantics { if (says.isNotEmpty()) contentDescription = says }.defaultMinSize(20.dp, 20.dp).clip(RoundedCornerShape(7.dp)).background(shades.accent).padding(horizontal = 5.dp), Alignment.Center) {
+    // It grows by a third at most: it has to leave the picture it sits on in sight.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) { Words(if (count > 99) "99+" else "$count", 12, 800, shades.onAccent, line = 20) }
+}
+
+/** The height there is between the phone's own bars. */
+@Composable
+fun room(): Dp {
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    return with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - bars.getTop(this) - bars.getBottom(this)).toDp() }
+}
+
+/** A height or text size that suits the phone: [full] on a tall one, as designed, and down to [least] on a low one, so that a page still shows all it has. */
+@Composable
+fun fit(least: Int, full: Int): Int = (least + (full - least) * ((room() - 700.dp) / 130.dp).coerceIn(0f, 1f)).roundToInt()
+
+/** So low that a page can't show everything at once whatever the sizes: small old phones, big display sizes, a phone on its side. */
+val tiny: Boolean @Composable get() = room() < 650.dp
+
+/** So narrow that words need every bit of it: a small old phone, or the screen zoom turned up. */
+val narrow: Boolean @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 350.dp
+
+/** The one filled button of a screen. */
+@Composable
+fun MainButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, high: Dp = fit(52, 58).dp) {
+    val fill by animateColorAsState(if (enabled) shades.accent else shades.up, label = "button")
+    Row(modifier.fillMaxWidth().heightIn(high).clip(RoundedCornerShape(18.dp)).background(fill).clickable(enabled && !busy, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.Center, Alignment.CenterVertically) {
+        if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = shades.onAccent, strokeWidth = 3.dp)
+        else Words(text, 18, 800, if (enabled) shades.onAccent else shades.sub, align = TextAlign.Center)
+    }
+}
+
+/** Everything else that can be pressed: a quiet box in the page's own color. */
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, fill: Color = shades.panel, ink: Color = Color.Unspecified, enabled: Boolean = true, high: Dp = 48.dp) =
+    Row(modifier.heightIn(high).clip(RoundedCornerShape(14.dp)).background(if (enabled || fill == shades.panel) fill else shades.up).clickable(enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+        val color = if (enabled) ink else shades.sub
+        if (icon != null) Sign(icon, 18, color)
+        Words(text, 15, 700, color, align = TextAlign.Center, lines = 2)
+    }
+
+@Composable
+fun Chip(text: String, on: Boolean, onClick: () -> Unit, fill: Color = shades.panel) = Box(
+    Modifier.heightIn(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) shades.accent else fill).clickable(role = Role.Tab, onClick = onClick).semantics { selectedState(on) }.padding(horizontal = 15.dp), Alignment.Center) {
+    Words(text, 14, 700, if (on) shades.onAccent else shades.ink, lines = 1)
+}
+
+private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.selectedState(on: Boolean) { set(androidx.compose.ui.semantics.SemanticsProperties.Selected, on) }
+
+/** The design's switch: 44 by 26, in a place of 60 by 48 that takes the tap. */
+@Composable
+fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, says: String, modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = shades.up, edge: Color = shades.edge, knob: Color = shades.sub) = Box(
+    modifier.size(60.dp, 48.dp).clip(RoundedCornerShape(14.dp)).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange).semantics { contentDescription = says }, Alignment.Center) { Knob(on, track, edge, knob) }
+
+/** A sentence with its switch: the whole line takes the tap and is read out as one thing. */
+@Composable
+fun ToggleRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, size: Int = 15, weight: Int = 600) = Row(
+    Modifier.fillMaxWidth().heightIn(48.dp).toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Words(text, size, weight, modifier = Modifier.weight(1f), line = size + 6)
+    Box(Modifier.size(60.dp, 48.dp), Alignment.Center) { Knob(on) }
+}
+
+@Composable
+private fun Knob(on: Boolean, track: Color = shades.up, edge: Color = shades.edge, knob: Color = shades.sub) {
+    val shift by animateDpAsState(if (on) 20.dp else 5.dp, label = "switch")
+    Box(Modifier.size(44.dp, 26.dp).clip(RoundedCornerShape(13.dp)).background(if (on) shades.accent else track).then(if (on) Modifier else Modifier.border(2.dp, edge, RoundedCornerShape(13.dp)))) {
+        Box(Modifier.align(Alignment.CenterStart).offset(shift).size(if (on) 19.dp else 16.dp).clip(RoundedCornerShape(10.dp)).background(if (on) shades.onAccent else knob))
+    }
+}
+
+/** A box of the page: 18 round, in the panel color. */
+@Composable
+fun Panel(modifier: Modifier = Modifier, inside: PaddingValues = PaddingValues(16.dp, 14.dp), onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(18.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(inside), content = content)
+
+/** A line that needs a look: the icon in the accent, the words, and an arrow when it leads somewhere. */
+@Composable
+fun Notice(text: String, icon: ImageVector, onClick: (() -> Unit)?, modifier: Modifier = Modifier, loud: Boolean = true, more: Int = 0) = Row(
+    modifier.fillMaxWidth().heightIn(52.dp).clip(RoundedCornerShape(16.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+        .padding(start = 10.dp, end = 12.dp, top = fit(5, 8).dp, bottom = fit(5, 8).dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(if (loud) shades.accent else shades.up), Alignment.Center) { Sign(icon, 20, if (loud) shades.onAccent else shades.word) }
+    Words(text, 15, 700, modifier = Modifier.weight(1f), line = 20)
+    if (more > 0) { val says = stringResource(R.string.and_more, more); Words("+$more", 14, 700, shades.sub, Modifier.semantics { contentDescription = says }, lines = 1) }
+    if (onClick != null) Sign(Icons.right, 18, shades.sub)
+}
+
+/** One line of a list in the menu. */
+@Composable
+fun MenuRow(icon: ImageVector, title: String, detail: String = "", onClick: (() -> Unit)? = null, end: @Composable (RowScope.() -> Unit)? = null) = Row(
+    Modifier.fillMaxWidth().heightIn(60.dp).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 10.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Sign(icon, 24, shades.word)
+    Column(Modifier.weight(1f)) {
+        Words(title, 16, 700, line = 22)
+        if (detail.isNotEmpty()) Words(detail, 14, 500, shades.sub, line = 20)
+    }
+    if (end != null) end() else if (onClick != null) Sign(Icons.right, 18, shades.sub)
+}
+
+/** A field to type in. The label stays readable while typing. [fills] tells a password manager what belongs here. */
+@Composable
+fun Field(text: TextFieldState, label: String, modifier: Modifier = Modifier, keyboard: KeyboardOptions = KeyboardOptions.Default, done: (() -> Unit)? = null, secret: Boolean = false, lines: Int = 1,
+          limit: Int = 200, fill: Color = shades.panel, hint: String = "", fills: ContentType? = null) {
+    var open by remember { mutableStateOf(false) }
+    val words = type(17, 600, 24).copy(color = shades.ink)
+    // Other apps that read the screen get dots for a hidden password, as the eye does.
+    val whole = modifier.fillMaxWidth().semantics { if (fills != null) contentType = fills; if (secret && !open) editableText = AnnotatedString("•".repeat(text.text.length)) }
+    val action = done?.let { KeyboardActionHandler { _ -> it() } }
+    val frame = TextFieldDecorator { inner ->
+        Row(Modifier.clip(RoundedCornerShape(16.dp)).background(fill).heightIn(62.dp).padding(start = 16.dp, end = if (secret) 6.dp else 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Words(label, 13, 600, shades.sub, line = 18)
+                Box { if (text.text.isEmpty() && hint.isNotEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 1); inner() }
+            }
+            if (secret) IconButton(Icons.eye, stringResource(if (open) R.string.hide_password else R.string.show_password), { open = !open }, color = if (open) shades.ink else shades.sub)
+        }
+    }
+    if (secret) BasicSecureTextField(text, whole, inputTransformation = InputTransformation.maxLengthReject(limit), textStyle = words, keyboardOptions = keyboard.copy(keyboardType = KeyboardType.Password), onKeyboardAction = action,
+        cursorBrush = SolidColor(shades.accent), decorator = frame, textObfuscationMode = if (open) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped)
+    else BasicTextField(text, whole, inputTransformation = InputTransformation.maxLengthTrim(limit), textStyle = words, keyboardOptions = keyboard, onKeyboardAction = action,
+        lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(lines, 9), cursorBrush = SolidColor(shades.accent), decorator = frame)
+}
+
+/** The server's own sentence, or why there is none. */
+@Composable
+fun Problem(text: String?, modifier: Modifier = Modifier) {
+    if (text.isNullOrEmpty()) return
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(2.dp, shades.mark, RoundedCornerShape(14.dp)).padding(14.dp, 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Sign(Icons.info, 20, shades.word); Words(text, 15, 600, line = 21)
+    }
+}
+
+/** For each window of the app: its own color behind the phone's buttons, and only real helpers such as TalkBack may read it. */
+fun Window.settle() {
+    if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+    if (Build.VERSION.SDK_INT >= 34) decorView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
+}
+
+/** A sheet from the bottom, for one small thing. [foot] stays in sight under it while the rest scrolls, unless the phone is so low that nearly nothing would be left for the rest. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(onClose,
+    sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = shades.bg, contentColor = shades.ink, scrimColor = Color.Black.copy(alpha = .55f),
+    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), dragHandle = {
+        val close = stringResource(R.string.close)
+        Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(shades.rest).semantics { contentDescription = close })
+    }) {
+    // A sheet is a window of its own.
+    val view = LocalView.current
+    SideEffect { generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window?.settle() }
+    val pinned = foot != null && !tiny
+    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            if (title.isNotEmpty()) Words(title, 22, 800, modifier = Modifier.semantics { heading() }, tight = -2f, line = 30)
+            if (sub.isNotEmpty()) Words(sub, 15, 500, shades.sub, line = 21, modifier = Modifier.padding(top = 2.dp))
+            if (title.isNotEmpty()) Spacer(Modifier.height(14.dp))
+            content()
+            if (!pinned) foot?.invoke(this)
+        }
+        if (pinned) foot?.invoke(this)
+    }
+}
+
+/** A page of its own: an arrow back, a title, and what it holds. [foot] stays in sight under it. */
+@Composable
+fun Page(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, scroll: Boolean = true, end: @Composable RowScope.() -> Unit = {}, foot: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(
+    modifier.fillMaxSize().background(shades.bg), Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 640.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().heightIn(56.dp).padding(start = if (onBack == null) 20.dp else 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) IconButton(Icons.back, stringResource(R.string.back), onBack)
+            Words(title, 24, 800, modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp).semantics { heading() }, tight = -3f, line = 32)
+            end()
+        }
+        Column(Modifier.fillMaxWidth().weight(1f).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp), content = content)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), content = foot)
+    }
+}
+
+@Composable
+fun Busy(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = shades.mark, trackColor = shades.up) }
+
+@Composable
+fun Gap(high: Int) = Spacer(Modifier.height(high.dp))

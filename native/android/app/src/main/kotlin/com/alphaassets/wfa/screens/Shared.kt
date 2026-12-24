@@ -1,0 +1,135 @@
+package com.alphaassets.wfa.screens
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.res.Resources
+import android.os.Build
+import android.os.PersistableBundle
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.alphaassets.core.Days
+import com.alphaassets.core.Failure
+import com.alphaassets.core.Shown
+import com.alphaassets.core.Wallet
+import com.alphaassets.wfa.Lock
+import com.alphaassets.wfa.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+val LocalWallet = staticCompositionLocalOf<Wallet> { error("No wallet") }
+val LocalLock = staticCompositionLocalOf<Lock> { error("No lock") }
+/** Asks for the fingerprint, the face or the phone's PIN. Null on a phone without any of them. */
+val LocalUnlock = staticCompositionLocalOf<(((Boolean) -> Unit) -> Unit)?> { null }
+/** What the person started is finished here, also when they leave the screen meanwhile. */
+val LocalWork = staticCompositionLocalOf<CoroutineScope> { error("No scope") }
+val LocalVoice = staticCompositionLocalOf<Voice> { error("No voice") }
+/** Opens another page, and goes back. */
+val LocalGo = staticCompositionLocalOf<(Place) -> Unit> { {} }
+val LocalBack = staticCompositionLocalOf<() -> Unit> { {} }
+
+val days = Days()
+
+/** One answer of the server, as this screen shows it: what the phone knows at once, then the fresh one, and again whenever the figures may have changed. */
+@Composable
+inline fun <reified T> known(path: String): Shown<T> {
+    val wallet = LocalWallet.current
+    return watch(remember(path) { wallet.page<T>(path) })
+}
+
+@Composable
+fun <T> watch(page: Wallet.Page<T>): Shown<T> {
+    val wallet = LocalWallet.current
+    val life = LocalLifecycleOwner.current
+    LaunchedEffect(page, life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { wallet.changes.collectLatest { page.refresh() } } }
+    val shown by page.shown.collectAsStateWithLifecycle()
+    return shown
+}
+
+/** The server's own sentence, or why there is none. */
+fun Failure.sentence(from: Resources): String = when (this) {
+    is Failure.Refused -> message.orEmpty().ifEmpty { from.getString(R.string.refused) }
+    is Failure.Unreadable -> from.getString(R.string.unreadable)
+    is Failure.SignedOut -> from.getString(R.string.signed_out)
+    is Failure.Unreachable -> from.getString(R.string.unreachable)
+    is Failure.NoRoom -> from.getString(R.string.no_room)
+}
+
+/** One thing that is being done with the server: it can't be started twice, and it keeps what the server said against it. When the screen that asked is gone, [voice] says it. */
+class Doing(private val work: CoroutineScope, private val from: Resources, private val voice: Voice) {
+    var busy by mutableStateOf(false)
+        private set
+    var problem by mutableStateOf<String?>(null)
+    internal var here = true
+
+    /** [then] runs only while the screen that asked is still there. */
+    fun <T> go(what: suspend () -> T, then: suspend (T) -> Unit = {}) {
+        if (busy) return
+        busy = true; problem = null
+        work.launch(Dispatchers.Main.immediate) {
+            try { val answer = what(); if (here) then(answer) } catch (e: Failure) { if (here) problem = e.sentence(from) else voice.say(e.sentence(from)) } finally { busy = false }
+        }
+    }
+}
+
+@Composable
+fun rememberDoing(): Doing {
+    val work = LocalWork.current
+    val from = LocalResources.current
+    val voice = LocalVoice.current
+    val doing = remember(work) { Doing(work, from, voice) }
+    DisposableEffect(doing) { doing.here = true; onDispose { doing.here = false } }
+    return doing
+}
+
+/** Says something short at the top of the screen: "Saved", with Undo where there is one. */
+class Voice(val host: SnackbarHostState, private val work: CoroutineScope) {
+    fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
+        work.launch(Dispatchers.Main) {
+            host.currentSnackbarData?.dismiss()
+            if (host.showSnackbar(text, action, duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
+
+    /** The person has moved on. */
+    fun hush() { host.currentSnackbarData?.dismiss() }
+}
+
+/** today, yesterday, 12 Dec */
+@Composable
+fun near(day: LocalDate?): String {
+    val today = LocalWallet.current.today()
+    return when (day) { null -> ""; today -> stringResource(R.string.today_small); today.minusDays(1) -> stringResource(R.string.yesterday_small); else -> days.short(day) }
+}
+
+/** When an answer came, on this phone's clock: 10:42, or the day when it wasn't today. */
+fun moment(at: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = ZoneId.systemDefault()
+    val then = Instant.ofEpochMilli(at).atZone(zone)
+    return if (then.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "%02d:%02d".format(then.hour, then.minute) else days.weekday(then.toLocalDate())
+}
+
+/** For the clipboard, marked so that the phone doesn't show it on the screen. */
+fun secret(text: String): ClipEntry = ClipEntry(ClipData.newPlainText("", text).apply {
+    description.extras = PersistableBundle().apply { putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true) }
+})

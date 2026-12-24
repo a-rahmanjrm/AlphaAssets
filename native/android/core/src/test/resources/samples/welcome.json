@@ -1,0 +1,200 @@
+{
+ "app": "AlphaAssets",
+ "contact": "",
+ "password_min": 10,
+ "password_rules": "At least 10 characters. Not a common password, not only numbers, and without your username.",
+ "privacy": [
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": false,
+     "text": "Version 2026-12-22"
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": true,
+     "text": "In short:"
+    },
+    {
+     "bold": false,
+     "text": " your financial information is kept on the server you are using now. It is not sold or used for ads. The person who runs this server could technically read it, so only sign up if you trust them. You can download it or delete it yourself."
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    {
+     "bold": false,
+     "text": "باختصار"
+    }
+   ],
+   "rtl": true
+  },
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": false,
+     "text": "بياناتك المالية، ومنها الأرصدة ونصوص رسائل البنك، محفوظة على هذا الخادم. لا نبيعها ولا نستخدمها في الإعلانات. الشخص الذي يدير الخادم يستطيع تقنيًا الاطلاع عليها، فلا تسجّل إلا إذا كنت تثق به. يمكنك في أي وقت تنزيل بياناتك أو حذف حسابك من صفحة Account. تُمحى قواعد البيانات المحذوفة نهائيًا بعد 30 يومًا، وقد تبقى مدة أطول في النسخ الاحتياطية."
+    }
+   ],
+   "rtl": true
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    {
+     "bold": false,
+     "text": "Who is responsible"
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": false,
+     "text": "AlphaAssets is an app that people run on their own servers. The person who runs this server is responsible for the data on it. To reach them: ask the person who told you about this server."
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    {
+     "bold": false,
+     "text": "What is stored"
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "item",
+   "parts": [
+    {
+     "bold": true,
+     "text": "Your account:"
+    },
+    {
+     "bold": false,
+     "text": " username, your password and recovery codes in a scrambled form that can't be turned back, the secret your authenticator app shares with this server if you use two-step sign-in, your role, when you joined, how you arranged your dashboard, and which version of this page you accepted and when."
+    }
+   ],
+   "rtl": false
+  }
+ ],
+ "terms": [
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": false,
+     "text": "Version 2026-12-22"
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": true,
+     "text": "In short:"
+    },
+    {
+     "bold": false,
+     "text": " AlphaAssets is a notebook and calculator for your own money. It is not a bank and it does not give financial, legal or religious rulings. Check important numbers with your bank."
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    {
+     "bold": false,
+     "text": "باختصار"
+    }
+   ],
+   "rtl": true
+  },
+  {
+   "kind": "text",
+   "parts": [
+    {
+     "bold": false,
+     "text": "التطبيق دفتر وحاسبة لأموالك الشخصية. ليس بنكًا ولا جهة مالية مرخّصة، ولا يقدّم استشارات مالية أو قانونية ولا فتاوى. راجع الأرقام المهمة مع البنك قبل أي قرار. حسابك لك وحدك، والشخص الذي يدير الخادم يوافق على الحسابات الجديدة وقد يوقف الحساب الذي يُساء استخدامه."
+    }
+   ],
+   "rtl": true
+  },
+  {
+   "kind": "heading",
+   "parts": [
+    {
+     "bold": false,
+     "text": "What the app is"
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "item",
+   "parts": [
+    {
+     "bold": false,
+     "text": "It helps you record balances, plan a budget and see what is free to spend."
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "item",
+   "parts": [
+    {
+     "bold": false,
+     "text": "It is "
+    },
+    {
+     "bold": true,
+     "text": "not a bank"
+    },
+    {
+     "bold": false,
+     "text": " and not a licensed financial company. It never holds, moves or lends money, and it can't sign in to your bank."
+    }
+   ],
+   "rtl": false
+  },
+  {
+   "kind": "item",
+   "parts": [
+    {
+     "bold": false,
+     "text": "It is "
+    },
+    {
+     "bold": true,
+     "text": "not financial advice"
+    },
+    {
+     "bold": false,
+     "text": ". Tips, alerts, loan plans and suggested bank fees are general help and may be wrong or out of date."
+    }
+   ],
+   "rtl": false
+  }
+ ],
+ "terms_version": "2026-12-22",
+ "username_rules": "Use 3 to 30 characters: small English letters, numbers, dots and underscores"
+}

@@ -1,0 +1,242 @@
+{
+ "cards": [
+  {
+   "billed": [
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "period": "2026-09",
+     "product": "Laptop"
+    },
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "period": "2026-10",
+     "product": "Laptop"
+    },
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "period": "2026-11",
+     "product": "Laptop"
+    },
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "period": "2026-12",
+     "product": "Laptop"
+    }
+   ],
+   "credit": 10626.25,
+   "estimate": 10000.0,
+   "held": 0.0,
+   "held_until": "2027-01-01",
+   "id": 2,
+   "name": "Gold Card",
+   "next_cutoff": "2027-01-21",
+   "owed": -626.25,
+   "purchases": 0.0,
+   "statement_period": "2027-01",
+   "upcoming": [
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "product": "Laptop"
+    }
+   ]
+  }
+ ],
+ "disc": {
+  "banks": 107200.4,
+  "budget_unpaid": 24800.0,
+  "card_statements": -626.25,
+  "cash": 1770.0,
+  "discretionary": 72988.71,
+  "donation": 4900.0,
+  "i_owe": 2700.0,
+  "installments": 950.0,
+  "loans": 5707.94,
+  "owed_to_me": 2450.0,
+  "to_pay": 35731.69
+ },
+ "donation": {
+  "amount": 4900.0,
+  "paid": false,
+  "target": 4900.0
+ },
+ "installment_period": "2027-01",
+ "installments": [
+  {
+   "amount_paid_advance": 0.0,
+   "auto_bill_skip_period": "",
+   "card_id": null,
+   "card_name": "",
+   "end_date": "2027-08-10",
+   "fee_amount": 500.0,
+   "first_statement_period": "",
+   "id": 2,
+   "is_cc_installment": 0,
+   "last_paid_month": "",
+   "monthly_amount": 950.0,
+   "months": 10,
+   "months_paid_advance": 0,
+   "note": "",
+   "payment_day": 15,
+   "plan_type": "with_fees",
+   "product": "Sofa set",
+   "remaining_months": 10,
+   "start_date": "2026-10-10",
+   "statement_paid_through": "",
+   "status": "active",
+   "total_amount": 9000.0
+  },
+  {
+   "amount_paid_advance": 0.0,
+   "auto_bill_skip_period": "",
+   "billed_count": 4,
+   "billing_stage": "billed",
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "end_date": "2027-08-21",
+   "fee_amount": 0.0,
+   "final_amount": 2000.0,
+   "first_statement_period": "2026-09",
+   "held_balance": 16000.0,
+   "id": 1,
+   "is_cc_installment": 1,
+   "last_paid_month": "2026-12",
+   "last_statement_period": "2027-08",
+   "monthly_amount": 2000.0,
+   "months": 12,
+   "months_paid_advance": 0,
+   "next_amount": 2000.0,
+   "next_billing_date": "2027-01-21",
+   "next_month_no": 5,
+   "note": "",
+   "payment_day": 1,
+   "plan_type": "triple_zero",
+   "product": "Laptop",
+   "remaining_months": 8,
+   "start_date": "2026-09-15",
+   "statement_paid_on": "",
+   "statement_paid_through": "",
+   "status": "active",
+   "total_amount": 24000.0
+  }
+ ],
+ "items": [
+  {
+   "amount": 1500.0,
+   "billing_day": 0,
+   "category": "Eating Out & Fun",
+   "description": "Outings",
+   "id": 9,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 2500.0,
+   "billing_day": 3,
+   "category": "Family & Kids",
+   "description": "Help for Parents",
+   "id": 6,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 5200.0,
+   "billing_day": 0,
+   "category": "Groceries",
+   "description": "Groceries",
+   "id": 4,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 9000.0,
+   "billing_day": 1,
+   "category": "Housing & Rent",
+   "description": "Rent",
+   "id": 1,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 620.0,
+   "billing_day": 18,
+   "category": "Phone & Internet",
+   "description": "Home Internet",
+   "id": 3,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 3000.0,
+   "billing_day": 0,
+   "category": "Savings",
+   "description": "Emergency Fund",
+   "id": 10,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 240.0,
+   "billing_day": 27,
+   "category": "Subscriptions",
+   "description": "Netflix",
+   "id": 7,
+   "is_checked": 0,
+   "is_subscription": 1,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 90.0,
+   "billing_day": 8,
+   "category": "Subscriptions",
+   "description": "Spotify",
+   "id": 8,
+   "is_checked": 0,
+   "is_subscription": 1,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 1800.0,
+   "billing_day": 0,
+   "category": "Transport & Fuel",
+   "description": "Fuel",
+   "id": 5,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  },
+  {
+   "amount": 850.0,
+   "billing_day": 12,
+   "category": "Utility Bills",
+   "description": "Electricity",
+   "id": 2,
+   "is_checked": 0,
+   "is_subscription": 0,
+   "last_auto_deducted": "",
+   "paid_amount": 0.0
+  }
+ ],
+ "total_all": 24800.0,
+ "total_checked": 0.0,
+ "total_unchecked": 24800.0
+}

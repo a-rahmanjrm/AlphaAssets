@@ -1,0 +1,32 @@
+{
+ "finished": true,
+ "show": false,
+ "steps": [
+  {
+   "detail": "Its name and what's in it today",
+   "done": true,
+   "href": "/accounts",
+   "key": "bank",
+   "title": "Add your bank account"
+  },
+  {
+   "detail": "What's in your wallet. Zero is fine",
+   "done": true,
+   "key": "cash",
+   "title": "Count your cash"
+  },
+  {
+   "detail": "So a new month starts when your money does",
+   "done": true,
+   "key": "payday",
+   "title": "Set your pay day"
+  },
+  {
+   "detail": "Rent, electricity, internet: what you pay every month",
+   "done": true,
+   "href": "/budget?add=1",
+   "key": "bills",
+   "title": "Add your first bills"
+  }
+ ]
+}

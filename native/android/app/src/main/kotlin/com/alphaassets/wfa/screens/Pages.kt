@@ -1,0 +1,189 @@
+package com.alphaassets.wfa.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
+import com.alphaassets.core.Session
+import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Badge
+import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.OneLine
+import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.shades
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** Everywhere the app can go. */
+@Serializable
+sealed interface Place : NavKey {
+    @Serializable data object Home : Place
+    /** [from]: the card it is paid from, as [com.alphaassets.core.Held.key]. Empty: the one used last. */
+    @Serializable data class Add(val from: String = "") : Place
+    @Serializable data object Count : Place
+    @Serializable data object Menu : Place
+    @Serializable data object Databases : Place
+    @Serializable data object Unsent : Place
+    @Serializable data object Colors : Place
+    @Serializable data object AppLock : Place
+    @Serializable data object TwoStep : Place
+    @Serializable data object MyCopy : Place
+    @Serializable data class Text(val privacy: Boolean) : Place
+    @Serializable data object About : Place
+}
+
+private val stackSaver = Saver<SnapshotStateList<Place>, String>({ Json.encodeToString(it.toList()) }, { Json.decodeFromString<List<Place>>(it).toMutableStateList() })
+
+/** The app of someone who is signed in. */
+@Composable
+fun Pages(session: Session) {
+    val stack = rememberSaveable(saver = stackSaver) { mutableStateListOf(Place.Home) }
+    val go: (Place) -> Unit = { if (stack.last() != it) stack.add(it) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
+        NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
+            NavEntry(place) {
+                when (place) {
+                    Place.Home -> Home()
+                    is Place.Add -> AddSpending(place.from, back)
+                    Place.Count -> CountCash(back)
+                    Place.Menu -> Menu(session, back)
+                    Place.Databases -> ChooseDatabase(session, back)
+                    Place.Unsent -> Unsent(back)
+                    Place.Colors -> Colors(back)
+                    Place.AppLock -> AppLock(back)
+                    Place.TwoStep -> TwoStep(session, back)
+                    Place.MyCopy -> MyCopy(back)
+                    is Place.Text -> Reading(session.server, place.privacy, back)
+                    Place.About -> About(session, back)
+                }
+            }
+        }
+    }
+}
+
+private fun <T> AnimatedContentTransitionScope<T>.forward(): ContentTransform = (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
+private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform = fadeIn(tween(200)) togetherWith (fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 12 })
+
+private enum class Tab(val icon: ImageVector, val title: Int) {
+    WALLET(Icons.wallet, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports)
+}
+
+/** The four main screens and the + between them. */
+@Composable
+private fun Home() {
+    val go = LocalGo.current
+    val voice = LocalVoice.current
+    var tab by rememberSaveable { mutableStateOf(Tab.WALLET) }
+    var front by rememberSaveable { mutableStateOf("") }
+    val kept = rememberSaveableStateHolder()
+    BackHandler(tab != Tab.WALLET) { tab = Tab.WALLET }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().semantics { isTraversalGroup = true }) {
+            kept.SaveableStateProvider(tab.name) {
+                when (tab) {
+                    Tab.WALLET -> WalletScreen(front, { front = it }) { tab = Tab.MESSAGES }
+                    Tab.BILLS -> BillsScreen()
+                    Tab.MESSAGES -> MessagesScreen()
+                    Tab.REPORTS -> ReportScreen()
+                }
+            }
+        }
+        Bar(tab, { voice.hush(); tab = it }) { voice.hush(); go(Place.Add(front)) }
+    }
+}
+
+/** How much room the bar at the bottom takes, for what scrolls under it. */
+@Composable
+fun barRoom(): Dp = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+@Composable
+private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
+    val waiting = messagesWaiting()
+    // The words here stop growing at a third more: five places share one row, and each has its icon.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), Alignment.TopCenter) {
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp).background(shades.panel).navigationBarsPadding().heightIn(66.dp), Arrangement.Center, Alignment.CenterVertically) {
+                Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
+                    One(Tab.WALLET, tab, onTab); One(Tab.BILLS, tab, onTab)
+                    Box(Modifier.weight(1f))
+                    One(Tab.MESSAGES, tab, onTab, waiting); One(Tab.REPORTS, tab, onTab)
+                }
+            }
+            val says = stringResource(R.string.add_spending)
+            Box(Modifier.size(76.dp).offset(y = (-6).dp).clip(RoundedCornerShape(28.dp)).background(shades.bg), Alignment.Center) {
+                Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(shades.accent).clickable(role = Role.Button, onClick = onAdd).semantics { contentDescription = says }, Alignment.Center) { Sign(Icons.plus, 28, shades.onAccent) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.One(tab: Tab, open: Tab, onTab: (Tab) -> Unit, badge: Int = 0) {
+    val on = tab == open
+    val waits = if (badge > 0) stringResource(R.string.waiting_count, badge) else ""
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab) { onTab(tab) }
+        .heightIn(58.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
+        Box {
+            Sign(tab.icon, 24, if (on) shades.ink else shades.sub)
+            if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset(13.dp, (-7).dp), waits)
+        }
+        OneLine(stringResource(tab.title), 13, 10, if (on) 800 else 600, if (on) shades.ink else shades.sub)
+    }
+}

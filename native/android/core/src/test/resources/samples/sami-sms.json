@@ -1,0 +1,55 @@
+{
+ "accounts": [
+  {
+   "id": 1,
+   "kind": "bank",
+   "name": "Payroll",
+   "sms_digits": ""
+  },
+  {
+   "id": 2,
+   "kind": "card",
+   "name": "Credit Card",
+   "sms_digits": ""
+  }
+ ],
+ "applied": [],
+ "banks": [
+  "CIB",
+  "NBE",
+  "Banque Misr",
+  "QNB",
+  "HSBC",
+  "AAIB",
+  "ALEXBANK",
+  "Faisal",
+  "ADIB",
+  "Banque du Caire",
+  "Emirates NBD",
+  "Credit Agricole",
+  "FABMISR",
+  "KFH",
+  "Al Baraka",
+  "HDB",
+  "Arab Bank",
+  "Vodafone Cash",
+  "InstaPay"
+ ],
+ "hold_unusual": true,
+ "ignored": [],
+ "ingest_url": "http://127.0.0.1:5099/api/bank-sms/ingest",
+ "iphone_token": null,
+ "newest_event_at": "",
+ "pending": [],
+ "persons": [],
+ "phone_token": null,
+ "reader": {
+  "enabled": true,
+  "learned": 0,
+  "queued": 0,
+  "seconds": null,
+  "state": "missing"
+ },
+ "subscriptions": [],
+ "token": null
+}

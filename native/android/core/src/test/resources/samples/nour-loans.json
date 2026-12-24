@@ -1,0 +1,211 @@
+{
+ "banks": [
+  {
+   "balance": 99000.4,
+   "id": 1,
+   "name": "Main Bank",
+   "sms": true
+  },
+  {
+   "balance": 8200.0,
+   "id": 3,
+   "name": "Second Bank",
+   "sms": true
+  }
+ ],
+ "cards": [
+  {
+   "id": 2,
+   "name": "Gold Card",
+   "owed": 0
+  },
+  {
+   "id": 4,
+   "name": "Store Card",
+   "owed": 0.0
+  }
+ ],
+ "free_to_spend": 72988.71,
+ "ok": true,
+ "period": "2027-01",
+ "plan": {
+  "base_ends": "2029-07",
+  "base_interest": 39616.92,
+  "base_months": 31,
+  "can_save": true,
+  "ends": "2029-03",
+  "extra": 0.0,
+  "interest": 36485.94,
+  "interest_saved": 3130.98,
+  "milestones": [
+   {
+    "done": false,
+    "name": "First payment recorded"
+   },
+   {
+    "done": false,
+    "name": "A quarter paid off"
+   },
+   {
+    "done": false,
+    "name": "Half paid off"
+   },
+   {
+    "done": false,
+    "name": "One debt closed for good"
+   },
+   {
+    "done": false,
+    "name": "Three quarters paid off"
+   },
+   {
+    "done": false,
+    "name": "Free of riba"
+   },
+   {
+    "done": false,
+    "name": "Debt free"
+   }
+  ],
+  "months": 27,
+  "months_saved": 4,
+  "next_step": {
+   "action": "pay",
+   "loan_id": 1,
+   "text": "Pay Car loan EGP 4,707.94, by 5 Jan."
+  },
+  "order": [
+   {
+    "ends": "2029-03",
+    "id": 1,
+    "name": "Car loan"
+   },
+   {
+    "ends": "2027-12",
+    "id": 2,
+    "name": "From uncle"
+   }
+  ],
+  "riba_first": true,
+  "strategy": "avalanche"
+ },
+ "summary": {
+  "loans": [
+   {
+    "account_id": null,
+    "annual_rate": 24.0,
+    "apr": 24.0,
+    "card_id": null,
+    "counted": 4707.94,
+    "due": 4707.94,
+    "due_date": "2027-01-05",
+    "due_day": 5,
+    "duplicates": [],
+    "ear": 26.82,
+    "ends": "2029-07",
+    "fees_left": 0.0,
+    "fees_paid": 0.0,
+    "fixed": false,
+    "id": 1,
+    "in_disc": true,
+    "interest_left": 39616.92,
+    "interest_paid": 0.0,
+    "kind": "bank",
+    "kind_label": "Bank loan",
+    "last_payment": null,
+    "late_interest": false,
+    "lender": "Main Bank",
+    "method": "reducing",
+    "missed": [
+     "2026-12"
+    ],
+    "month_interest": 2108.82,
+    "monthly_fee": 0.0,
+    "months": 36,
+    "months_left": 31,
+    "name": "Car loan",
+    "never_ends": false,
+    "note": "",
+    "opening_balance": 105441.24,
+    "owed": 105441.24,
+    "paid_months": 6,
+    "paid_this_month": false,
+    "payment": 4707.94,
+    "payment_below_interest": false,
+    "payoff": 109658.89,
+    "principal": 120000.0,
+    "progress": 12.1,
+    "riba": true,
+    "start_date": "2026-05-28",
+    "status": "active",
+    "unexplained_extra": 0.0,
+    "upfront_fee": 0.0
+   },
+   {
+    "account_id": null,
+    "annual_rate": 0.0,
+    "apr": 0.0,
+    "card_id": null,
+    "counted": 1000.0,
+    "due": 1000.0,
+    "due_date": "2027-01-20",
+    "due_day": 20,
+    "duplicates": [],
+    "ear": 0.0,
+    "ends": "2027-12",
+    "fees_left": 0.0,
+    "fees_paid": 0.0,
+    "fixed": true,
+    "id": 2,
+    "in_disc": true,
+    "interest_left": 0.0,
+    "interest_paid": 0.0,
+    "kind": "qard",
+    "kind_label": "Interest-free loan (قرض حسن)",
+    "last_payment": null,
+    "late_interest": false,
+    "lender": "Uncle",
+    "method": "free",
+    "missed": [
+     "2026-12"
+    ],
+    "month_interest": 0.0,
+    "monthly_fee": 0.0,
+    "months": 12,
+    "months_left": 12,
+    "name": "From uncle",
+    "never_ends": false,
+    "note": "",
+    "opening_balance": 12000.0,
+    "owed": 12000.0,
+    "paid_months": 0,
+    "paid_this_month": false,
+    "payment": 1000.0,
+    "payment_below_interest": false,
+    "payoff": 12000.0,
+    "principal": 12000.0,
+    "progress": 0.0,
+    "riba": false,
+    "start_date": "2026-10-25",
+    "status": "active",
+    "unexplained_extra": 0.0,
+    "upfront_fee": 0.0
+   }
+  ],
+  "monthly_due": 5707.94,
+  "monthly_payments": 5707.94,
+  "next_payoff": {
+   "date": "2027-12",
+   "id": 2,
+   "months": 12,
+   "name": "From uncle"
+  },
+  "riba_ahead": 39616.92,
+  "riba_never_ends": false,
+  "riba_owed": 105441.24,
+  "riba_paid": 0.0,
+  "riba_total": 39616.92,
+  "total_owed": 117441.24
+ },
+ "today": "2026-12-24"
+}

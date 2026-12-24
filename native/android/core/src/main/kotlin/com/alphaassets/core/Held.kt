@@ -1,0 +1,52 @@
+package com.alphaassets.core
+
+import java.math.BigDecimal
+import java.time.LocalDate
+
+/** One card in the wallet: a bank, a credit card, cash, or the savings that are kept apart. */
+data class Held(
+    val place: Place, val id: Int?, val name: String, val amount: BigDecimal, val digits: String = "", val checked: LocalDate? = null,
+    /** Credit cards only: how much of it is left is [amount]. */ val limit: BigDecimal? = null, val warning: String = "",
+    /** Credit cards only: what the last statement and the purchases since then ask for, when that is something. */ val due: BigDecimal? = null) {
+    enum class Place { BANK, CARD, CASH, SAVINGS }
+
+    /** How the app remembers this card: "bank:3", "cash". */
+    val key: String get() = if (id == null) place.name.lowercase() else "${place.name.lowercase()}:$id"
+}
+
+/**
+ * Everything in the wallet, from the back to the open card: savings, credit cards, cash, banks, and the main bank in
+ * front. Accounts nobody uses yet are left out, so without a bank the wallet starts with cash.
+ */
+fun Dashboard.held(cash: String, saved: String): List<Held> = buildList {
+    savings?.takeIf { it.signum() != 0 }?.let { add(Held(Held.Place.SAVINGS, null, saved, it)) }
+    cards.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(Held(Held.Place.CARD, it.id, it.name, it.available, it.smsDigits.last(), it.lastVerified, it.creditLimit, it.warning, it.statementDue?.total?.takeIf { due -> due.signum() > 0 })) }
+    add(Held(Held.Place.CASH, null, cash, this@held.cash))
+    banks.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(Held(Held.Place.BANK, it.id, it.name, it.balance, it.smsDigits.last(), it.lastVerified)) }
+}
+
+private fun String.last() = split(',').last().trim()
+
+/** What is spent from this card this month, newest first. */
+fun Spending.of(held: Held): List<Spent> = items.filter { if (held.place == Held.Place.CASH) it.source == "cash" else held.id != null && it.accountId == held.id }
+
+/** One bill of the month, still to pay or paid. */
+data class Due(
+    val kind: String, val id: Int?, val name: String, val amount: BigDecimal, val category: String = "", val due: LocalDate? = null, val overdue: Boolean = false, val covered: Boolean = true,
+    /** A part of it is paid already: [paid] of [total]. */ val paid: BigDecimal? = null, val total: BigDecimal? = null, val closes: LocalDate? = null, val done: Boolean = false) {
+    val key: String get() = "$kind:${id ?: name}"
+    companion object { const val BUDGET = "budget"; const val LOAN = "loan"; const val INSTALLMENT = "installment"; const val CARD = "card"; const val DONATION = "donation" }
+}
+
+/** The month's bills in the server's order, then the budget items that are ticked. [ticked]: switched just now, not confirmed yet. */
+fun bills(bills: Bills, budget: Budget?, ticked: Map<Int, Boolean> = emptyMap()): List<Due> {
+    val items = budget?.items.orEmpty().associateBy { it.id }
+    val open = bills.items.map { b ->
+        Due(b.kind, b.id, b.name, b.amount, if (b.kind == Due.BUDGET) items[b.id]?.category.orEmpty() else "", b.due, b.overdue, b.covered, b.paid?.takeIf { it.signum() > 0 }, b.total, b.closes,
+            done = b.kind == Due.BUDGET && ticked[b.id] == true)
+    }
+    val paid = budget?.items.orEmpty().filter { (it.isChecked || ticked[it.id] == true) && open.none { o -> o.kind == Due.BUDGET && o.id == it.id } }.map {
+        Due(Due.BUDGET, it.id, it.description.ifEmpty { it.category }, it.amount, it.category, done = ticked[it.id] != false)
+    }
+    return open + paid
+}

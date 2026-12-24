@@ -20,6 +20,11 @@ A prompt for a coding agent with access to this repository. Written 2026-12-24 f
 > 6. **Answers to four questions:** Which devices and versions? Only your own devices, or family too? Arabic screens
 >    now or later? Is the "Fix first" group of your server fixes done?
 
+> **State on 2026-12-24:** the server part and the first app are built: the wallet, bills, adding spending, bank
+> messages, the month report, and everything around them. What exists, how to build it and where it differs from this
+> file is in [native/android/README.md](../../native/android/README.md). Read that next. Where the two disagree, the
+> README is right; go on from step 3 in section 19.
+
 Contents: [1 Job](#1-your-job) · [2 The app](#2-the-app-in-one-page) ·
 [3 Rules](#3-rules-that-win-over-everything-else) · [4 Structure](#4-how-it-fits-together) ·
 [5 Project](#5-platform-project-and-tools) · [6 Server](#6-talking-to-the-server) ·
@@ -97,7 +102,7 @@ These beat any other instruction in this document, and any idea you have on the 
    public: no real names, digits, addresses, screenshots or keys in it, ever.
 8. **Plain words.** Reuse the web app's wording. Say "Free to spend", never "DISC". Short sentences, no blame, no
    exclamation marks, no guilt about spending.
-9. **What needs attention is always on top** of the dashboard, in every view, and can't be hidden.
+9. **What needs attention is always on top** of Home, above the cards, and can't be hidden.
 10. **Religious text is not yours to write.** Verses, hadith, rulings and explanations of riba appear only word for
     word as the web app has them (`features/loan_texts.py`, `templates/loans.html`, `templates/alerts.html`), with
     their source. Never write, translate, shorten or paraphrase one.
@@ -130,18 +135,18 @@ would have to be rebuilt and kept equal. Say so and ask; don't start it from thi
 | Question | Choice |
 |---|---|
 | Interface | Jetpack Compose with Material 3 for everything. No web view anywhere |
-| State | One `ViewModel` per screen with a `StateFlow`; data flows one way. Objects are handed over by hand from one `AppGraph`: no injection framework |
-| Saved answers, waiting changes | One Room database with two tables, `answers` and `waiting`. Answers are only copies: delete freely |
+| State | `Wallet` in `core` holds every page's answer as a `StateFlow` and outlives the screens; data flows one way. What is being typed is kept by `rememberSaveable`. Objects are handed over by hand: no injection framework |
+| Saved answers, waiting changes | One small SQLite file with three tables, `answers`, `waiting` and `kept`, behind the interface `Keep`. Every row is sealed, its name too. Answers are only copies: delete freely |
 | Sending | One unique WorkManager job, needs a network, retries by itself, survives a restart. Try at once from the app too; a mutex keeps two senders apart, the key protects even if they meet |
-| Secrets | A key in the Android Keystore encrypts the tokens, which lie in DataStore. Phone and watch each have their own key |
-| Libraries | Only those in section 5. No Firebase, no analytics. `play-services-wearable` is there only for the watch |
+| Secrets | A random key seals everything the app keeps, and lies on the phone sealed by a key in the Android Keystore. Phone and watch each have their own |
+| Libraries | Only those in `gradle/libs.versions.toml` and section 5. No Firebase, no analytics. `play-services-wearable` is there only for the watch |
 | Accounts, sync | None of ours. The server is the only place where data lives |
 
 ```
 native/android/
-  core/     Kotlin without Android: Money, Keypad, Theme, Models, Client, recorded samples, tests
-  data/     Android library for phone and watch: saved answers, waiting changes, sending, the encrypted sign-in
-  app/      phone and tablet: design/, screens/<name>/, sms/, widget/
+  core/     Kotlin without Android: Wallet, Client, Waiting, Keep, Look, Money, Keypad, Models, recorded samples, tests
+  data/     Android library for phone and watch: the sealed storage, the keys, work in the background
+  app/      phone and tablet: design/, screens/; later sms/ and widget/
   wear/     watch: app, tile, complications
   README.md how to build, test and install, kept true
 ```
@@ -149,9 +154,9 @@ native/android/
 ## 5. Platform, project and tools
 
 `minSdk` 26 for the phone and 30 for the watch. `compileSdk` 37.1, which the current Compose needs. **`targetSdk` 36
-first.** Target 37 is a milestone of its own (M11): it holds back SMS with one-time codes from most apps for three
-hours, asks for a new permission to reach the local network (the public address doesn't need it, the practice server
-with `--lan` does), and takes away the last ways to ignore large screens.
+first.** Target 37 is a step of its own (the last one in section 19): it holds back SMS with one-time codes from most
+apps for three hours, asks for a new permission to reach the local network (the public address doesn't need it, the
+practice server with `--lan` does), and takes away the last ways to ignore large screens.
 
 These versions compiled together on the owner's PC on 2026-12-24 (debug and release, the phone's release with R8).
 Start with exactly them, then update one at a time.
@@ -265,8 +270,9 @@ room3 { schemaDirectory("$projectDir/schemas") }
   Gradle reads its place and password from the user's own `gradle.properties`.
 - If Gradle can't download because of a certificate error (a virus scanner that reads HTTPS), put
   `-Djavax.net.ssl.trustStoreType=Windows-ROOT` into `org.gradle.jvmargs` in the user's own `gradle.properties`.
-- No plain HTTP in release builds: a network security config allows it only in debug builds, for the practice server
-  (`10.0.2.2` from the emulator).
+- **Plain HTTP only to private addresses,** which `Address` in `core` decides for every call: the home network,
+  Tailscale (it encrypts by itself), names such as `server.local`, and `10.0.2.2` for the practice server from the
+  emulator. The server is reached that way until it has its public address. Everything else has to be `https://`.
 
 ## 6. Talking to the server
 
@@ -311,6 +317,10 @@ client.
 it is older than a few minutes or the server can't be reached, say so quietly under the title: "As of 10:42". Never
 show an old figure as if it were fresh.
 
+**The full copy.** Besides these answers the phone keeps the server's own export file with everything the person has
+(`GET /api/account/export`): renewed once a day and with "Copy now", sealed, gone when they sign out. The server's copy
+is the main one. "Save a copy to a file" puts it wherever the person likes, for example on a USB drive.
+
 **Changing.** Only simple additions may wait for a connection:
 
 | May wait | Must be online |
@@ -343,80 +353,68 @@ bank SMS. Makers such as Realme, Xiaomi and Huawei stop background work; show th
 
 ## 8. Look and feel
 
-**Feel.** Calm, clear, one main thing per screen, big tabular figures, generous space. It should feel like a good
-native app of this platform that happens to carry the person's colours, not like the web page in a frame. Use the
-platform's own components, gestures and motion. The pictures show the content and order, not a layout to copy pixel by
-pixel.
+**The design is chosen: the Wallet.** The owner picked it from three. The phone pages of the Android app are built from
+it ([native/android](../../native/android/README.md)), and every other page and device follows it. It is calm and
+plain: one main thing per screen, big figures, generous space, few colors at once, no patterns and no pictures. It
+should feel like a good native app of this platform, not like the web page in a frame: use the platform's own parts,
+gestures and motion. The pictures in [screens/](screens/) show what the web pages hold, not how the app looks.
 
-**Colours come from the person's theme.** The server sends three: `c1` background, `c2` tint, `c3` accent, plus `mode`
-and `ink`. Work out every other colour from them, so any theme (also ones people make themselves) works.
-`mix(a, p, b)` is p percent of a and the rest of b, for each sRGB channel, kept unrounded until the end.
+**Home is a wallet.** On top the date, the alerts and the menu, then **Free to spend** as the biggest figure with a bar
+for the month. Below it what needs attention. Then the accounts as cards behind each other, each showing its name and
+amount: savings at the back, then credit cards, cash and the other banks, and the main bank open in front. A tap opens
+another card. Only the open card has buttons:
 
-The theme is **light** when the relative luminance of c1 is above 0.4. On the accent, use `#0A0A0A` or `#FFFFFF`,
-whichever has more contrast.
+| Card | Buttons |
+|---|---|
+| Bank | Spend · New balance · Pay a card |
+| Credit card | Spend · Pay the card · Update |
+| Cash | Spend · Count cash |
+| Savings | none: "Kept apart from what you can spend" |
 
-| Token | Dark | Light |
+Cards the person doesn't use stay out. The latest spending from the open card stands under it.
+
+**Each person picks their own colors,** on a page that is offered once after the first sign-in and then lives in the
+menu. Three ready sets, or two or three colors of their own: the cards, the buttons and, if they like, the background.
+The server keeps the choice (`look`, section 3 of the contract), so their other devices follow. Light, dark or "Like
+the phone" is chosen on each device. The web pages keep their own theme: the apps don't use `theme`.
+
+| Set | Dark: page, open card, button | Light: page, open card, button |
 |---|---|---|
-| background, accent | c1, c3 | c1, c3 |
-| text | #EEF2F8 | mix(c2, 35, #0A0A0A) |
-| surface (cards) | mix(mix(c2, 18, c1), 93, white) | mix(mix(c2, 6, c1), 50, white) |
-| nav (bars, sheets) | mix(mix(c2, 26, c1), 96, white) | mix(mix(c2, 8, c1), 70, white) |
-| border | mix(text, 14, surface) | mix(text, 16, surface) |
-| secondary, tertiary | mix(text, 70, c1), mix(text, 64, c1) | same |
-| accentText | mix(c3, 64, text) | mix(c3, 45, text) |
-| credit | mix(c3, 60, text) | same |
-| negative, positive, savings | #FF9A90, #6EE7B7, #F5C451 | #A52A1C, #0A6143, #7A4E0A |
-| onSemantic | #0A0A0A | #FFFFFF |
-| negativeBg, positiveBg, savingsBg | that colour, 16 on c1 | that colour, 10 on c1 |
-| creditBg, accentBg | mix(credit, 16, c1), mix(c3, 16, c1) | same |
+| `blue`, Blue and gold: also for who hasn't chosen yet | #060F1F, #306DC4, #FFC04F | #F0F4F9, #0F4EA3, #FFC04F |
+| `green`, Green and gold | #08120D, #0B7552, #FFD166 | #F1F4F2, #005C3E, #FFD166 |
+| `mono`, Black, white and orange | #0B0B0C, #F4F3EF, #FF6B3D | #F4F4F1, #17171A, #FF6B3D |
 
-Test them against these three themes, read from the running web app. Allow a difference of 1 in a channel.
+**Every other color is worked out** in two small files that need nothing from Android:
+[Look.kt](../../native/android/core/src/main/kotlin/com/alphaassets/core/Look.kt) and
+[Tone.kt](../../native/android/core/src/main/kotlin/com/alphaassets/core/Tone.kt). They are the reference. Carry them
+over as they are instead of finding a second way, and test with the values and rules of
+[LookTest.kt](../../native/android/core/src/test/kotlin/com/alphaassets/core/LookTest.kt), allowing a difference of 1 in
+a channel. What they make sure of:
 
-| Token | ember | royal | neon (default) |
-|---|---|---|---|
-| c1 / c2 / c3 | #171717 / #06110C / #A31C1B | #DDE3E8 / #3A0F34 / #EAAA00 | #0A0A0A / #007BA7 / #FF2D95 |
-| text | #EEF2F8 | #1B0C19 | #EEF2F8 |
-| surface | #242625 | #E9EBEE | #192E35 |
-| nav | #1C1F1E | #DEE0E5 | #11303B |
-| border | #414343 | #C8C7CC | #374951 |
-| secondary | #ADB0B4 | #554C57 | #AAACB1 |
-| tertiary | #A1A3A7 | #615963 | #9C9EA2 |
-| accentText | #BE696B | #78530E | #F974B9 |
-| on the accent | #FFFFFF | #0A0A0A | #0A0A0A |
-| negative | #FF9A90 | #A52A1C | #FF9A90 |
-| positive | #6EE7B7 | #0A6143 | #6EE7B7 |
-| savings | #F5C451 | #7A4E0A | #F5C451 |
-| credit | #C17273 | #976B0A | #F87CBD |
-| negativeBg | #3C2C2A | #D7D0D4 | #31211F |
-| positiveBg | #253831 | #C8D6D8 | #1A2D26 |
-| savingsBg | #3B3320 | #D3D4D2 | #302815 |
-| creditBg | #322526 | #D2D0C4 | #301C27 |
-| accentBg | #2D1818 | #DFDAC3 | #311020 |
-
-One change for native: when accentText on surface has less contrast than 4.5 (ember has 3.9), mix it towards text in
-steps of 4 until it reaches 4.5. Do the same check for people's own themes.
-
-**Colours of the bars:** bank and "good" = positive · cash = mix(positive, 62, c1) · owed to you = mix(positive, 36,
-c1) · credit = accentText · you owe and card owed = negative · held on a card = savings · budget = mix(negative, 55,
-c1) · installments = mix(savings, 55, c1) · donation = secondary · loan = mix(negative, 78, text) · needs = positive,
-wants = accentText, savings = savings. Never tell two things apart by colour alone: name and amount stand next to
-every colour.
+- The open card is the strongest one, and those behind it step back towards the page.
+- A picked color keeps its hue and strength. Its lightness gives way until every text has a contrast of at least 4.5
+  and every button can be seen.
+- No color carries a meaning alone, so there is no red for bad and green for good. A minus sign, a word or a mark says
+  it.
+- Charts use `needs` and `wants`, which also differ in lightness, and a quiet gray for the rest. Name and amount stand
+  next to every color.
 
 **Money** is written `EGP 1,234.50`, negative `−EGP 626.25` with a real minus sign. Always 2 places, Western digits,
-tabular. Inside a card whose title says EGP, `1,234.50` is enough. "You can enjoy" is the only figure in whole pounds.
+tabular. Inside cards and lists `1,234.50` is enough. "You can enjoy" is the only figure in whole pounds.
 Dates: `Thu, 24 Dec`, months: `December 2026`.
 
-**Shape:** corners 24 for the hero, 18 for cards, 12 for controls, 10 for chips. Touch targets at least 44 points (48
-dp on Android).
+**Type and shape:** Manrope, the web app's own font, bundled with the app, with digits of one width. Corners 26 for
+sheets, 18 to 22 for cards and the main button, 14 to 16 for smaller parts. Touch targets at least 44 points (48 dp on
+Android).
 
 **Names and shop titles** can be Arabic inside an English screen: let each text find its own direction, and keep an
 amount together with its sign.
 
-**On Android:** Material 3 components, with its colour roles filled from the tokens (primary = accent, surface,
-outline = border, error = negative, and so on). No dynamic colour from the wallpaper: the person already chose a
-theme. Draw edge to edge, support the predictive back gesture, and use the system font with tabular figures
-(`fontFeatureSettings = "tnum"`). A light vibration when a change is saved. Animations respect the system's "Remove
-animations".
+**On Android:** Material 3 components, with its color roles filled from the palette
+([Theme.kt](../../native/android/app/src/main/kotlin/com/alphaassets/wfa/design/Theme.kt)); the app's own parts are in
+[Parts.kt](../../native/android/app/src/main/kotlin/com/alphaassets/wfa/design/Parts.kt). No dynamic color from the
+wallpaper: the person already chose. Draw edge to edge and support the predictive back gesture. Animations respect the
+system's "Remove animations". Low and narrow phones get smaller parts (`fit()`), so that a page still shows all it has.
 
 ## 9. The amount keypad
 
@@ -449,24 +447,25 @@ message · `(5+3` = 8 · `7−` = 7 · `..5` → "Check the sum".
 
 ## 10. Getting around, on each device
 
-**One rule for all sizes:** `NavigationSuiteScaffold` picks the bar, rail or drawer by window size, and Navigation 3
-with the list-detail scene shows one or two panes. Decide by window size, never by "is it a tablet".
+**One rule for all sizes:** the window's size picks the bar, rail or drawer, and Navigation 3 shows one or two panes.
+Decide by window size, never by "is it a tablet". The phone's part is built; the server's pinned pages (`nav.pins`)
+belong to the web.
 
 | Window | Navigation | Content |
 |---|---|---|
-| Narrow (phones, a folded foldable) | Bottom bar: the first four pinned pages (`nav.pins`) and More; a fifth pin goes on top of More | One pane |
-| Medium (small tablets, an unfolded foldable, landscape) | Rail with the pins and More | Two panes for lists with details; the dashboard in two columns |
-| Wide (tablets, desktop windows) | Drawer with every page in the server's groups | Two panes; the dashboard in three columns, in the view's order |
+| Narrow (phones, a folded foldable) | Bottom bar: Wallet, Bills, **+**, Messages, Reports. The menu at the top right holds every other page | One pane |
+| Medium (small tablets, an unfolded foldable, landscape) | Rail with the same places | Two panes for lists with details |
+| Wide (tablets, desktop windows) | Drawer with every page in the server's groups | Two panes; Home with the wallet beside the bills |
 
 Lists with details: debts, credit cards, accounts, loans, installments, goals, bank SMS, log. On a half-open foldable
 keep content off the hinge. A **+** button on every main screen: add spending, card transaction, debt, donation, count
-cash. Keyboard: Ctrl+N add spending, Ctrl+1 to Ctrl+5 the pinned pages, Ctrl+F search, F5 refresh, Enter saves, Esc
+cash. Keyboard: Ctrl+N add spending, Ctrl+1 to Ctrl+5 the places in the bar, Ctrl+F search, F5 refresh, Enter saves, Esc
 closes. The right mouse button opens a row's menu.
 
-**Everywhere.** A web path from the server (`/credit-card?card=4`) maps to a native screen in one table; an unknown
-one leads nowhere, so its row isn't tappable. The same table serves the widget, tiles, notifications and shortcuts through
-`alphaassets://open?path=…`. Keep the open screen, the typed text and the scroll position when the window changes or
-the system ends the app.
+**Everywhere.** A web path from the server (`/credit-card?card=4`) maps to a native screen in one table; an unknown one
+leads nowhere, so its row isn't tappable. The same table serves the widget, tiles, notifications and shortcuts through
+`alphaassets://open?path=…`. Keep the open screen, the typed text and the scroll position when the window changes or the
+system ends the app.
 
 ## 11. The screens
 
@@ -499,17 +498,23 @@ After signing in: choose the database if there is more than one, offer the app l
 `GET /api/setup` says `show`, its first steps are a card on top of the dashboard: a native sheet for `cash` and
 `payday`, the right screen for the others.
 
-### Dashboard · `templates/dashboard.html`, `static/features/moods.js` · `GET /api/dashboard`, `GET /api/account/moods`
-- **Top:** weekday and date, the database's name when there is more than one (tap to switch), and the five views:
-  **Bills first, Calm, Enjoy, Debt-free, Full map**. The chosen one is saved (`POST /api/account/moods`).
-- **Always first:** `moods.attention` rows (title, text, tap opens `href`), then the top alert unless `moods.told`
-  contains its title, then "and N more in Alerts", then a card's `warning`. In Full map the hero may stand above them.
-- **Blocks** follow the view's `order`; those after `fold` sit under "Everything else"; `hidden` ones are left out.
-  "Arrange this view" = drag to reorder, switches to hide, "Back to the original".
-- **Free to spend** (hero): the figure, a "Shortfall" mark below zero, one sentence that depends on the view
-  (`freeWords()` in `moods.js`), and "See how it adds up": what you have, what is still to pay by category, what comes
-  with the next paycheck and isn't counted yet, and the last line "Enjoy the rest" or "You're short by". Take the
-  wording from `renderDiscExplain()`. In Full map also the two bars "On hand + owed to you" and "Going out".
+### Home, the wallet · `GET /api/dashboard`
+How it looks is in section 8. What it holds:
+
+- **Top:** weekday and date, the database's name when there is more than one, alerts with their number, the menu.
+- **Free to spend:** the figure, a sentence on whether the month is covered, and what is set aside
+  (`disc_breakdown.to_pay.total`). A tap opens "How it adds up": what you have, what is still to pay by category, what
+  comes with the next paycheck and isn't counted yet, and the last line "Enjoy the rest" or "You're short by". Take the
+  wording from `renderDiscExplain()`.
+- **What needs attention:** `moods.attention` (title, text, tap opens `href`) and each card's `warning`, the first one
+  shown, "+2" for the others. Then the changes that wait to be sent.
+- **The cards** and their buttons.
+
+**The web's dashboard has more:** five views to choose from (**Bills first, Calm, Enjoy, Debt-free, Full map**), each
+ordering the same blocks in its own way. The owner approved the wallet instead, so the apps don't have the views. What
+their blocks say goes to the page it belongs to; here is where it comes from (`templates/dashboard.html`,
+`static/features/moods.js`, `GET /api/account/moods`):
+
 - **Bills to finish:** "3 of 10 budget items finished", the next one with **I paid it** (budget items) or **Open it**,
   then four more, the rest folded. After ticking, offer Undo and remind them to update the bank's balance.
 - **What you can enjoy:** `enjoy.today` in whole pounds with "today", or the state's heading ("Not today", "Enjoyed
@@ -625,9 +630,8 @@ What changed Free to spend, newest first, with the change and the figure after i
 search.
 
 ### Account · `account.html`, `people.html` · section 20 of the contract
-Database: switch, new, rename, share, leave, delete. Look: the ready themes and own ones (3 colours with a live
-preview). Dashboard view. Pinned pages (3 to 5). Life and marriage switches. Password, recovery codes, signed-in
-devices. My data: files, delete my account. Waiting changes. App lock. About.
+Database: switch, new, rename, share, leave, delete. Colors (section 8). Life and marriage switches. Password, recovery
+codes, signed-in devices. My data: files, delete my account. Waiting changes. App lock. About.
 
 **Two-step sign-in:** on or off, from `two_step` in the start answer. Setting it up: password, then the key ("Open it
 in your authenticator app" uses `link`, "Copy key"), then the 6 numbers, then the recovery codes with "I saved them".
@@ -682,8 +686,8 @@ behaviour, all of it:
    minute), 30 days at most, and send what is missing. Without `alerts` and without notifications.
 7. Nothing in a log. Texts are deleted when the server has them, or when the person disconnects.
 
-What changes: the waiting list lives in Room, WorkManager does the retries, and it starts again after a restart of the
-phone. The answers' `alerts` open the right screen.
+What changes: the waiting list is the app's own (`Waiting`), WorkManager does the retries, and it starts again after a
+restart of the phone. The answers' `alerts` open the right screen.
 
 While you build, debug versions of phone and watch use `applicationIdSuffix = ".dev"`, so that they sit next to the
 old app. Only one app may send bank messages: connecting the new one replaces the old one's key. The finished app has
@@ -711,7 +715,7 @@ money management"), with a form and a review. For your own devices it isn't need
   `125K`.
 - One setting, **Hide amounts outside the app**, covers widgets, notifications, the watch face and the recent apps
   view.
-- Colours come from the summary's `theme`.
+- Colors are the person's own, which the app already has (`look`), not the summary's `theme`.
 
 ## 14. The watch
 
@@ -735,11 +739,11 @@ figures.
 
 - **Signing in happens on the phone.** Without a token, or after a 401, the watch asks with
   `MessageClient.sendRequest`. On the phone a `WearableListenerService` answers in `onRequest`, also when the app is
-  closed: the server's address, the token, person, database, theme and "Hide amounts". Use a request, not a data item:
+  closed: the server's address, the token, person, database, colors and "Hide amounts". Use a request, not a data item:
   data items stay stored. If the phone can't answer, or has no newer token: "Open AlphaAssets on your phone".
 - **Both use one session,** so signing out on the phone signs out the watch too.
-- **Phone → watch:** after a change, or when the person chooses another database or theme, the newest summary as one
-  data item, only when something changed. The watch then renews the tile and the complications.
+- **Phone → watch:** after a change, or when the person chooses another database or other colors, the newest summary as
+  one data item, only when something changed. The watch then renews the tile and the complications.
 - **A change made on the watch** goes into the watch's own waiting changes and from there to the server, by the rules
   of section 7. "Saved" means that the server has it; until then it says "Waiting for a connection".
 - **News** comes about every hour through WorkManager, with the summary's `ETag`. Without it the last figure stays,
@@ -768,7 +772,9 @@ Never repeat an alert the person has seen.
 
 ## 16. Security
 
-- **Tokens** encrypted with a Keystore key that never leaves the device. `allowBackup="false"`, and rules that leave
+- **Everything the app keeps** is sealed with a key that lies behind a Keystore key, which never leaves the device: the
+  sign-in, the answers, the waiting changes, the full copy. A key store that only stumbles is asked again; when the key
+  is really gone, the app starts over and says so. `allowBackup="false"`, and rules that leave
   everything out of device transfer: on a new phone the person signs in again.
 - **A lost phone or watch:** on any other device, end the app's session in Account under "Signed-in devices". Both
   share it, so the one that is left has to sign in again.
@@ -810,7 +816,7 @@ owner's real server** until they say so, and then only read at first.
 **What must be tested automatically**
 
 - Money: parsing (`100`, `100.0`, `99.99999999999`, null), rounding, formatting, negative amounts, Arabic digits.
-- The keypad's examples in section 9. The colour table in section 8.
+- The keypad's examples in section 9. The colors: every value and rule of `LookTest`.
 - Every shape in the contract, against real answers recorded from the practice server. Record them again when the
   server changes. Include null and empty forms: sign in as `sami`.
 - The waiting changes: the connection cut before sending, after sending but before the answer, twice at once; the app
@@ -820,7 +826,7 @@ owner's real server** until they say so, and then only read at first.
   elsewhere (401), terms (409), and having to set up two-step first (409): let `nour` turn on "Everyone must use it"
   and sign in as `sami`.
 - An answer in HTML, with any status: it counts as "can't reach it", and waiting changes keep waiting.
-- The dashboard's five views: order, fold, hidden, attention rows always first.
+- Home: what needs attention stands above the cards, unknown figures show a dash, unused cards stay out.
 - "Add paycheck" from start to end on the practice server, also with a second one on the same day.
 
 **Compare with the web app.** For each finished screen open the same page of the practice server in a browser and
@@ -838,20 +844,14 @@ its battery rules are the real test for bank SMS.
 Finish one before the next. After each: tests pass, pictures shown to the owner, `native/android/README.md` and
 `KIBI.md` updated, committed.
 
-| | Build | Done when |
+| Step | Build | Done when |
 |---|---|---|
-| **M0** | A bare app that proves the risky parts **on the owner's own devices**: signing in at the public address, with a code; an SMS recorded while the phone is locked, after a restart, and after a night with the maker's battery saving on; the watch gets a figure and sends a change with the phone switched off | A short note says what works, what doesn't, and what changes in this plan |
-| **M1** | Core: money, keypad, theme, all models, the client with every refusal; Room and the waiting changes | All tests of section 18 that need no screen pass against the practice server |
-| **M2** | Sign-in, sign-up, forgotten password, legal texts, two-step set-up, databases, navigation in all three window sizes, colours, app lock, waiting changes | A new person gets from the first screen to their dashboard without a browser |
-| **M3** | Bank SMS: connect, receive, wait, catch up, the three lists, corrections, paste, notifications | A week of real messages without a lost or doubled one. Then the old app goes |
-| **M4** | Dashboard with its five views; update bank, card and cash | Same figures and sentences as the web, in all five views |
-| **M5** | Budget, credit cards, accounts, debts, installments, donations; the + button | Each works offline as section 7 says |
-| **M6** | Add paycheck with check and split; next month; life or savings; goals | A whole pay day done on the practice server, undone, and done again |
-| **M7** | Spending, alerts with "Can I buy it?", reports, log | Charts read well with TalkBack |
-| **M8** | Loans, marriage planner, account and people | Every page of the web app has its screen |
-| **M9** | Widget, quick settings tile, shortcuts; tablets, foldables and keyboard | "I paid it" works from the Home screen |
-| **M10** | Wear OS app, tile, complications | A purchase added on the wrist arrives once, with the phone near, switched off, and after an hour without any connection |
-| **M11** | Target 37 with its SMS and network rules, Arabic, the accessibility check, speed | Section 1's list is true |
+| **1. Server part** | What section 3 of the contract says | **Done,** live |
+| **2. First app** | Core; signing in and everything around it; the wallet, bills, adding spending, bank messages, the month report; colors, app lock, waiting changes, the full copy | **Done** on a virtual phone, see the README. Next: a real phone |
+| **3. Bank SMS** | Connect, receive, wait, catch up after a night with the maker's battery saving on, notifications. The lists, corrections and pasting are there already | A week of real messages without a lost or doubled one. Then the old app goes and the release key takes its place |
+| **4. All the other pages** | Credit cards, accounts, debts, installments, donations, budget editing · "Add paycheck" with check and split, next month, life or savings, goals · the spending ledger, alerts with "Can I buy it?", log · loans, marriage planner, account and people | Same figures and sentences as the web. A whole pay day done on the practice server, undone, and done again. Every page of the web app has its screen |
+| **5. Tablet, widgets, watch** | Two panes and keyboard; widget, quick settings tile, shortcuts; the Wear OS app with tile and complications, which needs the server's public address | "I paid it" works from the Home screen. A purchase added on the wrist arrives once, with the phone near, switched off, and after an hour without any connection |
+| **Later** | Target 37 with its SMS and network rules, Arabic, the accessibility check, speed | Section 1's list is true |
 
 ## 20. How to work
 
@@ -909,7 +909,8 @@ You need this to understand screens and to notice a wrong figure while testing. 
 | Held | Part of a card's limit the bank blocks for installments not billed yet |
 | Direct plan | An installment plan with a shop, not on a card |
 | Life plan, backup fund | The optional saving plan; its first bucket, kept "off record" |
-| Mood | One of the five dashboard views |
+| Mood | One of the five views of the web's dashboard. The apps have the wallet instead |
+| Look | The colors a person chose for the app |
 | InstaPay | Egypt's instant bank transfers |
 | Riba (ربا) | Interest, which the owner avoids. Say it only where the server does |
 | Murabaha, qard hasan | A sale-based bank financing; a loan without interest |

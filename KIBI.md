@@ -1,10 +1,10 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-24   **Last synced commit:** the 2026-12-24 "server part for the native apps" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-24   **Last synced commit:** the 2026-12-24 "Add the first native Android app" commit on `main`   **Branch:** main
 
 ## 1. Purpose
-WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address.
+WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 and 2 of 5 done, 2026-12-24); it replaces the wrapper once it also reads bank SMS.
 
 Core flows:
 - **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
@@ -27,14 +27,15 @@ Core flows:
 | Database | SQLite; SQLCipher (`sqlcipher3` 0.7.0, pinned in `deploy/sqlcipher.txt`) when the machine has a key | n/a | Always open through `vault.connect()` and take errors/Row from `vault.sqlite3`, never `import sqlite3`. One shared connection per DB file, guarded by a lock; schema is created and migrated in code |
 | Auth | Werkzeug password hashes + server-side sessions table | n/a | `auth.db`; cookie holds a session id; roles owner/admin/user |
 | LLM (optional) | llama.cpp server on 127.0.0.1:8081, Qwen3-0.6B Q4_0 | n/a | Installed by `deploy/llm/install-llm.sh`; the app works without it |
-| Android | Kotlin WebView shell | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
+| Android, old | Kotlin WebView shell (`android/`) | AGP 8.7.3, Kotlin 2.0.21, minSdk 24, target 35 | No data stored on the phone |
+| Android, native | Kotlin, Jetpack Compose, OkHttp, WorkManager (`native/android/`) | AGP 9.5.3, Kotlin 2.5.0, Gradle 9.7.1, minSdk 26, target 36, compile 37.1 | Keeps an encrypted copy of the signed-in person's data on the phone |
 | Fonts | Manrope, served from `static/fonts/` (OFL) | n/a | No request goes to another site |
 | Hosting / CI | Home server base-alpha (`/opt/AlphaAssets`, systemd `alphaassets`); the PC is for development | n/a | No CI. Tests: `python3 -m pytest tests -q`. Deploy: `git push`, then `ssh root@100.126.12.39 deploy-alphaassets`; for anything that migrates data use `deploy/go-live.sh` (backup, rehearsal on a copy, deploy, rollback). Code is on GitHub: public repo `a-rahmanjrm/AlphaAssets` (`origin`), MIT licence |
 
 ## 3. Architecture
 ```
 Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0.0.0.0)
-                                            │ before_request: session → user → active workspace
+Native Android app ──HTTP + token───────►   │ before_request: session or token → user → active workspace
                                             │                  → _auto_bill_cards() (once a day per workspace)
                                             ├─ auth_store.AuthStore ──► ../auth.db (users, workspaces, members, themes)
                                             └─ db (LocalProxy) → DatabaseManager(workspace.db_file)
@@ -98,14 +99,16 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | PWA | `static/manifest.webmanifest`, `static/icons/` | |
 | Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge `AlphaAssetsApp`: theme/modal state, and `smsState`/`connectSms`/`disconnectSms`/`catchUp` for Bank SMS; SMS permission; downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); Bank SMS: `SmsLink.kt` (token, queue in SharedPreferences, POST to ingest, inbox catch-up, notifications; senders allow-list `SENDERS` = `CIB`), `SmsReceiver.kt` (SMS_RECEIVED), `SmsSendJob.kt` (JobScheduler retry when back online); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
 | **Native apps, server side** | `features/mobile.py` (changes safe to send twice, start and summary answers, legal texts as blocks, app colors), `features/accounts_auth.py` (`/api/mobile/login`, `signup`, `agree`, `forgot`, `reset` next to their web pages), `app.py` `load_user_and_workspace` (token, `X-Workspace`); `tests/test_mobile.py` | `mobile` stays last in `MODULE_NAMES`. Read `docs/native/server-part.md` first |
-| **Native apps, documents** | `docs/native/`: `ios-prompt.md`, `android-prompt.md`, `api-contract.md` (every call, shape and limit), `server-part.md`, `server/sandbox.py` (practice server with invented data) | Both prompts share sections word for word: change both. When a call or its answer changes, update the contract |
+| **Native Android app** | `native/android/README.md` first. `core/` (plain Kotlin, tested on the PC): `Wallet.kt` (everything between the pages and the server: sign-in, last answers, waiting changes, full copy), `Client.kt` (every call), `Keep.kt` (what stays on the phone), `Look.kt` + `Tone.kt` (colors), `Keypad.kt`, `Models.kt`; `data/`: `PhoneKeep.kt`, `Vault.kt` (encrypted storage), `Background.kt`; `app/`: `screens/` (one file per page), `design/` | Never works out money. All texts in `strings.xml`. Written down first, shown then |
+| **Native apps, documents** | `docs/native/`: `ios-prompt.md`, `android-prompt.md`, `api-contract.md` (every call, shape and limit), `server-part.md`, `server/sandbox.py` (practice server with invented data) | Both prompts share sections word for word: change both. When a call or its answer changes, update the contract and record the app's test samples again (`native/android/tools/record_samples.py`) |
 | DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
 | Tests | `tests/` (pytest; `conftest.py` copies the code to a temp folder with made-up data); real-data checks: sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
 
 **Folder overview**
 - `templates/`: one Jinja page per screen, plus partials prefixed `_`.
 - `static/`: `app.js` (shared), `sheets.js` (keypad and in-app popups), `style.css`, PWA manifest and icons.
-- `android/`: the Kotlin WebView wrapper (Gradle project).
+- `android/`: the Kotlin WebView wrapper (Gradle project), until the native app replaces it.
+- `native/android/`: the native Android app (Gradle project of its own).
 - `docs/bank-sms-events.md`: the event every SMS reader returns (fields, kinds, YAML examples with made-up values); the contract for the planned LLM reader.
 - `docs/kibi/screenshots/`: screenshots for this file. **Git-ignored and local only**: they show real balances and people's names, and the repo is public.
 - `bank_sms.py`: the CIB SMS parser (stdlib `re` only).
@@ -228,6 +231,9 @@ Tabs Waiting / Recorded / Ignored. Waiting cards say why they wait and offer the
 ![Account](docs/kibi/screenshots/account.png)
 Databases (open, start fresh, share, rename, delete), password, themes, bottom-bar pins, the Life plan switch, and users (admins only). Rendered by `templates/account.html`.
 
+### Native Android app
+Wallet (each bank, card and cash as a card, attention rows always on top), Bills, + (add spending), Messages, Reports; the menu at the top right has databases, colors, app lock, unsent changes, the full copy and signing out. Colors: blue and gold (default), green and gold, black, white and orange, or two or three of one's own. Pictures with invented data, outside the repo: `../android-designs/app-1-pages.png`, `app-2-colors.png`.
+
 ## 8. Conventions
 - **Domain rules (important):**
   - DISC has one formula, `get_discretionary_balance()`. Never compute it elsewhere, and keep `get_disc_breakdown()` adding up to it.
@@ -274,7 +280,12 @@ python app.py                                  # http://localhost:5050 (the live
 # tests (pip install pytest); each works on a throwaway copy. On Windows 4 in test_auth.py fail (they check Linux file permissions) and 7 in test_two_step.py can't clean up
 python -m pytest -q
 
-# Android APK
+# native Android app; JDK 17 or newer, the first build downloads the SDK platform 37.1
+cd native\android; .\gradlew.bat :core:test   # with $env:SANDBOX = "http://127.0.0.1:5099" also against the practice server
+.\gradlew.bat :app:assembleTrial               # → app\build\outputs\apk\trial\app-trial.apk ("AlphaAssets new", next to the old app)
+python docs\native\server\sandbox.py           # practice server with invented data, from WFA\
+
+# old Android app
 cd android; .\gradlew.bat assembleDebug        # → app\build\outputs\apk\debug\app-debug.apk
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
@@ -295,7 +306,8 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **One web process only:** the write locks, the SMS worker thread and cached connections live in the process.
 - **Public access needs HTTPS** (`WFA_HTTPS=1` behind a proxy) and a lawyer's look at `/privacy` and `/terms` (Law 151/2020).
 - **LLM on the server:** about 20 s per message. Its accuracy on real messages from other banks is unknown.
-- **Android:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK; the current code compiles (tried in a copy, 2026-12-24). Before building, add `RECEIVE_BOOT_COMPLETED` to the manifest: `SmsLink.scheduleRetry()` uses `setPersisted(true)`, which throws without it, so the app closes when the server can't be reached (the SMS stays queued). Also in the 1.1 APK; lint reports it; not tried on a phone.
+- **Two Android apps for now:** the old one (`com.alphaassets.wfa`) sends the bank SMS; the new trial (`com.alphaassets.wfa.dev`, "AlphaAssets new") only shows them. Keep the old one installed until step 3.
+- **Android, old app:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK; the current code compiles (tried in a copy, 2026-12-24). Before building, add `RECEIVE_BOOT_COMPLETED` to the manifest: `SmsLink.scheduleRetry()` uses `setPersisted(true)`, which throws without it, so the app closes when the server can't be reached (the SMS stays queued). Also in the 1.1 APK; lint reports it; not tried on a phone.
 - **Server file ownership:** the service runs as `dietpi` (`/opt/AlphaAssets`, systemd unit `alphaassets`). Files copied in as root must be `chown`ed to `dietpi`, or opening the DB fails with HTTP 500.
 - **Every request opens the active workspace DB** (`_auto_bill_cards()` in `before_request`). If it can't open, all pages fail except the account paths (`NO_WORKSPACE_PATHS`), which log it and carry on, so the user can switch or start a new database.
 - **Live-DB risk:** `auth.db` stores absolute DB paths, so a copied folder still writes to the live `finance.db`. On 2026-10-30 a test did exactly this. Always use the sandbox recipe.
@@ -315,13 +327,21 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 
 ## 12. Session Log (newest first)
 
+### 2026-12-24: First native Android app
+- **Request:** Step 2 of the approved plan: the app itself, with the "Wallet" design, colors each person chooses, everything native, and a full copy of each person's data on their phone.
+- **Changed:** `native/android/` (new; modules `core`, `data`, `app`; start with its README), both prompts in `docs/native/` (the Wallet design, the color sets and the five steps are in them now; the Android one also says where the app differs), `README.md`, `.gitattributes` (`gradlew` keeps its line endings). No server code changed.
+- **Why / decisions:** the phone keeps sealed rows in Android's own SQLite instead of Room and DataStore, because nothing in them can be queried anyway. One `Wallet` object serves the pages and the background work, so all logic is tested on the PC. The design's "Money in" and "Move" have no call on the server; a bank's card offers Spend, New balance and Pay a card. Plain http is allowed only to private addresses. A phone that can't save says so and shows nothing as saved; a lost key or a damaged database starts the app over, and it says that too.
+- **Tested:** 71 tests on the PC (5 of them against the practice server) and lint. On a virtual phone with invented data: accounts, two-step, every page, the three color sets and own colors, small and narrow screens, landscape, 200% text, screen reader texts, no connection, restarts, a session ended elsewhere, a second person signing in, full storage, lost key, damaged database. Not on a real phone; "Use the bank's figure" only in the tests.
+- **Commit:** this commit.
+- **Open TODOs:** step 3, reading bank SMS on the phone (what `SmsLink`, `SmsReceiver` and `SmsSendJob` do in `android/`), then ask before removing `android/`. When the app is first given to people: say on the privacy page that it keeps an encrypted copy on the phone, raise `TERMS_VERSION`, and the owner makes the release key. The five dashboard moods aren't in the app: ask in step 4. The watch needs the public address (2026-12-23 entries).
+
 ### 2026-12-24: Server part for the native apps
 - **Request:** Start the native Android app: fully native with no web pages, a full copy of each person's data on their phone, the "Wallet" design, and each person choosing their own colors (one of three sets, or two to three of their own). This is step 1 of the approved plan (server, first five screens, bank SMS, the other screens, tablet and watch).
 - **Changed:** `features/mobile.py` (new), `features/accounts_auth.py` (token sign-in; sign-up, accepting the terms, forgotten password and reset link for the app, on the same helpers as the web pages), `app.py` (token, `X-Workspace`, `to` on three switches, the real amount of a foreign charge takes its locks in the usual order), `auth_store.py` (`users.app_look`, `iphone` SMS key), `templates/bank_sms.html`, tests, `docs/native/` (patch file removed: it is in the code now; no more web pages inside the apps).
 - **Why / decisions:** the app shows the legal pages' own words, read out of the templates, so there is one text to keep. The whole copy is the existing account export; every screen's answer has an `ETag`, so refreshing the copies costs little mobile data. The app's colors are a setting of their own; the web theme stays as it is. Every test now also checks the lock order.
 - **Tested:** 23 tests in `tests/test_mobile.py`, plain and encrypted; the full suite in parallel parts with the same 4 failures and 7 clean-up errors on Windows as before; the new calls over HTTP against the practice server.
 - **Commit:** this commit.
-- **Open TODOs:** build the app in `native/android/`. When it is first given to people: say on the privacy page that the app keeps an encrypted copy on the phone, and raise `TERMS_VERSION`. The public address (2026-12-23 entries) is still needed for the watch.
+- **Open TODOs:** ~~build the app in `native/android/`~~ (first version the same day; the rest moved to that entry).
 
 ### 2026-12-24: Prompts for native iPhone, iPad, watch and Android apps
 - **Request:** Reverse engineer the whole app, then make three things: suggestions that help it, a detailed prompt to build it from scratch for iPhone, iPad and Apple Watch, and a new Android build for phones, tablets and watches.

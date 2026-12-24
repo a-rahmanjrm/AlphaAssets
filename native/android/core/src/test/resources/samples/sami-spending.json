@@ -1,0 +1,86 @@
+{
+ "banks": [
+  {
+   "balance": 0.0,
+   "id": 1,
+   "name": "Payroll",
+   "sms": false
+  }
+ ],
+ "by_category": {},
+ "by_need": {},
+ "by_source": {},
+ "categories": [
+  {
+   "name": "Housing & Rent",
+   "need": "need"
+  },
+  {
+   "name": "Utility Bills",
+   "need": "need"
+  },
+  {
+   "name": "Phone & Internet",
+   "need": "need"
+  },
+  {
+   "name": "Groceries",
+   "need": "need"
+  },
+  {
+   "name": "Household",
+   "need": "need"
+  },
+  {
+   "name": "Transport & Fuel",
+   "need": "need"
+  },
+  {
+   "name": "Health",
+   "need": "need"
+  },
+  {
+   "name": "Education",
+   "need": "need"
+  },
+  {
+   "name": "Family & Kids",
+   "need": "need"
+  },
+  {
+   "name": "Personal Care",
+   "need": "need"
+  },
+  {
+   "name": "Clothing",
+   "need": "want"
+  },
+  {
+   "name": "Eating Out & Fun",
+   "need": "want"
+  },
+  {
+   "name": "Subscriptions",
+   "need": "want"
+  },
+  {
+   "name": "Gifts & Occasions",
+   "need": "want"
+  },
+  {
+   "name": "Fees & Obligations",
+   "need": "need"
+  },
+  {
+   "name": "Other",
+   "need": "want"
+  }
+ ],
+ "first_day": "",
+ "items": [],
+ "month": "2026-12",
+ "prev_total": 0,
+ "skipped": [],
+ "today": "2026-12-24",
+ "total": 0
+}

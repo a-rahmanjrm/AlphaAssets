@@ -1,0 +1,569 @@
+{
+ "bills": [],
+ "budget": {
+  "paid": 13690.0,
+  "planned": 21800.0,
+  "rows": [
+   {
+    "category": "Housing & Rent",
+    "name": "Rent",
+    "paid": 9000.0,
+    "planned": 9000.0
+   },
+   {
+    "category": "Groceries",
+    "name": "Groceries",
+    "paid": 2100.0,
+    "planned": 5200.0
+   },
+   {
+    "category": "Family & Kids",
+    "name": "Help for Parents",
+    "paid": 2500.0,
+    "planned": 2500.0
+   },
+   {
+    "category": "Transport & Fuel",
+    "name": "Fuel",
+    "paid": 0.0,
+    "planned": 1800.0
+   },
+   {
+    "category": "Eating Out & Fun",
+    "name": "Outings",
+    "paid": 0.0,
+    "planned": 1500.0
+   },
+   {
+    "category": "Utility Bills",
+    "name": "Electricity",
+    "paid": 0.0,
+    "planned": 850.0
+   },
+   {
+    "category": "Phone & Internet",
+    "name": "Home Internet",
+    "paid": 0.0,
+    "planned": 620.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Netflix",
+    "paid": 0.0,
+    "planned": 240.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Spotify",
+    "paid": 90.0,
+    "planned": 90.0
+   }
+  ],
+  "taken_on": "2026-12-24"
+ },
+ "by_category": [
+  {
+   "amount": 9000.0,
+   "avg": 0.0,
+   "count": 1,
+   "name": "Housing & Rent",
+   "prev": 0.0
+  },
+  {
+   "amount": 4254.39,
+   "avg": 1762.95,
+   "count": 4,
+   "name": "Groceries",
+   "prev": 2540.57
+  },
+  {
+   "amount": 2500.0,
+   "avg": 0.0,
+   "count": 1,
+   "name": "Family & Kids",
+   "prev": 0.0
+  },
+  {
+   "amount": 2199.0,
+   "avg": 0.0,
+   "count": 1,
+   "name": "Other",
+   "prev": 0.0
+  },
+  {
+   "amount": 1677.86,
+   "avg": 1332.62,
+   "count": 1,
+   "name": "Clothing",
+   "prev": 1263.57
+  },
+  {
+   "amount": 1465.43,
+   "avg": 711.9,
+   "count": 7,
+   "name": "Eating Out & Fun",
+   "prev": 761.42
+  },
+  {
+   "amount": 301.71,
+   "avg": 301.72,
+   "count": 1,
+   "name": "Health",
+   "prev": 370.29
+  },
+  {
+   "amount": 116.71,
+   "avg": 100.88,
+   "count": 1,
+   "name": "Transport & Fuel",
+   "prev": 89.57
+  },
+  {
+   "amount": 90.0,
+   "avg": 0.0,
+   "count": 1,
+   "name": "Subscriptions",
+   "prev": 0.0
+  }
+ ],
+ "by_need": [
+  {
+   "amount": 16172.81,
+   "avg": 2165.55,
+   "count": 8,
+   "name": "need",
+   "prev": 3000.43
+  },
+  {
+   "amount": 5432.29,
+   "avg": 2044.52,
+   "count": 10,
+   "name": "want",
+   "prev": 2024.99
+  }
+ ],
+ "coach": {
+  "hidden": [],
+  "items": [
+   {
+    "action": "Record it",
+    "figures": [
+     {
+      "label": "Monthly payment",
+      "value": "EGP 4,707.94"
+     },
+     {
+      "label": "Not recorded",
+      "value": "1"
+     }
+    ],
+    "href": "/loans",
+    "id": 1,
+    "rule": "loan_late",
+    "status": "shown",
+    "text": "One payment isn’t recorded. If you paid, record it. If not, call the lender before a late charge is added.",
+    "title": "Car loan is late",
+    "worked": ""
+   },
+   {
+    "action": "Record it",
+    "figures": [
+     {
+      "label": "Monthly payment",
+      "value": "EGP 1,000.00"
+     },
+     {
+      "label": "Not recorded",
+      "value": "1"
+     }
+    ],
+    "href": "/loans",
+    "id": 2,
+    "rule": "loan_late",
+    "status": "shown",
+    "text": "One payment isn’t recorded. If you paid, record it. If not, call the lender before a late charge is added.",
+    "title": "From uncle is late",
+    "worked": ""
+   },
+   {
+    "action": "See the entries",
+    "figures": [
+     {
+      "label": "November 2026",
+      "value": "EGP 3,755.43"
+     },
+     {
+      "label": "Your average of 2",
+      "value": "EGP 1,374.14"
+     },
+     {
+      "label": "Above it",
+      "value": "EGP 2,381.29"
+     }
+    ],
+    "href": "/spending?month=2026-11",
+    "id": 3,
+    "rule": "category_over",
+    "status": "shown",
+    "text": "EGP 3,755.43 in November 2026, EGP 2,381.29 above your average. Carrefour was EGP 2,920.86 of it. Aim for EGP 1,374.14 this time.",
+    "title": "Groceries went above your usual",
+    "worked": ""
+   }
+  ],
+  "past": []
+ },
+ "compared": {
+  "average_of": 3,
+  "days": 24,
+  "prev": "November 2026"
+ },
+ "end": "2026-12-31",
+ "end_is_guess": false,
+ "full_period": true,
+ "good": {
+  "figures": [
+   {
+    "label": "Spent",
+    "value": "EGP 761.42"
+   },
+   {
+    "label": "Your average",
+    "value": "EGP 912.86"
+   }
+  ],
+  "text": "Eating Out & Fun was EGP 151.44 below your average."
+ },
+ "good_period": "November 2026",
+ "has_spending": true,
+ "history": [
+  {
+   "debt": null,
+   "income": null,
+   "label": "August 2026",
+   "open": false,
+   "out": 1470.71,
+   "period": "2026-08",
+   "riba": null,
+   "savings_rate": null
+  },
+  {
+   "debt": null,
+   "income": null,
+   "label": "September 2026",
+   "open": false,
+   "out": 4068.51,
+   "period": "2026-09",
+   "riba": null,
+   "savings_rate": null
+  },
+  {
+   "debt": null,
+   "income": null,
+   "label": "October 2026",
+   "open": false,
+   "out": 4417.93,
+   "period": "2026-10",
+   "riba": null,
+   "savings_rate": null
+  },
+  {
+   "debt": null,
+   "income": null,
+   "label": "November 2026",
+   "open": false,
+   "out": 6880.78,
+   "period": "2026-11",
+   "riba": null,
+   "savings_rate": null
+  },
+  {
+   "debt": 117441.24,
+   "income": 38000.0,
+   "label": "December 2026",
+   "open": true,
+   "out": 30005.1,
+   "period": "2026-12",
+   "riba": 0.0,
+   "savings_rate": null
+  }
+ ],
+ "kind": "month",
+ "kinds": [
+  "month",
+  "cycle"
+ ],
+ "label": "December 2026",
+ "merchants": {
+  "more": 3,
+  "rows": [
+   {
+    "amount": 2199.0,
+    "category": "Other",
+    "count": 1,
+    "name": "ZARA CITY STARS"
+   },
+   {
+    "amount": 1677.86,
+    "category": "Clothing",
+    "count": 1,
+    "name": "Zara"
+   },
+   {
+    "amount": 1474.68,
+    "category": "Groceries",
+    "count": 2,
+    "name": "Seoudi"
+   },
+   {
+    "amount": 679.71,
+    "category": "Groceries",
+    "count": 1,
+    "name": "Carrefour"
+   },
+   {
+    "amount": 597.0,
+    "category": "Eating Out & Fun",
+    "count": 2,
+    "name": "Talabat"
+   },
+   {
+    "amount": 362.0,
+    "category": "Eating Out & Fun",
+    "count": 2,
+    "name": "STARBUCKS"
+   },
+   {
+    "amount": 301.71,
+    "category": "Health",
+    "count": 1,
+    "name": "El Ezaby Pharmacy"
+   },
+   {
+    "amount": 261.43,
+    "category": "Eating Out & Fun",
+    "count": 1,
+    "name": "Cinema"
+   }
+  ]
+ },
+ "money": {
+  "bank_fees": 0,
+  "bills_due": 0,
+  "bills_on_time": 0,
+  "debt_end": 117441.24,
+  "debt_new": 117441.24,
+  "debt_start": 0.0,
+  "donations": 400.0,
+  "emergency_months": 8.85,
+  "free_low": 0.0,
+  "free_low_day": "2026-12-24",
+  "income": 38000.0,
+  "installments_paid": 8000.0,
+  "left_over": 7994.9,
+  "loan_principal_paid": 0.0,
+  "monthly_needs": 2937.7,
+  "paychecks": 1,
+  "people_owed_end": 2700.0,
+  "riba_paid": 0.0,
+  "saved": null,
+  "savings_end": 26000.0,
+  "savings_rate": null,
+  "savings_start": null,
+  "spent": 21605.1
+ },
+ "open": true,
+ "pace": {
+  "days": [
+   0.0,
+   261.43,
+   2460.43,
+   2460.43,
+   4138.29,
+   4138.29,
+   4138.29,
+   4440.0,
+   4440.0,
+   4440.0,
+   4556.71,
+   4945.71,
+   4945.71,
+   5087.71,
+   5087.71,
+   5087.71,
+   5295.71,
+   6270.96,
+   6270.96,
+   6770.39,
+   6770.39,
+   6990.39,
+   7790.1,
+   21605.1
+  ],
+  "gone": 24,
+  "left_days": 7,
+  "left_per_day": 27.84,
+  "length": 31,
+  "per_day": 900.21,
+  "planned": 21800.0,
+  "prev": [
+   0.0,
+   466.57,
+   466.57,
+   466.57,
+   1090.57,
+   1090.57,
+   1090.57,
+   1416.28,
+   1416.28,
+   1416.28,
+   2679.85,
+   2679.85,
+   2679.85,
+   3050.14,
+   3050.14,
+   3050.14,
+   3139.71,
+   3139.71,
+   3139.71,
+   4761.71,
+   4761.71,
+   4761.71,
+   5025.42,
+   5025.42,
+   5665.92,
+   6033.92,
+   6033.92,
+   6033.92,
+   6880.78,
+   6880.78
+  ],
+  "prev_label": "November 2026",
+  "start": "2026-12-01"
+ },
+ "period": "2026-12",
+ "periods": [
+  {
+   "label": "December 2026",
+   "open": true,
+   "period": "2026-12"
+  },
+  {
+   "label": "November 2026",
+   "open": false,
+   "period": "2026-11"
+  },
+  {
+   "label": "October 2026",
+   "open": false,
+   "period": "2026-10"
+  },
+  {
+   "label": "September 2026",
+   "open": false,
+   "period": "2026-09"
+  },
+  {
+   "label": "August 2026",
+   "open": false,
+   "period": "2026-08"
+  }
+ ],
+ "score": {
+  "before": null,
+  "best": null,
+  "history": [
+   {
+    "label": "November 2026",
+    "period": "2026-11",
+    "score": null
+   }
+  ],
+  "parts": [
+   {
+    "counted": false,
+    "how": "The share of bills paid by their due day.",
+    "key": "bills",
+    "label": "Bills on time",
+    "value": null,
+    "weight": 25,
+    "why": "No bill with a due day"
+   },
+   {
+    "counted": false,
+    "how": "Full when spending is within the budget, zero at one and a half times it.",
+    "key": "plan",
+    "label": "Spending within plan",
+    "value": null,
+    "weight": 25,
+    "why": "No budget was kept for this period"
+   },
+   {
+    "counted": false,
+    "how": "Full when savings grew by 20% of income or more.",
+    "key": "savings",
+    "label": "Savings",
+    "value": null,
+    "weight": 20,
+    "why": "No savings balance from before this period"
+   },
+   {
+    "counted": false,
+    "how": "Full when loans went down, half when they stayed the same, zero when they grew.",
+    "key": "debt",
+    "label": "Debt going down",
+    "value": null,
+    "weight": 15,
+    "why": "No loans"
+   },
+   {
+    "counted": false,
+    "how": "Full when savings cover 3 months of your needs.",
+    "key": "emergency",
+    "label": "Emergency fund",
+    "value": null,
+    "weight": 15,
+    "why": "No savings balance yet"
+   }
+  ],
+  "period": "November 2026",
+  "same_parts": true,
+  "score": null
+ },
+ "spending_link": "/spending?month=2026-12",
+ "spent": {
+  "amount": 21605.1,
+  "avg": 4210.07,
+  "prev": 5025.42
+ },
+ "start": "2026-12-01",
+ "subscriptions": {
+  "rows": [
+   {
+    "amount": 240.0,
+    "every": "monthly",
+    "guessed": true,
+    "last": "",
+    "name": "Netflix",
+    "planned": true,
+    "was": null,
+    "yearly": 2880.0
+   },
+   {
+    "amount": 90.0,
+    "every": "monthly",
+    "guessed": true,
+    "last": "2026-12-24",
+    "name": "Spotify",
+    "planned": false,
+    "was": null,
+    "yearly": 1080.0
+   }
+  ],
+  "yearly": 3960.0
+ },
+ "today": "2026-12-24",
+ "unsorted": {
+  "amount": 0,
+  "count": 0
+ }
+}

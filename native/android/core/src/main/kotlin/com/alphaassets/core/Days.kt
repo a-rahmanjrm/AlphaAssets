@@ -1,0 +1,37 @@
+package com.alphaassets.core
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** Dates as the app writes them. The server's day is "today", not the phone's. */
+class Days(locale: Locale = Locale.ENGLISH) {
+    private val full = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
+    private val due = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
+    private val short = DateTimeFormatter.ofPattern("d MMM", locale)
+    private val weekday = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
+    private val month = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
+    private val monthOnly = DateTimeFormatter.ofPattern("MMMM", locale)
+
+    /** Thursday, 24 December */
+    fun full(day: LocalDate): String = full.format(day)
+    /** Friday 1 January */
+    fun due(day: LocalDate): String = due.format(day)
+    /** 24 Dec */
+    fun short(day: LocalDate): String = short.format(day)
+    /** Thu, 24 Dec */
+    fun weekday(day: LocalDate): String = weekday.format(day)
+    /** December in this year, December 2025 in another one */
+    fun month(month: YearMonth, today: LocalDate): String = (if (month.year == today.year) monthOnly else this.month).format(month)
+
+    companion object {
+        /** The server writes a missing date as empty text. */
+        fun read(text: String?): LocalDate? = text?.takeIf { it.length >= 10 }?.let { runCatching { LocalDate.parse(it.substring(0, 10)) }.getOrNull() }
+        fun month(text: String?): YearMonth? = text?.let { runCatching { YearMonth.parse(it.take(7)) }.getOrNull() }
+        /** The clock in "2026-12-24 00:15:00" */
+        fun clock(stamp: String): String = stamp.drop(11).take(5)
+        fun between(from: LocalDate, to: LocalDate): Int = ChronoUnit.DAYS.between(from, to).toInt()
+    }
+}

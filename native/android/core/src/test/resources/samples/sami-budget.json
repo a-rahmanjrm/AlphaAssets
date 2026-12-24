@@ -1,0 +1,27 @@
+{
+ "cards": [],
+ "disc": {
+  "banks": 0.0,
+  "budget_unpaid": 0,
+  "card_statements": 0.0,
+  "cash": 0,
+  "discretionary": 0.0,
+  "donation": 0.0,
+  "i_owe": 0,
+  "installments": 0,
+  "loans": 0,
+  "owed_to_me": 0,
+  "to_pay": 0.0
+ },
+ "donation": {
+  "amount": 0.0,
+  "paid": false,
+  "target": 0.0
+ },
+ "installment_period": "2026-12",
+ "installments": [],
+ "items": [],
+ "total_all": 0,
+ "total_checked": 0,
+ "total_unchecked": 0
+}
