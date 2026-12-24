@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-24   **Last synced commit:** the 2026-12-24 "prompts for native apps" commit on `main` (code as of `2fa44ad`)   **Branch:** main
+**Last updated:** 2026-12-24   **Last synced commit:** the 2026-12-24 "server part for the native apps" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address.
@@ -97,7 +97,8 @@ Browser / PWA / Android WebView ──HTTP──► Flask app.py (:5050, binds 0
 | Styling | `static/style.css` | Bump the `?v=` query in `base.html` after CSS or JS changes |
 | PWA | `static/manifest.webmanifest`, `static/icons/` | |
 | Android app | `android/app/src/main/java/com/alphaassets/wfa/MainActivity.kt` (WebView, JS bridge `AlphaAssetsApp`: theme/modal state, and `smsState`/`connectSms`/`disconnectSms`/`catchUp` for Bank SMS; SMS permission; downloads, offline page), `SetupActivity.kt` + `ServerPrefs.kt` (server address); Bank SMS: `SmsLink.kt` (token, queue in SharedPreferences, POST to ingest, inbox catch-up, notifications; senders allow-list `SENDERS` = `CIB`), `SmsReceiver.kt` (SMS_RECEIVED), `SmsSendJob.kt` (JobScheduler retry when back online); `res/xml/network_security_config.xml`, `res/xml/shortcuts.xml`; `assets/offline.html` | |
-| **Native apps (planned, nothing built)** | `docs/native/`: `ios-prompt.md`, `android-prompt.md`, `api-contract.md` (every call, shape and limit), `server-part.md` + `server/server.patch` (tested, **not applied**), `server/sandbox.py` (practice server with invented data) | Both prompts share sections word for word: change both. When a call or its answer changes, update the contract |
+| **Native apps, server side** | `features/mobile.py` (changes safe to send twice, start and summary answers, legal texts as blocks, app colors), `features/accounts_auth.py` (`/api/mobile/login`, `signup`, `agree`, `forgot`, `reset` next to their web pages), `app.py` `load_user_and_workspace` (token, `X-Workspace`); `tests/test_mobile.py` | `mobile` stays last in `MODULE_NAMES`. Read `docs/native/server-part.md` first |
+| **Native apps, documents** | `docs/native/`: `ios-prompt.md`, `android-prompt.md`, `api-contract.md` (every call, shape and limit), `server-part.md`, `server/sandbox.py` (practice server with invented data) | Both prompts share sections word for word: change both. When a call or its answer changes, update the contract |
 | DB schema and migrations | `db_manager.DatabaseManager._initialize_schema()` | Add columns with `PRAGMA table_info` + `ALTER TABLE`, as existing migrations do |
 | Tests | `tests/` (pytest; `conftest.py` copies the code to a temp folder with made-up data); real-data checks: sandbox recipe in §10 | Playwright tip: `page.evaluate("window.x = confirmAction(...)")` waits for the sheet forever; wrap it in `() => { ... }` |
 
@@ -129,8 +130,9 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `donations`, `bucketlist`, `assets`, `draft_transactions`.
 - `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
 - `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
+- `sent_changes`: ids of changes the phone apps sent, with the first answer, kept 7 days so that sending twice counts once.
 
-**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`).
+**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `app_look` = the phone app's colors, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`; also `iphone` for the native app).
 
 ## 6. API
 All JSON lives in `app.py` under the section banner named below. Errors look like `{"error": "..."}` with 400 or 422.
@@ -155,6 +157,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET | `/api/export/{dashboard,cc,budget,debts,donations,bucketlist,savings,disclog}` | CSV downloads | LOG ENDPOINTS |
 | POST | `/api/bank-sms/ingest` | iPhone Shortcut or Android app: `Authorization: Bearer <token>` (or JSON `token`), JSON `{"text"}`; an `android` token may add `received_at` (epoch ms, the SMS arrival; used when within 60 days back and not in the future). Returns `status` + a one-line `summary`. In `PUBLIC_ENDPOINTS`: no session | BANK SMS |
 | GET/POST | `/login`, `/logout` | Session | end of file |
+| GET/POST/PUT | `/api/mobile/{welcome,signup,login,forgot,reset}` (no session), `/{logout,agree,start,summary,look}` | The native apps: accounts without a browser, a token instead of a cookie (`Authorization: Bearer`), what the first screen needs, the app's colors | `features/mobile.py`, `features/accounts_auth.py` |
 | GET/POST/DELETE | `/api/account/password`, `/api/account/theme(s)[/<id>]`, `/api/account/nav`, `/api/account/life-plan` | Password, themes, bottom-nav pins, Life plan switch (`{"enabled": bool}`) | end of file |
 | GET/POST/PUT/DELETE | `/api/users[/<id>]` (admin), `/api/workspaces[/<id>]`, `/<id>/switch`, `/<id>/members[/<user_id>]` | Users, databases, sharing | end of file |
 
@@ -312,13 +315,21 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 
 ## 12. Session Log (newest first)
 
+### 2026-12-24: Server part for the native apps
+- **Request:** Start the native Android app: fully native with no web pages, a full copy of each person's data on their phone, the "Wallet" design, and each person choosing their own colors (one of three sets, or two to three of their own). This is step 1 of the approved plan (server, first five screens, bank SMS, the other screens, tablet and watch).
+- **Changed:** `features/mobile.py` (new), `features/accounts_auth.py` (token sign-in; sign-up, accepting the terms, forgotten password and reset link for the app, on the same helpers as the web pages), `app.py` (token, `X-Workspace`, `to` on three switches, the real amount of a foreign charge takes its locks in the usual order), `auth_store.py` (`users.app_look`, `iphone` SMS key), `templates/bank_sms.html`, tests, `docs/native/` (patch file removed: it is in the code now; no more web pages inside the apps).
+- **Why / decisions:** the app shows the legal pages' own words, read out of the templates, so there is one text to keep. The whole copy is the existing account export; every screen's answer has an `ETag`, so refreshing the copies costs little mobile data. The app's colors are a setting of their own; the web theme stays as it is. Every test now also checks the lock order.
+- **Tested:** 23 tests in `tests/test_mobile.py`, plain and encrypted; the full suite in parallel parts with the same 4 failures and 7 clean-up errors on Windows as before; the new calls over HTTP against the practice server.
+- **Commit:** this commit.
+- **Open TODOs:** build the app in `native/android/`. When it is first given to people: say on the privacy page that the app keeps an encrypted copy on the phone, and raise `TERMS_VERSION`. The public address (2026-12-23 entries) is still needed for the watch.
+
 ### 2026-12-24: Prompts for native iPhone, iPad, watch and Android apps
 - **Request:** Reverse engineer the whole app, then make three things: suggestions that help it, a detailed prompt to build it from scratch for iPhone, iPad and Apple Watch, and a new Android build for phones, tablets and watches.
 - **Changed (documents only, no app code):** `docs/native/` (new, see the Code Map); `.gitattributes` (`*.patch` keeps its line endings); outdated facts here and in `docs/modules/alerts.md` and `banks.md`. The suggestions are private: `../wfa-suggestions.md`, not in this repo.
 - **Why / decisions:** the native apps are clients of this server, and only the server works out money. Offline they show the last answers and queue simple additions, each with an id so that a repeat counts once. The watches ask the server themselves over the public address; the phone only hands them the sign-in. No push messages in version 1. The Android part is a prompt and plan first; the app itself waits for the user's OK.
 - **Tested:** `server.patch` in throwaway clones of `2fa44ad`: its 14 tests, plain and encrypted, and the full suite with the same results as without it. The app's sign-in asks for the two-step code too. Every call the prompts name exists. The Android versions and modules in the prompt compiled for phone and watch. Every web page opened at phone and tablet size. Nothing native is built, and the iPhone part can't be tried on Windows. Live DB fingerprints unchanged.
 - **Commit:** this commit.
-- **Open TODOs:** the user decides on building the Android app and applying `server.patch`. The native apps need the public address (2026-12-23 entries). Build a new APK with the missing permission before that address goes live: when the old one stops, the 1.1 app closes at every bank SMS.
+- **Open TODOs:** ~~the user decides on building the Android app and applying `server.patch`~~ (decided the same day). The native apps need the public address (2026-12-23 entries). Build a new APK with the missing permission before that address goes live: when the old one stops, the 1.1 app closes at every bank SMS.
 
 ### 2026-12-23: Encryption, two-step sign-in, server lock-down
 - **Request:** before going public: encrypt data, add 2FA, secure the app, traffic and data on the server.

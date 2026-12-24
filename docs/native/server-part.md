@@ -1,63 +1,45 @@
 # Server part for the native apps
 
-Both native apps ([iOS prompt](ios-prompt.md), [Android prompt](android-prompt.md)) talk to the WFA server that already
-runs. It needs a few additions first. They are done **once**, by whichever app is built first. The code is ready in
-[server/server.patch](server/server.patch).
+What the WFA server does for the native apps ([iOS prompt](ios-prompt.md), [Android prompt](android-prompt.md)). In the
+code since 2026-12-24. The calls themselves are in [api-contract.md](api-contract.md), sections 2 and 3; the code is in
+`features/mobile.py`, `features/accounts_auth.py` (next to the web pages for signing in and up) and `app.py`
+(`load_user_and_workspace`); the tests are in `tests/test_mobile.py`.
 
-**Already done?** If `features/mobile.py` exists, run `python -m pytest tests/test_mobile.py -q` and go back to the prompt.
-
-**State on 2026-12-24:** tried in a copy of commit `2fa44ad`, not on the real server. Its 14 tests pass, also on encrypted
-databases, and the rest of the suite gives the same results as without it: on Windows four tests in `test_auth.py` fail
-(they check Linux file permissions) and seven in `test_two_step.py` can't clean up after themselves.
-
-## What to do
-
-1. Read `KIBI.md` and follow its working rules: show the owner this plan and get their OK before changing code; never
-   touch the live databases while testing.
-2. Ask the owner whether the "Fix first" group in their private list of server fixes is done. If not, do that first.
-3. Apply the patch from the repository's root:
-
-   ```
-   git apply --check docs/native/server/server.patch
-   git apply docs/native/server/server.patch
-   ```
-
-   If the code has moved on and it doesn't fit, use `git apply --3way` and settle each conflict by the notes below.
-4. Run `python -m pytest tests/test_mobile.py tests/test_access.py -q`, then the whole suite.
-5. Update `KIBI.md`, commit, push and deploy the way KIBI's Working Preferences say.
-6. If the server isn't public yet, go through "The public address" below with the owner. Then check that
-   `https://<address>/api/mobile/start` answers 401 with JSON.
-
-## What it adds
+## What it adds, and why
 
 | Addition | Why |
 |---|---|
 | `POST /api/mobile/login`, `/logout` | An app keeps the session's token itself; it doesn't live in a cookie. Same rules as the web sign-in: the code of two-step sign-in, the slowing-down (`known` is the app's form of the `wfa_known` cookie), the list of devices. |
+| `GET /api/mobile/welcome`, `POST …/signup`, `…/agree`, `…/forgot`, `…/reset` | The apps open no web pages, so the same steps exist without a browser. The rules are shared with the web pages, and the legal texts are read out of `privacy.html` and `terms.html`: there is one text to keep. |
 | `Authorization: Bearer <token>` on `/api/` calls | The same session as the web's, so "Signed-in devices" and signing out elsewhere just work. Web pages don't accept it. |
 | `X-Workspace` header | The active database is stored per person, on the server. A change that waited on the phone could land in another database after a switch on the web. With the header, every call names its own. |
 | `Idempotency-Key` header, table `sent_changes` | A phone can't know whether a change arrived when the connection breaks. With a key, sending again gives the first answer and counts once. Kept for 7 days. |
-| `GET /api/mobile/start` | Everything before the first screen: person, databases, theme, navigation, switches. |
-| `GET /api/mobile/summary` | About 800 bytes for widgets, tiles and watches, with an `ETag`. |
-| `POST /api/mobile/web-link`, `GET /m/<once>` | Opens a web page inside the app, signed in, until that screen is native. |
+| `ETag` on every GET with a token | The apps keep a copy of every screen's answer. One that didn't change comes back as 304 without a body, which saves mobile data. |
+| `GET /api/mobile/start` | Everything before the first screen: person, databases, colors, navigation, switches. |
+| `GET /api/mobile/summary` | About 800 bytes for widgets, tiles and watches. |
+| `PUT /api/mobile/look`, column `users.app_look` | The colors a person chose for the app, so their other devices follow. The web pages keep their own theme. |
 | `{"to": true\|false}` on three tick calls | "Tick this" sent twice stays ticked. Without `to` they still flip, so the web pages don't change. |
 | SMS key for `iphone`, and `iphone_token` in `GET /api/bank-sms` | The iPhone app gets its own key, so the old Shortcut keeps working, and it may say when a message arrived. |
 | `code` in some refusals | Apps can tell `terms`, `two_step`, `two_step_setup`, `no_workspace`, `pending` and the retry cases apart without reading sentences. |
+
+The person's whole data as files, for a copy on the phone, was already there: `GET /api/account/export`.
 
 ## Things to keep when you change it
 
 - `mobile` stays **last** in `MODULE_NAMES`. Its `before_request` then runs after the hook in `app.py` that finds the person
   and takes the write lock. That is what makes "sent twice at the same moment" count once.
-- Keep the lock order written in `_money_change()`'s docstring: write lock, SMS lock, billing lock, database.
+- Keep the lock order written in `_money_change()`'s docstring: write lock, SMS lock, billing lock, database. Every test
+  checks it (`tests/conftest.py`).
 - A refused change (anything but 2xx) frees its key: nothing was saved, so the same change may be tried again.
 - A key whose change never finished answers `503 still_saving` for two minutes, then `422 outcome_unknown`. It is never run
   again by itself: the person looks at the list and decides.
-- One-time page links live in memory. That is right while the server is one process. With more than one they need a table.
 - `mobile.py` works out no money. The summary uses the same functions as the dashboard, and a test compares the two.
 - New public routes must be added to `PUBLIC` in `tests/test_access.py`, or its walk through every route fails.
-- Wrong codes from the app and from the web page count together (`code:<user id>`). Keep it that way, or the app becomes a
-  second set of tries.
-- If another "do this first" page joins the terms and two-step sign-in, give its 409 a `code` too, and let
-  `api_mobile_web_link` through.
+- Wrong codes, sign-ups and recovery codes from the app and from the web pages count together. Keep it that way, or the app
+  becomes a second set of tries.
+- `privacy.html` and `terms.html` may use only headings (`h2`), paragraphs, list items, `strong` and links: the app shows
+  nothing else. A test compares the app's text with the pages, word for word.
+- If another "do this first" page joins the terms and two-step sign-in, give its 409 a `code` too.
 
 ## The public address
 
@@ -76,6 +58,8 @@ in this repository. The owner runs them once on the server, as root, in this ord
 **What changes that day:** the old `http://…:5050` address stops working on other devices. Change it in the iPhone Shortcut
 and in the old Android app (there with `https://` in front), and sign in again in the browsers. Everyone is asked once to
 accept the terms again, because Cloudflare now carries the traffic and could read it.
+
+Then check that `https://<address>/api/mobile/welcome` answers with `"app": "AlphaAssets"`.
 
 ## Left out on purpose
 

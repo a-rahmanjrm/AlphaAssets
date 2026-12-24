@@ -36,8 +36,8 @@ Contents: [1 Job](#1-your-job) · [2 The app](#2-the-app-in-one-page) ·
 You are a senior Android engineer and designer. Build AlphaAssets as a native app for phones, tablets, foldables and
 Wear OS watches, from scratch, in `native/android/` of this repository. It replaces the app in `android/`, which shows
 the web pages in a frame and sends bank SMS. Leave `android/` alone until the new app has taken over; then ask the
-owner before removing it. The server stays as it is, apart from the additions in [server-part.md](server-part.md),
-which come first.
+owner before removing it. The server already has what the app needs ([server-part.md](server-part.md)); it stays
+as it is.
 
 **It is done when**
 
@@ -129,7 +129,7 @@ would have to be rebuilt and kept equal. Say so and ask; don't start it from thi
 
 | Question | Choice |
 |---|---|
-| Interface | Jetpack Compose with Material 3 for everything. A web view only for pages that aren't native yet, the legal pages, sign-up and "forgot password" |
+| Interface | Jetpack Compose with Material 3 for everything. No web view anywhere |
 | State | One `ViewModel` per screen with a `StateFlow`; data flows one way. Objects are handed over by hand from one `AppGraph`: no injection framework |
 | Saved answers, waiting changes | One Room database with two tables, `answers` and `waiting`. Answers are only copies: delete freely |
 | Sending | One unique WorkManager job, needs a network, retries by itself, survives a restart. Try at once from the app too; a mutex keeps two senders apart, the key protects even if they meet |
@@ -291,16 +291,15 @@ sections before writing any network code. The rules on this side:
   signs in, first ask what to do with the waiting changes, then clear every saved answer.
 - **409 `no_workspace`:** call `start` without `X-Workspace`, let the person choose a database, never pick one
   silently.
-- **409 `terms` or `two_step_setup`:** this person has to accept new terms, or set up two-step sign-in, first. Open
-  `/agree` or `/account/two-step` through a page link, close it when it reaches `/dashboard`, then try again.
+- **409 `terms`:** show the privacy policy and terms from `GET /api/mobile/welcome`, accept them with
+  `POST /api/mobile/agree`, then try again. **409 `two_step_setup`:** show the app's own set-up of two-step sign-in
+  (Account, below), then try again.
 - **Can't reach it:** without any network say "You're offline", otherwise "Can't reach your server", with "Try again".
   Don't guess at the reason.
 
-**The web page fallback.** Until a screen is native, its row opens the web page inside the app:
-`POST /api/mobile/web-link` with the page's path, then load `<server>/<path>` in a web view. Keep the web view to the
-server's own address; hand any other link to the system (`otpauth:` opens the authenticator app). When it closes,
-treat it like a change: forget saved answers and reload. This makes the app complete from its second milestone, and
-each later milestone only replaces pages.
+**No web pages in the app.** The owner wants it fully native: also signing up, a forgotten password, the legal texts
+and setting up two-step sign-in. Until a screen is built, the menu leaves it out, and a row that would lead to it
+shows its text without being tappable. Hand `otpauth:` links to the system: they open the authenticator app.
 
 **On Android:** OkHttp without a cache and without cookies, kotlinx.serialization with `ignoreUnknownKeys` and a
 serializer that reads numbers as `BigDecimal` from their text, never through a `Double`. The watch uses the same
@@ -465,7 +464,7 @@ cash. Keyboard: Ctrl+N add spending, Ctrl+1 to Ctrl+5 the pinned pages, Ctrl+F s
 closes. The right mouse button opens a row's menu.
 
 **Everywhere.** A web path from the server (`/credit-card?card=4`) maps to a native screen in one table; an unknown
-one opens the web page. The same table serves the widget, tiles, notifications and shortcuts through
+one leads nowhere, so its row isn't tappable. The same table serves the widget, tiles, notifications and shortcuts through
 `alphaassets://open?path=…`. Keep the open screen, the typed text and the scroll position when the window changes or
 the system ends the app.
 
@@ -481,9 +480,15 @@ alerts, log · **Settings** account. Show only the pages the server lists: Life 
 disappears when they are off.
 
 ### Sign in and first run
-Server address (typed or pasted; `https://` is added when missing), then check it: `GET /api/mobile/start` without a
-token must answer 401 with JSON. Then user name and password. Show the server's sentence for a wrong password, a
-waiting account or too many tries. "Create an account" and "Forgot password" open the web pages.
+Server address (typed or pasted; `https://` is added when missing), then check it: `GET /api/mobile/welcome` must
+answer with `app: "AlphaAssets"`. Then user name and password. Show the server's sentence for a wrong password, a
+waiting account or too many tries.
+
+**Create an account:** user name, password twice, the rules from `welcome` under the fields, and "I have read and
+accept the privacy policy and the terms", both readable in the app. Then the recovery codes, shown once, with "I saved
+them", and "Your account is waiting for approval". **Forgot password:** user name, one recovery code, the new password
+twice; or "I have a reset link": paste it, see whose account it is for, set the new password. Say before saving that
+every device is signed out and that phones sending bank SMS have to be connected again.
 
 **The second step** comes when the answer says `two_step`: "Enter your code. Open your authenticator app and type the
 6 numbers it shows for AlphaAssets." Below it: "Can't get to your authenticator app? Type one of your recovery codes
@@ -492,7 +497,7 @@ the password in memory until then, and nowhere else. A wrong code stays on this 
 
 After signing in: choose the database if there is more than one, offer the app lock, then the dashboard. If
 `GET /api/setup` says `show`, its first steps are a card on top of the dashboard: a native sheet for `cash` and
-`payday`, the page for the others.
+`payday`, the right screen for the others.
 
 ### Dashboard · `templates/dashboard.html`, `static/features/moods.js` · `GET /api/dashboard`, `GET /api/account/moods`
 - **Top:** weekday and date, the database's name when there is more than one (tap to switch), and the five views:
@@ -739,8 +744,8 @@ figures.
   of section 7. "Saved" means that the server has it; until then it says "Waiting for a connection".
 - **News** comes about every hour through WorkManager, with the summary's `ETag`. Without it the last figure stays,
   with its time.
-- "Can I buy it?" needs the server and says so. Wear OS has no web view: for new terms, or setting up two-step
-  sign-in, the watch says "Open AlphaAssets on your phone".
+- "Can I buy it?" needs the server and says so. For new terms, or setting up two-step sign-in, the watch says "Open
+  AlphaAssets on your phone".
 - Always-on: dim, and without amounts when "Hide amounts" is on.
 - If the server can only be reached over a VPN, the watch can't use it by itself. Then everything would have to go
   through the phone, which changes this plan: tell the owner first.
@@ -773,8 +778,7 @@ Never repeat an alert the person has seen.
   waiting changes. Only the `known` mark stays, for the next sign-in.
 - **Nothing private** in `Log`, crash text, file names or the clipboard. Exported files lie in the cache folder and
   are deleted after sharing.
-- Only the server's own address in the web view: no file access, no JavaScript bridge. Only the activities, receivers
-  and services that must be are exported.
+- Only the activities, receivers and services that must be are exported.
 
 ## 17. Everyone can use it
 
@@ -801,8 +805,7 @@ Three people, all with the password `sandbox-pass-9`: `nour`, the owner, has som
 empty database; `lina` has two-step sign-in.
 
 It copies the code to a temporary folder and never opens a real database. **Never point a build under test at the
-owner's real server** until they say so, and then only read at first. Apply [server-part.md](server-part.md) before
-using it.
+owner's real server** until they say so, and then only read at first.
 
 **What must be tested automatically**
 
@@ -837,15 +840,15 @@ Finish one before the next. After each: tests pass, pictures shown to the owner,
 
 | | Build | Done when |
 |---|---|---|
-| **M0** | The server part (if missing). Then a bare app that proves the risky parts **on the owner's own devices**: signing in at the public address, with a code; an SMS recorded while the phone is locked, after a restart, and after a night with the maker's battery saving on; the watch gets a figure and sends a change with the phone switched off | A short note says what works, what doesn't, and what changes in this plan |
+| **M0** | A bare app that proves the risky parts **on the owner's own devices**: signing in at the public address, with a code; an SMS recorded while the phone is locked, after a restart, and after a night with the maker's battery saving on; the watch gets a figure and sends a change with the phone switched off | A short note says what works, what doesn't, and what changes in this plan |
 | **M1** | Core: money, keypad, theme, all models, the client with every refusal; Room and the waiting changes | All tests of section 18 that need no screen pass against the practice server |
-| **M2** | Sign-in, databases, navigation in all three window sizes, theme, app lock, waiting changes, and **every** page through the web fallback | The owner can use it every day instead of the old app |
+| **M2** | Sign-in, sign-up, forgotten password, legal texts, two-step set-up, databases, navigation in all three window sizes, colours, app lock, waiting changes | A new person gets from the first screen to their dashboard without a browser |
 | **M3** | Bank SMS: connect, receive, wait, catch up, the three lists, corrections, paste, notifications | A week of real messages without a lost or doubled one. Then the old app goes |
 | **M4** | Dashboard with its five views; update bank, card and cash | Same figures and sentences as the web, in all five views |
 | **M5** | Budget, credit cards, accounts, debts, installments, donations; the + button | Each works offline as section 7 says |
 | **M6** | Add paycheck with check and split; next month; life or savings; goals | A whole pay day done on the practice server, undone, and done again |
 | **M7** | Spending, alerts with "Can I buy it?", reports, log | Charts read well with TalkBack |
-| **M8** | Loans, marriage planner, account and people | No screen uses the web fallback any more |
+| **M8** | Loans, marriage planner, account and people | Every page of the web app has its screen |
 | **M9** | Widget, quick settings tile, shortcuts; tablets, foldables and keyboard | "I paid it" works from the Home screen |
 | **M10** | Wear OS app, tile, complications | A purchase added on the wrist arrives once, with the phone near, switched off, and after an hour without any connection |
 | **M11** | Target 37 with its SMS and network rules, Arabic, the accessibility check, speed | Section 1's list is true |
@@ -865,8 +868,8 @@ Finish one before the next. After each: tests pass, pictures shown to the owner,
    December 2026.
 
 **Don't:** rebuild money rules in Kotlin · show made-up data in the app · use `!!` on anything from the server ·
-swallow an error · leave "coming soon" screens · invent an endpoint or a field · read cookies out of a web view to
-sign in · write to the owner's live database in a test · add a feature that isn't here without asking.
+swallow an error · leave "coming soon" screens · invent an endpoint or a field · open a web page inside the app ·
+write to the owner's live database in a test · add a feature that isn't here without asking.
 
 ## Appendix A: how the money works
 

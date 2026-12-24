@@ -32,7 +32,7 @@ Contents: [1 Job](#1-your-job) · [2 The app](#2-the-app-in-one-page) ·
 
 You are a senior engineer and designer for Apple platforms. Build AlphaAssets as a native app for iPhone, iPad and
 Apple Watch, from scratch, in `native/ios/` of this repository. It takes the place of the web pages on the owner's
-devices. The server stays as it is, apart from the additions in [server-part.md](server-part.md), which come first.
+devices. The server already has what the app needs ([server-part.md](server-part.md)); it stays as it is.
 
 **It is done when**
 
@@ -123,7 +123,7 @@ would have to be rebuilt and kept equal. Say so and ask; don't start it from thi
 
 | Question | Choice |
 |---|---|
-| Interface | SwiftUI for everything. A web view only for pages that aren't native yet, the legal pages, sign-up and "forgot password" |
+| Interface | SwiftUI for everything. No web view anywhere |
 | State | `@Observable` models, one per screen, on the main actor. One `actor` for the server client, one for the outbox |
 | Saved answers | One JSON file per call in the App Group folder, named by a hash of person, database and path. They are only copies: delete freely |
 | Waiting changes | One file per change, written before the first try, so that the app, a widget and an intent can each add one without sharing a database. A lock file keeps two processes from sending at once; the key protects even if they do |
@@ -209,16 +209,15 @@ sections before writing any network code. The rules on this side:
   signs in, first ask what to do with the waiting changes, then clear every saved answer.
 - **409 `no_workspace`:** call `start` without `X-Workspace`, let the person choose a database, never pick one
   silently.
-- **409 `terms` or `two_step_setup`:** this person has to accept new terms, or set up two-step sign-in, first. Open
-  `/agree` or `/account/two-step` through a page link, close it when it reaches `/dashboard`, then try again.
+- **409 `terms`:** show the privacy policy and terms from `GET /api/mobile/welcome`, accept them with
+  `POST /api/mobile/agree`, then try again. **409 `two_step_setup`:** show the app's own set-up of two-step sign-in
+  (Account, below), then try again.
 - **Can't reach it:** without any network say "You're offline", otherwise "Can't reach your server", with "Try again".
   Don't guess at the reason.
 
-**The web page fallback.** Until a screen is native, its row opens the web page inside the app:
-`POST /api/mobile/web-link` with the page's path, then load `<server>/<path>` in a web view. Keep the web view to the
-server's own address; hand any other link to the system (`otpauth:` opens the authenticator app). When it closes,
-treat it like a change: forget saved answers and reload. This makes the app complete from its second milestone, and
-each later milestone only replaces pages.
+**No web pages in the app.** The owner wants it fully native: also signing up, a forgotten password, the legal texts
+and setting up two-step sign-in. Until a screen is built, the menu leaves it out, and a row that would lead to it
+shows its text without being tappable. Hand `otpauth:` links to the system: they open the authenticator app.
 
 **On iOS:** one `URLSession` with `waitsForConnectivity` off (a person is waiting), no cookies, no URL cache. The
 practice server speaks plain HTTP: allow that only in debug builds. The watch uses the same client.
@@ -379,7 +378,7 @@ to the narrowest; several windows can show different screens. Keyboard: ⌘N add
 search, ⌘R refresh, Return saves, Escape closes. Bank messages can be dropped onto Bank SMS as text.
 
 **Everywhere.** A web path from the server (`/credit-card?card=4`) maps to a native screen in one table; an unknown
-one opens the web page. The same table serves widgets, notifications and Siri through `alphaassets://open?path=…`.
+one leads nowhere, so its row isn't tappable. The same table serves widgets, notifications and Siri through `alphaassets://open?path=…`.
 Remember the open screen for each window.
 
 ## 11. The screens
@@ -394,9 +393,15 @@ alerts, log · **Settings** account. Show only the pages the server lists: Life 
 disappears when they are off.
 
 ### Sign in and first run
-Server address (typed or pasted; `https://` is added when missing), then check it: `GET /api/mobile/start` without a
-token must answer 401 with JSON. Then user name and password. Show the server's sentence for a wrong password, a
-waiting account or too many tries. "Create an account" and "Forgot password" open the web pages.
+Server address (typed or pasted; `https://` is added when missing), then check it: `GET /api/mobile/welcome` must
+answer with `app: "AlphaAssets"`. Then user name and password. Show the server's sentence for a wrong password, a
+waiting account or too many tries.
+
+**Create an account:** user name, password twice, the rules from `welcome` under the fields, and "I have read and
+accept the privacy policy and the terms", both readable in the app. Then the recovery codes, shown once, with "I saved
+them", and "Your account is waiting for approval". **Forgot password:** user name, one recovery code, the new password
+twice; or "I have a reset link": paste it, see whose account it is for, set the new password. Say before saving that
+every device is signed out and that phones sending bank SMS have to be connected again.
 
 **The second step** comes when the answer says `two_step`: "Enter your code. Open your authenticator app and type the
 6 numbers it shows for AlphaAssets." Below it: "Can't get to your authenticator app? Type one of your recovery codes
@@ -405,7 +410,7 @@ the password in memory until then, and nowhere else. A wrong code stays on this 
 
 After signing in: choose the database if there is more than one, offer the app lock, then the dashboard. If
 `GET /api/setup` says `show`, its first steps are a card on top of the dashboard: a native sheet for `cash` and
-`payday`, the page for the others.
+`payday`, the right screen for the others.
 
 ### Dashboard · `templates/dashboard.html`, `static/features/moods.js` · `GET /api/dashboard`, `GET /api/account/moods`
 - **Top:** weekday and date, the database's name when there is more than one (tap to switch), and the five views:
@@ -659,8 +664,8 @@ over the sign-in and the newest figures.
 - **Complications:** corner, circular, rectangular (Free to spend and the next bill), inline; offered to the Smart
   Stack in the days before a bill is due. They ask for the summary with its `ETag` about every hour, or as often as
   the system allows. Without news the last figure stays, with its time.
-- "Can I buy it?" needs the server and says so. There is no web view on the watch: for new terms, or setting up
-  two-step sign-in, it says "Open AlphaAssets on your iPhone".
+- "Can I buy it?" needs the server and says so. For new terms, or setting up two-step sign-in, the watch says "Open
+  AlphaAssets on your iPhone".
 - Always-On display: dim, and without amounts when "Hide amounts" is on.
 
 Some developers report that a watch's own requests don't always get through, so M0 tries them on the owner's watch. If
@@ -696,7 +701,6 @@ an alert the person has seen (keep the last ids shown).
 - **Nothing private** in `print`, `Logger`, crash text, file names or the clipboard. Exported files go to a temporary
   folder and are deleted after sharing.
 - A privacy manifest that says: no tracking, no data collected; name the reasons for the system calls that need one.
-- Only the server's own address in the web view. No JavaScript bridge.
 
 ## 17. Everyone can use it
 
@@ -724,8 +728,7 @@ Three people, all with the password `sandbox-pass-9`: `nour`, the owner, has som
 empty database; `lina` has two-step sign-in.
 
 It copies the code to a temporary folder and never opens a real database. **Never point a build under test at the
-owner's real server** until they say so, and then only read at first. Apply [server-part.md](server-part.md) before
-using it.
+owner's real server** until they say so, and then only read at first.
 
 **What must be tested automatically**
 
@@ -758,15 +761,15 @@ updated, committed.
 
 | | Build | Done when |
 |---|---|---|
-| **M0** | The server part (if missing). Then a bare app that proves the risky parts **on the owner's own devices**: signing in at the public address, with a code; a message's text reaches the intent, English and Arabic, locked, and after a restart; a widget reads the shared folder; the watch gets a figure and sends a change with the iPhone switched off | A short note says what works, what doesn't, and what changes in this plan. The SMS automation has run for two days |
+| **M0** | A bare app that proves the risky parts **on the owner's own devices**: signing in at the public address, with a code; a message's text reaches the intent, English and Arabic, locked, and after a restart; a widget reads the shared folder; the watch gets a figure and sends a change with the iPhone switched off | A short note says what works, what doesn't, and what changes in this plan. The SMS automation has run for two days |
 | **M1** | Core: money, keypad, theme, all models, the client with every refusal, answers, outbox | All tests of section 18 that need no screen pass against the practice server |
-| **M2** | Sign-in, databases, navigation on iPhone and iPad, theme, app lock, waiting changes, and **every** page through the web fallback | The owner can use it every day instead of the browser |
+| **M2** | Sign-in, sign-up, forgotten password, legal texts, two-step set-up, databases, navigation on iPhone and iPad, colours, app lock, waiting changes | A new person gets from the first screen to their dashboard without a browser |
 | **M3** | Dashboard with its five views; update bank, card and cash | Same figures and sentences as the web, in all five views |
 | **M4** | Budget, credit cards, accounts, debts, installments, donations; the + button | Each works offline as section 7 says |
 | **M5** | Bank SMS: setup, intent, the three lists, corrections, paste, notifications | A week of real messages without a lost or doubled one |
 | **M6** | Add paycheck with check and split; next month; life or savings; goals | A whole pay day done on the practice server, undone, and done again |
 | **M7** | Spending, alerts with "Can I buy it?", reports, log | Charts read well with VoiceOver |
-| **M8** | Loans, marriage planner, account and people | No screen uses the web fallback any more |
+| **M8** | Loans, marriage planner, account and people | Every page of the web app has its screen |
 | **M9** | Widgets, controls, Siri and Spotlight; iPad windows and keyboard | "I paid it" works from the Home Screen |
 | **M10** | Apple Watch and complications | A purchase added on the wrist arrives once, with the iPhone near, switched off, and after an hour without any connection |
 | **M11** | Arabic, the accessibility check, speed, TestFlight | Section 1's list is true |
@@ -785,8 +788,8 @@ updated, committed.
 7. **When Apple's documentation and this file disagree,** believe the documentation. This file is from December 2026.
 
 **Don't:** rebuild money rules in Swift · show made-up data in the app · use force unwraps on anything from the server
-· swallow an error · leave "coming soon" screens · invent an endpoint or a field · read cookies out of a web view to
-sign in · write to the owner's live database in a test · add a feature that isn't here without asking.
+· swallow an error · leave "coming soon" screens · invent an endpoint or a field · open a web page inside the app ·
+write to the owner's live database in a test · add a feature that isn't here without asking.
 
 ## Appendix A: how the money works
 

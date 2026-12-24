@@ -52,14 +52,16 @@ one for each thing the person does, the same one for every retry of it. Never se
 | 403 | Not allowed, or the account isn't active (`code`: `pending`, `suspended`, …) | Show `error` |
 | 404 | It isn't there any more. **On a delete that was sent twice this means it worked.** | Reload the list |
 | 409 `no_workspace` | This database isn't yours or was deleted | Let the person choose another |
-| 409 `terms` | New terms of use | Open `/agree` through a page link (section 3), then try again |
-| 409 `two_step_setup` | This account must use two-step sign-in and doesn't yet | Open `/account/two-step` through a page link, then try again |
+| 409 `terms` | New privacy policy or terms, or the ones shown aren't the newest | Show the texts from `welcome`, accept with `agree` (section 3), then try again |
+| 409 `two_step_setup` | This account must use two-step sign-in and doesn't yet | Set it up in the app: `two-step/start` and `/confirm` (section 20), then try again |
 | 413 | Too much data: 1 MB a call, 16 KB for sign-in and account calls, or the database reached 200 MB | Show `error` |
 | 422 `key_reused` | A bug in the app: one key, two different changes | Report it; don't retry |
 | 422 `outcome_unknown` | An earlier try stopped half-way and may have been saved | Ask the person to look at the list, then "Add again" or "It's there" |
 | 429 | Too many sign-in tries | Show `error`, which says how long |
 | 500 | A server error; `error` holds a reference number | Show it, keep the change waiting |
 | 503 | Busy, or `still_saving` | Retry by itself with growing pauses |
+
+**`ETag`.** Every answer to a GET with a token has one. Send it back as `If-None-Match`: 304 means that nothing changed.
 
 Every answer to an `/api/` call is JSON, refusals too; only 304 and the files of section 21 aren't. **Anything else came
 from something on the way** (Cloudflare, a hotel's Wi-Fi). Whatever its status, treat it like no answer at all.
@@ -70,10 +72,30 @@ a budget item's day 0 to 31 (0 = no day). An empty date means today.
 
 ## 3. Made for the apps
 
-These calls, and the headers above, exist after [server-part.md](server-part.md) is applied.
+How they work inside, and what to keep when changing them: [server-part.md](server-part.md). The first five need no token.
 
-**`POST /api/mobile/login`** `{username, password, device_name, known?, code?}` → `{ok: b, token, known}`. The only call
-without a token.
+**`GET /api/mobile/welcome`** shows that this is an AlphaAssets server, and what a new person needs:
+
+```
+{
+  app: "AlphaAssets", contact, username_rules, password_rules, password_min: i, terms_version,
+  privacy: [Block], terms: [Block]
+}
+Block = {kind: "heading"|"text"|"item", rtl: b, parts: [{text, bold: b}]}
+```
+
+The blocks are the web pages' own words, in order. `rtl` ones are Arabic. `contact` may be empty.
+
+**`POST /api/mobile/signup`** `{username, password, terms}` → `{ok, username, codes: [text × 8]}`. `terms` is the
+`terms_version` the person read and accepted; 409 `terms` when there is a newer one. The recovery codes are shown once.
+The account then waits for approval: signing in answers 403 `pending` until someone approves it.
+
+**`POST /api/mobile/forgot`** `{username, code, password}` → `{ok}`: a new password with a recovery code.
+**`POST /api/mobile/reset`** `{link, password?}` → `{ok, username}`: the same with the link an admin made. Without
+`password` it only says whose account it is for. 404: the link was used or is older than a day. Both sign out every
+device and stop the keys that send bank SMS.
+
+**`POST /api/mobile/login`** `{username, password, device_name, known?, code?}` → `{ok: b, token, known}`.
 
 - Keep `known` for this person and server, also after signing out, and send it at the next sign-in. It shows that this
   device signed in before, so strangers who keep guessing the name can't hold it up.
@@ -84,13 +106,16 @@ without a token.
 
 **`POST /api/mobile/logout`** `{}` → `{ok: b}`
 
+**`POST /api/mobile/agree`** `{terms}` → `{ok}`: accepts the `terms_version` that was shown. 409 `terms` when it isn't the
+newest.
+
 **`GET /api/mobile/start`** works without a database (`workspace` is null then):
 
 ```
 {
   today: date, user: {id: i, username, role},
   workspace: {id: i, name, shared_by}|null, workspaces: [{id: i, name}],
-  theme: {c1, c2, c3, ink, mode, ref}, life_plan: b, marriage_plan: b,
+  theme: {c1, c2, c3, ink, mode, ref}, look: Look|null, life_plan: b, marriage_plan: b,
   nav: {pins: [text], groups: [{name, pages: [{key, path, label}]}]},
   recovery_codes_left: i, two_step: {on: b, must: b, everyone: b}
 }
@@ -98,7 +123,11 @@ without a token.
 
 `shared_by` is the owner's name when someone else shared this database, else empty. `today` is the server's day: use it
 for "today", not the phone's. `two_step.must`: this account has to use it (the owner's rule for everyone, or an admin on
-a public server), so after turning it off the next call asks to set it up again.
+a public server), so after turning it off the next call asks to set it up again. `theme` is the web pages' theme.
+
+**`PUT /api/mobile/look`** `Look` → `{ok, look: Look}`: the app's colors this person chose, for all their devices.
+`Look = {set: "blue"|"green"|"mono"}` or `{set: "own", colors: [text × 2 or 3]}`: cards, buttons and, if they like, the
+background, each `#rrggbb`. `null` in `start` means they haven't chosen yet: use `blue`.
 
 **`GET /api/mobile/summary`** for widgets, tiles and watches. Send `If-None-Match` with the last `ETag`; 304 = nothing changed.
 
@@ -112,9 +141,6 @@ a public server), so after turning it off the next call asks to set it up again.
 ```
 
 `next` has at most three. `count` and `done` count budget items.
-
-**`POST /api/mobile/web-link`** `{path}` → `{ok: b, path}`. Opens a page that isn't native yet: load server address +
-`path` in a web view within 60 seconds. It works once and signs the web view in with the same session.
 
 **Switches.** `POST /api/budget/{id}/check`, `/api/next-month/{id}/toggle` and
 `/api/marriage/contributions/{id}/toggle` take `{"to": true}` or `{"to": false}`. Always send it, so that sending
@@ -1073,7 +1099,7 @@ yet; null for needs. `bills[].waits` = a card month that isn't taken off yet.
 | `POST /api/account/nav` | `{pins: [3 to 5 page keys]}` | `{ok}` |
 | `POST /api/account/password` | `{current, new}`; other devices are signed out | `{ok}` |
 | `POST /api/account/recovery-codes` | `{password}`; shown once | `{ok, codes: [text × 8]}` |
-| `DELETE /api/account/sessions/{id}`, `DELETE /api/account/sessions` | one device; every other device | `{ok}` |
+| `DELETE /api/account/sessions/{id}`, `DELETE /api/account/sessions` | one device; every device, this one too | `{ok}` |
 | `POST /api/account/two-step/start` | `{password}` | `{ok, secret, link, qr}`: the key in groups of 4, an `otpauth:` link that opens an authenticator app, the QR code as SVG |
 | `POST /api/account/two-step/confirm` | `{code}` from the authenticator app; turns it on and signs out other devices | `{ok, codes: [text × 8]}`: recovery codes, shown once |
 | `POST /api/account/two-step/off` | `{password, code}`; a recovery code works too | `{ok}` |
@@ -1124,5 +1150,5 @@ yet; null for needs. `bills[].waits` = a card month that isn't taken off yet.
 ## 21. Files
 
 CSV: `GET /api/export/{dashboard|cc|budget|debts|donations|savings|disclog|loans|bucketlist}` and
-`GET /api/export/reports?kind=&period=`. JSON: `GET /api/insights/export` and `GET /api/account/export` (all of the person's
-data). Download with the token to a temporary file, open the share sheet, then delete the file.
+`GET /api/export/reports?kind=&period=`. JSON: `GET /api/insights/export`. Zip: `GET /api/account/export`, everything the
+person owns: each database as an SQLite file and as CSV, 10 times an hour at most. Download with the token to a temporary file, open the share sheet, then delete the file.

@@ -150,7 +150,7 @@ db = LocalProxy(get_db)
 PUBLIC_ENDPOINTS = {"static", "api_bank_sms_ingest",   # the SMS Shortcut sends a token
                     *accounts_auth.PUBLIC_ENDPOINTS}
 NO_WORKSPACE_PATHS = ("/account", "/logout", "/agree", "/api/account", "/api/users", "/api/workspaces",
-                      "/api/invites")
+                      "/api/invites", "/api/mobile/")
 
 
 @app.before_request
@@ -163,7 +163,11 @@ def load_user_and_workspace():
     if request.endpoint in PUBLIC_ENDPOINTS:
         return None
 
-    user = auth.session_user(session["sid"]) if session.get("sid") else None
+    g.sid = session.get("sid") or ""
+    bearer = request.headers.get("Authorization", "")
+    if not g.sid and bearer.startswith("Bearer ") and request.path.startswith("/api/"):
+        g.sid = bearer[7:].strip()   # the phone app: the same session, without a cookie
+    user = auth.session_user(g.sid) if g.sid else None
     if user is None:
         if session:   # leave a request that came without a cookie alone
             session.clear()
@@ -179,6 +183,11 @@ def load_user_and_workspace():
         return unset
 
     ws_id = user["active_workspace_id"]
+    named = request.headers.get("X-Workspace", "")
+    if named:   # an app says which database it means, so a queued change can't land in another
+        ws_id = int(named) if named.isdigit() and len(named) < 10 else 0
+        if not auth.is_member(ws_id, user["id"]):
+            return jsonify({"ok": False, "error": "no_workspace", "code": "no_workspace"}), 409
     if ws_id and auth.is_member(ws_id, user["id"]):
         g.workspace = auth.get_workspace(ws_id)
     else:
@@ -190,7 +199,7 @@ def load_user_and_workspace():
 
     if g.workspace is None and not request.path.startswith(NO_WORKSPACE_PATHS):
         if request.path.startswith("/api/"):
-            return jsonify({"ok": False, "error": "no_workspace"}), 409
+            return jsonify({"ok": False, "error": "no_workspace", "code": "no_workspace"}), 409
         return redirect(url_for("account"))
     if g.workspace is not None:
         if (request.method in ("POST", "PUT") and not request.path.startswith(NO_WORKSPACE_PATHS)
@@ -1215,7 +1224,10 @@ def api_marriage_update_contribution(contribution_id):
 
 @app.route("/api/marriage/contributions/<int:contribution_id>/toggle", methods=["POST"])
 def api_marriage_toggle_contribution(contribution_id):
-    db.toggle_marriage_contribution(contribution_id)
+    to = (request.get_json(silent=True) or {}).get("to")
+    now = next((c["is_received"] for c in db.get_marriage_plan()["contributions"] if c["id"] == contribution_id), None)
+    if not isinstance(to, bool) or to != bool(now):
+        db.toggle_marriage_contribution(contribution_id)
     return jsonify({"ok": True})
 
 
@@ -2515,7 +2527,7 @@ def _sms_pair(msg: dict) -> None:
                                result={"paired_with": payment["id"]})
 
 
-SMS_LIVE_SOURCES = ("shortcut", "android")   # sent by a phone as each SMS arrives
+SMS_LIVE_SOURCES = ("shortcut", "android", "iphone")   # sent by a phone as each SMS arrives
 SMS_SAME_ARRIVAL = timedelta(minutes=3)      # a phone sends an SMS within this of its arrival
 
 
@@ -3023,6 +3035,7 @@ def api_bank_sms():
              for status, limit in (("pending", 300), ("applied", 80), ("ignored", 40))}
     token = auth.get_sms_token_info(g.user["id"], g.workspace["id"])
     phone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "android")
+    iphone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "iphone")
     return jsonify({
         **lists,
         "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"]}
@@ -3031,6 +3044,7 @@ def api_bank_sms():
                     for p in db.get_all_person_balances(False)],
         "token": dict(token) if token else None,
         "phone_token": dict(phone) if phone else None,
+        "iphone_token": dict(iphone) if iphone else None,
         "reader": sms_reader_worker.status(),
         "hold_unusual": sms_guard.enabled(db),
         "subscriptions": _sms_subscriptions(),
@@ -3159,11 +3173,10 @@ def api_bank_sms_apply(msg_id):
 
 
 @app.route("/api/bank-sms/<int:msg_id>/real-amount", methods=["POST"])
-@atomic
 def api_bank_sms_real_amount(msg_id):
     """The statement is here: replace a foreign charge's estimate with what the bank really took."""
     amount = amount_in(_json_object().get("amount"), "amount")
-    with _sms_lock:
+    with _sms_lock, _money_change():
         msg = _sms_or_404(msg_id)
         if msg["status"] != "applied" or not msg["result"].get("fx"):
             return jsonify({"ok": False, "error": "Only a recorded foreign charge has an estimate"}), 422
@@ -3430,8 +3443,8 @@ def api_bank_sms_ingest():
     if accounts_auth.sms_flood(row["id"]) or accounts_auth.database_full(workspace["db_file"]):
         # 503 and not 429: the Android app drops a message on any 4xx, but tries again on 5xx.
         return jsonify({"ok": False, "error": "Too many messages at once. Try again in a few minutes."}), 503
-    source = "android" if row["device"] == "android" else "shortcut"
-    at = _sms_arrival(data.get("received_at")) if source == "android" else None
+    source = row["device"]
+    at = _sms_arrival(data.get("received_at")) if source != "shortcut" else None
     _auto_bill_cards()
     with _sms_lock:
         try:
@@ -3648,6 +3661,9 @@ def api_budget_check(row_id):
     item = db.get_budget_item(row_id)
     if not item:
         return not_found()
+    to = (request.get_json(silent=True) or {}).get("to")
+    if isinstance(to, bool) and to == bool(item["is_checked"]):
+        return jsonify({"ok": True, "is_checked": to})   # already so: nothing to do
     old_disc = disc_now()
     checked = not item["is_checked"]
     full = float(item["paid_amount"] or 0) >= float(item["amount"])
@@ -3996,9 +4012,12 @@ def api_next_month_update(row_id):
 
 @app.route("/api/next-month/<int:row_id>/toggle", methods=["POST"])
 def api_next_month_toggle(row_id):
-    if not _next_month_item(row_id):
+    item = _next_month_item(row_id)
+    if not item:
         return not_found()
-    db.toggle_next_month_item(row_id)
+    to = (request.get_json(silent=True) or {}).get("to")
+    if not isinstance(to, bool) or to != bool(item["is_included"]):
+        db.toggle_next_month_item(row_id)
     return jsonify({"ok": True})
 
 
@@ -5670,6 +5689,7 @@ features.register_all(app, SimpleNamespace(
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
         text_in=text_in, day_in=day_in, not_found=not_found,
         fx_arrived=_fx_arrived,
+        page_context=inject_account,   # mobile
         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
     ),
     files=SimpleNamespace(   # used by accounts_auth

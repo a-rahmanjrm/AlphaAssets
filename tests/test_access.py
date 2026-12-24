@@ -11,7 +11,8 @@ from conftest import Api
 
 PW = "correct horse battery"
 MARK = "ZQX-PRIVATE"
-PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest"}
+PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms", "api_bank_sms_ingest",
+          "api_mobile_welcome", "api_mobile_login", "api_mobile_signup", "api_mobile_forgot", "api_mobile_reset"}
 # Everything a client might try to smuggle in.
 GREEDY = {
     "role": "owner", "is_admin": True, "status": "active", "max_workspaces": 50, "terms_version": "x",

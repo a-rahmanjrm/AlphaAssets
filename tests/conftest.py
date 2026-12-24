@@ -31,6 +31,26 @@ def _source() -> Path:
     return parent
 
 
+def _check_lock_order(module):
+    """Makes every test also check the order in _money_change()'s docstring: two requests
+    that take the same locks in different orders can wait for each other for ever."""
+    enter, billing = module._WorkspaceLock.__enter__, module._autobill_lock
+
+    def sms_lock(self):
+        assert getattr(self._held, "stack", None) or not billing._is_owned(), "take _sms_lock before _money_change()"
+        return enter(self)
+
+    class Billing:
+        def __enter__(self):
+            manager = module._manager_for(module.g.workspace["db_file"])
+            assert billing._is_owned() or not manager._lock._is_owned(), "enter _money_change() before db.transaction()"
+            return billing.__enter__()
+
+        def __exit__(self, *exc):
+            return billing.__exit__(*exc)
+    module._WorkspaceLock.__enter__, module._autobill_lock = sms_lock, Billing()
+
+
 @pytest.fixture(scope="session")
 def wfa(tmp_path_factory):
     """The app module, imported from a throwaway copy of the code."""
@@ -63,6 +83,7 @@ def wfa(tmp_path_factory):
     module = importlib.import_module("app")
     assert Path(module.__file__).resolve().parent == code.resolve()
     assert Path(module.DATA_DIR).resolve() == root.resolve(), "tests must never use real data"
+    _check_lock_order(module)
     return module
 
 

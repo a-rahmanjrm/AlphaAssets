@@ -148,7 +148,7 @@ class AuthStore:
             """
         )
         user_cols = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
-        for col_name in ("theme", "nav_pins"):
+        for col_name in ("theme", "nav_pins", "app_look"):
             if col_name not in user_cols:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {col_name} TEXT")
         # Life plan (backup and savings waterfall): opt-in per person, off by default.
@@ -624,6 +624,10 @@ class AuthStore:
     def set_nav_pins(self, user_id: int, pins_json: str) -> None:
         self._execute("UPDATE users SET nav_pins = ? WHERE id = ?", (pins_json, user_id))
 
+    def set_app_look(self, user_id: int, look_json: str) -> None:
+        """The colors chosen in the phone app. The web pages have their own theme."""
+        self._execute("UPDATE users SET app_look = ? WHERE id = ?", (look_json, user_id))
+
     def set_life_plan(self, user_id: int, enabled: bool) -> None:
         self._execute("UPDATE users SET life_plan = ? WHERE id = ?", (int(enabled), user_id))
 
@@ -822,7 +826,7 @@ class AuthStore:
     def _token_hash(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    SMS_DEVICES = ("shortcut", "android")
+    SMS_DEVICES = ("shortcut", "android", "iphone")
 
     def create_sms_token(self, user_id: int, workspace_id: int, device: str = "shortcut") -> str:
         """Make a new token for this person, database and device kind, replacing

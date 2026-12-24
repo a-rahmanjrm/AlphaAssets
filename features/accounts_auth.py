@@ -43,7 +43,8 @@ if CARRIER:
 
 DELETED_KEEP_DAYS = 30
 MAX_PENDING = 200               # stops a flood of sign-ups filling the server
-PUBLIC_ENDPOINTS = {"login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms"}
+PUBLIC_ENDPOINTS = {"login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms",
+                    "api_mobile_welcome", "api_mobile_login", "api_mobile_signup", "api_mobile_forgot", "api_mobile_reset"}
 
 MB = 1024 * 1024
 MAX_BODY = MB                   # 200 pasted bank SMS are well under half of this
@@ -53,6 +54,7 @@ MAX_DATABASE = 200 * MB
 SMS_PER_10_MIN = 600            # a phone catching up on a month of messages fits
 
 USERNAME_RE = re.compile(r"[a-z0-9_.]{3,30}")
+USERNAME_RULES = "Use 3 to 30 characters: small English letters, numbers, dots and underscores"
 RESERVED_NAMES = {
     "admin", "administrator", "owner", "root", "system", "support", "help", "security", "staff",
     "moderator", "alphaassets", "alpha_assets", "wfa", "official", "service", "server", "bank",
@@ -224,7 +226,7 @@ def check_request():
     return None
 
 
-TERMS_FREE_ENDPOINTS = {"agree", "logout", "api_account_delete", "api_account_export"}
+TERMS_FREE_ENDPOINTS = {"agree", "logout", "api_account_delete", "api_account_export", "api_mobile_agree", "api_mobile_logout"}
 
 
 def terms_gate(user):
@@ -233,7 +235,8 @@ def terms_gate(user):
         return None
     if request.path.startswith("/api/"):
         # 409 makes the page's api() go to /account, which lands on /agree.
-        return jsonify({"ok": False, "error": "Please open the app again and accept the updated terms"}), 409
+        return jsonify({"ok": False, "code": "terms",
+                        "error": "Please open the app again and accept the updated terms"}), 409
     return redirect(url_for("agree", next=request.full_path.rstrip("?") if request.method == "GET" else None))
 
 
@@ -250,7 +253,8 @@ def two_step_gate(user, auth):
     if user["totp_secret"] or request.endpoint in TWO_STEP_FREE_ENDPOINTS or not must_use_two_step(user, auth.two_step_for_all()):
         return None
     if request.path.startswith("/api/"):
-        return jsonify({"ok": False, "error": "Please open the app again and set up two-step sign-in"}), 409
+        return jsonify({"ok": False, "code": "two_step_setup",
+                        "error": "Please open the app again and set up two-step sign-in"}), 409
     return redirect(url_for("account_two_step"))
 
 
@@ -270,7 +274,7 @@ def safe_next(target: str | None) -> str:
 def username_problem(username: str) -> str | None:
     """Rules for new usernames. Existing ones keep working as they are."""
     if not USERNAME_RE.fullmatch(username):
-        return "Use 3 to 30 characters: small English letters, numbers, dots and underscores"
+        return USERNAME_RULES
     return None
 
 
@@ -419,12 +423,16 @@ def register(app, ctx) -> None:
     def signer():
         return URLSafeSerializer(app.secret_key, salt="known-device")
 
-    def login_rules(username: str) -> tuple[list, str]:
+    def known_mark(username: str) -> str:
+        """What a device keeps after signing in: browsers in a cookie, the phone app next to its token."""
+        return signer().dumps(hashlib.sha256(username.lower()[:64].encode()).hexdigest())
+
+    def login_rules(username: str, mark: str | None = None) -> tuple[list, str]:
         """Limits for this attempt. Someone else guessing a name from many addresses
         slows that name down for strangers, but not on a device that has signed
         in to it before, so nobody can lock a person out of their own account."""
         name, ip = username.lower()[:64], visitor()
-        cookie = request.cookies.get("wfa_known", "")
+        cookie = request.cookies.get("wfa_known", "") if mark is None else mark
         try:
             known = signer().loads(cookie) == hashlib.sha256(name.encode()).hexdigest()
         except BadSignature:
@@ -483,8 +491,7 @@ def register(app, ctx) -> None:
     def finish(user):
         sign_in(user)
         response = redirect(safe_next(request.args.get("next")))
-        name = user["username"].lower()[:64]
-        response.set_cookie("wfa_known", signer().dumps(hashlib.sha256(name.encode()).hexdigest()),
+        response.set_cookie("wfa_known", known_mark(user["username"]),
                             max_age=365 * 86400, httponly=True, samesite="Lax",
                             secure=app.config["SESSION_COOKIE_SECURE"])
         return response
@@ -510,6 +517,44 @@ def register(app, ctx) -> None:
             error = "That code didn't work. Wait for the next one in your app and try again"
         return render_template("login.html", step="code", error=error)
 
+    @app.route("/api/mobile/login", methods=["POST"])
+    def api_mobile_login():
+        """The phone app signs in once and keeps the session's token instead of a cookie.
+        With two-step sign-in it asks for the code and sends everything again with it."""
+        data = _body()
+        username, password = _text(data, "username").strip(), _text(data, "password")
+        rules, _name = login_rules(username, _text(data, "known"))
+        wait = auth.throttle(rules)
+        if wait:
+            return too_many(wait)
+        user = auth.verify_login(username, password)
+        if not user:
+            app.logger.warning("Failed app sign-in from %s", request.remote_addr)
+            return _error("Wrong username or password", 401)
+        auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
+        if user["status"] != "active":
+            return jsonify({"ok": False, "error": "This account isn't active yet", "code": user["status"]}), 403
+        if user["totp_secret"]:
+            code, key = _text(data, "code")[:40].strip(), f"code:{user['id']}"   # the web page's count too
+            if not code:
+                return jsonify({"ok": False, "code": "two_step", "error": "Enter the code from your authenticator app"}), 401
+            wait = auth.throttle([(key, 5, 60, 3600, 86400)])
+            if wait:
+                return too_many(wait)
+            if not auth.two_step_check(user["id"], code):
+                app.logger.warning("Right password but wrong code from %s", request.remote_addr)
+                return jsonify({"ok": False, "code": "two_step",
+                                "error": "That code didn't work. Wait for the next one in your authenticator app and try again"}), 401
+            auth.throttle_success([key])
+        name = " ".join(_text(data, "device_name").split())[:40] or "Phone"
+        return jsonify({"ok": True, "token": auth.start_session(user["id"], f"AlphaAssets app on {name}"),
+                        "known": known_mark(user["username"])})
+
+    @app.route("/api/mobile/logout", methods=["POST"])
+    def api_mobile_logout():
+        auth.end_session(g.sid)
+        return jsonify({"ok": True})
+
     @app.route("/logout", methods=["POST"])
     def logout():
         auth.end_session(session.get("sid", ""))
@@ -518,37 +563,67 @@ def register(app, ctx) -> None:
 
     # ── getting an account ──
 
-    @app.route("/signup", methods=["GET", "POST"])
-    def signup():
-        def page(status=200, **values):
-            return render_template("signup.html", **values), status
-
-        if request.method == "GET":
-            return page()
-        form = request.form
-        username = _text(form, "username").strip().lower()
-        password = _text(form, "password")
-        problem = username_problem(username) or password_problem(password, username)
-        if not problem and password != _text(form, "confirm"):
-            problem = "The two passwords are not the same"
-        if not problem and form.get("agree") != "yes":
+    def ask_for_account(username: str, password: str, again: str, agreed: bool):
+        """Sign-up, for the page and the app: (recovery codes, None), or (None, what is
+        wrong: a sentence, or a ready answer for too many tries)."""
+        problem = username_problem(username) or new_password_problem(username, password, again)
+        if not problem and not agreed:
             problem = "Please read and accept the privacy policy and terms to continue"
         if problem:
-            return page(error=problem)
+            return None, problem
         # From here an answer tells whether a name exists, so it is limited.
         wait = auth.throttle([(f"signup:{visitor()}", 20, 1800, 3600, 3600)])
         if wait:
-            return too_many(wait)
+            return None, too_many(wait)
         if auth.pending_count() >= MAX_PENDING:
-            return page(error="Sign-up is paused because many people are waiting. Please try again later.")
+            return None, "Sign-up is paused because many people are waiting. Please try again later."
         try:
             if username in RESERVED_NAMES:
                 raise sqlite3.IntegrityError
             user_id = auth.create_user(username, password, status="pending", terms_version=TERMS_VERSION)
         except sqlite3.IntegrityError:
-            return page(error="That username isn't available. Please choose another one.")
+            return None, "That username isn't available. Please choose another one."
         auth.log(username, "signed up")
-        return page(created=username, codes=auth.new_recovery_codes(user_id))
+        return auth.new_recovery_codes(user_id), None
+
+    @app.route("/signup", methods=["GET", "POST"])
+    def signup():
+        if request.method == "GET":
+            return render_template("signup.html")
+        form = request.form
+        username = _text(form, "username").strip().lower()
+        codes, problem = ask_for_account(username, _text(form, "password"), _text(form, "confirm"), form.get("agree") == "yes")
+        if problem and not isinstance(problem, str):
+            return problem
+        return render_template("signup.html", error=problem, created=username if codes else None, codes=codes)
+
+    def other_terms_shown():
+        """The app sends the version it showed. None if that is the current one."""
+        if _text(_body(), "terms") == TERMS_VERSION:
+            return None
+        return jsonify({"ok": False, "code": "terms", "error": "The privacy policy and terms have changed. "
+                                                               "Please read them again."}), 409
+
+    @app.route("/api/mobile/signup", methods=["POST"])
+    def api_mobile_signup():
+        data = _body()
+        username, password = _text(data, "username").strip().lower(), _text(data, "password")
+        accepted = bool(data.get("terms"))
+        refused = other_terms_shown() if accepted else None
+        if refused:
+            return refused
+        codes, problem = ask_for_account(username, password, password, accepted)
+        if problem:
+            return _error(problem) if isinstance(problem, str) else problem
+        return jsonify({"ok": True, "username": username, "codes": codes})
+
+    @app.route("/api/mobile/agree", methods=["POST"])
+    def api_mobile_agree():
+        refused = other_terms_shown()
+        if refused:
+            return refused
+        auth.accept_terms(g.user["id"], TERMS_VERSION)
+        return jsonify({"ok": True})
 
     @app.route("/agree", methods=["GET", "POST"])
     def agree():
@@ -573,33 +648,61 @@ def register(app, ctx) -> None:
 
     # ── forgotten passwords ──
 
-    def new_password_problem(username: str) -> str | None:
-        password = _text(request.form, "password")
-        problem = password_problem(password, username)
-        if not problem and password != _text(request.form, "confirm"):
-            problem = "The two passwords are not the same"
-        return problem
+    def new_password_problem(username: str, password: str, again: str) -> str | None:
+        return password_problem(password, username) or (
+            "The two passwords are not the same" if password != again else None)
+
+    def reset_with_code(username: str, password: str, again: str, code: str):
+        """A new password with a recovery code, for the page and the app: None when it
+        is done, else what is wrong (a sentence, or a ready answer for too many tries)."""
+        problem = new_password_problem(username, password, again)
+        if problem:
+            return problem
+        name, ip = username.lower()[:64], visitor()
+        rules = [(f"forgot:{ip}:{name}", 5, 60, 3600, 86400), (f"forgot:{ip}", 20, 60, 3600, 86400)]
+        wait = auth.throttle(rules)
+        if wait:
+            return too_many(wait)
+        user_id = auth.use_recovery_code(username, code)
+        if not user_id:
+            return "That username and recovery code don't go together, or the code was already used"
+        auth.throttle_success([rules[0][0]], [rules[1][0]])
+        auth.set_password(user_id, password)
+        auth.log(auth.get_user(user_id)["username"], "used a recovery code")
+        return None
 
     @app.route("/forgot", methods=["GET", "POST"])
     def forgot():
         error = None
         if request.method == "POST":
-            username = _text(request.form, "username").strip()
-            error = new_password_problem(username)
-            if not error:
-                name, ip = username.lower()[:64], visitor()
-                rules = [(f"forgot:{ip}:{name}", 5, 60, 3600, 86400), (f"forgot:{ip}", 20, 60, 3600, 86400)]
-                wait = auth.throttle(rules)
-                if wait:
-                    return too_many(wait)
-                user_id = auth.use_recovery_code(username, _text(request.form, "code"))
-                if user_id:
-                    auth.throttle_success([rules[0][0]], [rules[1][0]])
-                    auth.set_password(user_id, _text(request.form, "password"))
-                    auth.log(auth.get_user(user_id)["username"], "used a recovery code")
-                    return redirect(url_for("login", done="reset"))
-                error = "That username and recovery code don't go together, or the code was already used"
+            form = request.form
+            error = reset_with_code(_text(form, "username").strip(), _text(form, "password"), _text(form, "confirm"),
+                                    _text(form, "code"))
+            if error is None:
+                return redirect(url_for("login", done="reset"))
+            if not isinstance(error, str):
+                return error
         return render_template("forgot.html", error=error, token=None)
+
+    @app.route("/api/mobile/forgot", methods=["POST"])
+    def api_mobile_forgot():
+        data = _body()
+        password = _text(data, "password")
+        problem = reset_with_code(_text(data, "username").strip(), password, password, _text(data, "code"))
+        if problem:
+            return _error(problem) if isinstance(problem, str) else problem
+        return jsonify({"ok": True})
+
+    def reset_with_link(user, token: str, password: str, again: str) -> str | None:
+        """None when the password is changed, else what is wrong."""
+        problem = new_password_problem(user["username"], password, again)
+        if problem:
+            return problem
+        if not auth.take_reset_link(token):   # someone else was a moment faster
+            return "This link no longer works. Ask for a new one."
+        auth.set_password(user["id"], password)
+        auth.log(user["username"], "used a reset link")
+        return None
 
     @app.route("/reset/<token>", methods=["GET", "POST"])
     def reset_link(token):
@@ -609,12 +712,26 @@ def register(app, ctx) -> None:
                                    text="Reset links work once and for one day. Ask for a new one."), 404
         error = None
         if request.method == "POST":
-            error = new_password_problem(user["username"])
-            if not error and auth.take_reset_link(token):
-                auth.set_password(user["id"], _text(request.form, "password"))
-                auth.log(user["username"], "used a reset link")
+            error = reset_with_link(user, token, _text(request.form, "password"), _text(request.form, "confirm"))
+            if error is None:
                 return redirect(url_for("login", done="reset"))
         return render_template("forgot.html", error=error, token=token, reset_name=user["username"])
+
+    @app.route("/api/mobile/reset", methods=["POST"])
+    def api_mobile_reset():
+        """The reset link someone was sent, pasted into the app. Without a password it
+        only says whose account it is for."""
+        data = _body()
+        token = _text(data, "link").strip().rstrip("/").rpartition("/")[2]
+        user = auth.reset_link_user(token)
+        if not user:
+            return _error("This link no longer works. Reset links work once and for one day. Ask for a new one.", 404)
+        if "password" in data:
+            password = _text(data, "password")
+            problem = reset_with_link(user, token, password, password)
+            if problem:
+                return _error(problem)
+        return jsonify({"ok": True, "username": user["username"]})
 
     # ── my account ──
 
@@ -650,12 +767,12 @@ def register(app, ctx) -> None:
         problem = password_problem(_text(data, "new"), g.user["username"])
         if problem:
             return _error(problem)
-        auth.set_password(g.user["id"], _text(data, "new"), keep_session=session["sid"])
+        auth.set_password(g.user["id"], _text(data, "new"), keep_session=g.sid)
         return jsonify({"ok": True})
 
     @app.route("/api/account/sessions")
     def api_account_sessions():
-        return jsonify(auth.list_sessions(g.user["id"], session["sid"]))
+        return jsonify(auth.list_sessions(g.user["id"], g.sid))
 
     @app.route("/api/account/sessions/<int:session_id>", methods=["DELETE"])
     def api_account_session_end(session_id):
@@ -694,7 +811,7 @@ def register(app, ctx) -> None:
         wait = auth.throttle([(key, 10, 60, 900, 3600)])
         if wait:
             return too_many(wait)
-        if not auth.two_step_confirm(g.user["id"], _text(_body(), "code")[:40], session["sid"]):
+        if not auth.two_step_confirm(g.user["id"], _text(_body(), "code")[:40], g.sid):
             return _error("That code didn't work. Check that your phone's clock is right, and try the next code")
         auth.throttle_success([key])
         auth.log(g.user["username"], "turned on two-step sign-in")
@@ -729,11 +846,12 @@ def register(app, ctx) -> None:
             "username": user["username"], "role": user["role"], "joined": user["created_at"],
             "terms_version": user["terms_version"], "terms_accepted_at": user["terms_accepted_at"],
             "theme": user["theme"], "bottom_bar": json.loads(user["nav_pins"] or "null"),
+            "app_colors": json.loads(user["app_look"] or "null"),
             "life_plan": bool(user["life_plan"]),
             "own_themes": ctx.helpers.rows_to_list(auth.list_user_themes(user["id"])),
             "signed_in_devices": [{**s, **{k: datetime.fromtimestamp(s[k]).isoformat(" ")
                                           for k in ("created_at", "last_seen")}}
-                                  for s in auth.list_sessions(user["id"], session["sid"])],
+                                  for s in auth.list_sessions(user["id"], g.sid)],
             "databases": [{"name": w["name"], "created": w["created_at"],
                            "shared_with": [m["username"] for m in auth.list_members(w["id"]) if m["role"] == "member"]}
                           for w in owned],
