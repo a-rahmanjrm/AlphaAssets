@@ -4,6 +4,7 @@
     python docs/native/server/sandbox.py --lan         # also reachable from phones on this network
     python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
     python docs/native/server/sandbox.py --rates       # with invented exchange rates; without them a foreign charge asks for its amount
+    python docs/native/server/sandbox.py --payday      # just before nour's paycheck, with figures nobody checked for a while
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
 database there, and deletes the folder when it stops. Sign in with:
@@ -58,7 +59,7 @@ def start_app(root: Path):
     return wfa
 
 
-def fill(wfa) -> None:
+def fill(wfa, payday: bool = False) -> None:
     today = dt.date.today()
     http, problems = wfa.app.test_client(), []
 
@@ -174,6 +175,18 @@ def fill(wfa) -> None:
             "الرصيد المتاح EGP99000.40."):
         post("/api/bank-sms/paste", {"text": text})
 
+    if payday:   # as if that paycheck never came
+        post(f"/api/paycheck/{paid['run_id']}/undo")
+        for name in ("Rent", "Help for Parents", "Spotify"):
+            post(f"/api/budget/{items[name]}/check", {"to": True})
+        post(f"/api/budget/{items['Groceries']}/pay", {"amount": 2100})
+        book = wfa._manager_for(wfa.auth.get_workspace(wfa.auth.get_user(nour)["active_workspace_id"])["db_file"])
+        ids = {a["name"]: a["id"] for kind in ("banks", "cards") for a in get("/api/accounts")[kind]}
+        book.mark_account_verified(ids["Second Bank"], ago(9))
+        book.mark_account_verified(ids["Gold Card"], ago(20))
+        book.set_setting("cash_verified_at", ago(12))
+        book.set_setting("debts_verified_at", ago(30))
+
     for name in ("sami", "lina"):
         person = wfa.auth.create_user(name, PASSWORD, terms_version=wfa.accounts_auth.TERMS_VERSION)
         wfa.auth.set_active_workspace(person, wfa._new_workspace(person, "Home"))
@@ -190,6 +203,7 @@ def main() -> None:
     ask.add_argument("--lan", action="store_true", help="listen on this network, for real phones")
     ask.add_argument("--code", action="store_true", help="print lina's sign-in code for now, and stop")
     ask.add_argument("--rates", action="store_true", help="with invented exchange rates")
+    ask.add_argument("--payday", action="store_true", help="just before the month's paycheck")
     args = ask.parse_args()
     if args.code:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -200,7 +214,7 @@ def main() -> None:
     root.mkdir()
     try:
         wfa = start_app(root)
-        fill(wfa)
+        fill(wfa, args.payday)
         if args.rates:
             from features import fx
             fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})

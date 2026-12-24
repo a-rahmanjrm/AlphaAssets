@@ -10,6 +10,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -130,6 +133,49 @@ class PracticeServerTest {
         assertTrue(w.now<Senders>("/api/bank-sms/senders").phoneLinked)
         other.signOut(keepWaiting = false)
         assertFalse(w.now<Senders>("/api/bank-sms/senders").phoneLinked)
+    }
+
+    @Test fun `a whole pay day, undone and done again`() = runBlocking {
+        assumeTrue(address.isNotEmpty())
+        val w = nour()
+        suspend fun life() = w.now<Life>(Paths.LIFE)
+        suspend fun home() = w.now<Dashboard>(Paths.DASHBOARD)
+        suspend fun budget() = w.now<Budget>(Paths.BUDGET)
+        suspend fun undo() { while (true) w.change("POST", "/api/paycheck/${life().undoRunId ?: return}/undo") }
+        life().runs.filter { it.status == Run.PENDING }.forEach { w.change("POST", "/api/paycheck/${it.id}/skip") }
+        undo()
+        budget().items.first { !it.isChecked }.let { w.change("POST", "/api/budget/${it.id}/check", body("to" to true)) }
+        val bank = home().banks.first { it.isPrimary }.id
+        val (backup, given) = life().position.backup to budget().donation.target
+        for (time in 1..2) {
+            val due = w.ask(Paths.readiness(bank)).read<Readiness>()
+            assertTrue("an undone paycheck doesn't count", due.cycle.first && !due.recordedToday && due.rows.isNotEmpty())
+            suspend fun pay(said: Checked) = w.change("POST", "/api/dashboard/payroll", body("mode" to "paycheck", "account_id" to bank, "paycheck_amount" to BigDecimal("38000"),
+                "balance_after" to BigDecimal("99125.40"), "description" to "Salary", "precheck" to said.body(due.rows)))
+            val refused = runCatching { pay(Checked()) }.exceptionOrNull() as Failure.Refused
+            assertEquals("the rows the app shows as open are the ones the server wants", due.rows.filter { !Checked().done(it) }.map { it.key }, (refused.answer["blockers"] as JsonArray).map { it.jsonPrimitive.content })
+
+            val said = due.rows.filter { !Checked().done(it) }.fold(Checked()) { so, row -> if (row.typed) so.type(row, row.amount) else so.tick(row, true) }
+            val answer = pay(said).json
+            val run = answer.getValue("run_id").jsonPrimitive.int
+            val split = Answers.decodeFromJsonElement(Split.serializer(), answer.getValue("split"))
+            assertEquals("the preview is the same", split.expenses, w.ask(Paths.split(BigDecimal("38000"))).read<Split>().expenses)
+            assertEquals(Run.PENDING, life().runs.first { it.id == run }.status)
+            w.change("POST", "/api/paycheck/apply", body("run_id" to run, "amount" to BigDecimal("38000")))
+
+            val after = life()
+            assertEquals(run to Run.APPLIED, after.undoRunId to after.runs[0].status)
+            assertEquals(0, after.position.backup.compareTo(backup + split.toBackup))
+            assertEquals(0, home().banks.first { it.id == bank }.balance.compareTo(BigDecimal("99125.40") - split.life))
+            assertTrue("a new month: every item is unpaid again", budget().items.none { it.isChecked })
+            assertEquals("the donation month has this paycheck's share, and what was left", 0, budget().donation.target.compareTo(split.donation + due.rows.first { it.key == Check.DONATION }.amount))
+            assertTrue("one paycheck a day", w.ask(Paths.readiness(bank)).read<Readiness>().recordedToday)
+            if (time == 1) {
+                undo()
+                assertEquals(0, life().position.backup.compareTo(backup)); assertEquals(0, budget().donation.target.compareTo(given))
+                assertEquals(Run.UNDONE, life().runs.first { it.id == run }.status)
+            }
+        }
     }
 
     @Test fun `colors, the copy and a wrong password`() = runBlocking {

@@ -85,6 +85,8 @@ class Wallet(
     private val listing = Mutex()
     private val painting = Mutex()
     private var nextTry: Job? = null
+    /** The database and the day [newMonth] asked for last. */
+    private var visited = ""
     /** Nothing goes out by itself before this moment: the phone had no room to write down what became of a change. */
     private var rest = 0L
 
@@ -321,6 +323,21 @@ class Wallet(
     }
 
     fun unread(count: Int) { _unread.value = count }
+
+    /**
+     * The person can have every budget item unpaid again on a day of the month. The server does that when somebody comes by, so the app asks once a day.
+     * What was ticked on this phone has to be there first: it belongs to the month before. True when the new month just began.
+     */
+    suspend fun newMonth(): Boolean {
+        val database = _session.value?.database?.id ?: return false
+        val visit = "$database ${today()}"
+        if (visit == visited || !send(atOnce = true)) return false
+        val reply = call("POST", "/api/budget/check-auto-reset", body())
+        visited = visit
+        val began = (reply.json["reset_performed"] as? JsonPrimitive)?.booleanOrNull == true
+        if (began) changed(reply)
+        return began
+    }
 
     /** The server recorded something that no screen asked for. */
     internal fun moved() = _changes.update { it + 1 }

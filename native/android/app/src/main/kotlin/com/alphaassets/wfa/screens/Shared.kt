@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.res.Resources
 import android.os.Build
 import android.os.PersistableBundle
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -18,10 +20,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,6 +40,7 @@ import com.alphaassets.core.Shown
 import com.alphaassets.core.Wallet
 import com.alphaassets.wfa.Lock
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Problem
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -87,19 +95,21 @@ fun Failure.sentence(from: Resources): String = when (this) {
     is Failure.NoRoom -> from.getString(R.string.no_room)
 }
 
-/** One thing that is being done with the server: it can't be started twice, and it keeps what the server said against it. When the screen that asked is gone, [voice] says it. */
+/** One thing that is being done with the server: it can't be started twice, and it keeps what the server said against it, for its [Refusal]. When none is on the screen, [voice] says it. */
 class Doing(private val work: CoroutineScope, private val from: Resources, private val voice: Voice) {
     var busy by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
     internal var here = true
+    /** How many places on the screen show [problem]. A list only has those in sight. */
+    internal var places = 0
 
     /** [then] runs only while the screen that asked is still there. */
     fun <T> go(what: suspend () -> T, then: suspend (T) -> Unit = {}) {
         if (busy) return
         busy = true; problem = null
         work.launch(Dispatchers.Main.immediate) {
-            try { val answer = what(); if (here) then(answer) } catch (e: Failure) { if (here) problem = e.sentence(from) else voice.say(e.sentence(from)) } finally { busy = false }
+            try { val answer = what(); if (here) then(answer) } catch (e: Failure) { if (here && places > 0) problem = e.sentence(from) else voice.say(e.sentence(from)) } finally { busy = false }
         }
     }
 }
@@ -112,6 +122,16 @@ fun rememberDoing(): Doing {
     val doing = remember(work) { Doing(work, from, voice) }
     DisposableEffect(doing) { doing.here = true; onDispose { doing.here = false } }
     return doing
+}
+
+/** What was said against it. On a long page it comes into sight by itself, and TalkBack reads it. */
+@Composable
+fun Refusal(doing: Doing, modifier: Modifier = Modifier) {
+    DisposableEffect(doing) { doing.places++; onDispose { doing.places-- } }
+    val text = doing.problem ?: return
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(text) { withFrameNanos { }; view.bringIntoView() }                    // it has its place from the next frame on
+    Problem(text, modifier.bringIntoViewRequester(view).semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** Says something short at the top of the screen: "Saved", with Undo where there is one. */

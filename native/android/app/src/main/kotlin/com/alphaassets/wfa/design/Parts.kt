@@ -59,12 +59,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -73,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -169,6 +173,22 @@ fun Beside(figure: @Composable () -> Unit, modifier: Modifier = Modifier, middle
     layout(wide, high) {
         first.placeRelative(0, if (middle && !under) (high - first.height) / 2 else 0)
         second?.placeRelative(wide - second.width, if (under) first.height else if (middle) (high - second.height) / 2 else 0)
+    }
+}
+
+/** Buttons in one line, each as wide and as high as the others. Where big text would need more than two lines in one of them, they stand under each other. */
+@Composable
+fun Abreast(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) = Layout(buttons, modifier.fillMaxWidth()) { all, limits ->
+    val gap = 8.dp.roundToPx()
+    val wide = limits.maxWidth
+    val part = (wide - gap * (all.size - 1)) / all.size.coerceAtLeast(1)
+    val line = all.all { it.minIntrinsicWidth(Constraints.Infinity) <= part && it.maxIntrinsicWidth(Constraints.Infinity) * 5 <= part * 7 }
+    val each = if (line) part else wide
+    val high = if (line) all.maxOfOrNull { it.maxIntrinsicHeight(each) } ?: 0 else 0
+    val put = all.map { it.measure(Constraints(minWidth = each, maxWidth = each, minHeight = high)) }
+    layout(wide, if (line) put.maxOfOrNull { it.height } ?: 0 else put.sumOf { it.height } + gap * (put.size - 1)) {
+        var at = 0
+        put.forEach { if (line) { it.placeRelative(at, 0); at += part + gap } else { it.placeRelative(0, at); at += it.height + gap } }
     }
 }
 
@@ -361,9 +381,20 @@ fun Page(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, sc
             end()
         }
         Column(Modifier.fillMaxWidth().weight(1f).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp), content = content)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), content = foot)
+        val feet = LocalFeet.current
+        val page = remember { Any() }
+        DisposableEffect(feet) { onDispose { feet.put(page, 0) } }
+        Column(Modifier.fillMaxWidth().onSizeChanged { feet.put(page, it.height) }.padding(horizontal = 20.dp), content = foot)
     }
 }
+
+/** How much of the bottom of the screen the open page's own buttons take, so that a notice doesn't lie on them. */
+class Feet {
+    private val all = mutableStateMapOf<Any, Int>()
+    val high get() = all.values.maxOrNull() ?: 0
+    fun put(page: Any, high: Int) { if (high > 0) all[page] = high else all.remove(page) }
+}
+val LocalFeet = staticCompositionLocalOf { Feet() }
 
 @Composable
 fun Busy(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = shades.mark, trackColor = shades.up) }

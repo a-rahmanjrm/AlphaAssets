@@ -1,0 +1,128 @@
+{
+ "balance": 105840.4,
+ "cycle": {
+  "count": 0,
+  "first": true,
+  "period": "2027-01",
+  "total": 0
+ },
+ "fresh_days": 2,
+ "recorded_today": false,
+ "rows": [
+  {
+   "amount": 8200.0,
+   "id": 3,
+   "key": "bank:3",
+   "kind": "bank",
+   "label": "Second Bank",
+   "status": "stale",
+   "verified": "2026-12-15"
+  },
+  {
+   "amount": 46626.25,
+   "id": 2,
+   "key": "card:2",
+   "kind": "card",
+   "label": "Gold Card available",
+   "status": "stale",
+   "verified": "2026-12-04"
+  },
+  {
+   "amount": 20000.0,
+   "id": 4,
+   "key": "card:4",
+   "kind": "card",
+   "label": "Store Card available",
+   "status": "ok",
+   "verified": "2026-12-24"
+  },
+  {
+   "amount": 1770.0,
+   "key": "cash",
+   "kind": "cash",
+   "label": "Cash on hand",
+   "status": "stale",
+   "verified": "2026-12-12"
+  },
+  {
+   "amount": -250.0,
+   "key": "debts",
+   "kind": "debts",
+   "label": "People (owed to me − I owe)",
+   "status": "stale",
+   "verified": "2026-11-24"
+  },
+  {
+   "amount": 11110.0,
+   "items": [
+    {
+     "amount": 1500.0,
+     "category": "Eating Out & Fun",
+     "id": 9,
+     "name": "Outings"
+    },
+    {
+     "amount": 3100.0,
+     "category": "Groceries",
+     "id": 4,
+     "name": "Groceries"
+    },
+    {
+     "amount": 620.0,
+     "category": "Phone & Internet",
+     "id": 3,
+     "name": "Home Internet"
+    },
+    {
+     "amount": 3000.0,
+     "category": "Savings",
+     "id": 10,
+     "name": "Emergency Fund"
+    },
+    {
+     "amount": 240.0,
+     "category": "Subscriptions",
+     "id": 7,
+     "name": "Netflix"
+    },
+    {
+     "amount": 1800.0,
+     "category": "Transport & Fuel",
+     "id": 5,
+     "name": "Fuel"
+    },
+    {
+     "amount": 850.0,
+     "category": "Utility Bills",
+     "id": 2,
+     "name": "Electricity"
+    }
+   ],
+   "key": "budget",
+   "kind": "budget",
+   "label": "Budget items still unpaid",
+   "status": "confirm"
+  },
+  {
+   "amount": 1100.0,
+   "key": "donation",
+   "kind": "donation",
+   "label": "Donation still to give",
+   "status": "confirm"
+  },
+  {
+   "amount": 950.0,
+   "key": "installments",
+   "kind": "installments",
+   "label": "Installments this month, not on a card (automatic)",
+   "status": "info"
+  },
+  {
+   "amount": 5707.94,
+   "key": "loans",
+   "kind": "loans",
+   "label": "Loan payments this month (automatic)",
+   "status": "info"
+  }
+ ]
+}

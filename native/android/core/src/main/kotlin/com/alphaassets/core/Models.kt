@@ -28,7 +28,8 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable data class Dashboard(
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
-    val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null)
+    val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null,
+    /** Where the last paycheck went. */ val paycheckAccountId: Int? = null)
 
 /** A bank account or a credit card: what the person calls it, the numbers its bank uses for it, and what that bank charges. The dashboard leaves out the part about the bank. */
 sealed interface Account {
@@ -72,7 +73,7 @@ sealed interface Account {
 @Serializable data class Have(val total: Amount, val banks: List<Named> = emptyList(), val cash: Amount? = null, val peopleNet: Amount? = null)
 @Serializable data class Paycheck(val amount: Amount? = null, val count: Int = 0, val date: Day = null)
 @Serializable data class ToPay(
-    val total: Amount, val budget: List<Planned> = emptyList(), val installments: List<Named> = emptyList(), val installmentsTotal: Amount? = null, val loans: List<Named> = emptyList(),
+    val total: Amount, val budget: List<Planned> = emptyList(), val budgetTotal: Amount? = null, val installments: List<Named> = emptyList(), val installmentsTotal: Amount? = null, val loans: List<Named> = emptyList(),
     val loansTotal: Amount? = null, val donation: Amount? = null, val cardOwed: Amount? = null, val cardHeld: List<HeldBill> = emptyList())
 @Serializable data class Named(val name: String, val amount: Amount)
 @Serializable data class Planned(val category: String, val amount: Amount)
@@ -99,10 +100,92 @@ sealed interface Account {
     @Serializable data class Fund(val bought: Int, val items: Int)
 }
 /** How far the Life plan has come, in monthly paychecks. [stage] names the bucket that fills now. */
-@Serializable data class Position(val stage: String, val multiple: Amount, val minMultiple: Amount, val maxMultiple: Amount, val paycheck: Amount, val readyToInvest: Boolean = false)
+interface Standing {
+    val stage: String; val multiple: BigDecimal; val minMultiple: BigDecimal; val maxMultiple: BigDecimal; val paycheck: BigDecimal; val readyToInvest: Boolean
+    companion object { const val FIRST = "backup_min"; const val SECOND = "backup_max"; const val THIRD = "savings" }
+}
+/** The dashboard's: the backup fund is off record, so there are no amounts in it. */
+@Serializable data class Position(override val stage: String, override val multiple: Amount, override val minMultiple: Amount, override val maxMultiple: Amount, override val paycheck: Amount, override val readyToInvest: Boolean = false) : Standing
+/** The same with what is in the buckets, and what fills them. */
+@Serializable data class Waterfall(
+    override val stage: String, override val multiple: Amount, override val minMultiple: Amount, override val maxMultiple: Amount, override val paycheck: Amount, override val readyToInvest: Boolean = false,
+    val backup: Amount, val savings: Amount, val backupMin: Amount, val backupMax: Amount, /** 0: none chosen. */ val investTarget: Amount) : Standing
 
-@Serializable data class Budget(val items: List<BudgetItem> = emptyList(), /** The month that bills are paid for now: with a pay day it isn't always the calendar's. */ val installmentPeriod: Month = null)
-@Serializable data class BudgetItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val billingDay: Int = 0, val isChecked: Flag = false)
+@Serializable data class Budget(
+    val items: List<BudgetItem> = emptyList(), /** The month that bills are paid for now: with a pay day it isn't always the calendar's. */ val installmentPeriod: Month = null, val totalChecked: Amount, val disc: Equation,
+    /** What the cards' next statements ask for. */ val cards: List<Statement> = emptyList(), val installments: List<Installment> = emptyList(), val donation: ToGive)
+/** Something that is paid every month. */
+@Serializable data class BudgetItem(
+    val id: Int, val category: String, val description: String = "", val amount: Amount, /** 0: any day. */ val billingDay: Int = 0, val isChecked: Flag = false, /** The part of it that is paid. */ val paidAmount: Amount? = null,
+    /** Taken by itself every month. */ val isSubscription: Flag = false) {
+    val name get() = description.ifEmpty { category }
+    val left: BigDecimal get() = if (isChecked) BigDecimal.ZERO else (amount - (paidAmount ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
+}
+/** Free to spend as the budget page explains it: every part counted once. */
+@Serializable data class Equation(
+    val banks: Amount, val cash: Amount, val owedToMe: Amount, val iOwe: Amount, val cardStatements: Amount, val budgetUnpaid: Amount, val installments: Amount, val loans: Amount, val donation: Amount, val toPay: Amount, val discretionary: Amount)
+/** A card's next statement as far as it is known. [held]: months it will bill that only count from the next paycheck on. */
+@Serializable data class Statement(
+    val id: Int, val name: String, val nextCutoff: Day = null, val billed: List<CardMonth> = emptyList(), val upcoming: List<CardMonth> = emptyList(), val purchases: Amount, val credit: Amount, val estimate: Amount, val owed: Amount,
+    val held: Amount, val heldUntil: Day = null)
+/** What is left to give of the month's [target]. */
+@Serializable data class ToGive(val amount: Amount, val target: Amount, val paid: Flag = false)
+/** [autoResetDay]: every item is unpaid again on that day of the month. 0: off. */
+@Serializable data class BudgetSettings(val autoResetDay: Int = 0, val lastResetDate: Day = null)
+
+/** What the next paycheck has to cover, and what it is expected to be. */
+@Serializable data class NextMonth(
+    val period: Month = null, /** What this month leaves over; below zero it is short. */ val disc: Amount, val expected: Amount, val expectedSource: String = "", val expensesNeeded: Amount, val needed: Amount, val newDisc: Amount,
+    val items: List<PlannedItem> = emptyList(), val itemsTotal: Amount, val installments: List<PlannedMonth> = emptyList(), val installmentsTotal: Amount, val loans: List<Named> = emptyList(), val loansTotal: Amount,
+    val donationPercent: Amount, val lifePlan: Boolean = false, /** How [needed] is shared out. Null when nothing is needed. */ val split: Split? = null) {
+    val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal
+}
+@Serializable data class PlannedItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val isIncluded: Flag = false, val replacedByAuto: Flag = false, val replacedBySplit: Flag = false) {
+    val name get() = description.ifEmpty { category }
+    /** The app works it out by itself now, so this one isn't counted. */
+    val replaced get() = replacedByAuto || replacedBySplit
+    val counts get() = isIncluded && !replaced
+}
+@Serializable data class PlannedMonth(val id: Int, val product: String, val amount: Amount, val onCard: Flag = false, val cardName: String = "")
+
+/** Where a paycheck goes: the donation first, then the Life share of the rest, and what stays is for the month. */
+@Serializable data class Split(
+    val paycheck: Amount, val donation: Amount, val donationPercent: Amount, val rest: Amount, val life: Amount, val lifePercent: Amount, val lifePlan: Boolean = false, val expenses: Amount, val toBackup: Amount, val toBackupMin: Amount,
+    val toBackupMax: Amount, val toSavings: Amount, /** This month's paychecks together. */ val income: Amount, val before: Waterfall, val after: Waterfall, /** The month it is for, when it is a paycheck that can be added now. */ val cycle: Cycle? = null) {
+    /** Not the month's first paycheck: it only adds to it. */
+    val later get() = cycle?.first == false
+}
+/** A budget month, and the [count] paychecks it had so far. */
+@Serializable data class Cycle(val period: Month = null, val first: Boolean, val count: Int, val total: Amount)
+
+/** What has to be known before a paycheck is added. Only the month's first one has [rows]. */
+@Serializable data class Readiness(val balance: Amount, val cycle: Cycle, val freshDays: Int, val recordedToday: Boolean = false, val rows: List<Check> = emptyList())
+/** One figure that should be right on that day. */
+@Serializable data class Check(val key: String, val kind: String, val id: Int? = null, val label: String, val amount: Amount, val verified: Day = null, val status: String, val items: List<Unpaid> = emptyList()) {
+    /** Its amount is typed right here. The others have a page of their own. */
+    val typed get() = kind == BANK || kind == CARD
+    companion object { const val BANK = "bank"; const val CARD = "card"; const val CASH = "cash"; const val DEBTS = "debts"; const val BUDGET = "budget"; const val DONATION = "donation" }
+}
+@Serializable data class Unpaid(val id: Int, val name: String, val category: String = "", val amount: Amount)
+
+/** The Life page. Without the plan it is about savings, paychecks and assets only. */
+@Serializable data class Life(
+    val lifePlan: Boolean = false, val position: Waterfall, val settings: LifeSettings, val backupHistory: List<Balance> = emptyList(), val savingsHistory: List<Balance> = emptyList(), /** Newest first. */ val runs: List<Run> = emptyList(),
+    /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount)
+@Serializable data class Balance(val id: Int, val amount: Amount, val recordDate: Day = null)
+@Serializable data class Asset(val id: Int, val assetName: String, val quantity: Amount, val unit: String = "", val estimatedValueEgp: Amount, val dateAdded: Day = null)
+@Serializable data class LifeSettings(
+    val paycheckDonationPercent: Amount, val paycheckLifePercent: Amount, val lifeBackupMinMultiple: Amount, val lifeBackupMaxMultiple: Amount, val lifeInvestTarget: Amount, /** In days. */ val paycheckFreshDays: Amount, val payDay: Amount)
+/** A paycheck that was added. [before] and [after]: how the money stood around it. [split]: what was done with it, once something was. */
+@Serializable data class Run(
+    val id: Int, val createdAt: String, val status: String, val paycheckAmount: Amount, val discBefore: Amount? = null, val discAfter: Amount? = null, val before: Then = Then(), val after: Then = Then(), val split: Done = Done()) {
+    val applied get() = status == APPLIED
+    companion object { const val PENDING = "pending"; const val APPLIED = "applied"; const val SKIPPED = "skipped"; const val UNDONE = "undone" }
+}
+@Serializable data class Then(val have: Have? = null, val toPay: ToPay? = null)
+@Serializable data class Done(val donation: Amount? = null, val life: Amount? = null, val toBackup: Amount? = null, val toSavings: Amount? = null, val expenses: Amount? = null, val cycle: Joined? = null) { val hadLife get() = life != null && life.signum() > 0 }
+/** The month a paycheck opened, or joined as its [number]th. */
+@Serializable data class Joined(val period: Month = null, val additional: Boolean = false, val number: Int = 1)
 
 @Serializable data class Accounts(val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(), /** Whoever can be named for a card. */ val persons: List<Who> = emptyList()) {
     fun find(id: Int?): Account? = (banks + cards).find { it.id == id }
@@ -157,7 +240,12 @@ sealed interface Account {
 @Serializable data class Spent(
     val id: Int? = null, val label: String = "", val merchant: String = "", val amount: Amount, val day: Day = null, val direction: String = "out", val category: String = "",
     val source: String = "", val accountId: Int? = null, val account: String = "", val refKind: String = "", val note: String = "")
-@Serializable data class Category(val name: String, val need: String = "")
+@Serializable data class Category(val name: String, /** need, want or save */ val need: String = "", /** The person made it. */ val ownId: Int? = null, val presets: List<Preset> = emptyList()) {
+    /** Everything in it is taken by itself every month. */
+    val auto get() = name == "Subscriptions"
+}
+/** A usual thing of a category, such as Rent. [subscription]: taken by itself every month. */
+@Serializable data class Preset(val name: String, val subscription: Boolean = false)
 @Serializable data class SpendingBank(val id: Int, val name: String, val balance: Amount, val sms: Boolean = false)
 /** What the server found when an entry may already be there: it saved nothing yet. */
 @Serializable data class Same(val label: String = "", val amount: Amount? = null, val day: Day = null, val account: String = "", val id: Int? = null)

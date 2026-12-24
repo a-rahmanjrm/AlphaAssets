@@ -43,6 +43,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalResources
@@ -62,6 +64,7 @@ import com.alphaassets.core.Money
 import com.alphaassets.core.Sum
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Chip
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
@@ -70,7 +73,6 @@ import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.Keys
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Typed
@@ -83,6 +85,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -96,7 +99,7 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
     val can = ready != null && enabled && (online || !needsServer)
     fun save() { if (can && !doing.busy) onSave(ready) }
     Sheet(onClose, title, sub, foot = {
-        Problem(doing.problem)
+        Refusal(doing)
         if (doing.problem != null) Gap(10)
         Keys(sum, high = if (small) 48.dp else fit(48, 54).dp, onEnter = ::save)
         Gap(10)
@@ -111,28 +114,29 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
     }
 }
 
-/** One number of a form. [unit]: what it counts, when it isn't money. */
+/** One number of a form. [unit]: what it counts, when it isn't money. With [doing] it is saved right away: the server may say no, so the sheet stays until [onDone] closes it. */
 @Composable
-fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: Accepts = Accepts(min = BigDecimal.ZERO), unit: String = "", onDone: (BigDecimal) -> Unit) {
+fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: Accepts = Accepts(min = BigDecimal.ZERO), unit: String = "", doing: Doing? = null, onDone: (BigDecimal) -> Unit) {
     val sum = rememberSum(start, accepts)
     val (value, most) = sum.value.value to accepts.max
     val line = if (value != null && most != null && value > most) stringResource(R.string.no_more_than, if (unit.isEmpty()) Money.egp(most) else "${Money.plain(most)}\u00A0$unit") else ""
-    AmountSheet(title, "", sum, stringResource(R.string.done), rememberDoing(), onClose, line, needsServer = false, unit = unit) { onDone(it); onClose() }
+    AmountSheet(title, "", sum, stringResource(if (doing == null) R.string.done else R.string.save), doing ?: rememberDoing(), onClose, line, needsServer = doing != null, unit = unit) { onDone(it); if (doing == null) onClose() }
 }
 
-/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. */
+/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. With [doing] they are saved right away: the sheet stays until [onDone] closes it, so that they aren't lost when the server says no. */
 @Composable
-fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, empty: Boolean = button == null, lines: Int = 1, needsServer: Boolean = false, onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
+fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, empty: Boolean = button == null, lines: Int = 1, doing: Doing? = null, onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
     val text = rememberTextFieldState(start)
     val focus = remember { FocusRequester() }
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val can = (empty || text.text.isNotBlank()) && (online || !needsServer)
-    fun done() { if (can) { onDone(text.text.toString().trim()); onClose() } }
+    val can = (empty || text.text.isNotBlank()) && (online || doing == null)
+    fun done() { if (can && doing?.busy != true) { onDone(text.text.toString().trim()); if (doing == null) onClose() } }
     Field(text, stringResource(R.string.note), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), if (lines == 1) ::done else null, lines = lines, limit = limit)
     Gap(12)
-    if (needsServer && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
-    MainButton(button ?: stringResource(R.string.done), ::done, enabled = can)
+    if (doing != null) Refusal(doing, Modifier.padding(bottom = 10.dp))
+    if (doing != null && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+    MainButton(button ?: stringResource(R.string.done), ::done, enabled = can, busy = doing?.busy == true)
 }
 
 /** Which day. Days that haven't come yet can only be picked where they make sense: [later]. */
@@ -148,11 +152,22 @@ fun DaySheet(day: LocalDate, onClose: () -> Unit, later: Boolean = false, onPick
     fun pick(picked: LocalDate) { onPick(picked); onClose() }
     LaunchedEffect(state.selectedDateMillis) { state.selectedDateMillis?.let { val picked = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); if (picked != day) pick(picked) } }
     Sheet(onClose, stringResource(R.string.which_day)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            QuietButton(stringResource(R.string.today), { pick(today) }, Modifier.weight(1f))
-            QuietButton(stringResource(R.string.yesterday), { pick(today.minusDays(1)) }, Modifier.weight(1f))
+        Abreast {
+            QuietButton(stringResource(R.string.today), { pick(today) })
+            QuietButton(stringResource(R.string.yesterday), { pick(today.minusDays(1)) })
         }
-        DatePicker(state, title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = shades.bg))
+        DatePicker(state, Modifier.calendar(), title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = shades.bg))
+    }
+}
+
+/** The calendar is made for 360 dp. It takes the sheet's edges too, and is drawn smaller where even that isn't enough, so that no day is cut off. */
+private fun Modifier.calendar() = layout { it, limits ->
+    val most = limits.maxWidth + 40.dp.roundToPx()
+    val wide = maxOf(360.dp.roundToPx(), limits.maxWidth)
+    val put = it.measure(limits.copy(minWidth = wide, maxWidth = wide))
+    val part = minOf(1f, most.toFloat() / wide)
+    layout(limits.maxWidth, (put.height * part).roundToInt()) {
+        put.placeWithLayer((limits.maxWidth - wide) / 2, 0) { scaleX = part; scaleY = part; transformOrigin = TransformOrigin(.5f, 0f) }
     }
 }
 
@@ -203,8 +218,13 @@ fun NewBalance(bank: Held, onClose: () -> Unit) {
         else -> stringResource(R.string.more_than_now, Money.egp(change))
     }
     val saved = stringResource(R.string.balance_saved, bank.name)
+    val go = LocalGo.current
     AmountSheet(stringResource(R.string.new_balance_of, bank.name), "", sum, stringResource(R.string.save), doing, onClose, line, extras = {
-        QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { noting = true }, Modifier.fillMaxWidth(), Icons.edit, high = 46.dp); Gap(12)
+        Abreast {
+            QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { noting = true }, icon = Icons.edit, high = 46.dp)
+            QuietButton(stringResource(R.string.its_my_paycheck), { onClose(); go(Place.Paycheck(bank.id)) }, icon = Icons.paycheck, high = 46.dp)
+        }
+        Gap(12)
     }) { amount -> doing.go({ wallet.change("POST", "/api/dashboard/payroll", body("account_id" to bank.id, "amount" to amount, "description" to note)) }) { voice.say(saved); onClose() } }
     if (noting) NoteSheet(stringResource(R.string.add_note), note, { noting = false }) { note = it }
 }
@@ -335,7 +355,7 @@ fun CountCash(onBack: () -> Unit) {
         Words(stringResource(R.string.count_cash_text), 15, 500, shades.sub, Modifier.padding(bottom = 10.dp), line = 21)
         NOTES.forEachIndexed { i, note -> NoteRow(note, counts[i]); Gap(8) }
         Gap(6)
-        Problem(doing.problem)
+        Refusal(doing)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(vertical = 6.dp))
         Gap(6)
         MainButton(stringResource(R.string.save_amount, Money.egp(total)), {

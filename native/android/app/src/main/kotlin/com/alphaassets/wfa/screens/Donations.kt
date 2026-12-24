@@ -31,7 +31,6 @@ import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Pick
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.fit
@@ -124,7 +123,7 @@ private fun NewMonth(onClose: () -> Unit) {
     val (part, of) = percent to income
     val base = if (!percents) target else if (part != null && of != null) percentOf(of, part) else null
     Sheet(onClose, stringResource(R.string.start_new_month), month?.let { if (it.rollover.signum() > 0) stringResource(R.string.leftover, Money.egp(it.rollover)) else stringResource(R.string.no_leftover) }.orEmpty(), foot = {
-        Problem(doing.problem)
+        Refusal(doing)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(vertical = 8.dp))
         Gap(10)
         MainButton(stringResource(R.string.start_month), {

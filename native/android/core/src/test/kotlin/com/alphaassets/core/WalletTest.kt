@@ -108,6 +108,7 @@ class WalletTest {
                 if (line == Line.SAME_THERE && "\"anyway\":true" !in change.body) return json("""{"ok": true, "recorded": false, "same": {"id": 5, "label": "SAMPLE CAFE", "amount": 120.0, "day": "2026-12-23"}}""")
                 val answer = answered.getOrPut(change.key ?: Wallet.newKey()) { recorded += change; """{"ok": true, "recorded": true}""" }
                 if (line == Line.FILLS_UP) keep.full = true
+                if (path == "/api/budget/check-auto-reset") return json("""{"reset_performed": $begins}""")
                 return if (line == Line.CUT_AFTER) MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() else json(answer)
             }
         }
@@ -115,6 +116,8 @@ class WalletTest {
     }
 
     private var spending = """{"month": "2026-12", "total": 0, "items": []}"""
+    /** Every budget item is unpaid again today. */
+    @Volatile private var begins = false
 
     @After fun stop() { scope.cancel(); server.close() }
 
@@ -470,6 +473,27 @@ class WalletTest {
         assertEquals("""{"set":"green"}""", recorded.last { it.path == "/api/mobile/look" }.body)
         assertEquals("green", w.settings.value.look!!.set)
         assertFalse(w.settings.value.lookUnsent)
+    }
+
+    @Test fun `a new month is asked for once a day, after what waits`() = runBlocking {
+        val w = signedIn()
+        suspend fun tick() = w.add(Waiting.BILL, "POST", "/api/budget/3/check", body("to" to true), "Netflix")
+        fun asked() = recorded.count { it.path == "/api/budget/check-auto-reset" }
+        line = Line.CUT_BEFORE
+        assertEquals(Added.Waits, tick())
+        assertFalse(w.newMonth())
+        assertEquals("without a connection nothing is asked", 0, asked())
+        line = Line.GOOD; begins = true
+        val before = w.changes.value
+        assertTrue(w.newMonth())
+        assertEquals("the bill belongs to the month before", listOf("/api/budget/3/check", "/api/budget/check-auto-reset"), recorded.map { it.path })
+        assertTrue("the pages ask again", w.changes.value > before)
+        assertFalse(w.newMonth()); assertEquals(1, asked())
+        begins = false
+        w.choose(w.session.value!!.databases[1])
+        assertFalse("each database for itself", w.newMonth()); assertEquals(2, asked()); assertEquals("2", recorded.last().database)
+        clock += 86_400_000L
+        assertFalse(w.newMonth()); assertEquals("and once more tomorrow", 3, asked())
     }
 
     @Test fun `today is the server's day`() = runBlocking {

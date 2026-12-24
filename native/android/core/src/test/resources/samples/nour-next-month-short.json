@@ -1,9 +1,9 @@
 {
- "disc": 72988.71,
+ "disc": 90603.71,
  "donation_percent": 10.0,
  "expected": 38000.0,
  "expected_source": "set",
- "expenses_needed": -39530.77,
+ "expenses_needed": 42854.23,
  "installments": [
   {
    "amount": 950.0,
@@ -45,6 +45,15 @@
    "category": "Groceries",
    "description": "Groceries",
    "id": 3,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 100000.0,
+   "category": "Home & Furniture",
+   "description": "New kitchen",
+   "id": 11,
    "is_included": 1,
    "replaced_by_auto": false,
    "replaced_by_split": false
@@ -113,7 +122,7 @@
    "replaced_by_split": false
   }
  ],
- "items_total": 24800.0,
+ "items_total": 124800.0,
  "life_percent": 20.0,
  "life_plan": true,
  "loans": [
@@ -129,8 +138,48 @@
   }
  ],
  "loans_total": 5707.94,
- "needed": 0.0,
- "new_disc": 66890.77,
- "period": "2027-02",
- "split": null
+ "needed": 59519.76,
+ "new_disc": -15494.23,
+ "period": "2027-01",
+ "split": {
+  "after": {
+   "backup": 28713.56,
+   "backup_max": 357118.56,
+   "backup_min": 178559.28,
+   "invest_target": 0.0,
+   "max_multiple": 6.0,
+   "min_multiple": 3.0,
+   "multiple": 0.48,
+   "paycheck": 59519.76,
+   "ready_to_invest": false,
+   "savings": 26000.0,
+   "stage": "backup_min"
+  },
+  "before": {
+   "backup": 18000.0,
+   "backup_max": 357118.56,
+   "backup_min": 178559.28,
+   "invest_target": 0.0,
+   "max_multiple": 6.0,
+   "min_multiple": 3.0,
+   "multiple": 0.3,
+   "paycheck": 59519.76,
+   "ready_to_invest": false,
+   "savings": 26000.0,
+   "stage": "backup_min"
+  },
+  "donation": 5951.98,
+  "donation_percent": 10.0,
+  "expenses": 42854.22,
+  "income": 59519.76,
+  "life": 10713.56,
+  "life_percent": 20.0,
+  "life_plan": true,
+  "paycheck": 59519.76,
+  "rest": 53567.78,
+  "to_backup": 10713.56,
+  "to_backup_max": 0.0,
+  "to_backup_min": 10713.56,
+  "to_savings": 0.0
+ }
 }

@@ -2,6 +2,8 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 /**
  * What a new installment plan costs a month, and its last month. Only for the form while it is filled in: the server works it out again when the plan is saved.
@@ -15,6 +17,38 @@ fun perMonth(total: BigDecimal, fees: BigDecimal, months: Int, onCard: Boolean):
 
 /** A part of an income, for the same kind of form. */
 fun percentOf(income: BigDecimal, percent: BigDecimal): BigDecimal = income.multiply(percent).divide(BigDecimal(100), 2, RoundingMode.HALF_UP)
+
+/** A plan's lines by category, in the server's order. A name it doesn't know comes last, as a need. */
+fun <T> List<T>.byCategory(all: List<Category>, category: (T) -> String): List<Pair<Category, List<T>>> {
+    val lines = groupBy(category)
+    return all.mapNotNull { c -> lines[c.name]?.let { c to it } } + lines.filterKeys { name -> all.none { it.name == name } }.map { (name, some) -> Category(name, "need") to some }
+}
+
+/** How much of the monthly budget is for needs, wants and savings. */
+fun List<BudgetItem>.byNeed(all: List<Category>): List<Share> {
+    val kinds = all.associate { it.name to it.need }
+    return listOf("need", "want", "save").map { kind -> Share(kind, filter { (kinds[it.category] ?: "need") == kind }.sumOf { it.amount }) }.filter { it.amount.signum() > 0 }
+}
+
+/** What the person said about the rows of a [Readiness]: "still correct", or another amount. The same rules as on the web page. */
+@Serializable data class Checked(val ticks: Set<String> = emptySet(), val typed: Map<String, Amount> = emptyMap()) {
+    /** The amount that was typed for this row, when it isn't the one the row has. */
+    fun typed(row: Check): BigDecimal? = typed[row.key]?.takeIf { row.typed && it.compareTo(row.amount) != 0 }
+    fun done(row: Check): Boolean = row.status == "ok" || row.status == "info" || row.key in ticks || typed(row) != null
+    fun open(rows: List<Check>): Int = rows.count { !done(it) }
+    fun tick(row: Check, on: Boolean): Checked = Checked(if (on) ticks + row.key else ticks - row.key, typed - row.key)
+    /** Typing what is there already is a yes too. */
+    fun type(row: Check, amount: BigDecimal): Checked = if (amount.compareTo(row.amount) == 0) tick(row, true) else Checked(ticks - row.key, typed + (row.key to amount))
+
+    /** What goes with the paycheck. */
+    fun body(rows: List<Check>): JsonObject {
+        fun amounts(kind: String) = rows.filter { it.kind == kind }.mapNotNull { row -> typed(row)?.let { row.id.toString() to it } }.toMap()
+        return body("banks" to amounts(Check.BANK), "cards" to amounts(Check.CARD), "confirmed" to rows.map { it.key }.filter { it in ticks })
+    }
+}
+
+/** 1st, 2nd, 3rd, 11th */
+fun nth(n: Int): String = "$n" + if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
 /** What someone is called, however it was typed: "  mona EXAMPLE" is Mona Example. The server looks for people the same way. */
 fun sameName(a: String, b: String): Boolean = a.trim().replace(SPACES, " ").equals(b.trim().replace(SPACES, " "), ignoreCase = true)

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,24 +40,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
-import com.alphaassets.core.Added
 import com.alphaassets.core.Budget
+import com.alphaassets.core.BudgetItem
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Due
-import com.alphaassets.core.Failure
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Spending
-import com.alphaassets.core.Waiting
 import com.alphaassets.core.bills
 import com.alphaassets.core.body
+import com.alphaassets.core.with
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Chip
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
@@ -68,48 +66,23 @@ import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
-private val CHECK = Regex("/api/budget/(\\d+)/check")
 
 /** Every bill of the month as a tile with a switch. */
 @Composable
 fun BillsScreen() {
-    val wallet = LocalWallet.current
-    val voice = LocalVoice.current
-    val work = LocalWork.current
-    val res = LocalResources.current
     val dashboard = known<Dashboard>(Paths.DASHBOARD)
     val budget = known<Budget>(Paths.BUDGET)
-    val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    val ticks = rememberTicks(budget.value)
+    val go = LocalGo.current
     var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
-    /** Switched and sent, but the lists on the screen are still the ones from before. */
-    var sent by remember { mutableStateOf(emptyMap<Int, Boolean>()) }
-    LaunchedEffect(budget.value) { sent = sent.filter { (id, to) -> budget.value?.items?.find { it.id == id }?.isChecked != to } }
-    val onTheWay = waiting.filter { it.state == Waiting.State.WAITING }.mapNotNull { change ->
-        CHECK.matchEntire(change.path)?.let { it.groupValues[1].toInt() to ((Json.parseToJsonElement(change.body) as JsonObject)["to"]?.jsonPrimitive?.booleanOrNull == true) }
-    }.toMap()
-
-    fun tick(bill: Due, to: Boolean, undo: Boolean = false) {
-        work.launch {
-            try {
-                val added = wallet.add(Waiting.BILL, "POST", "/api/budget/${bill.id}/check", body("to" to to), bill.name, res.getString(if (to) R.string.marked_paid else R.string.marked_unpaid))
-                if (added is Added.NeedsYou) { voice.say(added.change.refusal); wallet.remove(added.change); return@launch }
-                if (added is Added.Sent) sent = sent + (bill.id!! to to)
-                if (!undo) voice.say(res.getString(if (to) R.string.is_paid else R.string.is_unpaid, bill.name), res.getString(R.string.undo)) { tick(bill, !to, undo = true) }
-            } catch (e: Failure) { voice.say(e.sentence(res)) }
-        }
-    }
+    fun tick(bill: Due, to: Boolean) = ticks.set(bill.id!!, bill.name, to)
 
     val d = dashboard.value
     val moods = d?.moods
-    val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, sent + onTheWay)
+    val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, ticks.all)
     val shown = all.filter { kind.isEmpty() || it.kind == kind }
     Pull(listOf(Paths.DASHBOARD, Paths.BUDGET)) {
         val one = LocalDensity.current.fontScale > 1.5f
@@ -117,8 +90,11 @@ fun BillsScreen() {
             verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head", span = StaggeredGridItemSpan.FullLine) {
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 10.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-                        Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -3f, line = 38)
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, tight = -3f, line = 38)
+                            IconButton(Icons.edit, stringResource(R.string.edit_budget), { go(Place.Budget) }, size = 20, color = shades.sub)
+                        }
                         if (moods != null) Words(Money.amount(d.discBreakdown.toPay.total), 24, 800, tight = -2f, line = 34, lines = 1)
                     }
                     if (moods != null) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
@@ -132,19 +108,24 @@ fun BillsScreen() {
                         Chip(stringResource(R.string.all_count, all.size), kind.isEmpty(), { kind = "" })
                         present.forEach { (k, name) -> Chip(stringResource(name), kind == k, { kind = k }) }
                     }
-                    if (moods != null && all.isEmpty()) { Gap(20); Words(stringResource(if (budget.value?.items.isNullOrEmpty()) R.string.no_bills_ever else R.string.no_bills), 16, 500, shades.sub, line = 23) }
+                    if (moods != null && all.isEmpty()) {
+                        Gap(20)
+                        if (budget.value?.items.isNullOrEmpty()) Empty(stringResource(R.string.no_bills_ever), stringResource(R.string.add_first_bill), { go(Place.Item()) })
+                        else Words(stringResource(R.string.no_bills), 16, 500, shades.sub, line = 23)
+                    }
                     Gap(4)
                 }
             }
             items(shown, key = { it.key }) { bill ->
-                Tile(bill, bill.kind == Due.BUDGET && bill.id in onTheWay, Modifier.animateItem(), { asked = bill.key }) { to -> if (bill.kind == Due.BUDGET) tick(bill, to) else asked = bill.key }
+                Tile(bill, bill.kind == Due.BUDGET && bill.id in ticks.waits, Modifier.animateItem(), { asked = bill.key }) { to -> if (bill.kind == Due.BUDGET) tick(bill, to) else asked = bill.key }
             }
         }
     }
     all.find { it.key == asked }?.let { bill ->
         val close = { asked = "" }
         when (bill.kind) {
-            Due.BUDGET -> BudgetBill(bill, close) { tick(bill, it) }
+            Due.BUDGET -> BudgetBill(budget.value?.items?.with(ticks.all)?.find { it.id == bill.id } ?: BudgetItem(bill.id!!, bill.category, bill.name, bill.total ?: bill.amount, isChecked = bill.done, paidAmount = bill.paid),
+                words(bill).replace("\n", ", "), close) { tick(bill, it) }
             Due.LOAN -> PayLoan(bill, close)
             Due.CARD -> d?.let { PayCard(it, bill.id, close) }
             else -> PaySimple(bill, close)
@@ -178,33 +159,6 @@ private fun Tile(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Un
         Words(Money.amount(bill.amount), 18, 800, if (bill.done) shades.sub else shades.ink, tight = -1f, line = 24, lines = 1)
     }
     Toggle(bill.done, onSwitch, stringResource(R.string.paid_switch, bill.name), Modifier.align(Alignment.TopEnd).offset((-4).dp, 2.dp), track = shades.up)
-}
-
-/** A budget item: paid in full, or a part of it. */
-@Composable
-private fun BudgetBill(bill: Due, onClose: () -> Unit, onTick: (Boolean) -> Unit) {
-    val wallet = LocalWallet.current
-    val voice = LocalVoice.current
-    val doing = rememberDoing()
-    var part by rememberSaveable { mutableStateOf(false) }
-    if (part) {
-        val sum = rememberSum(accepts = Accepts(min = BigDecimal("0.01"), max = bill.amount))
-        val saved = stringResource(R.string.part_saved, bill.name)
-        val left = sum.value.ready()?.let { stringResource(R.string.leaves_to_pay, Money.egp(bill.amount - it)) } ?: sum.value.value?.takeIf { it > bill.amount }?.let { stringResource(R.string.no_more_than, Money.egp(bill.amount)) }.orEmpty()
-        return AmountSheet(stringResource(R.string.pay_part), bill.name, sum, stringResource(R.string.save), doing, onClose, left) { amount ->
-            doing.go({ wallet.change("POST", "/api/budget/${bill.id}/pay", body("amount" to amount)) }) { voice.say(saved); onClose() }
-        }
-    }
-    Sheet(onClose, bill.name, listOf(bill.category, words(bill).replace("\n", ", ")).filter { it.isNotEmpty() }.joinToString(", ")) {
-        Words(Money.egp(bill.amount), 30, 800, tight = -3f, line = 38)
-        Gap(16)
-        if (bill.done) MainButton(stringResource(R.string.not_paid_after_all), { onTick(false); onClose() })
-        else {
-            MainButton(stringResource(R.string.i_paid_it), { onTick(true); onClose() })
-            Gap(8)
-            QuietButton(stringResource(R.string.pay_part), { part = true }, Modifier.fillMaxWidth())
-        }
-    }
 }
 
 /** This month's payment of a loan. */
@@ -244,7 +198,7 @@ private fun PayLoan(bill: Due, onClose: () -> Unit) {
 
 /** An installment's month and what is left of the donation: the server knows the amount, it only needs a yes. */
 @Composable
-private fun PaySimple(bill: Due, onClose: () -> Unit) {
+fun PaySimple(bill: Due, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val doing = rememberDoing()
@@ -254,7 +208,7 @@ private fun PaySimple(bill: Due, onClose: () -> Unit) {
     Sheet(onClose, bill.name, stringResource(if (donation) R.string.donation_text else R.string.installment_text)) {
         Words(Money.egp(bill.amount), 30, 800, tight = -3f, line = 38)
         Gap(14)
-        Problem(doing.problem)
+        Refusal(doing)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub)
         Gap(10)
         MainButton(stringResource(if (donation) R.string.i_gave_it else R.string.i_paid_it), {

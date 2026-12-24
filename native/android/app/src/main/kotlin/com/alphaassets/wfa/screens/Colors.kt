@@ -59,7 +59,6 @@ import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Shades
 import com.alphaassets.wfa.design.Sheet
@@ -84,7 +83,7 @@ fun Colors(onBack: (() -> Unit)?, onDone: (() -> Unit)? = null) {
     fun mine(colors: List<Int>) { own = colors; choose(Look(Look.OWN, colors.map(::Tone))) }
     Page(stringResource(if (onDone == null) R.string.colors else R.string.pick_colors), onBack, foot = { if (onDone != null) { MainButton(stringResource(R.string.go_on), onDone); Gap(12) } }) {
         if (onDone != null) Words(stringResource(R.string.pick_colors_text), 15, 500, shades.sub, Modifier.padding(bottom = 12.dp), line = 21)
-        Problem(doing.problem, Modifier.padding(bottom = 12.dp))
+        Refusal(doing, Modifier.padding(bottom = 12.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(16.dp)).background(shades.panel).padding(4.dp)) {
             for ((shade, name) in listOf(Settings.Shade.AUTO to R.string.like_the_phone, Settings.Shade.LIGHT to R.string.light, Settings.Shade.DARK to R.string.dark)) {
                 val on = settings.shade == shade

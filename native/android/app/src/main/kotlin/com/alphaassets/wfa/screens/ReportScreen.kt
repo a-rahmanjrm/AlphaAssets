@@ -214,7 +214,7 @@ private fun DrawScope.place(text: TextLayoutResult, end: Offset, below: Boolean)
 /** Needs next to wants. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Needs(all: List<Share>) {
+fun Needs(all: List<Share>) {
     val parts = all.filter { it.amount.signum() > 0 }
     val total = parts.sumOf { it.amount }
     if (total.signum() <= 0) return

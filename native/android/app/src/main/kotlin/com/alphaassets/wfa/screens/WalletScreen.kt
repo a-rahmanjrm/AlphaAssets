@@ -143,7 +143,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
                 ATTENTION -> Notes(notes, close)
                 ALERTS -> Alerts(unread, close)
                 MOVES -> about?.let { Movements(it.name, spending.value?.of(it).orEmpty(), close, unsent = unsent(it)) }
-                BALANCE -> about?.let { NewBalance(it, close) }
+                BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS) SavingsBalance(it.amount, close) else NewBalance(it, close) }
                 UPDATE -> about?.let { UpdateCard(it, close) }
                 PAY -> PayCard(d, about?.takeIf { it.place == Held.Place.CARD }?.id, close, bank = about?.takeIf { it.place == Held.Place.BANK }?.id)
                 FIRST_BANK -> AddBank(d.banks.firstOrNull()?.id, close)
@@ -274,7 +274,7 @@ private fun Open(card: Held, least: Dp, acts: List<Act>) = CardFace(card.name, w
 @Composable
 private fun itsPage(card: Held): Act? {
     val go = LocalGo.current
-    val place = card.id?.let { when (card.place) { Held.Place.BANK -> Place.Bank(it); Held.Place.CARD -> Place.Card(it); else -> null } } ?: return null
+    val place = when (card.place) { Held.Place.BANK -> card.id?.let { Place.Bank(it) }; Held.Place.CARD -> card.id?.let { Place.Card(it) }; Held.Place.SAVINGS -> Place.Life; Held.Place.CASH -> null } ?: return null
     return Act(stringResource(R.string.open_it, card.name)) { go(place) }
 }
 
@@ -298,7 +298,7 @@ private fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
         Held.Place.BANK -> listOfNotNull(spend, R.string.new_balance to BALANCE, (R.string.pay_a_card to PAY).takeIf { d.cards.any { !it.unused } })
         Held.Place.CARD -> listOf(spend, R.string.pay_the_card to PAY, R.string.update to UPDATE)
         Held.Place.CASH -> listOf(spend, R.string.count_cash to COUNT)
-        Held.Place.SAVINGS -> emptyList()
+        Held.Place.SAVINGS -> listOf(R.string.new_balance to BALANCE)
     }.map { (name, what) -> Act(stringResource(name)) { onAsk(what) } }
 }
 
@@ -358,7 +358,7 @@ private fun Alerts(shown: Shown<Unread>, onClose: () -> Unit) {
     val all = shown.value?.alerts.orEmpty()
     Sheet(onClose, stringResource(R.string.alerts)) {
         if (all.isEmpty()) Words(stringResource(if (shown.value == null) R.string.loading else R.string.no_alerts), 16, 500, shades.sub, line = 23)
-        Problem(doing.problem)
+        Refusal(doing)
         for (alert in all) key(alert.id) {
             Note(alert.title, alert.text, alert.href, onClose) {
                 Gap(10)

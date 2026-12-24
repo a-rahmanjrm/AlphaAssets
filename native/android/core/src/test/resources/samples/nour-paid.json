@@ -1,0 +1,53 @@
+{
+ "ok": true,
+ "paycheck_amount": 38000.0,
+ "paycheck_detected": true,
+ "run_id": 2,
+ "split": {
+  "after": {
+   "backup": 24840.0,
+   "backup_max": 228000.0,
+   "backup_min": 114000.0,
+   "invest_target": 0.0,
+   "max_multiple": 6.0,
+   "min_multiple": 3.0,
+   "multiple": 0.65,
+   "paycheck": 38000.0,
+   "ready_to_invest": false,
+   "savings": 26000.0,
+   "stage": "backup_min"
+  },
+  "before": {
+   "backup": 18000.0,
+   "backup_max": 228000.0,
+   "backup_min": 114000.0,
+   "invest_target": 0.0,
+   "max_multiple": 6.0,
+   "min_multiple": 3.0,
+   "multiple": 0.47,
+   "paycheck": 38000.0,
+   "ready_to_invest": false,
+   "savings": 26000.0,
+   "stage": "backup_min"
+  },
+  "cycle": {
+   "count": 0,
+   "first": true,
+   "period": "2027-01",
+   "total": 0
+  },
+  "donation": 3800.0,
+  "donation_percent": 10.0,
+  "expenses": 27360.0,
+  "income": 38000.0,
+  "life": 6840.0,
+  "life_percent": 20.0,
+  "life_plan": true,
+  "paycheck": 38000.0,
+  "rest": 34200.0,
+  "to_backup": 6840.0,
+  "to_backup_max": 0.0,
+  "to_backup_min": 6840.0,
+  "to_savings": 0.0
+ }
+}

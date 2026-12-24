@@ -51,7 +51,6 @@ import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
@@ -151,7 +150,7 @@ fun Empty(text: String, button: String, onClick: () -> Unit, enabled: Boolean = 
 fun Sure(title: String, text: String, yes: String, doing: Doing, onClose: () -> Unit, no: String = stringResource(R.string.keep_it), onYes: () -> Unit) {
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     Sheet(onClose, title, text) {
-        Problem(doing.problem)
+        Refusal(doing)
         if (doing.problem != null) Gap(10)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
         MainButton(yes, onYes, enabled = online, busy = doing.busy)

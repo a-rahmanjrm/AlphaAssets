@@ -39,6 +39,11 @@ data class Due(
     companion object { const val BUDGET = "budget"; const val LOAN = "loan"; const val INSTALLMENT = "installment"; const val CARD = "card"; const val DONATION = "donation" }
 }
 
+/** The items with what was ticked or unticked on this phone. An item that was paid in parts until it was full has nothing paid once it is unticked, like on the server. */
+fun List<BudgetItem>.with(ticked: Map<Int, Boolean>): List<BudgetItem> = map { item ->
+    when (val to = ticked[item.id]) { null, item.isChecked -> item; else -> item.copy(isChecked = to, paidAmount = item.paidAmount?.takeUnless { !to && it >= item.amount }) }
+}
+
 /** The month's bills in the server's order, then the budget items that are ticked. [ticked]: switched just now, not confirmed yet. */
 fun bills(bills: Bills, budget: Budget?, ticked: Map<Int, Boolean> = emptyMap()): List<Due> {
     val items = budget?.items.orEmpty().associateBy { it.id }

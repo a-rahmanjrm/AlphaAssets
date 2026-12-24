@@ -60,6 +60,7 @@ import com.alphaassets.core.search
 import com.alphaassets.core.suggest
 import com.alphaassets.core.text
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -67,7 +68,6 @@ import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.ToggleRow
@@ -176,13 +176,13 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
         BANK -> WhichBank(meta, card, ::back, doing, online, ::bank)
         KIND -> Page(stringResource(R.string.what_kind), ::back) {
             Words(meta.find(picked)?.nameEn ?: stringResource(R.string.other_bank), 16, 600, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 23)
-            Problem(doing.problem, Modifier.padding(bottom = 10.dp))
+            Refusal(doing, Modifier.padding(bottom = 10.dp))
             kinds.forEach { product ->
                 Item(meta.product(card, product), modifier = Modifier.padding(bottom = 6.dp), onClick = { doing.go({ if (meta.find(picked) != null) terms(picked, product) else null }) { fill(picked, product, it) } })
             }
         }
         else -> Page(title(card, account != null), ::back, Modifier.imePadding(), foot = {
-            Problem(doing.problem, Modifier.padding(top = 8.dp))
+            Refusal(doing, Modifier.padding(top = 8.dp))
             if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
             Gap(8)
             MainButton(stringResource(R.string.save), ::save, enabled = online && name.text.isNotBlank(), busy = doing.busy)
@@ -255,11 +255,11 @@ private fun WhichBank(meta: Banks, card: Boolean, onBack: () -> Unit, doing: Doi
     val typed = rememberTextFieldState()
     val found = remember(meta, card, typed.text.toString()) { meta.search(typed.text.toString(), card) }
     Page(stringResource(R.string.which_bank), onBack, Modifier.imePadding(), scroll = false, foot = {
-        Problem(doing.problem, Modifier.padding(top = 8.dp))
+        Refusal(doing, Modifier.padding(top = 8.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
-            QuietButton(stringResource(R.string.other_bank), { onPick(AccountForm.OTHER) }, Modifier.weight(1f), enabled = online && !doing.busy)
-            QuietButton(stringResource(R.string.skip), { onPick("") }, Modifier.weight(1f), enabled = !doing.busy)
+        Abreast(Modifier.padding(vertical = 10.dp)) {
+            QuietButton(stringResource(R.string.other_bank), { onPick(AccountForm.OTHER) }, enabled = online && !doing.busy)
+            QuietButton(stringResource(R.string.skip), { onPick("") }, enabled = !doing.busy)
         }
     }) {
         Field(typed, stringResource(R.string.search_banks), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search))
@@ -311,9 +311,9 @@ private fun FigureSheet(key: String, field: BankField, meta: Banks, form: Accoun
         line = when { over -> stringResource(R.string.no_more_than, if (short.isEmpty()) Money.egp(most) else "${Money.plain(most)}\u00A0$short"); field.units.size == 1 && meta.units[unit] != short -> meta.units[unit].orEmpty(); else -> "" },
         extras = {
             if (field.units.size > 1) Choices("", field.units.map { it to meta.units[it].orEmpty().ifEmpty { it } }, unit, row = true) { unit = it }
-            if (figure != null) Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-                if (figure.sourceUrl.isNotEmpty()) QuietButton(stringResource(R.string.see_source), { open(figure.sourceUrl) }, Modifier.weight(1f))
-                QuietButton(stringResource(R.string.leave_empty), { onDone(null, unit); onClose() }, Modifier.weight(1f))
+            if (figure != null) Abreast(Modifier.padding(bottom = 12.dp)) {
+                if (figure.sourceUrl.isNotEmpty()) QuietButton(stringResource(R.string.see_source), { open(figure.sourceUrl) })
+                QuietButton(stringResource(R.string.leave_empty), { onDone(null, unit); onClose() })
             }
         }) { onDone(it, unit); onClose() }
 }

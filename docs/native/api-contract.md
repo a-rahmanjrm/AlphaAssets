@@ -435,8 +435,8 @@ confirmed. A card row's amount is its available credit.
 ```
 
 `balance_after` is typed by the person. 422 with `same_day: true`: a paycheck was already added today; ask, then send
-again with `confirm_same_day: true` **and a new Idempotency-Key** (the body changed). 422 with `blockers: [text]`: rows
-still open; load readiness again.
+again with `confirm_same_day: true` **and a new Idempotency-Key** (the body changed). 422 with `blockers: [row keys]`:
+rows still open; load readiness again.
 
 3. **`POST /api/paycheck/apply`** `{run_id, amount}` → `{ok, run_id, split, period, …}`, or
 `POST /api/paycheck/{run_id}/skip {}`. Left alone it stays pending and can be applied later from the Life or Savings
@@ -573,7 +573,7 @@ the bank's published figures for one product.
 `GET /api/budget/settings` → `{auto_reset_day: i, last_reset_date: date|""}`. `GET /api/categories` → `[Category]`;
 `POST /api/categories {name, need}` → `{ok, id, name}`; `DELETE /api/categories/{own_id}`.
 
-**`GET /api/next-month`** and **`?expected=`** to try another salary without saving.
+**`GET /api/next-month`**. To try another salary without saving it, ask `GET /api/paycheck/split?amount=` (section 6).
 
 ```
 {
@@ -594,7 +594,7 @@ the bank's published figures for one product.
 | `POST /api/next-month/{id}/toggle` | `{to: b}` | `{ok}` |
 | `DELETE /api/next-month/{id}` | | `{ok}` |
 | `POST /api/next-month/copy-budget` | `{}`: replaces the whole plan, so ask first when it isn't empty | `{ok, count}` |
-| `POST /api/next-month/expected` | `{amount}`; empty = back to the last paycheck | `{ok}` |
+| `POST /api/next-month/expected` | `{amount: 0 or more}`; until one is set, the last paycheck is expected | `{ok}` |
 
 ## 9. Debts (people)
 

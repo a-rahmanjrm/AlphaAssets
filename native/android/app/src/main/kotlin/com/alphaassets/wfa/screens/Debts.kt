@@ -59,7 +59,6 @@ import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
@@ -147,7 +146,7 @@ fun PersonPage(uid: String, onBack: () -> Unit) {
         item("card") {
             BigCard(if (balance == null) name else stringResource(when { !open -> R.string.settled; balance.signum() > 0 -> R.string.owes_you; else -> R.string.you_owe }), Icons.debts, balance?.abs(), if (person?.isArchived == true) stringResource(R.string.archived) else "",
                 listOfNotNull(Act(stringResource(R.string.add_money)) { go(Place.AddDebt(uid)) }, Act(stringResource(R.string.part_paid_back)) { sheet = "part" }.takeIf { open }, Act(stringResource(R.string.all_paid_back)) { sheet = "all" }.takeIf { open }))
-            Problem(doing.problem, Modifier.padding(top = 8.dp))
+            Refusal(doing, Modifier.padding(top = 8.dp))
         }
         item("history") { Title(stringResource(R.string.history)) }
         items(unsent, key = { it.key }) { Unsaved(it, Modifier.animateItem()) }

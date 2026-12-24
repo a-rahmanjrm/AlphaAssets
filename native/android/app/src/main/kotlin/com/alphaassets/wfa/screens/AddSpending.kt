@@ -38,6 +38,7 @@ import com.alphaassets.core.Waiting
 import com.alphaassets.core.body
 import com.alphaassets.core.held
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Busy
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -120,11 +121,12 @@ private fun Face(card: Held, sum: Sum, away: Float, takeOff: Boolean?, onTakeOff
         else -> stringResource(R.string.has, Money.amount(card.amount))
     }
     AddCard(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; else -> Icons.cash }, sum, Modifier.graphicsLayer { scaleY = 1f - .136f * away }, lerp(front.bg, back.bg, away), ink, sub) {
-        Row(Modifier.fillMaxWidth().heightIn(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            Words(line, 14, 600, sub, Modifier.weight(1f).padding(vertical = 6.dp), line = 19)
-            if (takeOff != null && card.place == Held.Place.BANK) Words(stringResource(R.string.take_off), 14, 700, ink, Modifier.clearAndSetSemantics { }, line = 19)
-            if (takeOff != null && card.place == Held.Place.BANK) Toggle(takeOff, onTakeOff, stringResource(R.string.take_it_off, card.name), track = front.act, edge = front.sub, knob = front.sub)
-        }
+        Beside({
+            if (takeOff != null && card.place == Held.Place.BANK) Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words(stringResource(R.string.take_off), 14, 700, ink, Modifier.clearAndSetSemantics { }, line = 19)
+                Toggle(takeOff, onTakeOff, stringResource(R.string.take_it_off, card.name), track = front.act, edge = front.sub, knob = front.sub)
+            }
+        }, Modifier.fillMaxWidth().heightIn(48.dp), middle = true) { Words(line, 14, 600, sub, Modifier.padding(vertical = 6.dp), line = 19) }
     }
 }
 

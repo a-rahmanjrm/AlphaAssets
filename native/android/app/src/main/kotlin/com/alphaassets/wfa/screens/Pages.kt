@@ -59,9 +59,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import com.alphaassets.core.Failure
 import com.alphaassets.core.Session
 import com.alphaassets.core.WebLink
 import com.alphaassets.wfa.R
@@ -89,6 +94,17 @@ sealed interface Place : NavKey {
     @Serializable data class Plan(val id: Int) : Place
     @Serializable data object AddPlan : Place
     @Serializable data object Donations : Place
+    @Serializable data object Budget : Place
+    /** Adds an item to the budget, or to [next] month's plan, or changes the one with [id]. */
+    @Serializable data class Item(val id: Int? = null, val next: Boolean = false) : Place
+    @Serializable data object NextMonth : Place
+    /** Adds a paycheck. [bank]: where it arrived, when that is known. */
+    @Serializable data class Paycheck(val bank: Int? = null) : Place
+    /** Splits the paycheck [run]. [into]: the bank it was added to just now. */
+    @Serializable data class Split(val run: Int, val amount: String, val into: String = "") : Place
+    @Serializable data object Life : Place
+    @Serializable data object LifeSettings : Place
+    @Serializable data object AddAsset : Place
     @Serializable data object Accounts : Place
     @Serializable data class Bank(val id: Int) : Place
     /** [id]: null for the first card. */
@@ -120,6 +136,8 @@ fun lead(href: String): Place? {
         "installments" -> Place.Installments
         "donations" -> Place.Donations
         "accounts" -> Place.Accounts
+        "next-month" -> Place.NextMonth
+        "life", "savings-assets" -> Place.Life
         "credit-card" -> Place.Card(link.number("card"))
         else -> null
     }
@@ -139,6 +157,7 @@ fun Pages(session: Session) {
     LaunchedEffect(door.tab) { if (door.tab != null) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     val over = stack.size > 1
     DisposableEffect(over) { voice.low = over; onDispose { voice.low = false } }
+    NewMonth(now)
     CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
         NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
             NavEntry(place) {
@@ -153,6 +172,14 @@ fun Pages(session: Session) {
                     is Place.Plan -> PlanPage(place.id, back)
                     Place.AddPlan -> AddPlan(back)
                     Place.Donations -> DonationsPage(back)
+                    Place.Budget -> BudgetPage(back)
+                    is Place.Item -> ItemPage(place.id, place.next, back)
+                    Place.NextMonth -> NextMonthPage(back)
+                    is Place.Paycheck -> PaycheckPage(place.bank, back)
+                    is Place.Split -> SplitPage(place.run, place.amount.toBigDecimal(), place.into, back)
+                    Place.Life -> LifePage(back)
+                    Place.LifeSettings -> LifeSettingsPage(back)
+                    Place.AddAsset -> AddAsset(back)
                     Place.Accounts -> AccountsPage(back)
                     is Place.Bank -> BankPage(place.id, back)
                     is Place.Card -> CardPage(place.id, back)
@@ -171,6 +198,19 @@ fun Pages(session: Session) {
                 }
             }
         }
+    }
+}
+
+/** On the day the person chose, every budget item goes back to unpaid. The first visit from then on does it, as on the web. */
+@Composable
+private fun NewMonth(session: Session) {
+    val wallet = LocalWallet.current
+    val voice = LocalVoice.current
+    val online by wallet.online.collectAsStateWithLifecycle()
+    val life = LocalLifecycleOwner.current
+    val done = stringResource(R.string.new_month_done)
+    LaunchedEffect(session.database?.id, online) {
+        if (online) life.repeatOnLifecycle(Lifecycle.State.STARTED) { try { if (wallet.newMonth()) voice.say(done) } catch (_: Failure) { /* the next visit asks again */ } }
     }
 }
 

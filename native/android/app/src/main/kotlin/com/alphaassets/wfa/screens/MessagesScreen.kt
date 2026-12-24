@@ -71,6 +71,7 @@ import com.alphaassets.core.effects
 import com.alphaassets.core.held
 import com.alphaassets.core.oldestFirst
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.WalletApp
 import com.alphaassets.wfa.design.CardShades
 import com.alphaassets.wfa.design.Chip
@@ -80,7 +81,6 @@ import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Panel
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.ToggleRow
@@ -296,16 +296,16 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
             Ask.RECORD -> Effects(m, given, onGiven)
             Ask.WHAT_IS_IT -> Unit
         }
-        if (doing.problem != null) { Gap(8); Problem(doing.problem) }
+        Refusal(doing, Modifier.padding(top = 8.dp))
         Gap(8)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        Abreast {
             if (ask == Ask.RECORD || ask == Ask.IS_IT_RIGHT) {
                 val both = m.kind == "card_payment" && m.pair?.status == "pending"
-                QuietButton(stringResource(if (both) R.string.record_both else if (ask == Ask.IS_IT_RIGHT) R.string.yes_record else R.string.record), { record(given) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, high = 46.dp,
+                QuietButton(stringResource(if (both) R.string.record_both else if (ask == Ask.IS_IT_RIGHT) R.string.yes_record else R.string.record), { record(given) }, fill = shades.accent, ink = shades.onAccent, high = 46.dp,
                     enabled = !doing.busy && (m.accountId != null || given.account != null))
             }
-            if (ask == Ask.WHAT_IS_IT && m.choices.isNotEmpty()) QuietButton(stringResource(R.string.record_it), onRead, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
-            QuietButton(stringResource(R.string.ignore), ::ignore, Modifier.weight(1f), fill = shades.up, high = 46.dp, enabled = !doing.busy)
+            if (ask == Ask.WHAT_IS_IT && m.choices.isNotEmpty()) QuietButton(stringResource(R.string.record_it), onRead, fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
+            QuietButton(stringResource(R.string.ignore), ::ignore, fill = shades.up, high = 46.dp, enabled = !doing.busy)
         }
         if (ask != Ask.WHAT_IS_IT && ask != Ask.WHICH_ACCOUNT && m.choices.isNotEmpty() && m.checkReading) { Gap(8); QuietButton(stringResource(R.string.not_right), onRead, Modifier.fillMaxWidth(), fill = shades.up, high = 46.dp) }
     }
@@ -397,13 +397,13 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
         return AmountSheet(stringResource(R.string.what_did_bank_take), stringResource(R.string.include_fee, m.title, m.amount?.let { Money.of(m.currency, it) }.orEmpty()), sum, stringResource(R.string.save), doing, { typing = false }) { fix("real-amount", body("amount" to it)) }
     }
     if (undoing) return Sheet({ undoing = false }, stringResource(R.string.undo_title, m.title), stringResource(R.string.undo_text)) {
-        Problem(doing.problem); Gap(8)
+        Refusal(doing); Gap(8)
         MainButton(stringResource(R.string.undo), { doing.go({ wallet.change("POST", "$PATH/${m.id}/undo") }) { voice.say(undone); onClose() } }, busy = doing.busy)
         Gap(8)
         QuietButton(stringResource(R.string.keep_it), { undoing = false }, Modifier.fillMaxWidth())
     }
     if (matching) return Sheet({ matching = false }, stringResource(R.string.use_bank_figure), stringResource(R.string.use_bank_figure_text, m.accountName, m.check?.bankSays?.let(Money::egp).orEmpty())) {
-        Problem(doing.problem); Gap(8)
+        Refusal(doing); Gap(8)
         MainButton(stringResource(R.string.use_bank_figure), { fix("match-bank") }, busy = doing.busy)
         Gap(8)
         QuietButton(stringResource(R.string.not_now), { matching = false }, Modifier.fillMaxWidth())
@@ -424,7 +424,7 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
             }
             Gap(8)
         }
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(6)
         QuietButton(stringResource(R.string.undo), { undoing = true }, Modifier.fillMaxWidth())
     }
@@ -453,7 +453,7 @@ private fun Ignored(m: Message) {
     val moved = stringResource(R.string.moved_to_waiting)
     Reply(shades.panel, asks = false) {
         Words(stringResource(R.string.ignored_kind, m.kindLabel), 14, 600, shades.sub, line = 19)
-        if (doing.problem != null) Problem(doing.problem)
+        Refusal(doing)
         Gap(8)
         QuietButton(stringResource(R.string.move_to_waiting), { doing.go({ wallet.change("POST", "$PATH/${m.id}/restore") }) { voice.say(moved) } }, fill = shades.up, enabled = !doing.busy)
     }
@@ -464,7 +464,7 @@ private fun IgnoreOlder(count: Int, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val doing = rememberDoing()
     Sheet(onClose, stringResource(R.string.ignore_older_title, count), stringResource(R.string.ignore_older_text)) {
-        Problem(doing.problem)
+        Refusal(doing)
         MainButton(stringResource(R.string.ignore), { doing.go({ wallet.change("POST", "$PATH/ignore-older") }) { onClose() } }, busy = doing.busy)
         Gap(8)
         QuietButton(stringResource(R.string.keep_them), onClose, Modifier.fillMaxWidth())
@@ -495,7 +495,7 @@ private fun Paste(onWaiting: () -> Unit, onClose: () -> Unit) {
         Gap(8)
         QuietButton(stringResource(R.string.paste), { scope.launch { clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.let { pasted -> text.edit { append(if (length > 0) "\n\n" else ""); append(pasted) } } } }, Modifier.fillMaxWidth(), Icons.paste)
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(8)
         MainButton(stringResource(R.string.add), ::send, enabled = text.text.isNotBlank(), busy = doing.busy)
     }
@@ -529,7 +529,7 @@ private fun Read(m: Message, onClose: () -> Unit) {
             Field(name, stringResource(if (what in setOf("card_charge", "card_refund", "debit_card", "debit_card_refund")) R.string.shop_optional else R.string.person_optional), limit = 60)
             Words(stringResource(R.string.next_time), 14, 500, shades.sub, Modifier.padding(4.dp, 8.dp), line = 20)
         }
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(8)
         MainButton(stringResource(R.string.go_on), { doing.go({ wallet.change("POST", "$PATH/${m.id}/reading", body("kind" to what, "amount" to amount, "digits" to digits, "name" to name.text.toString())) }) { onClose() } }, enabled = what.isNotEmpty(), busy = doing.busy)
     }

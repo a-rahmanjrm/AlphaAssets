@@ -47,6 +47,7 @@ import com.alphaassets.core.fieldsOf
 import com.alphaassets.core.held
 import com.alphaassets.core.text
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
@@ -89,7 +90,7 @@ fun AccountsPage(onBack: () -> Unit) {
         }
         item("add card") { QuietButton(stringResource(R.string.add_credit_card), { go(Place.Account(card = true)) }, Modifier.fillMaxWidth(), Icons.plus, enabled = online) }
         if (fees.expected.isEmpty() && fees.recorded.isEmpty()) return@ListPage
-        item("fees") { Title(stringResource(R.string.expected_fees)); Problem(doing.problem, Modifier.padding(vertical = 4.dp)) }
+        item("fees") { Title(stringResource(R.string.expected_fees)); Refusal(doing, Modifier.padding(vertical = 4.dp)) }
         items(fees.expected, key = { "${it.accountId} ${it.feeKey}" }) { fee ->
             Fee(fee, online && !doing.busy, Modifier.animateItem(), { took = fee }) {
                 doing.go({ wallet.change("POST", "/api/bank-fees/budget", body("account_id" to fee.accountId, "fee_key" to fee.feeKey, "period" to fee.period)) }) { voice.say(res.getString(R.string.added_to_budget)) }
@@ -148,10 +149,10 @@ private fun Fee(fee: ExpectedFee, can: Boolean, modifier: Modifier, onTook: () -
             Words(fee.expectedBy?.let { stringResource(R.string.fee_by, fee.account, days.short(it, LocalWallet.current.today())) } ?: stringResource(R.string.fee_yearly, fee.account), 13, 500, shades.sub, line = 18)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (fee.inBudget) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Sign(Icons.check, 18, shades.word); Words(stringResource(R.string.in_your_budget), 14, 700, shades.sub) }
-        else QuietButton(stringResource(R.string.add_to_budget), onBudget, Modifier.weight(1f), fill = shades.up, enabled = can)
-        if (fee.canRecord) QuietButton(stringResource(R.string.bank_took_it), onTook, Modifier.weight(1f), fill = shades.up, enabled = can)
+    Abreast(Modifier.padding(top = 8.dp)) {
+        if (fee.inBudget) Row(Modifier, Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { Sign(Icons.check, 18, shades.word); Words(stringResource(R.string.in_your_budget), 14, 700, shades.sub) }
+        else QuietButton(stringResource(R.string.add_to_budget), onBudget, fill = shades.up, enabled = can)
+        if (fee.canRecord) QuietButton(stringResource(R.string.bank_took_it), onTook, fill = shades.up, enabled = can)
     }
 }
 
@@ -175,7 +176,8 @@ fun BankPage(id: Int, onBack: () -> Unit) {
     val banks = known<Banks>(Paths.BANKS).value
     var sheet by rememberSaveable { mutableStateOf("") }
     val account = shown.value?.banks?.find { it.id == id }
-    ListPage(account?.name.orEmpty(), shown, listOf(Paths.ACCOUNTS, Paths.DASHBOARD), onBack, { if (account != null) AccountMore(account) { sheet = "remove" } }) {
+    val paycheck = stringResource(R.string.add_paycheck)
+    ListPage(account?.name.orEmpty(), shown, listOf(Paths.ACCOUNTS, Paths.DASHBOARD), onBack, { if (account != null) AccountMore(account, listOf(Option(paycheck, Icons.paycheck) { go(Place.Paycheck(id)) })) { sheet = "remove" } }) {
         if (account == null) return@ListPage
         item("card") {
             BigCard(stringResource(R.string.balance), Icons.bank, account.balance, account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked), listOfNotNull(

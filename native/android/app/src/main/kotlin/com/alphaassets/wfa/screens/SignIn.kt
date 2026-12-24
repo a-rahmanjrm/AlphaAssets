@@ -67,6 +67,7 @@ import com.alphaassets.core.Failure
 import com.alphaassets.core.Session
 import com.alphaassets.core.Welcome
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Busy
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
@@ -143,7 +144,7 @@ private fun Starting(session: Session) {
     Page(stringResource(R.string.almost_there), null) {
         Words(stringResource(R.string.signed_in_no_data), 16, 500, line = 23)
         Gap(14)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(18)
         MainButton(stringResource(R.string.try_again), { doing.go({ wallet.start() }) })
         Gap(8)
@@ -170,7 +171,7 @@ private fun AskAddress(before: String, emptied: Boolean, onFound: (String) -> Un
         Gap(16)
         Field(text, stringResource(R.string.address), keyboard = last.copy(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), done = ::go, hint = "https://money.example.com")
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.go_on), ::go, busy = doing.busy)
     }
@@ -208,7 +209,7 @@ fun ColumnScope.SignInForm(server: String, name: TextFieldState, fixed: Boolean 
         Field(code, stringResource(if (letters) R.string.recovery_code else R.string.code), Modifier.focusRequester(focus), keyboard = last.copy(keyboardType = if (letters) KeyboardType.Ascii else KeyboardType.Number), done = ::go, limit = 40)
     }
     Gap(12)
-    Problem(doing.problem)
+    Refusal(doing)
     Gap(12)
     MainButton(stringResource(R.string.sign_in), ::go, busy = doing.busy, enabled = if (second) code.text.isNotBlank() else name.text.isNotBlank() && password.text.isNotEmpty())
     if (second) {
@@ -275,7 +276,7 @@ private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, 
         Gap(14)
         Agree(agreed, { agreed = it }, onPrivacy, onTerms)
         Gap(14)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.create_account), ::go, busy = doing.busy, enabled = about != null && name.text.isNotBlank() && first.text.isNotEmpty())
         Gap(24)
@@ -294,9 +295,9 @@ private fun welcome(server: String): Welcome? {
 
 @Composable
 private fun Agree(agreed: Boolean, onAgree: (Boolean) -> Unit, onPrivacy: () -> Unit, onTerms: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        QuietButton(stringResource(R.string.read_privacy), onPrivacy, Modifier.weight(1f))
-        QuietButton(stringResource(R.string.read_terms), onTerms, Modifier.weight(1f))
+    Abreast {
+        QuietButton(stringResource(R.string.read_privacy), onPrivacy)
+        QuietButton(stringResource(R.string.read_terms), onTerms)
     }
     Gap(6)
     Row(Modifier.fillMaxWidth().heightIn(56.dp).clip(RoundedCornerShape(14.dp)).toggleable(agreed, role = Role.Checkbox, onValueChange = onAgree).padding(4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -330,7 +331,7 @@ private fun Forgot(server: String, name: TextFieldState, onLink: () -> Unit, onB
         Gap(12)
         Words(stringResource(R.string.signs_out_all), 14, 500, shades.sub, line = 20)
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.save_password), ::go, busy = doing.busy, enabled = name.text.isNotBlank() && code.text.isNotBlank() && first.text.isNotEmpty())
         Gap(20)
@@ -369,7 +370,7 @@ private fun Reset(server: String, onBack: () -> Unit, onDone: (String) -> Unit) 
             Words(stringResource(R.string.signs_out_all), 14, 500, shades.sub, line = 20)
         }
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         if (whose.isEmpty()) MainButton(stringResource(R.string.go_on), ::look, busy = doing.busy, enabled = link.text.isNotBlank())
         else MainButton(stringResource(R.string.save_password), ::go, busy = doing.busy, enabled = first.text.isNotEmpty())
@@ -433,7 +434,7 @@ fun NewTerms(session: Session) {
         Gap(18)
         Agree(agreed, { agreed = it }, { reading = "privacy" }, { reading = "terms" })
         Gap(14)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.go_on), { if (agreed) doing.go({ wallet.agree(about!!.termsVersion) }) else doing.problem = from.getString(R.string.agree_first) }, busy = doing.busy, enabled = about != null)
         Gap(20)
@@ -476,7 +477,7 @@ fun ColumnScope.TwoStepSetup(onDone: () -> Unit = {}) {
     if (codes.isNotEmpty()) {
         Words(stringResource(R.string.two_step_on), 16, 500, line = 23)
         Codes(codes, stringResource(R.string.saved_them)) { doing.go({ wallet.start() }) { onDone() } }
-        Problem(doing.problem)
+        Refusal(doing)
         return
     }
     if (ready == null) {
@@ -485,7 +486,7 @@ fun ColumnScope.TwoStepSetup(onDone: () -> Unit = {}) {
         Gap(14)
         Field(password, stringResource(R.string.your_password), keyboard = last, done = ::go, secret = true, fills = ContentType.Password)
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.set_up), ::go, busy = doing.busy, enabled = password.text.isNotEmpty())
         return
@@ -505,7 +506,7 @@ fun ColumnScope.TwoStepSetup(onDone: () -> Unit = {}) {
     Gap(10)
     Field(code, stringResource(R.string.code), keyboard = last.copy(keyboardType = KeyboardType.Number), done = ::go, limit = 10)
     Gap(12)
-    Problem(doing.problem)
+    Refusal(doing)
     Gap(12)
     MainButton(stringResource(R.string.turn_on), ::go, busy = doing.busy, enabled = code.text.isNotBlank())
 }
@@ -533,7 +534,7 @@ fun ChooseDatabase(session: Session, onBack: (() -> Unit)? = null) {
             }
             Gap(8)
         }
-        Problem(doing.problem)
+        Refusal(doing)
         if (session.databases.isNotEmpty()) Gap(8)
         QuietButton(stringResource(R.string.new_database), { naming = true }, Modifier.fillMaxWidth(), Icons.plus, high = 56.dp)
         Gap(24)
@@ -542,7 +543,7 @@ fun ChooseDatabase(session: Session, onBack: (() -> Unit)? = null) {
         fun go() = doing.go({ wallet.newDatabase(name.text.toString()) }) { naming = false; onBack?.invoke() }
         Field(name, stringResource(R.string.name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), done = ::go, limit = 60)
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.create), ::go, busy = doing.busy, enabled = name.text.isNotBlank())
     }
@@ -557,7 +558,7 @@ fun LockOffer(unlock: ((Boolean) -> Unit) -> Unit) {
     Page(stringResource(R.string.lock_offer), null) {
         Words(stringResource(R.string.lock_offer_text), 16, 500, line = 23)
         Gap(14)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(8)
         MainButton(stringResource(R.string.turn_on), { unlock { if (it) { lock.open(); doing.go({ wallet.set { s -> s.copy(lock = true, lockAsked = true) } }) } } })
         Gap(8)
@@ -574,7 +575,7 @@ fun SignOutSheet(onClose: () -> Unit) {
     val doing = rememberDoing()
     Sheet(onClose, stringResource(R.string.sign_out_title), if (waiting.isEmpty()) stringResource(R.string.sign_out_text) else pluralStringResource(R.plurals.sign_out_waiting, waiting.size, waiting.size)) {
         if (link?.ended == false) Words(stringResource(R.string.sign_out_messages), 15, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 21)
-        Problem(doing.problem, Modifier.padding(bottom = 10.dp))
+        Refusal(doing, Modifier.padding(bottom = 10.dp))
         if (waiting.isEmpty()) MainButton(stringResource(R.string.sign_out), { doing.go({ wallet.signOut(false) }) }, busy = doing.busy)
         else {
             MainButton(stringResource(R.string.sign_out_keep), { doing.go({ wallet.signOut(true) }) }, busy = doing.busy)

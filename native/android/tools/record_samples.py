@@ -6,6 +6,7 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py          all of them
     python native/android/tools/record_samples.py codes    only the security code cases, without a server
     python native/android/tools/record_samples.py known    only the ones with a bank's published figures; needs the server with --rates
+    python native/android/tools/record_samples.py payday   only the ones around a paycheck; needs the server with --payday
 """
 import json
 import re
@@ -33,7 +34,7 @@ CALLS = {
 MORE = {
     "person": "/api/persons/MON/transactions", "costs": "/api/accounts/{card}/costs", "entries": "/api/cc/transactions?card_id={card}", "banks": "/api/banks",
     "terms": "/api/banks/terms?bank=CIB&product=current&tier=&kind=bank", "readiness": "/api/paycheck/readiness?account_id={bank}", "split": "/api/paycheck/split?amount=38000",
-    "next-month-more": "/api/next-month?expected=45000", "loan": "/api/loans/{loan}", "users": "/api/users",
+    "loan": "/api/loans/{loan}", "users": "/api/users",
     **{f"log-{name}": f"/api/log/{name}" for name in ("disc", "events", "budget", "cc", "debts", "donations", "savings")},
 }
 # Asked with a body, but nothing is saved.
@@ -105,6 +106,24 @@ def known():
     call("/api/mobile/logout", token, {})
 
 
+def payday():
+    """What a paycheck asks first, what it answers, and a next month the paycheck doesn't cover. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    bank = call("/api/accounts", token)["banks"][0]["id"]
+    due = call(f"/api/paycheck/readiness?account_id={bank}", token)
+    keep("nour-readiness-due", due)
+    keep("nour-life-undone", short(call("/api/life", token)))
+    keep("nour-paid", call("/api/dashboard/payroll", token, {
+        "mode": "paycheck", "account_id": bank, "paycheck_amount": 38000, "balance_after": 99125.4, "description": "Salary",
+        "precheck": {"banks": {}, "cards": {}, "confirmed": [row["key"] for row in due["rows"]]}}))
+    keep("nour-life-pending", short(call("/api/life", token)))
+    call("/api/next-month", token, {"category": "Home & Furniture", "description": "New kitchen", "amount": 100000})
+    short_of = call("/api/next-month", token)
+    keep("nour-next-month-short", short_of)
+    call(f"/api/next-month/{max(item['id'] for item in short_of['items'])}", token, method="DELETE")
+    call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -114,6 +133,9 @@ if __name__ == "__main__":
     if "known" in sys.argv:
         known()
         sys.exit()          # not with the others: their foreign charge has no rate yet
+    if "payday" in sys.argv:
+        payday()
+        sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:
         sys.exit()

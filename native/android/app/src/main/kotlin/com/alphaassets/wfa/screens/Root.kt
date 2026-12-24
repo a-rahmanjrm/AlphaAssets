@@ -1,17 +1,20 @@
 package com.alphaassets.wfa.screens
 
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -33,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -46,6 +50,7 @@ import com.alphaassets.wfa.Lock
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.LocalFeet
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.QuietButton
@@ -93,15 +98,21 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
                     offerColors -> Colors(null) { work.launch { try { wallet.colorsDone() } catch (_: Failure) { /* the server doesn't know, so it is offered again */ } } }
                     else -> { val pages = "${s.who} ${s.database?.id}"; SideEffect { if (open[0] != pages) { kept.removeState(open[0]); open[0] = pages } }; kept.SaveableStateProvider(pages) { Pages(s) } }
                 }
-                // On the main screens at the top: at the bottom it would lie on the open card's buttons just when they are needed.
-                SnackbarHost(host, Modifier.align(if (voice.low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 600.dp)) { said ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = stringResource(R.string.close)) { said.dismiss() }.background(shades.up).border(1.5.dp, shades.edge, RoundedCornerShape(16.dp)).heightIn(56.dp)
-                        .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                        Words(said.visuals.message, 15, 600, modifier = Modifier.weight(1f), line = 21)
-                        said.visuals.actionLabel?.let { QuietButton(it, { said.performAction() }, fill = shades.accent, ink = shades.onAccent, high = 44.dp) }
-                    }
-                }
+                Notices(voice)
             }
+        }
+    }
+}
+
+/** What was just done, with Undo where there is one. On the main screens it is at the top: at the bottom it would lie on the open card's buttons just when they are needed. On the other pages it is above the page's own buttons. */
+@Composable
+private fun BoxScope.Notices(voice: Voice) {
+    val lift by animateIntAsState(if (voice.low) LocalFeet.current.high else 0, label = "notice")
+    SnackbarHost(voice.host, Modifier.align(if (voice.low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).offset { IntOffset(0, -lift) }.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 600.dp)) { said ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = stringResource(R.string.close)) { said.dismiss() }.background(shades.up).border(1.5.dp, shades.edge, RoundedCornerShape(16.dp)).heightIn(56.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Words(said.visuals.message, 15, 600, modifier = Modifier.weight(1f), line = 21)
+            said.visuals.actionLabel?.let { QuietButton(it, { said.performAction() }, fill = shades.accent, ink = shades.onAccent, high = 44.dp) }
         }
     }
 }

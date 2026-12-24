@@ -42,7 +42,6 @@ import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.Progress
 import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
@@ -134,7 +133,7 @@ fun PlanPage(id: Int, onBack: () -> Unit) {
         item("card") {
             BigCard(stringResource(R.string.each_month), Icons.installment, plan.monthlyAmount, listOf(if (plan.active) left(plan) else "", standing(plan, period)).filter { it.isNotEmpty() }.joinToString("\n"),
                 listOfNotNull(Act(stringResource(R.string.pay_month, name(period))) { sheet = "pay" }.takeIf { plan.active && !plan.onCard && !paid(plan, period) }), plan.done.toFloat() / plan.months)
-            Problem(doing.problem?.takeIf { sheet.isEmpty() }, Modifier.padding(top = 8.dp))
+            if (sheet.isEmpty()) Refusal(doing, Modifier.padding(top = 8.dp))
         }
         item("facts") {
             Panel(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -173,8 +172,8 @@ fun PlanPage(id: Int, onBack: () -> Unit) {
         "delete" -> Sure(stringResource(R.string.delete_name, plan.product), stringResource(R.string.delete_plan_text), stringResource(R.string.delete), doing, close) {
             doing.go({ wallet.change("DELETE", "/api/installments/$id") }) { voice.say(res.getString(R.string.deleted)); close(); onBack() }
         }
-        "note" -> NoteSheet(stringResource(if (plan.note.isEmpty()) R.string.add_note else R.string.edit_note), plan.note, close, 2000, plan.product, stringResource(R.string.save), empty = true, lines = 4, needsServer = true) { note ->
-            doing.go({ wallet.change("POST", "/api/installments/$id/note", body("note" to note)) }) { voice.say(res.getString(if (note.isEmpty()) R.string.note_removed else R.string.note_saved)) }
+        "note" -> NoteSheet(stringResource(if (plan.note.isEmpty()) R.string.add_note else R.string.edit_note), plan.note, close, 2000, plan.product, stringResource(R.string.save), empty = true, lines = 4, doing = doing) { note ->
+            doing.go({ wallet.change("POST", "/api/installments/$id/note", body("note" to note)) }) { voice.say(res.getString(if (note.isEmpty()) R.string.note_removed else R.string.note_saved)); close() }
         }
     }
 }
@@ -201,7 +200,7 @@ fun AddPlan(onBack: () -> Unit) {
     val plan = total?.let { t -> months?.let { m -> perMonth(t, fees?.takeIf { withFees } ?: BigDecimal.ZERO, m.toInt(), card != null) } }
     val saved = stringResource(R.string.installment_saved)
     Page(stringResource(R.string.add_installment), leaving(named || total != null || months != null, onBack), Modifier.imePadding(), foot = {
-        Problem(doing.problem, Modifier.padding(top = 8.dp))
+        Refusal(doing, Modifier.padding(top = 8.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
         Gap(8)
         MainButton(stringResource(R.string.save), {

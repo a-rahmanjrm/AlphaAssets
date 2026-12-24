@@ -484,7 +484,8 @@ Given this month of target, a ring, add, history with undo, "Set target", and "S
 a fixed amount, preview first: "1,000 + 1,500 left over = 2,500").
 
 ### Next month · `next_month.html` · `GET /api/next-month`
-One sentence, then **Paycheck you need** and the expected one. "Try another salary" (`?expected=`, nothing is saved).
+One sentence, then **Paycheck you need** and the expected one. "Try another salary"
+(`GET /api/paycheck/split?amount=`, nothing is saved).
 The list with switches, what is carried over, automatic loans and installments, "Copy from Budget", and how the
 paycheck splits.
 

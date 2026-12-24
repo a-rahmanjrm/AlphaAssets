@@ -63,7 +63,6 @@ import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.MenuRow
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
@@ -136,7 +135,7 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
     }
     val below: @Composable (Modifier) -> Unit = { modifier ->
         Column(modifier.padding(horizontal = 20.dp)) {
-            Problem(doing.problem)
+            Refusal(doing)
             if (doing.problem != null) Gap(10)
             Keys(entry.sum, high = keys, onEnter = ::save)
             Gap(fit(8, 12))
@@ -170,7 +169,8 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
 private fun SomethingElse(now: Place, onClose: () -> Unit) {
     val go = LocalGo.current
     val back = LocalBack.current
-    val all = listOf(Triple(Icons.spending, R.string.spending, Place.Add()), Triple(Icons.debts, R.string.money_with_someone, Place.AddDebt()), Triple(Icons.donation, R.string.donation, Place.AddDonation), Triple(Icons.cash, R.string.count_cash, Place.Count))
+    val all = listOf(Triple(Icons.spending, R.string.spending, Place.Add()), Triple(Icons.debts, R.string.money_with_someone, Place.AddDebt()), Triple(Icons.donation, R.string.donation, Place.AddDonation),
+        Triple(Icons.paycheck, R.string.one_paycheck, Place.Paycheck()), Triple(Icons.cash, R.string.count_cash, Place.Count))
     Sheet(onClose, stringResource(R.string.add_something_else)) {
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
             for ((icon, name, place) in all) {
@@ -215,8 +215,8 @@ fun AddCard(name: String, icon: ImageVector, sum: Sum, modifier: Modifier = Modi
         Sign(icon, 26, sub)
     }
     Spacer(Modifier.weight(1f))
-    // On a tiny phone the card leaves the tops of what is under it in sight, so that they are found.
-    val size = if (full) (if (tiny) 28 else if (low) 34 else fit(40, 48)) else if (tiny) 34 else fit(46, 66)
+    // On a low phone a smaller amount leaves room for the day and the note above the keypad; on a tiny one at least their tops stay in sight, so that they are found.
+    val size = if (full) (if (tiny) 28 else if (low) 34 else fit(40, 48)) else if (room() < 665.dp) 34 else fit(46, 66)
     Typed(sum, size, size / 2, ink = ink, sub = sub, beside = full)
     Spacer(Modifier.weight(1f))
     bottom()

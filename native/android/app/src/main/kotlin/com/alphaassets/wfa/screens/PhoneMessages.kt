@@ -7,10 +7,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -35,6 +33,7 @@ import com.alphaassets.core.Senders
 import com.alphaassets.core.Session
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -42,7 +41,6 @@ import com.alphaassets.wfa.design.MenuRow
 import com.alphaassets.wfa.design.Notice
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
-import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Words
@@ -121,14 +119,14 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
                 if (said != null) From(said.senders)
                 if (said?.phoneLinked == true) { Gap(8); Notice(stringResource(R.string.other_phone), Icons.info, null, loud = false) }
                 Words(stringResource(R.string.starts_from, open.name), 15, 500, shades.sub, Modifier.padding(4.dp, 14.dp), line = 22)
-                Problem(doing.problem)
+                Refusal(doing)
                 Gap(8)
                 if (refused) Refused() else MainButton(stringResource(R.string.turn_on), ::start, enabled = said?.senders?.isEmpty() != true, busy = doing.busy)
             }
             PhoneLine.ENDED -> {
                 Words(stringResource(R.string.messages_stopped_text), 18, 700, line = 25)
                 Words(stringResource(R.string.line_ended_text), 16, 500, shades.sub, Modifier.padding(vertical = 10.dp), line = 23)
-                Problem(doing.problem)
+                Refusal(doing)
                 Gap(8)
                 if (refused) Refused() else MainButton(stringResource(R.string.connect_again), ::start, busy = doing.busy)
                 Gap(8)
@@ -177,7 +175,7 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
                     Notice(stringResource(R.string.notes_off), Icons.bell, { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, loud = false)
                 }
                 Gap(14)
-                Problem(doing.problem)
+                Refusal(doing)
                 Gap(8)
                 QuietButton(stringResource(R.string.look_for_missed), { doing.go({ wallet.bank.search() }) { tell(it, R.string.none_missed) } }, Modifier.fillMaxWidth(), enabled = !doing.busy, high = 56.dp)
                 Gap(8)
@@ -248,11 +246,11 @@ fun PhoneMessagesOffer(modifier: Modifier = Modifier) {
                 Words(stringResource(R.string.offer_phone_text), 15, 500, shades.sub, line = 21)
                 Gap(10)
                 fun answer(yes: Boolean) = doing.go({ wallet.set { it.copy(smsAsked = true) } }) { if (yes) go(Place.Phone) }
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    QuietButton(stringResource(R.string.set_up), { answer(true) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
-                    QuietButton(stringResource(R.string.not_now), { answer(false) }, Modifier.weight(1f), fill = shades.up, high = 46.dp, enabled = !doing.busy)
+                Abreast {
+                    QuietButton(stringResource(R.string.set_up), { answer(true) }, fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
+                    QuietButton(stringResource(R.string.not_now), { answer(false) }, fill = shades.up, high = 46.dp, enabled = !doing.busy)
                 }
-                Problem(doing.problem)
+                Refusal(doing)
             }
             Gap(8)
         }

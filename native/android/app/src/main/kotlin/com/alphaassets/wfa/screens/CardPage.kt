@@ -235,7 +235,7 @@ private fun ChangeDay(card: CreditCard, onClose: () -> Unit) {
     val doing = rememberDoing()
     var day by rememberSaveable { mutableIntStateOf(card.cutoffDay) }
     OneOf(stringResource(R.string.statement_day), stringResource(R.string.find_statement_day), listOf(0 to stringResource(R.string.usual_day)) + (1..31).map { it to "$it" }, day, onClose, {
-        Problem(doing.problem, Modifier.padding(bottom = 10.dp))
+        Refusal(doing, Modifier.padding(bottom = 10.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
         MainButton(stringResource(R.string.save), {
             doing.go({ wallet.change("PUT", "/api/accounts/${card.id}", body("name" to card.name, "credit_limit" to card.creditLimit, "cutoff_day" to day)) }) { voice.say(res.getString(R.string.statement_day_saved)); onClose() }

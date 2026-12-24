@@ -4,12 +4,12 @@ The native app, in Kotlin and Jetpack Compose. No web page is shown anywhere in 
 [`android/`](../../android/), which puts the web pages in a frame. Until then both can be installed side by side: this
 one is called "AlphaAssets new".
 
-| Step | What | State (2026-12-24) |
+| Step | What | State (2026-12-25) |
 |---|---|---|
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards. To come: budget, next month, paychecks, savings, goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan. To come: goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -42,12 +42,14 @@ cd native/android
   `.gradle` folder.
 - **Practice server** with invented people and money: `python docs/native/server/sandbox.py`. In the emulator its
   address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`. With `--rates` it also has (invented)
-  exchange rates, for the currency converter on the card page.
+  exchange rates, for the currency converter on the card page. With `--payday` it stands just before the month's
+  paycheck, with figures that nobody checked for a while: that is when the app has the most to ask.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  six tests are skipped.
+  seven tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
-  answers change. With `codes` it records what the server's own rule says about one-time codes, and with `known` the
-  answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts).
+  answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
+  answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts), and
+  with `payday` a whole pay day (the server must run with `--payday`, and goes through it).
 - **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
   too (`english()` in [`WalletApp.kt`](app/src/main/kotlin/com/alphaassets/wfa/WalletApp.kt)); that goes once
   `strings.xml` has a translation. Try it with `adb shell cmd locale set-app-locales com.alphaassets.wfa.dev --locales
@@ -74,6 +76,7 @@ data/   Android's side of it
           Background  sending when the app is closed, and the daily copy
 app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
+          screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)
           screens/Adding  the page every addition is made on (spending, money with someone, a donation)
 ```
 

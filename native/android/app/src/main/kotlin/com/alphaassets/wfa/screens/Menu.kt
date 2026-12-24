@@ -83,6 +83,9 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.debts, R.string.debts, people.orEmpty(), Place.Debts),
             Tile(Icons.installment, R.string.installments, o?.installments?.let { i -> i.monthly.some()?.let { stringResource(R.string.a_month, it) } ?: stringResource(R.string.none_running) }.orEmpty(), Place.Installments)),
         R.string.plan to listOf(
+            Tile(Icons.bills, R.string.budget, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Budget),
+            Tile(Icons.nextMonth, R.string.next_month, o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
+            if (d == null || d.life != null) Tile(Icons.shield, R.string.life, d?.life?.let { stageShort(it) }.orEmpty(), Place.Life) else Tile(Icons.category("Savings"), R.string.savings, Money.amount(d.savings ?: BigDecimal.ZERO), Place.Life),
             Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations)))
 }
 
@@ -150,7 +153,7 @@ fun Unsent(onBack: () -> Unit) {
     suspend fun remove(change: Waiting) = if (change.kind == Waiting.SMS) wallet.bank.remove(change) else wallet.remove(change)
     Page(stringResource(R.string.unsent), onBack) {
         Words(stringResource(if (waiting.isEmpty()) R.string.unsent_none else R.string.unsent_text), 16, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 23)
-        Problem(doing.problem, Modifier.padding(bottom = 10.dp))
+        Refusal(doing, Modifier.padding(bottom = 10.dp))
         for (change in waiting) key(change.key) {
             Panel(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -200,7 +203,7 @@ fun AppLock(onBack: () -> Unit) {
             ToggleRow(stringResource(R.string.lock_switch), settings.lock, { on -> unlock?.invoke { ok -> if (ok) { lock.open(); doing.go({ wallet.set { it.copy(lock = on, lockAsked = true) } }) } } }, 16, 700)
         }
         Words(stringResource(R.string.lock_offer_text), 15, 500, shades.sub, Modifier.padding(4.dp, 12.dp), line = 22)
-        Problem(doing.problem)
+        Refusal(doing)
         if (settings.lock) {
             Gap(8)
             Choices(stringResource(R.string.lock_after), listOf(1, 5, 15).map { it to pluralStringResource(R.plurals.minutes, it, it) }, settings.lockAfter) { doing.go({ wallet.set { s -> s.copy(lockAfter = it) } }) }
@@ -226,7 +229,7 @@ fun TwoStep(session: Session, onBack: () -> Unit) {
         Gap(10)
         Field(code, stringResource(R.string.code_or_recovery), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), done = ::go, limit = 40)
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.turn_off), ::go, enabled = password.text.isNotEmpty() && code.text.isNotBlank(), busy = doing.busy)
         Gap(24)
@@ -257,14 +260,14 @@ fun MyCopy(onBack: () -> Unit) {
             Words(stringResource(R.string.every_day), 14, 500, shades.sub, line = 19)
         }
         Gap(12)
-        Problem(doing.problem)
+        Refusal(doing)
         Gap(8)
         MainButton(stringResource(R.string.copy_now), { doing.go({ wallet.copyNow(Paths.ALL) }) }, busy = doing.busy)
         Gap(26)
         Words(stringResource(R.string.as_a_file), 18, 800, tight = -1f)
         Words(stringResource(R.string.as_a_file_text), 15, 500, shades.sub, line = 22)
         Gap(12)
-        Problem(saving.problem)
+        Refusal(saving)
         QuietButton(stringResource(R.string.save_file), { pick.launch("AlphaAssets ${LocalDate.now()}.zip") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.save, enabled = settings.copiedAt > 0 && !saving.busy, high = 56.dp)
         Gap(24)
     }
