@@ -1,7 +1,9 @@
 package com.alphaassets.wfa.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Intent
 import android.content.res.Resources
 import android.os.Build
 import android.os.PersistableBundle
@@ -17,8 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +36,7 @@ import com.alphaassets.wfa.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -136,7 +141,16 @@ fun near(day: LocalDate?): String {
 fun moment(at: Long, now: Long = System.currentTimeMillis()): String {
     val zone = ZoneId.systemDefault()
     val then = Instant.ofEpochMilli(at).atZone(zone)
-    return if (then.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "%02d:%02d".format(then.hour, then.minute) else days.weekday(then.toLocalDate())
+    return if (then.toLocalDate() == Instant.ofEpochMilli(now).atZone(zone).toLocalDate()) "%02d:%02d".format(Locale.ROOT, then.hour, then.minute) else days.weekday(then.toLocalDate())
+}
+
+/** Opens a page of someone else's, such as the paper a bank's figure comes from, in the phone's own browser. */
+@Composable
+fun rememberBrowser(): (String) -> Unit {
+    val context = LocalContext.current
+    val voice = LocalVoice.current
+    val none = stringResource(R.string.no_browser)
+    return { url -> if (url.startsWith("https://")) try { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { voice.say(none) } }
 }
 
 /** For the clipboard, marked so that the phone doesn't show it on the screen. */

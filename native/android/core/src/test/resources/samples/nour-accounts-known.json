@@ -1,0 +1,465 @@
+{
+ "banks": [
+  {
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "balance": 99000.4,
+   "balance_key": "Payroll",
+   "bank": {
+    "code": "cib",
+    "islamic": false,
+    "name_ar": "البنك التجاري الدولي",
+    "name_en": "Commercial International Bank (CIB)",
+    "senders": [
+     "CIB"
+    ],
+    "short": "CIB",
+    "type": "conventional"
+   },
+   "bank_code": "cib",
+   "below_min": null,
+   "credit_limit": 0.0,
+   "cutoff_day": 0,
+   "figures": {},
+   "holders": [],
+   "id": 1,
+   "is_archived": 0,
+   "is_primary": true,
+   "kind": "bank",
+   "last_verified": "2026-12-24",
+   "min_balance": null,
+   "name": "Main Bank",
+   "product_label": "Current account",
+   "product_type": "current",
+   "savings_note": null,
+   "sms_digits": "4444,5555",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {
+    "5555": {
+     "count": 1,
+     "total": 125.0
+    }
+   },
+   "unused": false
+  },
+  {
+   "annual_fee_month": null,
+   "ask_bank": true,
+   "balance": 8200.0,
+   "balance_key": "bank:d24e0dab8ab1409388eceec671d811f4",
+   "bank": null,
+   "bank_code": null,
+   "below_min": null,
+   "credit_limit": 0.0,
+   "cutoff_day": 0,
+   "figures": {},
+   "holders": [],
+   "id": 3,
+   "is_archived": 0,
+   "is_primary": false,
+   "kind": "bank",
+   "last_verified": "2026-12-24",
+   "min_balance": null,
+   "name": "Second Bank",
+   "product_label": "",
+   "product_type": null,
+   "savings_note": null,
+   "sms_digits": "7777",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false
+  },
+  {
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "balance": 1080.0,
+   "balance_key": "bank:aa11a888e91142e49a8bf52d9084edb3",
+   "bank": {
+    "code": "banque_du_caire",
+    "islamic": false,
+    "name_ar": "بنك القاهرة",
+    "name_en": "Banque du Caire",
+    "senders": [],
+    "short": "BDC",
+    "type": "conventional"
+   },
+   "bank_code": "banque_du_caire",
+   "below_min": {
+    "fee": 75,
+    "minimum": 5000.0,
+    "short_by": 3920.0,
+    "text": "EGP 3,920.00 below the EGP 5,000.00 minimum. The bank may take EGP 75.00 a month until it is back above it."
+   },
+   "credit_limit": 0.0,
+   "cutoff_day": 0,
+   "figures": {
+    "account_fee": {
+     "as_of": "2026-10-19",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "Local currency",
+     "origin": "bank",
+     "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+     "unit": "EGP/quarter",
+     "value": 120
+    },
+    "below_minimum_fee": {
+     "as_of": "2026-10-19",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "Local currency accounts",
+     "origin": "bank",
+     "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+     "unit": "EGP/month",
+     "value": 75
+    },
+    "minimum_balance": {
+     "as_of": "2026-10-19",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "",
+     "origin": "bank",
+     "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+     "unit": "EGP",
+     "value": 5000
+    }
+   },
+   "holders": [],
+   "id": 6,
+   "is_archived": 0,
+   "is_primary": false,
+   "kind": "bank",
+   "last_verified": "2026-12-24",
+   "min_balance": 5000.0,
+   "name": "Small Savings",
+   "product_label": "Savings account",
+   "product_type": "savings",
+   "savings_note": {
+    "links": [
+     {
+      "label": "Fiqh Academy, Resolution 10",
+      "url": "https://iifa-aifi.org/en/32234.html"
+     },
+     {
+      "label": "Dar al-Ifta, Fatwa 5111",
+      "url": "https://www.dar-alifta.org/ar/fatwa/details/15661/"
+     }
+    ],
+    "text": "This account pays interest. Major fiqh bodies, including the International Islamic Fiqh Academy, rule that interest on loans is riba and forbidden. Egypt's Dar al-Ifta sees bank savings as an investment and allows their return. Ask a scholar you trust."
+   },
+   "sms_digits": "6666",
+   "sms_sender": "",
+   "terms_json": "{\"figures\": {\"account_fee\": {\"value\": 120, \"unit\": \"EGP/quarter\", \"note\": \"Local currency\", \"source_url\": \"https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf\", \"as_of\": \"2026-10-19\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"below_minimum_fee\": {\"value\": 75, \"unit\": \"EGP/month\", \"note\": \"Local currency accounts\", \"source_url\": \"https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf\", \"as_of\": \"2026-10-19\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"minimum_balance\": {\"value\": 5000, \"unit\": \"EGP\", \"note\": \"\", \"source_url\": \"https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf\", \"as_of\": \"2026-10-19\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}}}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false
+  }
+ ],
+ "cards": [
+  {
+   "amount_on_hold": 16000.0,
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "available": 46626.25,
+   "balance_key": "Credit Card",
+   "bank": {
+    "code": "cib",
+    "islamic": false,
+    "name_ar": "البنك التجاري الدولي",
+    "name_en": "Commercial International Bank (CIB)",
+    "senders": [
+     "CIB"
+    ],
+    "short": "CIB",
+    "type": "conventional"
+   },
+   "bank_code": "cib",
+   "below_min": null,
+   "credit": 10626.25,
+   "credit_limit": 60000.0,
+   "cutoff_day": 0,
+   "days_to_cutoff": 28,
+   "figures": {},
+   "held_installments_total": 0.0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 8,
+   "holders": [],
+   "id": 2,
+   "installments_held": false,
+   "is_archived": 0,
+   "is_primary": true,
+   "kind": "card",
+   "last_verified": "2026-12-24",
+   "min_balance": null,
+   "name": "Gold Card",
+   "next_cutoff": "2027-01-21",
+   "outstanding": -2626.25,
+   "product_label": "Conventional credit card",
+   "product_type": "credit_card",
+   "raw_outstanding": 13373.75,
+   "savings_note": null,
+   "sms_digits": "1111",
+   "sms_sender": "",
+   "statement_due": {
+    "installments": [
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-09",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-10",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-11",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-12",
+      "product": "Laptop"
+     }
+    ],
+    "installments_total": 8000.0,
+    "spending": 0.0,
+    "total": 8000.0
+   },
+   "statement_estimate": 10000.0,
+   "statement_installments": [
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "product": "Laptop"
+    }
+   ],
+   "statement_installments_total": 2000.0,
+   "statement_owed": -626.25,
+   "statement_period": "2027-01",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {
+    "1111": {
+     "count": 1,
+     "total": 120.0
+    }
+   },
+   "unused": false,
+   "warning": ""
+  },
+  {
+   "amount_on_hold": 0,
+   "annual_fee_month": null,
+   "ask_bank": true,
+   "available": 20000.0,
+   "balance_key": "card:7a8e082c42cc4418b6142deb1de06a50",
+   "bank": null,
+   "bank_code": null,
+   "below_min": null,
+   "credit": 0.0,
+   "credit_limit": 20000.0,
+   "cutoff_day": 5,
+   "days_to_cutoff": 12,
+   "figures": {},
+   "held_installments_total": 0.0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 0,
+   "holders": [],
+   "id": 4,
+   "installments_held": false,
+   "is_archived": 0,
+   "is_primary": false,
+   "kind": "card",
+   "last_verified": "2026-12-24",
+   "min_balance": null,
+   "name": "Store Card",
+   "next_cutoff": "2027-01-05",
+   "outstanding": 0.0,
+   "product_label": "",
+   "product_type": null,
+   "raw_outstanding": 0.0,
+   "savings_note": null,
+   "sms_digits": "3333",
+   "sms_sender": "",
+   "statement_due": {
+    "installments": [],
+    "installments_total": 0,
+    "spending": 0.0,
+    "total": 0.0
+   },
+   "statement_estimate": 0.0,
+   "statement_installments": [],
+   "statement_installments_total": 0,
+   "statement_owed": 0.0,
+   "statement_period": "2027-01",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false,
+   "warning": ""
+  },
+  {
+   "amount_on_hold": 0,
+   "annual_fee_month": 2,
+   "ask_bank": false,
+   "available": 20000.0,
+   "balance_key": "card:acee0bc48cde4f6d9d0fd7dbb0675abf",
+   "bank": {
+    "code": "fabmisr",
+    "islamic": false,
+    "name_ar": "بنك أبوظبي الأول مصر",
+    "name_en": "FABMISR",
+    "senders": [],
+    "short": "FAB",
+    "type": "conventional"
+   },
+   "bank_code": "fabmisr",
+   "below_min": null,
+   "credit": 0.0,
+   "credit_limit": 30000.0,
+   "cutoff_day": 20,
+   "days_to_cutoff": 27,
+   "figures": {
+    "credit_card_annual_fee": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "EGP/year",
+     "value": 650
+    },
+    "foreign_transaction_fee": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "Credit cards",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "percent",
+     "value": 3
+    },
+    "grace_days": {
+     "origin": "user",
+     "unit": "days",
+     "value": 50.0
+    },
+    "late_payment_fee": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "Credit cards",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "EGP",
+     "value": 250
+    },
+    "minimum_payment": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "min_value": 50,
+     "note": "",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "percent",
+     "value": 5
+    },
+    "minimum_payment_floor": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "EGP",
+     "value": 50
+    },
+    "monthly_interest": {
+     "as_of": "2026-06",
+     "as_of_kind": "published",
+     "confidence": "official",
+     "note": "Purchases and cash; cash is charged from day one.",
+     "origin": "bank",
+     "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+     "unit": "percent/month",
+     "value": 4.39
+    }
+   },
+   "held_installments_total": 0.0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 0,
+   "holders": [
+    {
+     "account_id": 5,
+     "digits": "8888",
+     "full_name": "Mona Example",
+     "is_archived": 0,
+     "label": "Mona's card",
+     "uid": "MON"
+    }
+   ],
+   "id": 5,
+   "installments_held": false,
+   "is_archived": 0,
+   "is_primary": false,
+   "kind": "card",
+   "last_verified": "",
+   "min_balance": null,
+   "name": "Travel Card",
+   "next_cutoff": "2027-01-20",
+   "outstanding": 10000.0,
+   "product_label": "Conventional credit card",
+   "product_type": "credit_card",
+   "raw_outstanding": 10000.0,
+   "savings_note": null,
+   "sms_digits": "8888",
+   "sms_sender": "",
+   "statement_due": {
+    "installments": [],
+    "installments_total": 0,
+    "spending": 10000.0,
+    "total": 10000.0
+   },
+   "statement_estimate": 10000.0,
+   "statement_installments": [],
+   "statement_installments_total": 0,
+   "statement_owed": 10000.0,
+   "statement_period": "2027-01",
+   "terms_json": "{\"figures\": {\"credit_card_annual_fee\": {\"value\": 650, \"unit\": \"EGP/year\", \"note\": \"\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"foreign_transaction_fee\": {\"value\": 3, \"unit\": \"percent\", \"note\": \"Credit cards\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"grace_days\": {\"value\": 50.0, \"unit\": \"days\", \"origin\": \"user\"}, \"late_payment_fee\": {\"value\": 250, \"unit\": \"EGP\", \"note\": \"Credit cards\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"minimum_payment\": {\"value\": 5, \"unit\": \"percent\", \"note\": \"\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"min_value\": 50, \"origin\": \"bank\"}, \"minimum_payment_floor\": {\"value\": 50, \"unit\": \"EGP\", \"note\": \"\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}, \"monthly_interest\": {\"value\": 4.39, \"unit\": \"percent/month\", \"note\": \"Purchases and cash; cash is charged from day one.\", \"source_url\": \"https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf\", \"as_of\": \"2026-06\", \"as_of_kind\": \"published\", \"confidence\": \"official\", \"origin\": \"bank\"}}, \"tier\": \"Platinum\", \"annual_fee_month\": 2}",
+   "tier": "Platinum",
+   "unclaimed": {},
+   "unused": false,
+   "warning": ""
+  }
+ ],
+ "persons": [
+  {
+   "full_name": "Ali Example",
+   "uid": "ALI"
+  },
+  {
+   "full_name": "Karim Example",
+   "uid": "KAR"
+  },
+  {
+   "full_name": "Mona Example",
+   "uid": "MON"
+  },
+  {
+   "full_name": "Sample Friend",
+   "uid": "SAM"
+  }
+ ]
+}

@@ -1,5 +1,8 @@
 package com.alphaassets.core
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -26,13 +29,43 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class Dashboard(
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
     val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null)
+
+/** A bank account or a credit card: what the person calls it, the numbers its bank uses for it, and what that bank charges. The dashboard leaves out the part about the bank. */
+sealed interface Account {
+    val id: Int; val name: String; val lastVerified: LocalDate?; val smsDigits: String; val isPrimary: Boolean
+    /** A new database starts with one empty bank account and one empty card: the first ones that are added take their place. */
+    val unused: Boolean
+    /** Nobody has said which bank it is with. */
+    val askBank: Boolean
+    val bank: Bank?; val bankCode: String?; val productType: String?; val productLabel: String; val tier: String; val smsSender: String
+    val figures: Map<String, Figure>; val annualFeeMonth: Int?
+    /** Numbers that someone else uses. */
+    val holders: List<Holder>
+    /** Charges recorded before a number had a [Holder], by number. */
+    val unclaimed: Map<String, Earlier>
+    val numbers: List<String> get() = smsDigits.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}
 @Serializable data class BankAccount(
-    val id: Int, val name: String, val balance: Amount, val lastVerified: Day = null, val smsDigits: String = "", val isPrimary: Flag = false, val unused: Flag = false)
+    override val id: Int, override val name: String, val balance: Amount, override val lastVerified: Day = null, override val smsDigits: String = "", override val isPrimary: Flag = false, override val unused: Flag = false,
+    override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
+    override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap(),
+    val belowMin: BelowMinimum? = null, val savingsNote: SavingsNote? = null) : Account
 @Serializable data class CreditCard(
-    val id: Int, val name: String, val available: Amount, val creditLimit: Amount, val lastVerified: Day = null, val smsDigits: String = "", val isPrimary: Flag = false,
-    val unused: Flag = false, val statementOwed: Amount, val statementDue: StatementDue? = null, val nextCutoff: Day = null, val warning: String = "")
-/** What the last statement asks for now: its installment months and the purchases above any credit. */
-@Serializable data class StatementDue(val total: Amount)
+    override val id: Int, override val name: String, val available: Amount, val creditLimit: Amount, override val lastVerified: Day = null, override val smsDigits: String = "", override val isPrimary: Flag = false, override val unused: Flag = false,
+    /** Below zero when the bank owes the person that credit. */ val statementOwed: Amount, val statementDue: StatementDue, /** What the next statement will ask for, as far as it is known. */ val statementEstimate: Amount,
+    /** Months that the next statement bills. */ val statementInstallments: List<CardMonth> = emptyList(), val statementPeriod: Month = null,
+    /** 0: the bank's usual day, 20, or 21 in months of 31 days. */ val cutoffDay: Int = 0, val nextCutoff: Day = null, val daysToCutoff: Int = 0,
+    /** Used and already bought or billed; below zero it is [credit]. */ val outstanding: Amount, val credit: Amount, /** Blocked for months that aren't billed yet. */ val amountOnHold: Amount, val holdMonthsCount: Int = 0, /** Both together. */ val rawOutstanding: Amount,
+    val warning: String = "",
+    override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
+    override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap()) : Account {
+    /** How much of the limit is used, from 0 to 1. */
+    val used: BigDecimal get() = if (creditLimit.signum() > 0) (creditLimit - available).divide(creditLimit, 4, RoundingMode.HALF_UP) else BigDecimal.ZERO
+}
+/** What has to be paid now: the months that were billed and the purchases above any credit. */
+@Serializable data class StatementDue(val total: Amount, val spending: Amount, val installments: List<CardMonth> = emptyList())
+/** One month of an installment plan on a card. */
+@Serializable data class CardMonth(val id: Int, val product: String, val amount: Amount, val period: Month = null)
 
 /** How Free to spend adds up. */
 @Serializable data class Breakdown(val have: Have, val toPay: ToPay, val paycheck: Paycheck = Paycheck())
@@ -71,8 +104,49 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class Budget(val items: List<BudgetItem> = emptyList(), /** The month that bills are paid for now: with a pay day it isn't always the calendar's. */ val installmentPeriod: Month = null)
 @Serializable data class BudgetItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val billingDay: Int = 0, val isChecked: Flag = false)
 
-@Serializable data class Accounts(val banks: List<AccountCard> = emptyList(), val cards: List<AccountCard> = emptyList())
-@Serializable data class AccountCard(val id: Int, val name: String, val unused: Flag = false, val smsDigits: String = "")
+@Serializable data class Accounts(val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(), /** Whoever can be named for a card. */ val persons: List<Who> = emptyList()) {
+    fun find(id: Int?): Account? = (banks + cards).find { it.id == id }
+}
+/** Someone else who uses one of an account's numbers: its charges go on their debts. */
+@Serializable data class Holder(val digits: String, val uid: String, val label: String = "", val fullName: String = "", val isArchived: Flag = false)
+@Serializable data class Earlier(val count: Int, val total: Amount)
+@Serializable data class BelowMinimum(val text: String)
+@Serializable data class SavingsNote(val text: String, val links: List<SourceLink> = emptyList())
+@Serializable data class SourceLink(val label: String, val url: String)
+
+@Serializable data class Bank(val code: String, val nameEn: String, val nameAr: String = "", val short: String = "", val type: String = "", val islamic: Flag = false, /** The names its messages come from, where they are known for sure. */ val senders: List<String> = emptyList())
+/** A fee, a limit or a percentage of a bank, and where it comes from. */
+@Serializable data class Figure(
+    val value: Amount, val unit: String, val origin: String = "user", /** How sure it is. */ val confidence: String = "", /** A day, a month, or only a year. */ val asOf: String = "", val asOfKind: String = "", val sourceUrl: String = "",
+    val note: String = "", val minValue: Amount? = null, val maxValue: Amount? = null) {
+    /** Published by the bank, or written about it. Otherwise the person typed it. */
+    val published get() = origin == "bank"
+    fun same(value: BigDecimal, unit: String) = this.value.compareTo(value) == 0 && this.unit == unit
+}
+/** Every bank the app knows, and what can be said about an account of theirs. */
+@Serializable data class Banks(
+    val banks: List<Bank> = emptyList(), /** By "bank" and "card": the kinds of account. */ val products: Map<String, Map<String, String>> = emptyMap(), val fields: Map<String, BankField> = emptyMap(), val fieldOrder: List<String> = emptyList(),
+    val units: Map<String, String> = emptyMap())
+@Serializable data class BankField(val kind: String, val label: String, val max: Amount, val units: List<String>, /** Kinds of account that have no such thing. */ val notFor: List<String> = emptyList(), /** 0 makes no sense. */ val positive: Flag = false, val riba: Flag = false)
+/** What a bank publishes for one kind of account. [byTier]: known once the level is. */
+@Serializable data class Terms(val products: List<String> = emptyList(), val tiers: List<String> = emptyList(), val byTier: List<String> = emptyList(), val figures: Map<String, Figure> = emptyMap())
+
+/** What a card can cost for a statement of [balance]. */
+@Serializable data class Costs(
+    val balance: Amount, val askBank: Flag = false, val islamic: Flag = false, val interestFree: Flag = false, val lateFee: Amount? = null, val graceDays: Amount? = null, /** What has to be known first. */ val missing: List<String> = emptyList(),
+    val minimumOnly: MinimumOnly? = null)
+@Serializable data class MinimumOnly(val firstPayment: Amount, val firstInterest: Amount, val months: Int? = null, val totalInterest: Amount? = null, val neverClears: Flag = false)
+@Serializable data class CardEntry(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "") { val spent get() = txnType == "Debit" }
+
+@Serializable data class BankFees(val expected: List<ExpectedFee> = emptyList(), val recorded: List<TakenFee> = emptyList())
+@Serializable data class ExpectedFee(
+    val accountId: Int, val account: String, val feeKey: String, val label: String, val amount: Amount, val period: String, val expectedBy: Day = null, val canRecord: Flag = false, val inBudget: Flag = false)
+@Serializable data class TakenFee(val id: Int, val account: String = "", val label: String, val amount: Amount, val day: Day = null)
+
+@Serializable data class Rates(val currencies: List<String> = emptyList())
+/** An amount of another currency in pounds, with the card's own fee where that is known. */
+@Serializable data class Converted(
+    val currency: String, val amount: Amount, val rate: Amount, val egp: Amount, val feeKnown: Flag = false, val feePercent: Amount? = null, val fee: Amount? = null, val total: Amount, val rateDay: Day = null, val sourceName: String = "")
 
 @Serializable data class Unread(val alerts: List<Alert> = emptyList(), val unread: Int = 0)
 @Serializable data class Alert(val id: Int, val level: String, val title: String, val text: String = "", val href: String = "", val read: Boolean = false, val createdAt: String = "")

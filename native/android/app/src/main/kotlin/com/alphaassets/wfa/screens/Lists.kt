@@ -1,5 +1,6 @@
 package com.alphaassets.wfa.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,11 +39,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Shown
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
@@ -104,18 +108,19 @@ fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifie
     modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(58.dp).padding(14.dp, 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     start?.invoke()
-    Column(Modifier.weight(1f)) {
-        Words(title, 15, 700, line = 20, lines = 2)
-        if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = 3)
+    Beside({ if (amount.isNotEmpty()) Words(amount, 15, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
+        Column {
+            Words(title, 15, 700, line = 20, lines = 2)
+            if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = 3)
+        }
     }
-    if (amount.isNotEmpty()) Words(amount, 15, 700, lines = 1)
 }
 
-/** A name and its figure, in a box of several. */
+/** A name and its figure, in a box of several. [strong]: what the others add up to. */
 @Composable
-fun Fact(name: String, value: String, small: String = "") = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp)) {
-    Column(Modifier.weight(1f)) { Words(name, 15, 500, line = 20); if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18) }
-    Words(value, 15, 600, line = 20)
+fun Fact(name: String, value: String, small: String = "", strong: Boolean = false) = Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) { }) {
+    Beside({ Words(value, 15, if (strong) 800 else 600, line = 20, align = TextAlign.End) }) { Words(name, 15, if (strong) 800 else 500, line = 20) }
+    if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18)
 }
 
 /** What was added on this phone and isn't on the server yet, newest first. */
@@ -135,10 +140,10 @@ fun Unsaved(change: Waiting, modifier: Modifier = Modifier) {
 
 /** A page with nothing on it yet: what it is for, and how to start. */
 @Composable
-fun Empty(text: String, button: String, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().padding(4.dp, 12.dp)) {
+fun Empty(text: String, button: String, onClick: () -> Unit, enabled: Boolean = true) = Column(Modifier.fillMaxWidth().padding(4.dp, 12.dp)) {
     Words(text, 16, 500, shades.sub, line = 23)
     Gap(18)
-    MainButton(button, onClick)
+    MainButton(button, onClick, enabled = enabled)
 }
 
 /** Asks first, and names what goes or what is recorded. */
@@ -153,6 +158,19 @@ fun Sure(title: String, text: String, yes: String, doing: Doing, onClose: () -> 
         Gap(8)
         QuietButton(no, onClose, Modifier.fillMaxWidth())
     }
+}
+
+/** What a form's way back does. Once something was filled in ([changed]) it asks first: one wrong tap mustn't lose it. */
+@Composable
+fun leaving(changed: Boolean, onBack: () -> Unit): () -> Unit {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    BackHandler(changed) { asking = true }
+    if (asking) Sheet({ asking = false }, stringResource(R.string.leave_title), stringResource(R.string.leave_text)) {
+        MainButton(stringResource(R.string.stay_here), { asking = false })
+        Gap(8)
+        QuietButton(stringResource(R.string.leave), { asking = false; onBack() }, Modifier.fillMaxWidth())
+    }
+    return { if (changed) asking = true else onBack() }
 }
 
 /** One of the things behind a page's three dots. */
@@ -173,11 +191,11 @@ fun More(title: String, all: List<Option>) {
 
 /** One thing that was recorded, and the way to take it back. [path]: where the server deletes it. */
 @Composable
-fun Recorded(title: String, sub: String, path: String, delete: String, ask: String, asks: String, done: String, onClose: () -> Unit) {
+fun Recorded(title: String, sub: String, path: String, delete: String, ask: String, asks: String, done: String, icon: ImageVector = Icons.trash, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val doing = rememberDoing()
     var sure by remember { mutableStateOf(false) }
     if (sure) Sure(ask, asks, delete, doing, onClose) { doing.go({ wallet.change("DELETE", path) }) { voice.say(done); onClose() } }
-    else Sheet(onClose, title, sub) { QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), Icons.trash, high = 54.dp) }
+    else Sheet(onClose, title, sub) { QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), icon, high = 54.dp) }
 }

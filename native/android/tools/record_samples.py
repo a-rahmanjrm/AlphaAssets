@@ -2,6 +2,10 @@
 
 Start the practice server first (python docs/native/server/sandbox.py), then run this. Run it again when the
 server's answers change. Everything in them is invented; never point this at a real server.
+
+    python native/android/tools/record_samples.py          all of them
+    python native/android/tools/record_samples.py codes    only the security code cases, without a server
+    python native/android/tools/record_samples.py known    only the ones with a bank's published figures; needs the server with --rates
 """
 import json
 import re
@@ -63,10 +67,10 @@ def codes():
     return rows
 
 
-def call(path, token=None, body=None):
+def call(path, token=None, body=None, method=None):
     headers = {"Accept": "application/json", "Content-Type": "application/json", **({"Authorization": f"Bearer {token}"} if token else {})}
     data = json.dumps(body).encode() if body is not None else None
-    with urllib.request.urlopen(urllib.request.Request(BASE + path, data=data, headers=headers), timeout=20) as answer:
+    with urllib.request.urlopen(urllib.request.Request(BASE + path, data=data, headers=headers, method=method), timeout=20) as answer:
         return json.load(answer)
 
 
@@ -79,12 +83,37 @@ def short(answer):
     return {name: short(part[:LONG[name]] if name in LONG and isinstance(part, list) else part) for name, part in answer.items()}
 
 
+def known():
+    """Accounts whose bank's figures are known, one of them under its minimum, a card someone else uses, fees, exchange rates. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    figures = lambda bank, kind, product, tier="": call(f"/api/banks/terms?bank={bank}&kind={kind}&product={product}&tier={tier}", token)
+    card_terms, bank_terms = figures("fabmisr", "card", "credit_card", "Platinum"), figures("banque_du_caire", "bank", "savings")
+    keep("nour-terms-card", card_terms)
+    typed = lambda terms: {field: {"value": f["value"], "unit": f["unit"]} for field, f in terms["figures"].items()}
+    card = call("/api/accounts", token, {"kind": "card", "name": "Travel Card", "credit_limit": 30000, "cutoff_day": 20, "sms_digits": "8888", "bank_code": "fabmisr", "product_type": "credit_card",
+                                         "tier": "Platinum", "annual_fee_month": 2, "terms": {**typed(card_terms), "grace_days": {"value": 50, "unit": "days"}},
+                                         "holders": [{"digits": "8888", "uid": "MON", "label": "Mona's card"}]})["id"]
+    call("/api/accounts", token, {"kind": "bank", "name": "Small Savings", "balance": 1200, "sms_digits": "6666", "bank_code": "banque_du_caire", "product_type": "savings", "terms": typed(bank_terms)})
+    call("/api/cc/transaction", token, {"card_id": card, "amount": 10000, "type": "Debit", "description": "SAMPLE TRAVEL"})
+    fees = {fee["fee_key"]: fee for fee in call("/api/bank-fees", token)["expected"]}
+    one = lambda name: {field: fees[name][field] for field in ("account_id", "fee_key", "period")}
+    call("/api/bank-fees/charge", token, {**one("account_fee"), "amount": 120})
+    call("/api/bank-fees/budget", token, one("below_minimum_fee"))
+    for name, path in (("accounts-known", "/api/accounts"), ("bank-fees-known", "/api/bank-fees"), ("costs-known", f"/api/accounts/{card}/costs"), ("rates", "/api/fx"),
+                       ("converted", f"/api/fx/convert?amount=100&currency=USD&card_id={card}")):
+        keep(f"nour-{name}", call(path, token))
+    call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    if "known" in sys.argv:
+        known()
+        sys.exit()          # not with the others: their foreign charge has no rate yet
     keep("codes", codes())
     if "codes" in sys.argv:
         sys.exit()

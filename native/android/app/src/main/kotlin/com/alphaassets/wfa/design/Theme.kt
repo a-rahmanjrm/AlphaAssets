@@ -59,10 +59,13 @@ val shades: Shades @Composable @ReadOnlyComposable get() = LocalShades.current
 @OptIn(ExperimentalTextApi::class)
 private val manrope = FontFamily(listOf(500, 600, 700, 800).map { Font(R.font.manrope, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 
+/** English runs from left to right, also when an Arabic name comes first. A text without any English in it runs its own way. */
+fun facing(text: String): TextDirection = if (text.any { it in 'A'..'Z' || it in 'a'..'z' }) TextDirection.Ltr else TextDirection.Content
+
 /** [tight] is the design's letter spacing, in hundredths of the size. Figures always have digits of one width. */
-fun type(size: Int, weight: Int = 600, line: Int = 0, tight: Float = 0f): TextStyle = TextStyle(
+fun type(size: Int, weight: Int = 600, line: Int = 0, tight: Float = 0f, way: TextDirection = TextDirection.Content): TextStyle = TextStyle(
     fontFamily = manrope, fontSize = size.sp, fontWeight = FontWeight(weight), lineHeight = (if (line > 0) line else (size * 1.36f).toInt()).sp, letterSpacing = (tight / 100).em,
-    fontFeatureSettings = "tnum", textDirection = TextDirection.Content)
+    fontFeatureSettings = "tnum", textDirection = way)
 
 @Composable
 fun WalletTheme(look: Look, shade: Settings.Shade, content: @Composable () -> Unit) {

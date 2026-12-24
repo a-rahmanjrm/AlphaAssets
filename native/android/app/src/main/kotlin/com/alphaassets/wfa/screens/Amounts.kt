@@ -1,5 +1,6 @@
 package com.alphaassets.wfa.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -165,9 +168,22 @@ fun dayName(day: LocalDate): String {
 @Composable
 fun <T> Choices(title: String, all: List<Pair<T, String>>, picked: T?, row: Boolean = false, fill: Color = shades.panel, onPick: (T) -> Unit) {
     if (title.isNotEmpty()) Words(title, 14, 600, shades.sub, Modifier.padding(start = 4.dp, bottom = 6.dp))
-    if (row) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { all.forEach { (what, name) -> Chip(name, what == picked, { onPick(what) }, fill) } }
+    if (row) Strip(all, picked, fill, onPick = onPick)
     else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { all.forEach { (what, name) -> Chip(name, what == picked, { onPick(what) }, fill) } }
     Gap(12)
+}
+
+/** Choices on one line that moves sideways. The picked one is always in view. */
+@Composable
+fun <T> Strip(all: List<Pair<T, String>>, picked: T?, fill: Color = shades.panel, scroll: ScrollState = rememberScrollState(), onPick: (T) -> Unit) {
+    var spot by remember { mutableStateOf<IntRange?>(null) }
+    LaunchedEffect(spot, scroll.viewportSize) {
+        val (place, wide) = (spot ?: return@LaunchedEffect) to scroll.viewportSize
+        if (wide > 0) if (place.first < scroll.value) scroll.animateScrollTo(place.first) else if (place.last > scroll.value + wide) scroll.animateScrollTo(place.last - wide)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), Arrangement.spacedBy(8.dp)) {
+        all.forEach { (what, name) -> Box(if (what == picked) Modifier.onPlaced { val from = it.positionInParent().x.toInt(); spot = from..from + it.size.width } else Modifier) { Chip(name, what == picked, { onPick(what) }, fill) } }
+    }
 }
 
 /** The bank's balance, as the bank shows it now. */
@@ -232,19 +248,19 @@ fun PayCard(d: Dashboard, first: Int?, onClose: () -> Unit, bank: Int? = null) {
     val doing = rememberDoing()
     val cards = d.cards.filterNot { it.unused }
     val banks = d.banks.filterNot { it.unused }
-    var id by rememberSaveable { mutableStateOf(first ?: cards.singleOrNull()?.id ?: cards.maxByOrNull { it.statementDue?.total ?: BigDecimal.ZERO }?.id) }
+    var id by rememberSaveable { mutableStateOf(first ?: cards.singleOrNull()?.id ?: cards.maxByOrNull { it.statementDue.total }?.id) }
     var bankId by rememberSaveable { mutableStateOf(bank ?: banks.singleOrNull()?.id) }          // from a card and with several banks nothing is picked: whose money moves is not for the app to guess
     var myself by rememberSaveable { mutableStateOf(false) }
     var day by rememberSaveable { mutableStateOf(wallet.today()) }
     var dating by remember { mutableStateOf(false) }
     val card = cards.find { it.id == id } ?: return
-    val due = card.statementDue?.total ?: BigDecimal.ZERO
+    val due = card.statementDue.total
     val sum = key(card.id) { rememberSum(due.takeIf { it.signum() > 0 }, Accepts(min = BigDecimal("0.01"))) }
     val amount = sum.value.value
     val payer = banks.find { it.id == bankId }.takeIf { !myself }
     val line = if (amount == null || amount.signum() <= 0) "" else listOfNotNull(
         when { due.signum() <= 0 -> null; amount < due -> stringResource(R.string.leaves_to_pay, Money.egp(due - amount)); else -> stringResource(R.string.pays_all) },
-        payer?.let { stringResource(R.string.after_payment, it.name, Money.egp(it.balance - amount)) },
+        if (payer != null) stringResource(R.string.after_payment, payer.name, Money.egp(payer.balance - amount)) else if (!myself) stringResource(R.string.pick_payer) else null,
         stringResource(R.string.stays_as_credit, Money.egp(amount - due)).takeIf { amount > due }).joinToString("\n")
     val choose = first == null && cards.size > 1            // the cards then stand right under the title, which names the chosen one
     AmountSheet(stringResource(R.string.pay_card, card.name), if (choose) "" else stringResource(R.string.pay_card_text), sum, stringResource(R.string.pay), doing, onClose, line, enabled = payer != null || myself, small = true, head = {

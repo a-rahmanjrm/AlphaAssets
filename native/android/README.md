@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments. To come: accounts, cards, budget, next month, paychecks, savings, goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards. To come: budget, next month, paychecks, savings, goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -41,11 +41,17 @@ cd native/android
   `org.gradle.jvmargs=-Xmx3g -Djavax.net.ssl.trustStoreType=Windows-ROOT` into the `gradle.properties` in your own
   `.gradle` folder.
 - **Practice server** with invented people and money: `python docs/native/server/sandbox.py`. In the emulator its
-  address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`.
+  address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`. With `--rates` it also has (invented)
+  exchange rates, for the currency converter on the card page.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
   six tests are skipped.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
-  answers change. With `codes` it records what the server's own rule says about one-time codes.
+  answers change. With `codes` it records what the server's own rule says about one-time codes, and with `known` the
+  answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts).
+- **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
+  too (`english()` in [`WalletApp.kt`](app/src/main/kotlin/com/alphaassets/wfa/WalletApp.kt)); that goes once
+  `strings.xml` has a translation. Try it with `adb shell cmd locale set-app-locales com.alphaassets.wfa.dev --locales
+  ar-EG`.
 - **A bank message for the emulator:** `adb emu sms send CIB "Your credit card ending with#1111 was charged for EGP
   120.00 at SAMPLE CAFE on 24/12/26 at 11:30."`
 

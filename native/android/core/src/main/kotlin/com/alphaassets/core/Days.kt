@@ -15,6 +15,7 @@ class Days(locale: Locale = Locale.ENGLISH) {
     private val weekday = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
     private val monthOnly = DateTimeFormatter.ofPattern("MMMM", locale)
+    private val monthShort = DateTimeFormatter.ofPattern("MMM yyyy", locale)
 
     /** Thursday, 24 December */
     fun full(day: LocalDate): String = full.format(day)
@@ -37,4 +38,7 @@ class Days(locale: Locale = Locale.ENGLISH) {
         fun clock(stamp: String): String = stamp.drop(11).take(5)
         fun between(from: LocalDate, to: LocalDate): Int = ChronoUnit.DAYS.between(from, to).toInt()
     }
+
+    /** "2026-10-19", "2026-10" or "2026", as exact as it is known: 19 Oct 2026, Oct 2026, 2026 */
+    fun known(text: String): String = read(text)?.let(dated::format) ?: month(text)?.let(monthShort::format) ?: text
 }

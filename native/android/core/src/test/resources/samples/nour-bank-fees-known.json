@@ -1,0 +1,82 @@
+{
+ "expected": [
+  {
+   "account": "Small Savings",
+   "account_id": 6,
+   "amount": 75,
+   "can_record": true,
+   "expected_by": "2026-12-31",
+   "fee_key": "below_minimum_fee",
+   "figure": {
+    "as_of": "2026-10-19",
+    "as_of_kind": "published",
+    "confidence": "official",
+    "note": "Local currency accounts",
+    "origin": "bank",
+    "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+    "unit": "EGP/month",
+    "value": 75
+   },
+   "in_budget": true,
+   "kind": "bank",
+   "label": "Below-minimum fee",
+   "period": "2026-12",
+   "unit": "EGP/month"
+  },
+  {
+   "account": "Travel Card",
+   "account_id": 5,
+   "amount": 650,
+   "can_record": false,
+   "expected_by": "2027-02-28",
+   "fee_key": "credit_card_annual_fee",
+   "figure": {
+    "as_of": "2026-06",
+    "as_of_kind": "published",
+    "confidence": "official",
+    "note": "",
+    "origin": "bank",
+    "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+    "unit": "EGP/year",
+    "value": 650
+   },
+   "in_budget": false,
+   "kind": "card",
+   "label": "Yearly card fee",
+   "period": "2027",
+   "unit": "EGP/year"
+  },
+  {
+   "account": "Small Savings",
+   "account_id": 6,
+   "amount": 120,
+   "can_record": false,
+   "expected_by": "2027-03-31",
+   "fee_key": "account_fee",
+   "figure": {
+    "as_of": "2026-10-19",
+    "as_of_kind": "published",
+    "confidence": "official",
+    "note": "Local currency",
+    "origin": "bank",
+    "source_url": "https://www.bdc.com.eg/dam/jcr:8b3d6240-4399-4106-aa4f-d152ff539de8/Tariff-EN.pdf",
+    "unit": "EGP/quarter",
+    "value": 120
+   },
+   "in_budget": false,
+   "kind": "bank",
+   "label": "Account fee",
+   "period": "2027-Q1",
+   "unit": "EGP/quarter"
+  }
+ ],
+ "recorded": [
+  {
+   "account": "Small Savings",
+   "amount": 120.0,
+   "day": "2026-12-24",
+   "id": 1,
+   "label": "Account fee"
+  }
+ ]
+}

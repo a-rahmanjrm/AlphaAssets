@@ -74,8 +74,12 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val o = d?.overview
     fun BigDecimal.some() = takeIf { it.signum() != 0 }?.let(Money::amount)
     val people = o?.people?.let { p -> listOfNotNull(p.owedToMe.some()?.let { stringResource(R.string.amount_owed_to_you, it) }, p.iOwe.some()?.let { stringResource(R.string.amount_you_owe, it) }).joinToString("\n").ifEmpty { stringResource(R.string.nothing_open) } }
+    val owed = d?.discBreakdown?.toPay?.cardOwed ?: BigDecimal.ZERO
+    val none = stringResource(R.string.none_yet)
     return listOf(
         R.string.money to listOf(
+            Tile(Icons.bank, R.string.accounts, if (d != null && d.banks.all { it.unused }) none else d?.moods?.where?.let { stringResource(R.string.in_banks, Money.amount(it.banks)) }.orEmpty(), Place.Accounts),
+            Tile(Icons.wallet, R.string.cards, if (d == null) "" else if (d.cards.all { it.unused }) none else when (owed.signum()) { 1 -> stringResource(R.string.amount_to_pay, Money.amount(owed)); -1 -> stringResource(R.string.amount_credit, Money.amount(owed.negate())); else -> stringResource(R.string.nothing_due) }, Place.Card()),
             Tile(Icons.debts, R.string.debts, people.orEmpty(), Place.Debts),
             Tile(Icons.installment, R.string.installments, o?.installments?.let { i -> i.monthly.some()?.let { stringResource(R.string.a_month, it) } ?: stringResource(R.string.none_running) }.orEmpty(), Place.Installments)),
         R.string.plan to listOf(

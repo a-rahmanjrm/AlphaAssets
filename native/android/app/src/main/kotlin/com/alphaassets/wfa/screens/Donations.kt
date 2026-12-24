@@ -132,7 +132,7 @@ private fun NewMonth(onClose: () -> Unit) {
                 voice.say(res.getString(R.string.month_started, answer.json.amount("compounded_target")?.let(Money::egp).orEmpty())); onClose()
             }
         }, enabled = online && base != null, busy = doing.busy)
-    }) {
+    }, stays = true) {
         if (month == null) { Nothing(shown); return@Sheet }
         asOf(shown)?.let { Words(it, 14, 600, shades.sub, Modifier.padding(start = 4.dp, bottom = 10.dp), line = 20) }
         Choices(stringResource(R.string.new_target_from), listOf(false to stringResource(R.string.fixed_amount), true to stringResource(R.string.percent_of_income)), percents) { percents = it }

@@ -49,9 +49,10 @@ fun Modifier.card(fill: Color, round: Dp = 18.dp): Modifier {
         .clip(shape).background(color).border(1.dp, Brush.verticalGradient(0f to Color.White.copy(alpha = if (night) .14f else .70f), 1f to Color.Transparent, endY = with(LocalDensity.current) { 14.dp.toPx() }), shape)
 }
 
-/** What is on an open card: its name, its figure, a line about it, how far it is, and its buttons. */
+/** What is on an open card: its name, its figure, a line about it, how far it is, and its buttons. [more]: what a tap anywhere else on it opens. */
 @Composable
-fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act>, least: Dp = 0.dp, done: Float? = null, beside: @Composable RowScope.() -> Unit = {}) = Column(Modifier.fillMaxWidth().heightIn(least).padding(18.dp, fit(12, 16).dp)) {
+fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act>, least: Dp = 0.dp, done: Float? = null, more: Act? = null, beside: @Composable RowScope.() -> Unit = {}) = Column(
+    Modifier.fillMaxWidth().then(if (more != null) Modifier.clickable(onClickLabel = more.name, onClick = more.go) else Modifier).heightIn(least).padding(18.dp, fit(12, 16).dp)) {
     val look = shades.front
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

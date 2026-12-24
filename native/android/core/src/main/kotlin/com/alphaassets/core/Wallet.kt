@@ -240,6 +240,12 @@ class Wallet(
     /** The page was pulled down: what waits goes out first, then these answers are asked for again. */
     suspend fun refresh(paths: List<String>) { send(atOnce = true); paths.forEach { path -> synchronized(pages) { pages[path] }?.refresh() } }
 
+    /** An answer for this moment only, such as what a bank publishes about one kind of account. The phone doesn't keep it. */
+    suspend fun ask(path: String): Reply {
+        val s = _session.value ?: throw Failure.SignedOut("")
+        try { return client.get(Caller(s.server, s.token, s.database?.id), path) } catch (e: Failure) { notice(e, s.token); throw e }
+    }
+
     inner class Page<T>(val path: String, private val read: (Reply) -> T) {
         private val session = checkNotNull(_session.value)
         private val database = checkNotNull(session.database).id

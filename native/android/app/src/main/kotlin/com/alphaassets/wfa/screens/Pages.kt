@@ -89,6 +89,12 @@ sealed interface Place : NavKey {
     @Serializable data class Plan(val id: Int) : Place
     @Serializable data object AddPlan : Place
     @Serializable data object Donations : Place
+    @Serializable data object Accounts : Place
+    @Serializable data class Bank(val id: Int) : Place
+    /** [id]: null for the first card. */
+    @Serializable data class Card(val id: Int? = null) : Place
+    /** Adds a bank account or a card, or changes the one with [id]. [pick]: it starts with the question which bank that is. */
+    @Serializable data class Account(val card: Boolean, val id: Int? = null, val pick: Boolean = false) : Place
     @Serializable data object Databases : Place
     @Serializable data object Unsent : Place
     @Serializable data object Phone : Place
@@ -113,6 +119,8 @@ fun lead(href: String): Place? {
         "debts" -> Place.Debts
         "installments" -> Place.Installments
         "donations" -> Place.Donations
+        "accounts" -> Place.Accounts
+        "credit-card" -> Place.Card(link.number("card"))
         else -> null
     }
 }
@@ -145,6 +153,10 @@ fun Pages(session: Session) {
                     is Place.Plan -> PlanPage(place.id, back)
                     Place.AddPlan -> AddPlan(back)
                     Place.Donations -> DonationsPage(back)
+                    Place.Accounts -> AccountsPage(back)
+                    is Place.Bank -> BankPage(place.id, back)
+                    is Place.Card -> CardPage(place.id, back)
+                    is Place.Account -> AccountPage(place.card, place.id, place.pick, back)
                     Place.Count -> CountCash(back)
                     Place.Menu -> Menu(now, back)
                     Place.Databases -> ChooseDatabase(now, back)

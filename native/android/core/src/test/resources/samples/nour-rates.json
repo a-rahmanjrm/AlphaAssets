@@ -1,0 +1,45 @@
+{
+ "currencies": [
+  "USD",
+  "EUR",
+  "SAR"
+ ],
+ "ok": true,
+ "problem": "",
+ "rates": [
+  {
+   "buy": 49.9,
+   "code": "USD",
+   "day": "2026-12-24",
+   "near": true,
+   "sell": 50.1,
+   "source": "cbe"
+  },
+  {
+   "buy": 58.2,
+   "code": "EUR",
+   "day": "2026-12-24",
+   "near": true,
+   "sell": 58.6,
+   "source": "cbe"
+  },
+  {
+   "buy": 13.3,
+   "code": "SAR",
+   "day": "2026-12-24",
+   "near": true,
+   "sell": 13.36,
+   "source": "cbe"
+  }
+ ],
+ "sources": {
+  "cbe": {
+   "name": "Central Bank of Egypt",
+   "url": "https://www.cbe.org.eg/en/economic-research/statistics/exchange-rates"
+  },
+  "other": {
+   "name": "Exchange Rate API",
+   "url": "https://www.exchangerate-api.com"
+  }
+ }
+}

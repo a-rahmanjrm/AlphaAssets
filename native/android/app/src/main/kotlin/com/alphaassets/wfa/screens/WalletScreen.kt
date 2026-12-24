@@ -266,8 +266,16 @@ private fun Strip(card: Held, look: CardShades, high: Dp, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Open(card: Held, least: Dp, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.amount, about(card), acts, least) {
+private fun Open(card: Held, least: Dp, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.amount, about(card), acts, least, more = itsPage(card)) {
     if (card.digits.isNotEmpty()) { val ends = stringResource(R.string.ends_in, card.digits); Words("•• ${card.digits}", 14, 700, shades.front.sub, Modifier.semantics { contentDescription = ends }, lines = 1, tight = 4f) }
+}
+
+/** Everything about this account, on a page of its own. */
+@Composable
+private fun itsPage(card: Held): Act? {
+    val go = LocalGo.current
+    val place = card.id?.let { when (card.place) { Held.Place.BANK -> Place.Bank(it); Held.Place.CARD -> Place.Card(it); else -> null } } ?: return null
+    return Act(stringResource(R.string.open_it, card.name)) { go(place) }
 }
 
 /** One line under the amount: what is left of what, and when it was checked. */

@@ -1,5 +1,6 @@
 package com.alphaassets.wfa
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +28,8 @@ class MainActivity : FragmentActivity() {
     private val door = Door()
     /** When the phone was asked who is holding it, 0 once it answered. */
     private var asked = 0L
+
+    override fun attachBaseContext(base: Context) { super.attachBaseContext(base); applyOverrideConfiguration(english(base)) }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)

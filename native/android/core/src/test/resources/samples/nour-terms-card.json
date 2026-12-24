@@ -1,0 +1,88 @@
+{
+ "by_tier": [],
+ "figures": {
+  "credit_card_annual_fee": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "EGP/year",
+   "value": 650
+  },
+  "foreign_transaction_fee": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "Credit cards",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "percent",
+   "value": 3
+  },
+  "grace_days": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "Up to, for purchases when the bill is paid in full.",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "days",
+   "value": 55
+  },
+  "late_payment_fee": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "Credit cards",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "EGP",
+   "value": 250
+  },
+  "minimum_payment": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "min_value": 50,
+   "note": "",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "percent",
+   "value": 5
+  },
+  "minimum_payment_floor": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "EGP",
+   "value": 50
+  },
+  "monthly_interest": {
+   "as_of": "2026-06",
+   "as_of_kind": "published",
+   "confidence": "official",
+   "note": "Purchases and cash; cash is charged from day one.",
+   "origin": "bank",
+   "source_url": "https://www.fabmisr.com.eg/-/media/Project/FAB2/Fab2/data/media/schedule-charges/Personal-Banking-Schedule-of-ChargesJune-2026-English.pdf",
+   "unit": "percent/month",
+   "value": 4.39
+  }
+ },
+ "products": [
+  "credit_card",
+  "islamic_card"
+ ],
+ "tiers": [
+  "Classic/Gold/Titanium",
+  "Al Oula",
+  "El Ahlaweya Titanium",
+  "Platinum",
+  "El Ahlaweya Platinum",
+  "World Elite"
+ ]
+}

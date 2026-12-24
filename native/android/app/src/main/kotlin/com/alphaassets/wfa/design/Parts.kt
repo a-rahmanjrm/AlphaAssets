@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -106,7 +108,7 @@ val LocalInk = compositionLocalOf { Color.Unspecified }
 
 @Composable
 fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(text, modifier, color = pick(color), style = type(size, weight, line, tight), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(text, modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
 private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
@@ -114,7 +116,7 @@ private fun pick(color: Color): Color = if (color != Color.Unspecified) color el
 /** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. */
 @Composable
 fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center) =
-    BasicText(text, modifier, style = type(size, weight).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+    BasicText(text, modifier, style = type(size, weight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
 
 /** A big figure: the cents smaller, and everything smaller when it wouldn't fit. */
 @Composable
@@ -143,6 +145,31 @@ fun Badge(count: Int, modifier: Modifier = Modifier, says: String = "") = Box(mo
     // It grows by a third at most: it has to leave the picture it sits on in sight.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) { Words(if (count > 99) "99+" else "$count", 12, 800, shades.onAccent, line = 20) }
+}
+
+/** Words, and a figure at the end of their line. Where big text would leave the words too little room, the figure goes under them. [middle]: each in the middle of the other's height. */
+@Composable
+fun Beside(figure: @Composable () -> Unit, modifier: Modifier = Modifier, middle: Boolean = false, words: @Composable () -> Unit) = Layout(listOf(words, figure), modifier) { (start, end), limits ->
+    val (text, value) = start.first() to end.firstOrNull()
+    val gap = 12.dp.roundToPx()
+    val line = text.maxIntrinsicWidth(Constraints.Infinity)
+    val full = value?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+    val wide = if (limits.hasBoundedWidth) limits.maxWidth else line + gap + full
+    val (least, rest) = wide / 2 to wide - gap - full
+    val space = when {
+        value == null -> wide
+        rest >= line || rest >= least && rest >= text.minIntrinsicWidth(Constraints.Infinity) -> rest      // the figure keeps to one line
+        line + gap + least <= wide -> line                                                                 // a short name with a long text at its end
+        else -> wide
+    }
+    val under = value != null && space == wide
+    val first = text.measure(Constraints(maxWidth = space))
+    val second = value?.measure(Constraints(maxWidth = if (under) wide else wide - gap - space))
+    val high = if (under) first.height + second!!.height else maxOf(first.height, second?.height ?: 0)
+    layout(wide, high) {
+        first.placeRelative(0, if (middle && !under) (high - first.height) / 2 else 0)
+        second?.placeRelative(wide - second.width, if (under) first.height else if (middle) (high - second.height) / 2 else 0)
+    }
 }
 
 /** The height there is between the phone's own bars. */
@@ -189,7 +216,7 @@ fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 fun Chip(text: String, on: Boolean, onClick: () -> Unit, fill: Color = shades.panel) = Box(
     Modifier.heightIn(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) shades.accent else fill).clickable(role = Role.Tab, onClick = onClick).semantics { selectedState(on) }.padding(horizontal = 15.dp), Alignment.Center) {
-    Words(text, 14, 700, if (on) shades.onAccent else shades.ink, lines = 1)
+    Words(text, 14, 700, if (on) shades.onAccent else shades.ink, lines = 2)
 }
 
 private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.selectedState(on: Boolean) { set(androidx.compose.ui.semantics.SemanticsProperties.Selected, on) }
@@ -268,12 +295,13 @@ fun Field(text: TextFieldState, label: String, modifier: Modifier = Modifier, ke
         lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(lines, 9), cursorBrush = SolidColor(shades.accent), decorator = frame)
 }
 
-/** A field that is filled in on a sheet of its own: an amount, a day, one of a few choices. It looks like the fields next to it. */
+/** A field that is filled in on a sheet of its own: an amount, a day, one of a few choices. It looks like the fields next to it. [small]: something to know about it. */
 @Composable
-fun Pick(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String = "", fill: Color = shades.panel) = Column(
+fun Pick(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String = "", fill: Color = shades.panel, small: String = "") = Column(
     modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).clickable(role = Role.Button, onClick = onClick).heightIn(62.dp).padding(16.dp, 8.dp), Arrangement.Center) {
     Words(label, 13, 600, shades.sub, line = 18, lines = 2)
-    if (value.isEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 1) else Words(value, 17, 600, line = 24, lines = 2)
+    if (value.isEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 1) else Words(value, 17, 600, line = 24, lines = 3)
+    if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18)
 }
 
 /** How far something is: [done] from 0 to 1. The words next to it say the same. */
@@ -297,10 +325,10 @@ fun Window.settle() {
     if (Build.VERSION.SDK_INT >= 34) decorView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
 }
 
-/** A sheet from the bottom, for one small thing. [foot] stays in sight under it while the rest scrolls, unless the phone is so low that nearly nothing would be left for the rest. */
+/** A sheet from the bottom, for one small thing. [foot] stays in sight under it while the rest scrolls ([stays]). With a keypad in it, it can't on a phone so low that nearly nothing would be left for the rest. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(onClose,
+fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Composable ColumnScope.() -> Unit)? = null, stays: Boolean = !tiny, content: @Composable ColumnScope.() -> Unit) = ModalBottomSheet(onClose,
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)), containerColor = shades.bg, contentColor = shades.ink, scrimColor = Color.Black.copy(alpha = .55f),
     shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), dragHandle = {
         val close = stringResource(R.string.close)
@@ -309,7 +337,7 @@ fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Com
     // A sheet is a window of its own.
     val view = LocalView.current
     SideEffect { generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window?.settle() }
-    val pinned = foot != null && !tiny
+    val pinned = foot != null && stays
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             if (title.isNotEmpty()) Words(title, 22, 800, modifier = Modifier.semantics { heading() }, tight = -2f, line = 30)

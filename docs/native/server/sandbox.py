@@ -3,6 +3,7 @@
     python docs/native/server/sandbox.py               # http://127.0.0.1:5099
     python docs/native/server/sandbox.py --lan         # also reachable from phones on this network
     python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
+    python docs/native/server/sandbox.py --rates       # with invented exchange rates; without them a foreign charge asks for its amount
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
 database there, and deletes the folder when it stops. Sign in with:
@@ -188,6 +189,7 @@ def main() -> None:
     ask.add_argument("--port", type=int, default=5099)
     ask.add_argument("--lan", action="store_true", help="listen on this network, for real phones")
     ask.add_argument("--code", action="store_true", help="print lina's sign-in code for now, and stop")
+    ask.add_argument("--rates", action="store_true", help="with invented exchange rates")
     args = ask.parse_args()
     if args.code:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -199,6 +201,9 @@ def main() -> None:
     try:
         wfa = start_app(root)
         fill(wfa)
+        if args.rates:
+            from features import fx
+            fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})
         host = "0.0.0.0" if args.lan else "127.0.0.1"
         print(f"Practice server: http://{host}:{args.port}   nour / {PASSWORD}   (Ctrl+C stops and deletes it)", flush=True)
         try:

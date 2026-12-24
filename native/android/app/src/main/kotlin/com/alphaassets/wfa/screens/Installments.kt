@@ -200,7 +200,7 @@ fun AddPlan(onBack: () -> Unit) {
     val named = product.text.isNotBlank()
     val plan = total?.let { t -> months?.let { m -> perMonth(t, fees?.takeIf { withFees } ?: BigDecimal.ZERO, m.toInt(), card != null) } }
     val saved = stringResource(R.string.installment_saved)
-    Page(stringResource(R.string.add_installment), onBack, Modifier.imePadding(), foot = {
+    Page(stringResource(R.string.add_installment), leaving(named || total != null || months != null, onBack), Modifier.imePadding(), foot = {
         Problem(doing.problem, Modifier.padding(top = 8.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
         Gap(8)

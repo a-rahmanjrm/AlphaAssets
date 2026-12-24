@@ -1,0 +1,16 @@
+{
+ "amount": 100.0,
+ "currency": "USD",
+ "egp": 5010.0,
+ "estimated": true,
+ "fee": 150.3,
+ "fee_known": true,
+ "fee_percent": 3,
+ "near": true,
+ "ok": true,
+ "rate": 50.1,
+ "rate_day": "2026-12-24",
+ "source": "cbe",
+ "source_name": "Central Bank of Egypt",
+ "total": 5160.3
+}

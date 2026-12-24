@@ -20,12 +20,13 @@ data class Held(
  */
 fun Dashboard.held(cash: String, saved: String): List<Held> = buildList {
     savings?.takeIf { it.signum() != 0 }?.let { add(Held(Held.Place.SAVINGS, null, saved, it)) }
-    cards.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(Held(Held.Place.CARD, it.id, it.name, it.available, it.smsDigits.last(), it.lastVerified, it.creditLimit, it.warning, it.statementDue?.total?.takeIf { due -> due.signum() > 0 })) }
+    cards.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
     add(Held(Held.Place.CASH, null, cash, this@held.cash))
-    banks.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(Held(Held.Place.BANK, it.id, it.name, it.balance, it.smsDigits.last(), it.lastVerified)) }
+    banks.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
 }
 
-private fun String.last() = split(',').last().trim()
+fun BankAccount.held() = Held(Held.Place.BANK, id, name, balance, numbers.lastOrNull().orEmpty(), lastVerified)
+fun CreditCard.held() = Held(Held.Place.CARD, id, name, available, numbers.lastOrNull().orEmpty(), lastVerified, creditLimit, warning, statementDue.total.takeIf { it.signum() > 0 })
 
 /** What is spent from this card this month, newest first. */
 fun Spending.of(held: Held): List<Spent> = items.filter { if (held.place == Held.Place.CASH) it.source == "cash" else held.id != null && it.accountId == held.id }

@@ -1,6 +1,8 @@
 package com.alphaassets.wfa
 
 import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
@@ -21,6 +23,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+/** The app speaks English only so far. So on a phone in another language its digits, plurals and direction stay English too, instead of half of each. This goes once there is a translation. */
+fun english(phone: Context) = Configuration().apply { fontScale = 0f; setLocale(Locale.Builder().setLanguage("en").setRegion(phone.resources.configuration.locales[0].country).build()) }
 
 /** Holds the one wallet every screen and every piece of background work shares. */
 class WalletApp : Application(), HasWallet {
@@ -29,6 +35,8 @@ class WalletApp : Application(), HasWallet {
     override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device(), PhoneInbox(this), notes::tell) }
     val notes by lazy { Notes(this) }
     val lock by lazy { Lock(wallet) }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(base.createConfigurationContext(english(base)))
 
     override fun onCreate() {
         super.onCreate()
