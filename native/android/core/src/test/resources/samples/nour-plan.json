@@ -1,0 +1,64 @@
+{
+ "ok": true,
+ "plan": {
+  "base_ends": "2029-07",
+  "base_interest": 39616.92,
+  "base_months": 31,
+  "can_save": true,
+  "ends": "2028-10",
+  "extra": 1000.0,
+  "interest": 29569.05,
+  "interest_saved": 10047.87,
+  "milestones": [
+   {
+    "done": false,
+    "name": "First payment recorded"
+   },
+   {
+    "done": false,
+    "name": "A quarter paid off"
+   },
+   {
+    "done": false,
+    "name": "Half paid off"
+   },
+   {
+    "done": false,
+    "name": "One debt closed for good"
+   },
+   {
+    "done": false,
+    "name": "Three quarters paid off"
+   },
+   {
+    "done": false,
+    "name": "Free of riba"
+   },
+   {
+    "done": false,
+    "name": "Debt free"
+   }
+  ],
+  "months": 22,
+  "months_saved": 9,
+  "next_step": {
+   "action": "pay",
+   "loan_id": 1,
+   "text": "Pay Car loan EGP 4,707.94, by 5 Jan."
+  },
+  "order": [
+   {
+    "ends": "2028-10",
+    "id": 1,
+    "name": "Car loan"
+   },
+   {
+    "ends": "2027-12",
+    "id": 2,
+    "name": "From uncle"
+   }
+  ],
+  "riba_first": true,
+  "strategy": "avalanche"
+ }
+}

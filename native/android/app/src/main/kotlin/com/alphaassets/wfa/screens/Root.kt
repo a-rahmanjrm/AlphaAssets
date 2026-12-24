@@ -93,8 +93,8 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
                     offerColors -> Colors(null) { work.launch { try { wallet.colorsDone() } catch (_: Failure) { /* the server doesn't know, so it is offered again */ } } }
                     else -> { val pages = "${s.who} ${s.database?.id}"; SideEffect { if (open[0] != pages) { kept.removeState(open[0]); open[0] = pages } }; kept.SaveableStateProvider(pages) { Pages(s) } }
                 }
-                // At the top: at the bottom it would lie on the open card's buttons just when they are needed.
-                SnackbarHost(host, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 600.dp)) { said ->
+                // On the main screens at the top: at the bottom it would lie on the open card's buttons just when they are needed.
+                SnackbarHost(host, Modifier.align(if (voice.low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 600.dp)) { said ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = stringResource(R.string.close)) { said.dismiss() }.background(shades.up).border(1.5.dp, shades.edge, RoundedCornerShape(16.dp)).heightIn(56.dp)
                         .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Words(said.visuals.message, 15, 600, modifier = Modifier.weight(1f), line = 21)

@@ -27,6 +27,9 @@ data class Waiting(
     companion object {
         const val SPENDING = "spending"
         const val BILL = "bill"
+        /** Money given to someone, or got from them. */
+        const val DEBT = "debt"
+        const val DONATION = "donation"
         const val MESSAGE = "message"
         /** A bank message of this phone, see [BankLine]. */
         const val SMS = "sms"

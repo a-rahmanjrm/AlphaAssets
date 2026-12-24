@@ -100,6 +100,8 @@ class WalletTest {
                 }
                 if (path == "/api/account/export") return MockResponse.Builder().body("PK-everything").setHeader("Content-Type", "application/zip").build()
                 sent += change
+                if (path == "/api/persons/OLD/transactions") return json("""{"ok": false, "error": "not found"}""", 404)
+                if (path == Paths.PEOPLE) return json("""[{"uid": "MON", "full_name": "Mona Example", "balance": 650}, {"uid": "OLD", "full_name": "Old Example", "balance": 0}]""")
                 if (request.method == "GET") return if (request.headers["If-None-Match"] == "\"v1\"") MockResponse.Builder().code(304).setHeader("ETag", "\"v1\"").build()
                     else if (path.startsWith("/api/spending")) json(spending, etag = null) else json("""{"alerts": [], "unread": 2}""", etag = "\"v1\"")
                 if (line == Line.REFUSES) return json("""{"ok": false, "error": "That day hasn't come yet"}""", 400)
@@ -357,6 +359,27 @@ class WalletTest {
         assertEquals("a try that failed leaves the last copy", "PK-everything", w.copy()!!.decodeToString())
         w.signOut(keepWaiting = false)
         assertNull(w.copy())
+    }
+
+    @Test fun `the copy has the pages of single people too`() = runBlocking {
+        val w = signedIn()
+        assertTrue("someone deleted in between doesn't stop it", w.copyAll(listOf(Paths.PEOPLE)))
+        val who = w.session.value!!.who
+        assertEquals(listOf(true, true, false), listOf(Paths.PEOPLE, Paths.person("MON"), Paths.person("OLD")).map { keep.answer(who, 1, it) != null })
+        line = Line.REFUSES
+        assertTrue("again", w.copyAll(listOf(Paths.PEOPLE)))
+    }
+
+    @Test fun `pulled down, a page sends what waits and asks again`() = runBlocking {
+        val w = signedIn()
+        line = Line.CUT_BEFORE
+        w.spend(4)
+        val page = w.page<Unread>("/api/alerts/unread")
+        assertFalse(page.refresh())
+        line = Line.GOOD; sent.clear()
+        w.refresh(listOf("/api/alerts/unread", "/api/never-opened"))
+        assertEquals(listOf("POST /api/spending", "GET /api/alerts/unread"), sent.map { "${it.method} ${it.path}" })
+        assertEquals(2, page.shown.value.value!!.unread)
     }
 
     @Test fun `a full phone says so and pretends nothing`() = runBlocking {

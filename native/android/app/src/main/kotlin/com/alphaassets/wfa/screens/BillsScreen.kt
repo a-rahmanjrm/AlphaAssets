@@ -20,16 +20,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +48,7 @@ import com.alphaassets.core.Due
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Spending
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.bills
@@ -82,15 +78,14 @@ private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.l
 private val CHECK = Regex("/api/budget/(\\d+)/check")
 
 /** Every bill of the month as a tile with a switch. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BillsScreen() {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val work = LocalWork.current
     val res = LocalResources.current
-    val dashboard = known<Dashboard>("/api/dashboard")
-    val budget = known<Budget>("/api/budget")
+    val dashboard = known<Dashboard>(Paths.DASHBOARD)
+    val budget = known<Budget>(Paths.BUDGET)
     val waiting by wallet.waiting.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
@@ -116,11 +111,7 @@ fun BillsScreen() {
     val moods = d?.moods
     val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, sent + onTheWay)
     val shown = all.filter { kind.isEmpty() || it.kind == kind }
-    var pulling by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val pull = rememberPullToRefreshState()
-    PullToRefreshBox(pulling, { scope.launch { pulling = true; wallet.send(atOnce = true); wallet.page<Dashboard>("/api/dashboard").refresh(); wallet.page<Budget>("/api/budget").refresh(); pulling = false } }, state = pull,
-        indicator = { PullToRefreshDefaults.Indicator(pull, pulling, Modifier.align(Alignment.TopCenter).statusBarsPadding(), containerColor = shades.up, color = shades.ink) }) {
+    Pull(listOf(Paths.DASHBOARD, Paths.BUDGET)) {
         val one = LocalDensity.current.fontScale > 1.5f
         LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(if (one) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()),
             verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

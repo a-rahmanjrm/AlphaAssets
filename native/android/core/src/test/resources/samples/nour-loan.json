@@ -1,0 +1,118 @@
+{
+ "growth": [
+  {
+   "owed": 133724.99,
+   "years": 1
+  },
+  {
+   "owed": 215088.25,
+   "years": 3
+  },
+  {
+   "owed": 345955.95,
+   "years": 5
+  }
+ ],
+ "history": [],
+ "loan": {
+  "account_id": null,
+  "annual_rate": 24.0,
+  "apr": 24.0,
+  "card_id": null,
+  "counted": 4707.94,
+  "due": 4707.94,
+  "due_date": "2027-01-05",
+  "due_day": 5,
+  "ear": 26.82,
+  "ends": "2029-07",
+  "fees_left": 0.0,
+  "fees_paid": 0.0,
+  "fixed": false,
+  "id": 1,
+  "in_disc": true,
+  "interest_left": 39616.92,
+  "interest_paid": 0.0,
+  "kind": "bank",
+  "kind_label": "Bank loan",
+  "last_payment": null,
+  "late_interest": false,
+  "lender": "Main Bank",
+  "method": "reducing",
+  "missed": [
+   "2026-12"
+  ],
+  "month_interest": 2108.82,
+  "monthly_fee": 0.0,
+  "months": 36,
+  "months_left": 31,
+  "name": "Car loan",
+  "never_ends": false,
+  "note": "",
+  "opening_balance": 105441.24,
+  "owed": 105441.24,
+  "paid_months": 6,
+  "paid_this_month": false,
+  "payment": 4707.94,
+  "payment_below_interest": false,
+  "payoff": 109658.89,
+  "principal": 120000.0,
+  "progress": 12.1,
+  "riba": true,
+  "start_date": "2026-05-28",
+  "status": "active",
+  "unexplained_extra": 0.0,
+  "upfront_fee": 0.0
+ },
+ "ok": true,
+ "per_day": 69.33,
+ "schedule": [
+  {
+   "balance": 104950.95,
+   "fees": 0.0,
+   "interest": 4217.65,
+   "payment": 4707.94,
+   "period": "2027-01",
+   "principal": 490.29
+  },
+  {
+   "balance": 102342.03,
+   "fees": 0.0,
+   "interest": 2099.02,
+   "payment": 4707.94,
+   "period": "2027-02",
+   "principal": 2608.92
+  },
+  {
+   "balance": 99680.93,
+   "fees": 0.0,
+   "interest": 2046.84,
+   "payment": 4707.94,
+   "period": "2027-03",
+   "principal": 2661.1
+  },
+  {
+   "balance": 96966.61,
+   "fees": 0.0,
+   "interest": 1993.62,
+   "payment": 4707.94,
+   "period": "2027-04",
+   "principal": 2714.32
+  },
+  {
+   "balance": 94198.0,
+   "fees": 0.0,
+   "interest": 1939.33,
+   "payment": 4707.94,
+   "period": "2027-05",
+   "principal": 2768.61
+  },
+  {
+   "balance": 91374.02,
+   "fees": 0.0,
+   "interest": 1883.96,
+   "payment": 4707.94,
+   "period": "2027-06",
+   "principal": 2823.98
+  }
+ ]
+}

@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Wallet
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -44,13 +45,10 @@ class CopyWork(context: Context, params: WorkerParameters) : CoroutineWorker(con
         val wallet = applicationContext.wallet
         wallet.ready.first { it }
         wallet.bank.wake()
-        return if (wallet.session.value?.database == null || wallet.copyAll(PATHS)) Result.success() else if (runAttemptCount < 5) Result.retry() else Result.failure()
+        return if (wallet.session.value?.database == null || wallet.copyAll(Paths.ALL)) Result.success() else if (runAttemptCount < 5) Result.retry() else Result.failure()
     }
 
     companion object {
-        /** What the screens show without a connection. */
-        val PATHS = listOf("/api/dashboard", "/api/alerts/unread", "/api/budget", "/api/spending", "/api/bank-sms", "/api/reports?kind=month", "/api/dashboard/cash", "/api/loans")
-
         fun plan(context: Context) {
             val work = PeriodicWorkRequestBuilder<CopyWork>(24, TimeUnit.HOURS).setConstraints(withNetwork).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("copy", ExistingPeriodicWorkPolicy.KEEP, work)

@@ -1,0 +1,17 @@
+{
+ "person": {
+  "full_name": "Mona Example",
+  "is_archived": 0,
+  "uid": "MON"
+ },
+ "transactions": [
+  {
+   "amount": 650.0,
+   "description": "Pharmacy",
+   "id": 2,
+   "txn_date": "2026-12-16",
+   "txn_type": "Gave",
+   "uid": "MON"
+  }
+ ]
+}

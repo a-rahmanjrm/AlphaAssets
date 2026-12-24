@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages: accounts, cards, debts, loans, installments, donations, goals, savings, alerts, log, people. Bill reminders and the check for new alerts | next |
+| 4 | All the other pages. Built so far: debts, donations, installments. To come: accounts, cards, budget, next month, paychecks, savings, goals, spending, alerts, log, loans, marriage, people, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -59,13 +59,21 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Waiting   a change that isn't confirmed yet           Keep      what stays on the phone (an interface)
           BankLine  the bank's messages on their way            Sms       which of them were dealt with; one-time codes
           Look      the colors, Tone the color maths            Keypad    the calculator behind every amount
+          Paths     every page's address on the server, and what the full copy fetches
+          Links     where the server's web addresses lead       Plans     small previews while something is typed
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
           Vault     the keys, held by the Android Keystore
           Background  sending when the app is closed, and the daily copy
-app/    design/ (theme, icons, parts, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
+app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
+          screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
+          screens/Adding  the page every addition is made on (spending, money with someone, a donation)
 ```
+
+**A new page** needs: its answer in `Models.kt` with a test on a recorded sample, its address in `Paths.kt` (then it is in
+the full copy too), a `Place` and its links in `Pages.kt`, and a tile in `Menu.kt`. A page that isn't built is left out of
+the menu, and what would lead to it can't be tapped.
 
 - **The server works out all money.** The app shows its answers and never repeats one of its rules.
 - **Reading:** a page shows the last answer at once, asks for a new one, and says how old it is when none comes.

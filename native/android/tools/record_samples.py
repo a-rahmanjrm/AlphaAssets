@@ -19,7 +19,25 @@ CALLS = {
     "start": "/api/mobile/start", "summary": "/api/mobile/summary", "dashboard": "/api/dashboard", "unread": "/api/alerts/unread",
     "accounts": "/api/accounts", "budget": "/api/budget", "spending": "/api/spending", "sms": "/api/bank-sms", "report": "/api/reports?kind=month",
     "cash": "/api/dashboard/cash", "setup": "/api/setup", "workspaces": "/api/workspaces", "loans": "/api/loans",
+    "persons": "/api/persons?include_archived=1", "installments": "/api/installments", "donations": "/api/donations",
+    "donation-month": "/api/donations/start-month", "bank-fees": "/api/bank-fees", "categories": "/api/categories",
+    "budget-settings": "/api/budget/settings", "next-month": "/api/next-month", "life": "/api/life", "savings": "/api/savings",
+    "goals": "/api/goals", "marriage": "/api/marriage", "alerts": "/api/alerts", "plan": "/api/loans/plan?extra=1000&strategy=avalanche&riba_first=true",
+    "invites": "/api/invites", "report-cycle": "/api/reports?kind=cycle",
 }
+# Only for nour, who has something everywhere. {bank}, {card} and {loan} are the first ones there are.
+MORE = {
+    "person": "/api/persons/MON/transactions", "costs": "/api/accounts/{card}/costs", "entries": "/api/cc/transactions?card_id={card}", "banks": "/api/banks",
+    "terms": "/api/banks/terms?bank=CIB&product=current&tier=&kind=bank", "readiness": "/api/paycheck/readiness?account_id={bank}", "split": "/api/paycheck/split?amount=38000",
+    "next-month-more": "/api/next-month?expected=45000", "loan": "/api/loans/{loan}", "users": "/api/users",
+    **{f"log-{name}": f"/api/log/{name}" for name in ("disc", "events", "budget", "cc", "debts", "donations", "savings")},
+}
+# Asked with a body, but nothing is saved.
+ASKED = {
+    "can-buy": ("/api/alerts/can-buy", {"amount": 1500, "category": "Clothing"}),
+    "loan-preview": ("/api/loans/preview", {"kind": "bank", "method": "reducing", "name": "Sample loan", "principal": 60000, "annual_rate": 24, "months": 24, "start_date": "", "due_day": 5}),
+}
+LONG = {"rows": 12, "monthly": 6, "banks": 4, "purchases": 6, "schedule": 6}      # the shape is enough
 
 # One-time codes never leave the phone: the app knows the clear cases by the server's own rule.
 CODES = [
@@ -52,6 +70,15 @@ def call(path, token=None, body=None):
         return json.load(answer)
 
 
+def short(answer):
+    """The same with its long lists cut. The banks people have, their entries and everything that adds up stay whole."""
+    if isinstance(answer, list):
+        return [short(part) for part in answer]
+    if not isinstance(answer, dict):
+        return answer
+    return {name: short(part[:LONG[name]] if name in LONG and isinstance(part, list) else part) for name, part in answer.items()}
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -73,5 +100,11 @@ if __name__ == "__main__":
             earlier = [p["period"] for p in periods if not p["open"]]
             if earlier:
                 keep("nour-report-before", call(f"/api/reports?kind=month&period={earlier[0]}", login["token"]))
+            accounts, loans = call("/api/accounts", login["token"]), call("/api/loans", login["token"])
+            first = {"bank": accounts["banks"][0]["id"], "card": accounts["cards"][0]["id"], "loan": loans["summary"]["loans"][0]["id"]}
+            for name, path in MORE.items():
+                keep(f"{who}-{name}", short(call(path.format(**first), login["token"])))
+            for name, (path, body) in ASKED.items():
+                keep(f"{who}-{name}", short(call(path, login["token"], body)))
         call("/api/mobile/logout", login["token"], {})
     print(f"{len(list(OUT.glob('*.json')))} answers in {OUT}")

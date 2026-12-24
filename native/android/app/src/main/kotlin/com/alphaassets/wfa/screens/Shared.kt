@@ -44,9 +44,9 @@ val LocalUnlock = staticCompositionLocalOf<(((Boolean) -> Unit) -> Unit)?> { nul
 /** What the person started is finished here, also when they leave the screen meanwhile. */
 val LocalWork = staticCompositionLocalOf<CoroutineScope> { error("No scope") }
 val LocalVoice = staticCompositionLocalOf<Voice> { error("No voice") }
-/** Where someone who tapped a notification wants to go. It stays open until the page is there. */
+/** Where a tapped notification or a link leads when it is one of the main screens: the pages on top of it are closed. It stays open until the screen is there. */
 class Door {
-    var messages by mutableStateOf(false)
+    var tab by mutableStateOf<Tab?>(null)
     /** The conversation goes to its newest message, also when that one is only just being fetched. */
     var newest by mutableStateOf(false)
 }
@@ -111,6 +111,9 @@ fun rememberDoing(): Doing {
 
 /** Says something short at the top of the screen: "Saved", with Undo where there is one. */
 class Voice(val host: SnackbarHostState, private val work: CoroutineScope) {
+    /** On a page over the main screens it speaks at the bottom, because the page's buttons are at its top. */
+    var low by mutableStateOf(false)
+
     fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
         work.launch(Dispatchers.Main) {
             host.currentSnackbarData?.dismiss()
@@ -122,11 +125,11 @@ class Voice(val host: SnackbarHostState, private val work: CoroutineScope) {
     fun hush() { host.currentSnackbarData?.dismiss() }
 }
 
-/** today, yesterday, 12 Dec */
+/** today, yesterday, 12 Dec, 12 Dec 2025 */
 @Composable
 fun near(day: LocalDate?): String {
     val today = LocalWallet.current.today()
-    return when (day) { null -> ""; today -> stringResource(R.string.today_small); today.minusDays(1) -> stringResource(R.string.yesterday_small); else -> days.short(day) }
+    return when (day) { null -> ""; today -> stringResource(R.string.today_small); today.minusDays(1) -> stringResource(R.string.yesterday_small); else -> days.short(day, today) }
 }
 
 /** When an answer came, on this phone's clock: 10:42, or the day when it wasn't today. */

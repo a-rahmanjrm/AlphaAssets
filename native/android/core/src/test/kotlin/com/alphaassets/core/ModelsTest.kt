@@ -2,6 +2,7 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
@@ -69,6 +70,99 @@ class ModelsTest {
         val welcome = read<Welcome>("welcome")
         assertEquals("AlphaAssets", welcome.app)
         assertTrue(welcome.privacy.any { b -> b.parts.any { it.bold } })
+    }
+
+    @Test fun `one fact about each page`() {
+        val d = read<Dashboard>("nour-dashboard")
+        val o = d.overview
+        assertEquals("EGP\u00A0107,200.40", egp(d.moods!!.where!!.banks))
+        assertEquals(0 to 10, o.budget!!.paid to o.budget!!.total)
+        assertEquals("EGP\u00A04,900.00", egp(o.donation!!.target))
+        assertEquals("EGP\u00A02,950.00", egp(o.installments!!.monthly))
+        assertEquals("EGP\u00A02,450.00" to "EGP\u00A02,700.00", egp(o.people!!.owedToMe) to egp(o.people!!.iOwe))
+        assertTrue(o.nextMonth!!.planned && o.nextMonth!!.needed.signum() == 0)
+        assertEquals(0 to 3, o.bucket!!.done to o.bucket!!.total)
+        assertEquals(0 to 93, o.marriage!!.bought to o.marriage!!.items)
+        assertEquals(37, o.logToday)
+        assertEquals("backup_min", d.life!!.stage)
+        assertEquals("0.65", d.life!!.multiple.toPlainString())
+        val empty = read<Dashboard>("sami-dashboard")
+        assertNull("the planner is off", empty.overview.marriage)
+        assertNull("the plan is off", empty.life)
+        assertTrue(empty.overview.installments!!.plans.isEmpty())
+    }
+
+    @Test fun `people and what they owe`() {
+        val people = read<List<Person>>("nour-persons")
+        assertEquals(listOf("Karim Example", "Sample Friend", "Mona Example", "Ali Example"), people.bySize().map { it.fullName })
+        assertEquals("\u2212EGP\u00A02,400.00", egp(people.first { it.uid == "KAR" }.balance))
+        val mona = read<PersonHistory>("nour-person")
+        assertEquals("Mona Example", mona.person.fullName)
+        assertTrue(mona.transactions.single().gave)
+        assertEquals(LocalDate.of(2026, 12, 16), mona.transactions.single().txnDate)
+        assertTrue(read<List<Person>>("sami-persons").isEmpty())
+        assertTrue(sameName("  mona   EXAMPLE ", "Mona Example") && !sameName("Mona", "Mona Example"))
+        assertTrue(sameName("منى  محمد", "منى محمد"))
+    }
+
+    @Test fun `totals, initials and the pages of single people`() {
+        val people = read<List<Person>>("nour-persons")
+        assertEquals("2,450.00" to "2,700.00", people.between().let { Money.amount(it.first) to Money.amount(it.second) })
+        assertEquals(listOf("ME", "M", "AH", "É", "م", "7S", ""), listOf("Mona Example", "mona", "Ali  (work) Hassan", "élise", "منى محمد", "7up Shop", " ").map(::initials))
+        assertEquals(listOf("/api/persons/ALI/transactions", "/api/persons/KAR/transactions", "/api/persons/MON/transactions", "/api/persons/SAM/transactions"), Paths.inside(Paths.PEOPLE, Reply(text("nour-persons"), null, null)).sorted())
+        assertTrue(Paths.inside(Paths.DASHBOARD, Reply(text("nour-dashboard"), null, null)).isEmpty())
+        assertEquals("3,800.00", Money.amount(percentOf(BigDecimal("38000"), BigDecimal("10"))))
+        assertEquals("a piaster is the smallest there is", "1,083.31", Money.amount(percentOf(BigDecimal("43332.33"), BigDecimal("2.5"))))
+    }
+
+    @Test fun `donations and a new donation month`() {
+        val d = read<Donations>("nour-donations")
+        assertEquals("Food bank", d.donations.single().description)
+        assertEquals("EGP\u00A04,900.00", egp(d.target))
+        val next = read<DonationMonth>("nour-donation-month")
+        assertEquals("percent", next.mode)
+        assertEquals(listOf("3800.0", "10.0", "38000.0", "4900.0"), listOf(next.baseTarget, next.percent, next.income, next.rollover).map { it.toPlainString() })
+        assertTrue(read<Donations>("sami-donations").donations.isEmpty())
+    }
+
+    @Test fun `installments, direct ones and those on a card`() {
+        val (sofa, laptop) = read<List<Installment>>("nour-installments")
+        assertFalse(sofa.onCard)
+        assertNull("never paid", sofa.lastPaidMonth)
+        assertEquals(0, sofa.done)
+        assertFalse("nothing to undo", sofa.canUndo)
+        assertTrue(laptop.onCard && laptop.active)
+        assertEquals(YearMonth.of(2026, 12) to YearMonth.of(2027, 8), laptop.lastPaidMonth to laptop.lastStatementPeriod)
+        assertEquals(4, laptop.done)
+        assertEquals("EGP\u00A016,000.00", egp(laptop.heldBalance))
+        assertEquals(LocalDate.of(2027, 1, 21) to 5, laptop.nextBillingDate to laptop.nextMonthNo)
+        assertTrue(laptop.canUndo)
+        assertFalse("its statement was paid", laptop.copy(billingStage = "paid").canUndo)
+        assertFalse("closed early", laptop.copy(status = "settled").canUndo)
+        assertTrue("the last month was billed", laptop.copy(status = "settled", remainingMonths = 0).canUndo)
+        val paid = sofa.copy(remainingMonths = 9, lastPaidMonth = YearMonth.of(2026, 12))
+        assertTrue(paid.canUndo && paid.done == 1)
+        assertEquals("the paycheck of 24 December pays for January", YearMonth.of(2027, 1), read<Budget>("nour-budget").installmentPeriod)
+        assertTrue(read<List<Installment>>("sami-installments").isEmpty())
+    }
+
+    @Test fun `what a plan costs a month, like the server works it out`() {
+        fun plan(total: String, fees: String, months: Int, onCard: Boolean) = perMonth(BigDecimal(total), BigDecimal(fees), months, onCard).let { Money.amount(it.first) to Money.amount(it.second) }
+        assertEquals("950.00" to "950.00", plan("9000", "500", 10, false))
+        assertEquals("2,000.00" to "2,000.00", plan("24000", "0", 12, true))
+        assertEquals("the bank rounds down, the last month takes the rest", "333.33" to "333.34", plan("1000", "0", 3, true))
+        assertEquals("from the bank it is rounded", "166.67" to "166.67", plan("500", "0", 3, false))
+        assertEquals("100.00" to "100.00", plan("100", "0", 1, true))
+    }
+
+    @Test fun `web addresses lead somewhere or nowhere`() {
+        assertEquals(WebLink("credit-card", mapOf("card" to "4")), WebLink.read("/credit-card?card=4"))
+        assertEquals(4, WebLink.read("/credit-card?card=4")!!.number("card"))
+        assertEquals(WebLink("alerts", part = "buy"), WebLink.read("/alerts#buy"))
+        assertEquals(WebLink("spending", mapOf("month" to "2026-11", "q" to ""), "list"), WebLink.read("/spending?month=2026-11&q=#list"))
+        assertEquals(WebLink("account/people"), WebLink.read("/account/people"))
+        assertEquals(WebLink(""), WebLink.read("/"))
+        for (other in listOf("", "https://example.com/budget", "//example.com", "javascript:alert(1)", "budget")) assertNull(other, WebLink.read(other))
     }
 
     @Test fun `numbers keep every digit and flags take both forms`() {

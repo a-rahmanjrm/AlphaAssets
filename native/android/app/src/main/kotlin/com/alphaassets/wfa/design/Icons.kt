@@ -48,9 +48,15 @@ object Icons {
     val page = icon("M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7")
     val send = icon("M12 20V5M6 11l6-6 6 6")
     val phone = icon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2zM11 18h2")
+    val more = icon("M3.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM17.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z")
+    val settle = icon("M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12l2.5 2.5L16 9")
+    val archive = icon("M3 4h18v4H3zM5 8v12h14V8M12 17v-5m-3 3 3-3 3 3")
+    val restore = icon("M3 4h18v4H3zM5 8v12h14V8M12 12v5m-3-3 3 3 3-3")
+    val undo = icon("M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
+    val trash = icon("M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6")
 
     /** A category by its name; one the person made gets the dots. */
-    fun category(name: String): ImageVector = categories[name] ?: categories.getValue("Other")
+    fun category(name: String): ImageVector = categories[name] ?: more
 
     /** Is it one of the app's own categories, or one the person made? */
     fun knows(category: String) = category in categories
@@ -72,7 +78,7 @@ object Icons {
         "Gifts & Occasions" to icon("M3 8h18v4h-18zM5 12v9h14v-9M12 8v13M12 8C8 8 6.5 6.5 7 4.8S10.5 3 12 8zM12 8c4 0 5.5-1.5 5-3.2S13.5 3 12 8z"),
         "Fees & Obligations" to icon("M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7"),
         "Savings" to icon("M4 11a7 6 0 0 1 7-5h4l3-2v3.5A6 6 0 0 1 20 10h2v4h-2.5A7 7 0 0 1 17 16.5V20h-3v-2h-4v2H7v-3.5A6 6 0 0 1 4 11zM15.5 10.5h.01"),
-        "Other" to icon("M3.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0zM17.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z"),
+        "Other" to more,
     )
 
     private fun icon(path: String): ImageVector = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

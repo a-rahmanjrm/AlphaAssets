@@ -1,0 +1,14 @@
+{
+ "assets": [
+  {
+   "asset_name": "Gold",
+   "date_added": "2026-12-24",
+   "estimated_value_egp": 128000.0,
+   "id": 1,
+   "quantity": 20.0,
+   "unit": "g"
+  }
+ ],
+ "savings_balance": 26000.0,
+ "total_assets": 128000.0
+}

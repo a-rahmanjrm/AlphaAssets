@@ -11,6 +11,7 @@ class Days(locale: Locale = Locale.ENGLISH) {
     private val full = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
     private val due = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
     private val short = DateTimeFormatter.ofPattern("d MMM", locale)
+    private val dated = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
     private val weekday = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
     private val month = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
     private val monthOnly = DateTimeFormatter.ofPattern("MMMM", locale)
@@ -21,6 +22,8 @@ class Days(locale: Locale = Locale.ENGLISH) {
     fun due(day: LocalDate): String = due.format(day)
     /** 24 Dec */
     fun short(day: LocalDate): String = short.format(day)
+    /** 24 Dec in this year, 24 Dec 2025 in another one */
+    fun short(day: LocalDate, today: LocalDate): String = (if (day.year == today.year) short else dated).format(day)
     /** Thu, 24 Dec */
     fun weekday(day: LocalDate): String = weekday.format(day)
     /** December in this year, December 2025 in another one */

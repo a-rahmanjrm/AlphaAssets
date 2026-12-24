@@ -1,0 +1,79 @@
+{
+ "monthly": [
+  {
+   "month": "2026-11",
+   "total_credit": 0.0,
+   "total_debit": 9590.5
+  },
+  {
+   "month": "2026-12",
+   "total_credit": 0.0,
+   "total_debit": 3783.25
+  }
+ ],
+ "rows": [
+  {
+   "amount": 220.0,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "STARBUCKS",
+   "id": 7,
+   "txn_date": "2026-12-22",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 975.25,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "SEOUDI MARKET",
+   "id": 6,
+   "txn_date": "2026-12-18",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 389.0,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "TALABAT",
+   "id": 5,
+   "txn_date": "2026-12-12",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 2199.0,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "ZARA CITY STARS",
+   "id": 4,
+   "txn_date": "2026-12-03",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 640.5,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "SHELL ZAMALEK",
+   "id": 3,
+   "txn_date": "2026-11-25",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 1450.0,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "CARREFOUR MAADI",
+   "id": 2,
+   "txn_date": "2026-11-20",
+   "txn_type": "Debit"
+  },
+  {
+   "amount": 7500.0,
+   "card_id": 2,
+   "card_name": "Gold Card",
+   "description": "Opening",
+   "id": 1,
+   "txn_date": "2026-11-14",
+   "txn_type": "Debit"
+  }
+ ]
+}

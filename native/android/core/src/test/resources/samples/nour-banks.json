@@ -1,0 +1,170 @@
+{
+ "as_of": "2026-12-22",
+ "banks": [
+  {
+   "code": "nbe",
+   "islamic": false,
+   "name_ar": "البنك الأهلي المصري",
+   "name_en": "National Bank of Egypt",
+   "senders": [],
+   "short": "NBE",
+   "type": "conventional"
+  },
+  {
+   "code": "banque_misr",
+   "islamic": false,
+   "name_ar": "بنك مصر",
+   "name_en": "Banque Misr",
+   "senders": [],
+   "short": "BM",
+   "type": "conventional"
+  },
+  {
+   "code": "cib",
+   "islamic": false,
+   "name_ar": "البنك التجاري الدولي",
+   "name_en": "Commercial International Bank (CIB)",
+   "senders": [
+    "CIB"
+   ],
+   "short": "CIB",
+   "type": "conventional"
+  },
+  {
+   "code": "qnb",
+   "islamic": false,
+   "name_ar": "بنك قطر الوطني مصر",
+   "name_en": "QNB Egypt",
+   "senders": [],
+   "short": "QNB",
+   "type": "conventional"
+  }
+ ],
+ "field_order": [
+  "minimum_balance",
+  "below_minimum_fee",
+  "account_fee",
+  "credit_card_annual_fee",
+  "monthly_interest",
+  "minimum_payment",
+  "minimum_payment_floor",
+  "late_payment_fee",
+  "foreign_transaction_fee",
+  "grace_days"
+ ],
+ "fields": {
+  "account_fee": {
+   "kind": "bank",
+   "label": "Account fee",
+   "max": 1000000.0,
+   "units": [
+    "EGP/month",
+    "EGP/quarter",
+    "EGP/year"
+   ]
+  },
+  "below_minimum_fee": {
+   "kind": "bank",
+   "label": "Fee when below the minimum",
+   "max": 1000000.0,
+   "units": [
+    "EGP/month"
+   ]
+  },
+  "credit_card_annual_fee": {
+   "kind": "card",
+   "label": "Yearly card fee",
+   "max": 1000000.0,
+   "units": [
+    "EGP/year"
+   ]
+  },
+  "foreign_transaction_fee": {
+   "kind": "card",
+   "label": "Foreign purchase fee",
+   "max": 100,
+   "units": [
+    "percent"
+   ]
+  },
+  "grace_days": {
+   "kind": "card",
+   "label": "Days without interest, up to",
+   "max": 120,
+   "positive": true,
+   "units": [
+    "days"
+   ]
+  },
+  "late_payment_fee": {
+   "kind": "card",
+   "label": "Late payment fee",
+   "max": 1000000.0,
+   "units": [
+    "EGP",
+    "percent of minimum payment"
+   ]
+  },
+  "minimum_balance": {
+   "kind": "bank",
+   "label": "Minimum balance",
+   "max": 1000000000.0,
+   "units": [
+    "EGP"
+   ]
+  },
+  "minimum_payment": {
+   "kind": "card",
+   "label": "Minimum payment",
+   "max": 100,
+   "positive": true,
+   "units": [
+    "percent"
+   ]
+  },
+  "minimum_payment_floor": {
+   "kind": "card",
+   "label": "Minimum payment is at least",
+   "max": 1000000.0,
+   "positive": true,
+   "units": [
+    "EGP"
+   ]
+  },
+  "monthly_interest": {
+   "kind": "card",
+   "label": "Monthly interest",
+   "max": 100,
+   "not_for": [
+    "islamic_card"
+   ],
+   "riba": true,
+   "units": [
+    "percent/month"
+   ]
+  }
+ },
+ "products": {
+  "bank": {
+   "current": "Current account",
+   "payroll": "Payroll account",
+   "prepaid": "Prepaid card",
+   "savings": "Savings account",
+   "wallet": "Mobile wallet"
+  },
+  "card": {
+   "credit_card": "Conventional credit card",
+   "islamic_card": "Islamic or charge card"
+  }
+ },
+ "units": {
+  "EGP": "EGP",
+  "EGP/month": "EGP a month",
+  "EGP/quarter": "EGP a quarter",
+  "EGP/year": "EGP a year",
+  "days": "days",
+  "percent": "%",
+  "percent of minimum payment": "% of the minimum payment",
+  "percent/month": "% a month"
+ }
+}

@@ -7,9 +7,8 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable data class BankMessages(
     val pending: List<Message> = emptyList(), val applied: List<Message> = emptyList(), val ignored: List<Message> = emptyList(), val accounts: List<SmsAccount> = emptyList(),
-    val persons: List<Person> = emptyList(), val reader: ReaderState = ReaderState(), val newestEventAt: String = "")
+    val persons: List<Who> = emptyList(), val reader: ReaderState = ReaderState(), val newestEventAt: String = "")
 @Serializable data class SmsAccount(val id: Int, val kind: String, val name: String, val smsDigits: String = "")
-@Serializable data class Person(val uid: String, val fullName: String)
 @Serializable data class ReaderState(val state: String = "", val queued: Int = 0, val enabled: Boolean = true)
 
 @Serializable data class Message(

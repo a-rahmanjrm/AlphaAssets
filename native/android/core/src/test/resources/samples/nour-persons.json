@@ -1,0 +1,26 @@
+[
+ {
+  "balance": -300.0,
+  "full_name": "Ali Example",
+  "is_archived": 0,
+  "uid": "ALI"
+ },
+ {
+  "balance": -2400.0,
+  "full_name": "Karim Example",
+  "is_archived": 0,
+  "uid": "KAR"
+ },
+ {
+  "balance": 650.0,
+  "full_name": "Mona Example",
+  "is_archived": 0,
+  "uid": "MON"
+ },
+ {
+  "balance": 1800.0,
+  "full_name": "Sample Friend",
+  "is_archived": 0,
+  "uid": "SAM"
+ }
+]

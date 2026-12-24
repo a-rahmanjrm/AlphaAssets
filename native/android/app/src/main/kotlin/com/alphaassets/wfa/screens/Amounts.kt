@@ -84,9 +84,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** One amount, typed on the app's keypad. [line] says what it would do. [needsServer]: a figure that replaces another one can't wait for a connection. [small] keys leave room for [extras]; [head] comes before the amount. */
+/** One amount, typed on the app's keypad. [line] says what it would do. [needsServer]: a figure that replaces another one can't wait for a connection. [small] keys leave room for [extras]; [head] comes before the amount. [unit]: see [Typed]. */
 @Composable
-fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: String, doing: Doing, onClose: () -> Unit, line: String = "", needsServer: Boolean = true, enabled: Boolean = true, small: Boolean = false,
+fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: String, doing: Doing, onClose: () -> Unit, line: String = "", needsServer: Boolean = true, enabled: Boolean = true, small: Boolean = false, unit: String = "",
                 head: @Composable ColumnScope.() -> Unit = {}, extras: @Composable ColumnScope.() -> Unit = {}, onSave: (BigDecimal) -> Unit) {
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     val ready = sum.value.ready()
@@ -101,35 +101,46 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
         MainButton(button, ::save, enabled = can, busy = doing.busy)
     }) {
         head()
-        Typed(sum.value, fit(42, 48), fit(22, 24), Modifier.fillMaxWidth())
+        Typed(sum.value, fit(42, 48), fit(22, 24), Modifier.fillMaxWidth(), unit = unit)
         Words(if (sum.value.fresh && line.isEmpty()) stringResource(R.string.type_to_replace) else line, 14, 600, shades.sub, Modifier.heightIn(20.dp), line = 20)
         Gap(12)
         extras()
     }
 }
 
-/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. */
+/** One number of a form. [unit]: what it counts, when it isn't money. */
 @Composable
-fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
+fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: Accepts = Accepts(min = BigDecimal.ZERO), unit: String = "", onDone: (BigDecimal) -> Unit) {
+    val sum = rememberSum(start, accepts)
+    val (value, most) = sum.value.value to accepts.max
+    val line = if (value != null && most != null && value > most) stringResource(R.string.no_more_than, if (unit.isEmpty()) Money.egp(most) else "${Money.plain(most)}\u00A0$unit") else ""
+    AmountSheet(title, "", sum, stringResource(R.string.done), rememberDoing(), onClose, line, needsServer = false, unit = unit) { onDone(it); onClose() }
+}
+
+/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. */
+@Composable
+fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, empty: Boolean = button == null, lines: Int = 1, needsServer: Boolean = false, onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
     val text = rememberTextFieldState(start)
     val focus = remember { FocusRequester() }
+    val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val can = button == null || text.text.isNotBlank()
+    val can = (empty || text.text.isNotBlank()) && (online || !needsServer)
     fun done() { if (can) { onDone(text.text.toString().trim()); onClose() } }
-    Field(text, stringResource(R.string.note), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), ::done, limit = limit)
+    Field(text, stringResource(R.string.note), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), if (lines == 1) ::done else null, lines = lines, limit = limit)
     Gap(12)
+    if (needsServer && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
     MainButton(button ?: stringResource(R.string.done), ::done, enabled = can)
 }
 
-/** Which day. Days that haven't come yet can't be picked. */
+/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DaySheet(day: LocalDate, onClose: () -> Unit, onPick: (LocalDate) -> Unit) {
+fun DaySheet(day: LocalDate, onClose: () -> Unit, later: Boolean = false, onPick: (LocalDate) -> Unit) {
     val today = LocalWallet.current.today()
     fun LocalDate.stamp() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val state = rememberDatePickerState(day.stamp(), yearRange = today.year - 5..today.year, selectableDates = object : SelectableDates {
-        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.stamp()
-        override fun isSelectableYear(year: Int) = year <= today.year
+    val state = rememberDatePickerState(day.stamp(), yearRange = today.year - 10..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
+        override fun isSelectableDate(utcTimeMillis: Long) = later || utcTimeMillis <= today.stamp()
+        override fun isSelectableYear(year: Int) = later || year <= today.year
     })
     fun pick(picked: LocalDate) { onPick(picked); onClose() }
     LaunchedEffect(state.selectedDateMillis) { state.selectedDateMillis?.let { val picked = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(); if (picked != day) pick(picked) } }
@@ -256,7 +267,8 @@ fun PayCard(d: Dashboard, first: Int?, onClose: () -> Unit, bank: Int? = null) {
     if (dating) DaySheet(day, { dating = false }) { day = it }
 }
 
-fun JsonObject.amount(name: String): BigDecimal? = (this[name] as? JsonPrimitive)?.contentOrNull?.toBigDecimalOrNull()
+fun JsonObject.word(name: String): String = (this[name] as? JsonPrimitive)?.contentOrNull.orEmpty()
+fun JsonObject.amount(name: String): BigDecimal? = word(name).toBigDecimalOrNull()
 
 /** The first bank: a name, then what it holds now. */
 @Composable

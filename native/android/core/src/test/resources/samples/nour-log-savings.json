@@ -1,0 +1,16 @@
+{
+ "monthly": [
+  {
+   "final_balance": 26000.0,
+   "month": "2026-12"
+  }
+ ],
+ "rows": [
+  {
+   "amount": 26000.0,
+   "delta": 0.0,
+   "id": 4,
+   "record_date": "2026-12-24"
+  }
+ ]
+}

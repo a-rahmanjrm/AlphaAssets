@@ -1,0 +1,85 @@
+{
+ "banks": [
+  {
+   "balance": 0.0,
+   "id": 1,
+   "name": "Payroll"
+  }
+ ],
+ "categories": [
+  {
+   "name": "Housing & Rent",
+   "need": "need"
+  },
+  {
+   "name": "Utility Bills",
+   "need": "need"
+  },
+  {
+   "name": "Phone & Internet",
+   "need": "need"
+  },
+  {
+   "name": "Groceries",
+   "need": "need"
+  },
+  {
+   "name": "Household",
+   "need": "need"
+  },
+  {
+   "name": "Transport & Fuel",
+   "need": "need"
+  },
+  {
+   "name": "Health",
+   "need": "need"
+  },
+  {
+   "name": "Education",
+   "need": "need"
+  },
+  {
+   "name": "Family & Kids",
+   "need": "need"
+  },
+  {
+   "name": "Personal Care",
+   "need": "need"
+  },
+  {
+   "name": "Clothing",
+   "need": "want"
+  },
+  {
+   "name": "Eating Out & Fun",
+   "need": "want"
+  },
+  {
+   "name": "Subscriptions",
+   "need": "want"
+  },
+  {
+   "name": "Gifts & Occasions",
+   "need": "want"
+  },
+  {
+   "name": "Fees & Obligations",
+   "need": "need"
+  },
+  {
+   "name": "Other",
+   "need": "want"
+  }
+ ],
+ "emergency": {
+  "enough": false,
+  "months": 0,
+  "reason": "months"
+ },
+ "free": 0.0,
+ "goals": [],
+ "savings": 0.0,
+ "set_aside": 0,
+ "today": "2026-12-24"
+}

@@ -1,0 +1,31 @@
+{
+ "assets": [],
+ "backup_history": [],
+ "life_plan": false,
+ "position": {
+  "backup": 0.0,
+  "backup_max": 0.0,
+  "backup_min": 0.0,
+  "invest_target": 0.0,
+  "max_multiple": 6.0,
+  "min_multiple": 3.0,
+  "multiple": 0.0,
+  "paycheck": 0.0,
+  "ready_to_invest": false,
+  "savings": 0.0,
+  "stage": "backup_min"
+ },
+ "runs": [],
+ "savings_history": [],
+ "settings": {
+  "life_backup_max_multiple": 6.0,
+  "life_backup_min_multiple": 3.0,
+  "life_invest_target": 0.0,
+  "pay_day": 1.0,
+  "paycheck_donation_percent": 0.0,
+  "paycheck_fresh_days": 2.0,
+  "paycheck_life_percent": 20.0
+ },
+ "total_assets": 0,
+ "undo_run_id": null
+}

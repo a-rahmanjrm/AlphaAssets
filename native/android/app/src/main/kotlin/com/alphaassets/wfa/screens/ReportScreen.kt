@@ -84,7 +84,8 @@ fun ReportScreen() {
     val wallet = LocalWallet.current
     var period by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("") }
-    val shown = known<Report>("/api/reports?kind=month" + if (period.isEmpty()) "" else "&period=$period")
+    val path = "/api/reports?kind=month" + if (period.isEmpty()) "" else "&period=$period"
+    val shown = known<Report>(path)
     val report = shown.value
     /** The months there are, from whichever report came last: turning to another one keeps the title and the arrows. */
     var months by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -92,7 +93,7 @@ fun ReportScreen() {
     val today = wallet.today()
     val month = Days.month(period.ifEmpty { report?.period }) ?: YearMonth.from(today)
     val at = months.indexOf(month.toString())
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Pull(listOf(path)) { Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp).heightIn(52.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(days.month(month, today), 30, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -3f, line = 38)
             IconButton(Icons.left, stringResource(R.string.month_before), { months.getOrNull(at + 1)?.let { period = it } }, enabled = at >= 0 && at < months.lastIndex)
@@ -100,6 +101,7 @@ fun ReportScreen() {
         }
         Gap(4)
         if (report == null) { Nothing(shown); return@Column }
+        asOf(shown)?.let { Words(it, 14, 600, shades.sub, Modifier.padding(start = 4.dp, bottom = 6.dp), line = 19) }
         Spent(report, days.month(month.minusMonths(1), today))
         Gap(8)
         if (report.hasSpending) {
@@ -116,7 +118,7 @@ fun ReportScreen() {
             }
         }
         Gap(barRoom().value.toInt())
-    }
+    } }
     if (category.isNotEmpty()) {
         val spending = known<Spending>("/api/spending?month=$month")
         Movements(category, spending.value?.items?.filter { it.category == category }.orEmpty(), { category = "" }, days.month(month, today))

@@ -237,6 +237,9 @@ class Wallet(
     @Suppress("UNCHECKED_CAST")
     fun <T> page(path: String, read: (Reply) -> T): Page<T> = synchronized(pages) { pages.getOrPut(path) { Page(path, read) } as Page<T> }
 
+    /** The page was pulled down: what waits goes out first, then these answers are asked for again. */
+    suspend fun refresh(paths: List<String>) { send(atOnce = true); paths.forEach { path -> synchronized(pages) { pages[path] }?.refresh() } }
+
     inner class Page<T>(val path: String, private val read: (Reply) -> T) {
         private val session = checkNotNull(_session.value)
         private val database = checkNotNull(session.database).id
@@ -432,11 +435,14 @@ class Wallet(
         val s = _session.value ?: return
         val database = s.database?.id ?: return
         try {
-            for (path in paths) {
+            val left = ArrayDeque(paths)
+            while (left.isNotEmpty()) {
+                val path = left.removeFirst()
                 val kept = withContext(io) { keep.answer(s.who, database, path) }
-                val reply = client.get(Caller(s.server, s.token, database), path, kept?.etag)
+                val reply = try { client.get(Caller(s.server, s.token, database), path, kept?.etag) } catch (e: Failure.Refused) { if (path in paths || e.later) throw e else continue }      // it was deleted meanwhile
                 if (_session.value?.who != s.who) return                       // someone else signed in meanwhile
-                withContext(io) { keep.save(s.who, database, path, if (reply.same) Kept(kept!!.text, kept.etag, now()) else Kept(reply.text, reply.etag, now())) }
+                val answer = if (reply.same) Kept(kept!!.text, kept.etag, now()) else Kept(reply.text, reply.etag, now())
+                withContext(io) { keep.save(s.who, database, path, answer); left += Paths.inside(path, Reply(answer.text, null, null)) }
             }
             val file = client.download(Caller(s.server, s.token), "/api/account/export")
             if (_session.value?.who != s.who) return
@@ -455,7 +461,7 @@ class Wallet(
         private const val SETTINGS = "settings"
         private const val KNOWN = "known "
         /** Passwords and codes go through these calls. The server keeps nothing about them, so there is nothing a key could bring back. */
-        private val NOT_KEPT = listOf("/api/account/", "/api/mobile/")
+        private val NOT_KEPT = listOf("/api/account/", "/api/users", "/api/invites", "/api/mobile/", "/api/bank-sms/token")
         /** The server hasn't said anything about this change yet. */
         private val NOTHING = Reply("{}", null, null)
         fun newKey(): String = UUID.randomUUID().toString()

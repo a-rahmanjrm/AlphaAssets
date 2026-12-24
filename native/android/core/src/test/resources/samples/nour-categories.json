@@ -1,0 +1,539 @@
+[
+ {
+  "icon": "<path d=\"M3 11l9-8 9 8\"/><path d=\"M5 9.5V21h14V9.5\"/><path d=\"M10 21v-6h4v6\"/>",
+  "key": "housing",
+  "known": true,
+  "name": "Housing & Rent",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Rent",
+    "subscription": false
+   },
+   {
+    "name": "Building Maintenance",
+    "subscription": false
+   },
+   {
+    "name": "Doorman (Bawab)",
+    "subscription": false
+   },
+   {
+    "name": "Garbage Collection",
+    "subscription": false
+   },
+   {
+    "name": "Property Tax",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M13 2L4 14h7l-1 8 9-12h-7l1-8z\"/>",
+  "key": "utilities",
+  "known": true,
+  "name": "Utility Bills",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Electricity",
+    "subscription": false
+   },
+   {
+    "name": "Water",
+    "subscription": false
+   },
+   {
+    "name": "Natural Gas",
+    "subscription": false
+   },
+   {
+    "name": "Gas Cylinder",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<rect x=\"6\" y=\"2\" width=\"12\" height=\"20\" rx=\"2\"/><path d=\"M11 18h2\"/>",
+  "key": "phone",
+  "known": true,
+  "name": "Phone & Internet",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Home Internet",
+    "subscription": false
+   },
+   {
+    "name": "Mobile Bill",
+    "subscription": false
+   },
+   {
+    "name": "Mobile Recharge",
+    "subscription": false
+   },
+   {
+    "name": "Landline",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<circle cx=\"9\" cy=\"20\" r=\"1.5\"/><circle cx=\"18\" cy=\"20\" r=\"1.5\"/><path d=\"M2 3h3l2.6 12.4a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 7H6\"/>",
+  "key": "groceries",
+  "known": true,
+  "name": "Groceries",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Groceries",
+    "subscription": false
+   },
+   {
+    "name": "Vegetables & Fruits",
+    "subscription": false
+   },
+   {
+    "name": "Meat & Poultry",
+    "subscription": false
+   },
+   {
+    "name": "Bread & Bakery",
+    "subscription": false
+   },
+   {
+    "name": "Dairy & Eggs",
+    "subscription": false
+   },
+   {
+    "name": "Drinking Water",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8 6.2 21l6.3-6.3a4 4 0 0 0 5.2-5.4L15 12l-3-3 2.7-2.7z\"/>",
+  "key": "household",
+  "known": true,
+  "name": "Household",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Cleaning Supplies",
+    "subscription": false
+   },
+   {
+    "name": "Housekeeper",
+    "subscription": false
+   },
+   {
+    "name": "Home Repairs",
+    "subscription": false
+   },
+   {
+    "name": "Appliance Repair",
+    "subscription": false
+   },
+   {
+    "name": "Kitchen & Home Items",
+    "subscription": false
+   },
+   {
+    "name": "Pet Supplies",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M4 16v-4l2-6h12l2 6v4\"/><path d=\"M4 12h16v5H4z\"/><circle cx=\"7.5\" cy=\"17.5\" r=\"1.8\"/><circle cx=\"16.5\" cy=\"17.5\" r=\"1.8\"/>",
+  "key": "transport",
+  "known": true,
+  "name": "Transport & Fuel",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Fuel",
+    "subscription": false
+   },
+   {
+    "name": "Metro & Bus",
+    "subscription": false
+   },
+   {
+    "name": "Microbus",
+    "subscription": false
+   },
+   {
+    "name": "Uber / Careem / inDrive",
+    "subscription": false
+   },
+   {
+    "name": "Car Maintenance",
+    "subscription": false
+   },
+   {
+    "name": "Parking",
+    "subscription": false
+   },
+   {
+    "name": "Car Licence",
+    "subscription": false
+   },
+   {
+    "name": "Car Insurance",
+    "subscription": true
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M9 3h6v6h6v6h-6v6H9v-6H3V9h6z\"/>",
+  "key": "health",
+  "known": true,
+  "name": "Health",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Pharmacy / Medicine",
+    "subscription": false
+   },
+   {
+    "name": "Doctor Visit",
+    "subscription": false
+   },
+   {
+    "name": "Lab Tests",
+    "subscription": false
+   },
+   {
+    "name": "Dentist",
+    "subscription": false
+   },
+   {
+    "name": "Health Insurance",
+    "subscription": true
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M2 9l10-5 10 5-10 5L2 9z\"/><path d=\"M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5\"/>",
+  "key": "education",
+  "known": true,
+  "name": "Education",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "School Fees",
+    "subscription": false
+   },
+   {
+    "name": "University Fees",
+    "subscription": false
+   },
+   {
+    "name": "Private Lessons",
+    "subscription": false
+   },
+   {
+    "name": "Books & Supplies",
+    "subscription": false
+   },
+   {
+    "name": "School Bus",
+    "subscription": false
+   },
+   {
+    "name": "Courses",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<circle cx=\"8\" cy=\"7\" r=\"3.2\"/><path d=\"M2 20v-1.5A4.5 4.5 0 0 1 6.5 14h3A4.5 4.5 0 0 1 14 18.5V20\"/><circle cx=\"17.5\" cy=\"11\" r=\"2.3\"/><path d=\"M16 20v-1a3 3 0 0 1 1.5-2.6A3 3 0 0 1 22 19v1\"/>",
+  "key": "family",
+  "known": true,
+  "name": "Family & Kids",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Home Allowance",
+    "subscription": false
+   },
+   {
+    "name": "Help for Parents",
+    "subscription": false
+   },
+   {
+    "name": "Nursery",
+    "subscription": false
+   },
+   {
+    "name": "Diapers & Baby Milk",
+    "subscription": false
+   },
+   {
+    "name": "Pocket Money",
+    "subscription": false
+   },
+   {
+    "name": "Kids' Activities",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<circle cx=\"6\" cy=\"6\" r=\"3\"/><circle cx=\"6\" cy=\"18\" r=\"3\"/><path d=\"M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12\"/>",
+  "key": "personal",
+  "known": true,
+  "name": "Personal Care",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Haircut",
+    "subscription": false
+   },
+   {
+    "name": "Toiletries",
+    "subscription": false
+   },
+   {
+    "name": "Skin & Hair Care",
+    "subscription": false
+   },
+   {
+    "name": "Gym Membership",
+    "subscription": true
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M8 3L2 7l2.5 4L7 9.5V21h10V9.5l2.5 1.5L22 7l-6-4a4 4 0 0 1-8 0z\"/>",
+  "key": "clothing",
+  "known": true,
+  "name": "Clothing",
+  "need": "want",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Clothes",
+    "subscription": false
+   },
+   {
+    "name": "Shoes",
+    "subscription": false
+   },
+   {
+    "name": "Kids' Clothes",
+    "subscription": false
+   },
+   {
+    "name": "Laundry & Ironing",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M7 2v8M4 2v5a3 3 0 0 0 6 0V2M7 10v12\"/><path d=\"M17 22V2c-2.5 1-4 4-4 7.5 0 2.5 1.5 4 4 4\"/>",
+  "key": "eating_out",
+  "known": true,
+  "name": "Eating Out & Fun",
+  "need": "want",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Restaurants",
+    "subscription": false
+   },
+   {
+    "name": "Coffee & Cafés",
+    "subscription": false
+   },
+   {
+    "name": "Food Delivery",
+    "subscription": false
+   },
+   {
+    "name": "Outings",
+    "subscription": false
+   },
+   {
+    "name": "Cinema & Events",
+    "subscription": false
+   },
+   {
+    "name": "Travel",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M21 12a9 9 0 0 1-15.5 6.2L3 16\"/><path d=\"M3 21v-5h5\"/><path d=\"M3 12a9 9 0 0 1 15.5-6.2L21 8\"/><path d=\"M21 3v5h-5\"/>",
+  "key": "subscriptions",
+  "known": true,
+  "name": "Subscriptions",
+  "need": "want",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Netflix",
+    "subscription": true
+   },
+   {
+    "name": "Shahid VIP",
+    "subscription": true
+   },
+   {
+    "name": "Watch It",
+    "subscription": true
+   },
+   {
+    "name": "OSN+",
+    "subscription": true
+   },
+   {
+    "name": "YouTube Premium",
+    "subscription": true
+   },
+   {
+    "name": "Spotify",
+    "subscription": true
+   },
+   {
+    "name": "Anghami",
+    "subscription": true
+   },
+   {
+    "name": "Apple iCloud",
+    "subscription": true
+   },
+   {
+    "name": "Google One",
+    "subscription": true
+   },
+   {
+    "name": "Amazon Prime",
+    "subscription": true
+   },
+   {
+    "name": "ChatGPT / AI Tools",
+    "subscription": true
+   },
+   {
+    "name": "Microsoft 365",
+    "subscription": true
+   }
+  ]
+ },
+ {
+  "icon": "<rect x=\"3\" y=\"8\" width=\"18\" height=\"4\"/><path d=\"M5 12v9h14v-9M12 8v13\"/><path d=\"M12 8C8 8 6.5 6.5 7 4.8S10.5 3 12 8zM12 8c4 0 5.5-1.5 5-3.2S13.5 3 12 8z\"/>",
+  "key": "gifts",
+  "known": true,
+  "name": "Gifts & Occasions",
+  "need": "want",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Ramadan & Eid",
+    "subscription": false
+   },
+   {
+    "name": "Eidiya",
+    "subscription": false
+   },
+   {
+    "name": "Weddings & Nokta",
+    "subscription": false
+   },
+   {
+    "name": "Birthdays",
+    "subscription": false
+   },
+   {
+    "name": "Family Visits",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M6 2h9l4 4v16H6z\"/><path d=\"M14 2v5h5M9 12h7M9 16h7\"/>",
+  "key": "fees",
+  "known": true,
+  "name": "Fees & Obligations",
+  "need": "need",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Bank Fees",
+    "subscription": false
+   },
+   {
+    "name": "Government Fees",
+    "subscription": false
+   },
+   {
+    "name": "Social Insurance",
+    "subscription": false
+   },
+   {
+    "name": "Taxes",
+    "subscription": false
+   },
+   {
+    "name": "Syndicate Fees",
+    "subscription": false
+   },
+   {
+    "name": "Legal & Paperwork",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<path d=\"M4 11a7 6 0 0 1 7-5h4l3-2v3.5A6 6 0 0 1 20 10h2v4h-2.5A7 7 0 0 1 17 16.5V20h-3v-2h-4v2H7v-3.5A6 6 0 0 1 4 11z\"/><path d=\"M15.5 10.5h.01\"/>",
+  "key": "savings",
+  "known": true,
+  "name": "Savings",
+  "need": "save",
+  "own_id": null,
+  "presets": [
+   {
+    "name": "Emergency Fund",
+    "subscription": false
+   },
+   {
+    "name": "Monthly Savings",
+    "subscription": false
+   },
+   {
+    "name": "Gam'eya",
+    "subscription": false
+   },
+   {
+    "name": "Gold Savings",
+    "subscription": false
+   },
+   {
+    "name": "Investment Contribution",
+    "subscription": false
+   }
+  ]
+ },
+ {
+  "icon": "<circle cx=\"5\" cy=\"12\" r=\"1.5\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\"/><circle cx=\"19\" cy=\"12\" r=\"1.5\"/>",
+  "key": "other",
+  "known": true,
+  "name": "Other",
+  "need": "want",
+  "own_id": null,
+  "presets": []
+ }
+]

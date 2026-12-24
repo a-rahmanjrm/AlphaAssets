@@ -1,0 +1,12 @@
+{
+ "balance": 99000.4,
+ "cycle": {
+  "count": 1,
+  "first": false,
+  "period": "2027-01",
+  "total": 38000.0
+ },
+ "fresh_days": 2,
+ "recorded_today": true,
+ "rows": []
+}

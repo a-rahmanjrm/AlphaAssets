@@ -105,10 +105,12 @@ class PracticeServerTest {
         val bank = w.bank.link.value!!.senders.first()
         val shop = "KIOSK ${UUID.randomUUID().toString().take(8).uppercase()}"
         val day = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yy 'at' HH:mm"))
+        // Close to what the card has: the server keeps a message waiting whose limit is far from it.
+        val limit = w.now<Dashboard>("/api/dashboard").cards.first { it.name == "Gold Card" }.available.toInt() - 10
         suspend fun comes(text: String) = w.bank.received(listOf(phone.gets(text, System.currentTimeMillis(), bank)))
         for (way in Cut.entries) {
             cut = way
-            comes("Your credit card ending with#1111 was charged for EGP ${way.ordinal + 1}.25 at $shop on $day. Card available limit is EGP 40000.00.")
+            comes("Your credit card ending with#1111 was charged for EGP ${way.ordinal + 1}.25 at $shop on $day. Card available limit is EGP $limit.00.")
             assertEquals("$way", if (way == Cut.NONE) 0 else 1, w.bank.texts.value.size)
             cut = Cut.NONE
             assertTrue(w.bank.send(atOnce = true))
@@ -122,7 +124,7 @@ class PracticeServerTest {
 
         val other = nour(Phone())
         other.bank.connect()
-        comes("Your credit card ending with#1111 was charged for EGP 4.25 at $shop on $day. Card available limit is EGP 40000.00.")
+        comes("Your credit card ending with#1111 was charged for EGP 4.25 at $shop on $day. Card available limit is EGP $limit.00.")
         assertTrue("another phone took over, and the message waits", w.bank.link.value!!.ended && told.last() is News.Ended && w.bank.texts.value.size == 1)
         w.bank.disconnect()
         assertTrue(w.now<Senders>("/api/bank-sms/senders").phoneLinked)

@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.alphaassets.wfa.design.settle
 import com.alphaassets.wfa.screens.Door
 import com.alphaassets.wfa.screens.Root
+import com.alphaassets.wfa.screens.Tab
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -46,7 +47,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enter(intent) }
 
     /** A notification leads to the page it is about, once the app is unlocked. */
-    private fun enter(intent: Intent) { if (intent.action == MESSAGES) door.messages = true }
+    private fun enter(intent: Intent) { if (intent.action == MESSAGES) { door.newest = true; door.tab = Tab.MESSAGES } }
 
     override fun onStart() { super.onStart(); canLock = Lock.possible(this); app.lock.back() }
 

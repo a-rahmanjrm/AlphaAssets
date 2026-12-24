@@ -91,6 +91,8 @@ class MoneyTest {
         assertEquals("Thursday, 24 December", days.full(day))
         assertEquals("Thursday 24 December", days.due(day))
         assertEquals("24 Dec", days.short(day))
+        assertEquals("24 Dec", days.short(day, day))
+        assertEquals("24 Dec 2026", days.short(day, day.plusDays(9)))
         assertEquals("Thu, 24 Dec", days.weekday(day))
         assertEquals("December", days.month(YearMonth.of(2026, 12), day))
         assertEquals("December 2025", days.month(YearMonth.of(2025, 12), day))

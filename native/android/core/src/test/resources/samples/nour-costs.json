@@ -1,0 +1,19 @@
+{
+ "ask_bank": false,
+ "balance": 8000.0,
+ "figures": {},
+ "foreign": null,
+ "grace_days": null,
+ "interest_free": false,
+ "islamic": false,
+ "late_fee": null,
+ "minimum": null,
+ "minimum_only": null,
+ "missing": [
+  "Monthly interest",
+  "Minimum payment",
+  "Minimum payment is at least"
+ ],
+ "name": "Gold Card",
+ "ok": true
+}

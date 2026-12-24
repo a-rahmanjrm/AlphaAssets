@@ -1,0 +1,254 @@
+{
+ "bills": [],
+ "budget": {
+  "paid": 0.0,
+  "planned": 21800.0,
+  "rows": [
+   {
+    "category": "Housing & Rent",
+    "name": "Rent",
+    "paid": 0.0,
+    "planned": 9000.0
+   },
+   {
+    "category": "Groceries",
+    "name": "Groceries",
+    "paid": 0.0,
+    "planned": 5200.0
+   },
+   {
+    "category": "Family & Kids",
+    "name": "Help for Parents",
+    "paid": 0.0,
+    "planned": 2500.0
+   },
+   {
+    "category": "Transport & Fuel",
+    "name": "Fuel",
+    "paid": 0.0,
+    "planned": 1800.0
+   },
+   {
+    "category": "Eating Out & Fun",
+    "name": "Outings",
+    "paid": 0.0,
+    "planned": 1500.0
+   },
+   {
+    "category": "Utility Bills",
+    "name": "Electricity",
+    "paid": 0.0,
+    "planned": 850.0
+   },
+   {
+    "category": "Phone & Internet",
+    "name": "Home Internet",
+    "paid": 0.0,
+    "planned": 620.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Netflix",
+    "paid": 0.0,
+    "planned": 240.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Spotify",
+    "paid": 0.0,
+    "planned": 90.0
+   }
+  ],
+  "taken_on": "2026-12-24"
+ },
+ "by_category": [
+  {
+   "amount": 125.0,
+   "avg": null,
+   "count": 1,
+   "name": "Eating Out & Fun",
+   "prev": null
+  }
+ ],
+ "by_need": [
+  {
+   "amount": 125.0,
+   "avg": null,
+   "count": 1,
+   "name": "want",
+   "prev": null
+  }
+ ],
+ "coach": {
+  "hidden": [],
+  "items": [
+   {
+    "action": "Record it",
+    "figures": [
+     {
+      "label": "Monthly payment",
+      "value": "EGP 4,707.94"
+     },
+     {
+      "label": "Not recorded",
+      "value": "1"
+     }
+    ],
+    "href": "/loans",
+    "id": 4,
+    "rule": "loan_late",
+    "status": "shown",
+    "text": "One payment isn’t recorded. If you paid, record it. If not, call the lender before a late charge is added.",
+    "title": "Car loan is late",
+    "worked": ""
+   },
+   {
+    "action": "Record it",
+    "figures": [
+     {
+      "label": "Monthly payment",
+      "value": "EGP 1,000.00"
+     },
+     {
+      "label": "Not recorded",
+      "value": "1"
+     }
+    ],
+    "href": "/loans",
+    "id": 5,
+    "rule": "loan_late",
+    "status": "shown",
+    "text": "One payment isn’t recorded. If you paid, record it. If not, call the lender before a late charge is added.",
+    "title": "From uncle is late",
+    "worked": ""
+   }
+  ],
+  "past": []
+ },
+ "compared": {
+  "average_of": 0,
+  "days": 1,
+  "prev": ""
+ },
+ "end": "2027-01-31",
+ "end_is_guess": true,
+ "full_period": true,
+ "good": null,
+ "good_period": "",
+ "has_spending": true,
+ "history": [
+  {
+   "debt": 117441.24,
+   "income": 38000.0,
+   "label": "January 2027 cycle",
+   "open": true,
+   "out": 8525.0,
+   "period": "2027-01",
+   "riba": 0.0,
+   "savings_rate": null
+  }
+ ],
+ "kind": "cycle",
+ "kinds": [
+  "month",
+  "cycle"
+ ],
+ "label": "January 2027 cycle",
+ "merchants": {
+  "more": 0,
+  "rows": [
+   {
+    "amount": 125.0,
+    "category": "Eating Out & Fun",
+    "count": 1,
+    "name": "SAMPLE BAKERY"
+   }
+  ]
+ },
+ "money": {
+  "bank_fees": 0,
+  "bills_due": 0,
+  "bills_on_time": 0,
+  "debt_end": 117441.24,
+  "debt_new": 117441.24,
+  "debt_start": 0.0,
+  "donations": 400.0,
+  "emergency_months": null,
+  "free_low": 0.0,
+  "free_low_day": "2026-12-24",
+  "income": 38000.0,
+  "installments_paid": 8000.0,
+  "left_over": 29475.0,
+  "loan_principal_paid": 0.0,
+  "monthly_needs": null,
+  "paychecks": 1,
+  "people_owed_end": 2700.0,
+  "riba_paid": 0.0,
+  "saved": null,
+  "savings_end": 26000.0,
+  "savings_rate": null,
+  "savings_start": null,
+  "spent": 125.0
+ },
+ "open": true,
+ "pace": {
+  "days": [
+   125.0
+  ],
+  "gone": 1,
+  "left_days": 38,
+  "left_per_day": 570.39,
+  "length": 39,
+  "per_day": 125.0,
+  "planned": 21800.0,
+  "prev": null,
+  "prev_label": "",
+  "start": "2026-12-24"
+ },
+ "period": "2027-01",
+ "periods": [
+  {
+   "label": "January 2027 cycle",
+   "open": true,
+   "period": "2027-01"
+  }
+ ],
+ "score": null,
+ "spending_link": "/spending?month=2026-12",
+ "spent": {
+  "amount": 125.0,
+  "avg": null,
+  "prev": null
+ },
+ "start": "2026-12-24",
+ "subscriptions": {
+  "rows": [
+   {
+    "amount": 240.0,
+    "every": "monthly",
+    "guessed": true,
+    "last": "",
+    "name": "Netflix",
+    "planned": true,
+    "was": null,
+    "yearly": 2880.0
+   },
+   {
+    "amount": 90.0,
+    "every": "monthly",
+    "guessed": true,
+    "last": "2026-12-24",
+    "name": "Spotify",
+    "planned": false,
+    "was": null,
+    "yearly": 1080.0
+   }
+  ],
+  "yearly": 3960.0
+ },
+ "today": "2026-12-24",
+ "unsorted": {
+  "amount": 0,
+  "count": 0
+ }
+}

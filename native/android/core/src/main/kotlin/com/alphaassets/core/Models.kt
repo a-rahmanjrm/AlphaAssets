@@ -1,6 +1,7 @@
 package com.alphaassets.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 // The parts of the server's answers the app uses. docs/native/api-contract.md describes all of them.
 
@@ -24,7 +25,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class Dashboard(
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
-    val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview())
+    val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null)
 @Serializable data class BankAccount(
     val id: Int, val name: String, val balance: Amount, val lastVerified: Day = null, val smsDigits: String = "", val isPrimary: Flag = false, val unused: Flag = false)
 @Serializable data class CreditCard(
@@ -44,15 +45,30 @@ import kotlinx.serialization.Serializable
 @Serializable data class Planned(val category: String, val amount: Amount)
 /** Installments of a card's next statement: they count from the next paycheck on. */
 @Serializable data class HeldBill(val card: String, val amount: Amount, val statementDate: Day = null, val heldUntil: Day = null)
-@Serializable data class Moods(val attention: List<Attention> = emptyList(), val bills: Bills = Bills(), val told: List<String> = emptyList())
+@Serializable data class Moods(val attention: List<Attention> = emptyList(), val bills: Bills = Bills(), val where: Where? = null)
+/** Every bank together. */
+@Serializable data class Where(val banks: Amount)
 @Serializable data class Attention(val level: String, val title: String, val text: String = "", val href: String = "")
 @Serializable data class Bills(val items: List<Bill> = emptyList(), val total: Amount? = null, val count: Int = 0, val done: Int = 0)
 @Serializable data class Bill(
     val kind: String, val id: Int? = null, val name: String, val amount: Amount, val due: Day = null, val overdue: Boolean = false, val covered: Boolean = true,
     val paid: Amount? = null, val total: Amount? = null, val closes: Day = null, val href: String = "")
-@Serializable data class Overview(val bankSmsWaiting: Int = 0)
+/** One fact about each page. */
+@Serializable data class Overview(
+    val bankSmsWaiting: Int = 0, val budget: Ticked? = null, val donation: Given? = null, val installments: Monthly? = null, val people: Between? = null, val nextMonth: Ahead? = null,
+    val bucket: Bought? = null, /** Null while the planner is off. */ val marriage: Fund? = null, val logToday: Int = 0) {
+    @Serializable data class Ticked(val paid: Int, val total: Int)
+    @Serializable data class Given(val given: Amount, val target: Amount)
+    @Serializable data class Monthly(val monthly: Amount, val plans: List<JsonObject> = emptyList())
+    @Serializable data class Between(val owedToMe: Amount, val iOwe: Amount)
+    @Serializable data class Ahead(val needed: Amount, val planned: Boolean = false)
+    @Serializable data class Bought(val done: Int, val total: Int)
+    @Serializable data class Fund(val bought: Int, val items: Int)
+}
+/** How far the Life plan has come, in monthly paychecks. [stage] names the bucket that fills now. */
+@Serializable data class Position(val stage: String, val multiple: Amount, val minMultiple: Amount, val maxMultiple: Amount, val paycheck: Amount, val readyToInvest: Boolean = false)
 
-@Serializable data class Budget(val items: List<BudgetItem> = emptyList())
+@Serializable data class Budget(val items: List<BudgetItem> = emptyList(), /** The month that bills are paid for now: with a pay day it isn't always the calendar's. */ val installmentPeriod: Month = null)
 @Serializable data class BudgetItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val billingDay: Int = 0, val isChecked: Flag = false)
 
 @Serializable data class Accounts(val banks: List<AccountCard> = emptyList(), val cards: List<AccountCard> = emptyList())
@@ -75,6 +91,36 @@ import kotlinx.serialization.Serializable
 @Serializable data class Loans(val summary: LoanSummary = LoanSummary(), val period: String = "")
 @Serializable data class LoanSummary(val loans: List<Loan> = emptyList())
 @Serializable data class Loan(val id: Int, val name: String, val due: Amount, val accountId: Int? = null, val missed: List<String> = emptyList())
+
+/** Someone there is money with. */
+@Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false)
+/** The same with how much. [balance] is above zero when they owe the person using the app. */
+@Serializable data class Person(val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false)
+@Serializable data class PersonHistory(val person: Who, val transactions: List<Lent> = emptyList())
+@Serializable data class Lent(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "") { val gave get() = txnType == GAVE }
+/** I gave them money, so they owe me. */
+const val GAVE = "Gave"
+/** I got money from them, so I owe them. */
+const val GOT = "Got"
+
+@Serializable data class Donations(val donations: List<Donation> = emptyList(), val monthlyTotal: Amount, val target: Amount)
+@Serializable data class Donation(val id: Int, val amount: Amount, val description: String = "", val donationDate: Day = null)
+/** What a new donation month starts from. */
+@Serializable data class DonationMonth(val mode: String, val baseTarget: Amount, val percent: Amount, val income: Amount, val rollover: Amount)
+
+@Serializable data class Installment(
+    val id: Int, val product: String, val monthlyAmount: Amount, val totalAmount: Amount, val months: Int, val remainingMonths: Int, val planType: String = "", val status: String = "", val feeAmount: Amount? = null,
+    val startDate: Day = null, val endDate: Day = null, val paymentDay: Int = 0, val lastPaidMonth: Month = null, val note: String = "", val isCcInstallment: Flag = false, val cardId: Int? = null, val cardName: String = "",
+    /** From here on card plans only: each statement bills one month, and the rest is held on the limit. */
+    val billedCount: Int = 0, val billingStage: String = "", val finalAmount: Amount? = null, val heldBalance: Amount? = null, val lastStatementPeriod: Month = null, val nextMonthNo: Int? = null,
+    val nextBillingDate: Day = null, val statementPaidOn: Day = null) {
+    val onCard get() = isCcInstallment
+    val active get() = status == "active"
+    /** Months that are behind: paid from the bank, or billed on a statement. */
+    val done get() = if (onCard) billedCount else months - remainingMonths
+    /** The latest month was ticked or billed by mistake. A card month that its statement already paid stays, and so does a plan that was closed early. */
+    val canUndo get() = lastPaidMonth != null && (active || remainingMonths == 0) && (!onCard || billingStage == "billed")
+}
 
 @Serializable data class Report(
     val period: String, val label: String = "", val open: Boolean = false, val today: Day = null, val spent: SpentTotals = SpentTotals(), val pace: Pace? = null,

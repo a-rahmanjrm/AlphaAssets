@@ -2,11 +2,20 @@ package com.alphaassets.wfa.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -16,20 +25,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.Dashboard
+import com.alphaassets.core.Money
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Session
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.BuildConfig
 import com.alphaassets.wfa.R
-import com.alphaassets.wfa.data.CopyWork
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -44,20 +60,57 @@ import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
+import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Everything about the app itself, not about the money. */
+/** One of the app's pages, and the one thing to know about it. */
+private class Tile(val icon: ImageVector, val name: Int, val fact: String, val place: Place)
+
+/** The pages in the web app's groups. What the main screens show already isn't here again. Without figures yet, the names alone are enough. */
+@Composable
+private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
+    val o = d?.overview
+    fun BigDecimal.some() = takeIf { it.signum() != 0 }?.let(Money::amount)
+    val people = o?.people?.let { p -> listOfNotNull(p.owedToMe.some()?.let { stringResource(R.string.amount_owed_to_you, it) }, p.iOwe.some()?.let { stringResource(R.string.amount_you_owe, it) }).joinToString("\n").ifEmpty { stringResource(R.string.nothing_open) } }
+    return listOf(
+        R.string.money to listOf(
+            Tile(Icons.debts, R.string.debts, people.orEmpty(), Place.Debts),
+            Tile(Icons.installment, R.string.installments, o?.installments?.let { i -> i.monthly.some()?.let { stringResource(R.string.a_month, it) } ?: stringResource(R.string.none_running) }.orEmpty(), Place.Installments)),
+        R.string.plan to listOf(
+            Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations)))
+}
+
+@Composable
+private fun OneTile(tile: Tile, modifier: Modifier) {
+    val go = LocalGo.current
+    Column(modifier.clip(RoundedCornerShape(18.dp)).background(shades.panel).clickable(role = Role.Button) { go(tile.place) }.heightIn(76.dp).padding(14.dp, 12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Sign(tile.icon, 22, shades.word); Words(stringResource(tile.name), 15, 700, modifier = Modifier.weight(1f), line = 22, lines = 1) }
+        if (tile.fact.isNotEmpty()) Words(tile.fact, 13, 500, shades.sub, Modifier.padding(top = 4.dp), line = 18, lines = 3)
+    }
+}
+
+/** Every page there is, and under them everything about the app itself. */
 @Composable
 fun Menu(session: Session, onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val go = LocalGo.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
     var leaving by remember { mutableStateOf(false) }
+    val groups = groups(known<Dashboard>(Paths.DASHBOARD).value)
+    val columns = if (LocalDensity.current.fontScale > 1.25f) 1 else 2
     Page(stringResource(R.string.menu), onBack) {
         Words(session.user?.username.orEmpty(), 18, 800, modifier = Modifier.padding(horizontal = 4.dp), tight = -1f)
-        Words(session.server.substringAfter("://"), 14, 500, shades.sub, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
+        Words(session.server.substringAfter("://"), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp))
+        for ((name, tiles) in groups) {
+            Title(stringResource(name)); Gap(4)
+            tiles.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { row.forEach { OneTile(it, Modifier.weight(1f).fillMaxHeight()) }; if (row.size < columns) Spacer(Modifier.weight(1f)) }
+                Gap(8)
+            }
+        }
+        Title(stringResource(R.string.the_app)); Gap(4)
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
             unsentWords()?.let { MenuRow(Icons.clock, stringResource(R.string.unsent), it, { go(Place.Unsent) }) }
             MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
@@ -202,7 +255,7 @@ fun MyCopy(onBack: () -> Unit) {
         Gap(12)
         Problem(doing.problem)
         Gap(8)
-        MainButton(stringResource(R.string.copy_now), { doing.go({ wallet.copyNow(CopyWork.PATHS) }) }, busy = doing.busy)
+        MainButton(stringResource(R.string.copy_now), { doing.go({ wallet.copyNow(Paths.ALL) }) }, busy = doing.busy)
         Gap(26)
         Words(stringResource(R.string.as_a_file), 18, 800, tight = -1f)
         Words(stringResource(R.string.as_a_file_text), 15, 500, shades.sub, line = 22)

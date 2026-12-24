@@ -1,0 +1,16 @@
+{
+ "monthly": [
+  {
+   "month": "2026-12",
+   "total": 400.0
+  }
+ ],
+ "rows": [
+  {
+   "amount": 400.0,
+   "description": "Food bank",
+   "donation_date": "2026-12-24",
+   "id": 1
+  }
+ ]
+}

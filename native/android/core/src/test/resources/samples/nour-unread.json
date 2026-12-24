@@ -1,7 +1,7 @@
 {
  "alerts": [
   {
-   "created_at": "2026-12-24 14:53:25",
+   "created_at": "2026-12-24 19:46:00",
    "href": "/loans",
    "id": 12,
    "level": "exceeded",
@@ -12,7 +12,7 @@
    "title": "From uncle: no payment recorded for December 2026"
   },
   {
-   "created_at": "2026-12-24 14:53:25",
+   "created_at": "2026-12-24 19:46:00",
    "href": "/loans",
    "id": 11,
    "level": "exceeded",
@@ -23,7 +23,7 @@
    "title": "Car loan: no payment recorded for December 2026"
   },
   {
-   "created_at": "2026-12-24 14:53:25",
+   "created_at": "2026-12-24 19:46:00",
    "href": "/spending",
    "id": 10,
    "level": "exceeded",
@@ -35,7 +35,7 @@
   }
  ],
  "top": {
-  "created_at": "2026-12-24 14:53:25",
+  "created_at": "2026-12-24 19:46:00",
   "href": "/loans",
   "id": 12,
   "level": "exceeded",

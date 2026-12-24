@@ -2,6 +2,7 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -37,6 +38,9 @@ typealias Flag = @Serializable(with = FlagText::class) Boolean
 /** A date, or null where the server writes an empty text. */
 typealias Day = @Serializable(with = DayText::class) LocalDate?
 
+/** A month like "2026-12", or null where the server writes an empty text. */
+typealias Month = @Serializable(with = MonthText::class) YearMonth?
+
 object AmountText : KSerializer<BigDecimal> {
     override val descriptor = PrimitiveSerialDescriptor("Amount", PrimitiveKind.STRING)
     override fun deserialize(decoder: Decoder): BigDecimal =
@@ -61,6 +65,13 @@ object DayText : KSerializer<LocalDate?> {
     override fun deserialize(decoder: Decoder): LocalDate? = (decoder as JsonDecoder).decodeJsonElement().let { if (it is JsonPrimitive && it !is JsonNull) Days.read(it.content) else null }
     @OptIn(ExperimentalSerializationApi::class)
     override fun serialize(encoder: Encoder, value: LocalDate?) = encoder.encodeString(value?.toString() ?: "")
+}
+
+object MonthText : KSerializer<YearMonth?> {
+    override val descriptor = PrimitiveSerialDescriptor("Month", PrimitiveKind.STRING)
+    override fun deserialize(decoder: Decoder): YearMonth? = (decoder as JsonDecoder).decodeJsonElement().let { if (it is JsonPrimitive && it !is JsonNull) Days.month(it.content) else null }
+    @OptIn(ExperimentalSerializationApi::class)
+    override fun serialize(encoder: Encoder, value: YearMonth?) = encoder.encodeString(value?.toString() ?: "")
 }
 
 private fun primitive(decoder: Decoder): JsonPrimitive =

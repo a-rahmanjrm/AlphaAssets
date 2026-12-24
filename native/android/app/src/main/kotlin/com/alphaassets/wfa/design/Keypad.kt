@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -46,10 +47,12 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Money
 import com.alphaassets.core.Sum
@@ -106,18 +109,23 @@ private fun One(key: Char, high: Dp, modifier: Modifier, onPress: () -> Unit, on
     }
 }
 
-/** The sum as it was typed, and under it what it comes to. Only a real sum shows the first line. */
+/** The sum as it was typed, and under it what it comes to. Only a real sum shows the first line. [unit]: "months" or "%" for a number that isn't money. [beside]: both on one line, where height is short. */
 @Composable
-fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: Color = shades.ink, sub: Color = shades.sub) = Column(modifier) {
+fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: Color = shades.ink, sub: Color = shades.sub, unit: String = "", beside: Boolean = false) = Column(modifier) {
     val wrong = (sum.total as? Total.Wrong)?.let {
         stringResource(when (it.problem) { SumProblem.DIVIDE_BY_ZERO -> R.string.sum_zero; SumProblem.TOO_BIG -> R.string.sum_big; SumProblem.CHECK_THE_SUM -> R.string.sum_check })
     }
     val line = buildAnnotatedString {
         if (wrong != null) append(wrong) else if (sum.isSum) { append(sum.shown); withStyle(SpanStyle(sub.copy(alpha = .5f))) { append(")".repeat(sum.open.coerceAtLeast(0))) } }
     }
-    androidx.compose.material3.Text(line, color = sub, style = type(15, 600, 20), maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.StartEllipsis)
-    Figure(sum.value ?: BigDecimal.ZERO, size, cents, color = if (sum.typed.isEmpty() || sum.fresh) sub else ink)
-    Spoken(wrong ?: sum.value?.let(Money::egp).orEmpty())
+    @Composable fun asTyped(modifier: Modifier = Modifier) = Text(line, modifier, color = sub, style = type(15, 600, 20), maxLines = 1, softWrap = false, overflow = TextOverflow.StartEllipsis)
+    val color = if (sum.typed.isEmpty() || sum.fresh) sub else ink
+    val number = Money.plain(sum.value ?: BigDecimal.ZERO)
+    if (!beside) asTyped()
+    if (beside && line.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Figure(sum.value ?: BigDecimal.ZERO, size, cents, Modifier.weight(3f, fill = false), color); asTyped(Modifier.weight(2f, fill = false)) }
+    else if (unit.isEmpty()) Figure(sum.value ?: BigDecimal.ZERO, size, cents, color = color)
+    else Text(buildAnnotatedString { append(number); withStyle(SpanStyle(fontSize = cents.sp)) { append("\u00A0$unit") } }, color = color, style = type(size, 800, size + 8, -3f), maxLines = 1)
+    Spoken(wrong ?: sum.value?.let { if (unit.isEmpty()) Money.egp(it) else "$number $unit" }.orEmpty())
 }
 
 /** Read out by a screen reader once the typing pauses, not at every key. */

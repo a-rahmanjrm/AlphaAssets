@@ -1,0 +1,52 @@
+{
+ "monthly": [
+  {
+   "month": "2026-11",
+   "total_gave": 0.0,
+   "total_got": 2400.0
+  },
+  {
+   "month": "2026-12",
+   "total_gave": 2450.0,
+   "total_got": 300.0
+  }
+ ],
+ "rows": [
+  {
+   "amount": 300.0,
+   "description": "Taxi",
+   "full_name": "Ali Example",
+   "id": 4,
+   "txn_date": "2026-12-19",
+   "txn_type": "Got",
+   "uid": "ALI"
+  },
+  {
+   "amount": 650.0,
+   "description": "Pharmacy",
+   "full_name": "Mona Example",
+   "id": 2,
+   "txn_date": "2026-12-16",
+   "txn_type": "Gave",
+   "uid": "MON"
+  },
+  {
+   "amount": 1800.0,
+   "description": "Lunch and tickets",
+   "full_name": "Sample Friend",
+   "id": 1,
+   "txn_date": "2026-12-10",
+   "txn_type": "Gave",
+   "uid": "SAM"
+  },
+  {
+   "amount": 2400.0,
+   "description": "Borrowed for the car",
+   "full_name": "Karim Example",
+   "id": 3,
+   "txn_date": "2026-11-29",
+   "txn_type": "Got",
+   "uid": "KAR"
+  }
+ ]
+}

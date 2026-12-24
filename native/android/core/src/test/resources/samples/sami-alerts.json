@@ -1,0 +1,228 @@
+{
+ "alerts": [],
+ "auto": [
+  {
+   "key": "bills",
+   "label": "Loans, installments and card bills due soon"
+  },
+  {
+   "key": "missed",
+   "label": "A month with no payment recorded"
+  },
+  {
+   "key": "overdue",
+   "label": "Budget items past their day"
+  },
+  {
+   "key": "minimum",
+   "label": "An account under its bank's minimum"
+  },
+  {
+   "key": "card_full",
+   "label": "A card used 90% or more"
+  },
+  {
+   "key": "interest",
+   "label": "A loan payment that doesn't cover its interest"
+  },
+  {
+   "key": "goals",
+   "label": "A goal that is behind"
+  },
+  {
+   "key": "pace",
+   "label": "Wants above your usual pace"
+  }
+ ],
+ "banks": [
+  {
+   "id": "1",
+   "name": "Payroll"
+  }
+ ],
+ "cards": [],
+ "categories": [
+  {
+   "name": "Housing & Rent",
+   "need": "need"
+  },
+  {
+   "name": "Utility Bills",
+   "need": "need"
+  },
+  {
+   "name": "Phone & Internet",
+   "need": "need"
+  },
+  {
+   "name": "Groceries",
+   "need": "need"
+  },
+  {
+   "name": "Household",
+   "need": "need"
+  },
+  {
+   "name": "Transport & Fuel",
+   "need": "need"
+  },
+  {
+   "name": "Health",
+   "need": "need"
+  },
+  {
+   "name": "Education",
+   "need": "need"
+  },
+  {
+   "name": "Family & Kids",
+   "need": "need"
+  },
+  {
+   "name": "Personal Care",
+   "need": "need"
+  },
+  {
+   "name": "Clothing",
+   "need": "want"
+  },
+  {
+   "name": "Eating Out & Fun",
+   "need": "want"
+  },
+  {
+   "name": "Subscriptions",
+   "need": "want"
+  },
+  {
+   "name": "Gifts & Occasions",
+   "need": "want"
+  },
+  {
+   "name": "Fees & Obligations",
+   "need": "need"
+  },
+  {
+   "name": "Other",
+   "need": "want"
+  }
+ ],
+ "free": 0.0,
+ "guard": {
+  "ayah": true,
+  "from": "2026-12-01",
+  "left": null,
+  "level": "",
+  "limit": null,
+  "limit_id": null,
+  "pace": null,
+  "period": "month",
+  "spent": 0,
+  "tip": "",
+  "unsorted": 0,
+  "until": "2026-12-31"
+ },
+ "history": [],
+ "kinds": [
+  {
+   "key": "bank_below",
+   "label": "Bank account below",
+   "periods": [],
+   "target": "bank",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "cash_below",
+   "label": "Cash below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "savings_below",
+   "label": "Savings below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "free_below",
+   "label": "Free to spend below",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "card_available_below",
+   "label": "Card has less than",
+   "periods": [],
+   "target": "card",
+   "unit": "EGP",
+   "way": "floor"
+  },
+  {
+   "key": "card_used_above",
+   "label": "Card used above",
+   "periods": [],
+   "target": "card",
+   "unit": "%",
+   "way": "ceiling"
+  },
+  {
+   "key": "category_spend",
+   "label": "One category",
+   "periods": [
+    "month",
+    "cycle"
+   ],
+   "target": "category",
+   "unit": "EGP",
+   "way": "ceiling"
+  },
+  {
+   "key": "wants_spend",
+   "label": "All wants together",
+   "periods": [
+    "month",
+    "week"
+   ],
+   "target": "",
+   "unit": "EGP",
+   "way": "ceiling"
+  },
+  {
+   "key": "single_purchase",
+   "label": "One purchase above",
+   "periods": [],
+   "target": "",
+   "unit": "EGP",
+   "way": "event"
+  }
+ ],
+ "let_go": {
+  "amount": 0,
+  "count": 0
+ },
+ "limits": [],
+ "now": "2026-12-24 19:46:03",
+ "prefs": {
+  "ayah": true,
+  "bills": true,
+  "card_full": true,
+  "due_days": 3,
+  "goals": true,
+  "interest": true,
+  "minimum": true,
+  "missed": true,
+  "overdue": true,
+  "pace": true
+ },
+ "snoozed": [],
+ "suggestions": [],
+ "unread": 0,
+ "waits": []
+}

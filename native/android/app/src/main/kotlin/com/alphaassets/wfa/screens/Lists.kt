@@ -1,0 +1,183 @@
+package com.alphaassets.wfa.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.Shown
+import com.alphaassets.core.Waiting
+import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.IconButton
+import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.MainButton
+import com.alphaassets.wfa.design.Page
+import com.alphaassets.wfa.design.Problem
+import com.alphaassets.wfa.design.QuietButton
+import com.alphaassets.wfa.design.Sheet
+import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.Words
+import com.alphaassets.wfa.design.shades
+import kotlinx.coroutines.launch
+
+// What the pages with a list have in common.
+
+/** Pulled down, what it holds sends what waits and asks the server again. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Pull(paths: List<String>, content: @Composable BoxScope.() -> Unit) {
+    val wallet = LocalWallet.current
+    val scope = rememberCoroutineScope()
+    val pull = rememberPullToRefreshState()
+    var pulling by remember { mutableStateOf(false) }
+    PullToRefreshBox(pulling, { scope.launch { pulling = true; try { wallet.refresh(paths) } finally { pulling = false } } }, Modifier.fillMaxSize(), state = pull,
+        indicator = { PullToRefreshDefaults.Indicator(pull, pulling, Modifier.align(Alignment.TopCenter).statusBarsPadding(), containerColor = shades.up, color = shades.ink) }, content = content)
+}
+
+/** From when this is, while the server can't be asked. */
+@Composable
+fun asOf(shown: Shown<*>): String? {
+    val online by LocalWallet.current.online.collectAsStateWithLifecycle()
+    return if ((shown.failure != null || !online) && shown.at > 0) stringResource(R.string.offline_as_of, moment(shown.at)) else null
+}
+
+/** A page that is one answer of the server. [content] is asked for once the answer is there. */
+@Composable
+fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> Unit, end: @Composable RowScope.() -> Unit = {}, content: LazyListScope.() -> Unit) = Page(title, onBack, scroll = false, end = end) {
+    val from = asOf(shown)
+    Pull(paths) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (from != null) item("from") { Words(from, 14, 600, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20) }
+            if (shown.value == null) item("nothing") { Column(Modifier.fillMaxWidth()) { Nothing(shown) } } else content()
+        }
+    }
+}
+
+/** The + of a page. */
+@Composable
+fun Plus(says: String, onClick: () -> Unit) = Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says }, Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.accent), Alignment.Center) { Sign(Icons.plus, 22, shades.onAccent) }
+}
+
+/** The name of a part of a page. */
+@Composable
+fun Title(text: String) = Words(text, 18, 800, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp).semantics { heading() }, tight = -1f, line = 25)
+
+/** One line of a list: what it is, what there is to know about it, and its figure. */
+@Composable
+fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, start: (@Composable () -> Unit)? = null) = Row(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(58.dp).padding(14.dp, 8.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    start?.invoke()
+    Column(Modifier.weight(1f)) {
+        Words(title, 15, 700, line = 20, lines = 2)
+        if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = 3)
+    }
+    if (amount.isNotEmpty()) Words(amount, 15, 700, lines = 1)
+}
+
+/** A name and its figure, in a box of several. */
+@Composable
+fun Fact(name: String, value: String, small: String = "") = Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.weight(1f)) { Words(name, 15, 500, line = 20); if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18) }
+    Words(value, 15, 600, line = 20)
+}
+
+/** What was added on this phone and isn't on the server yet, newest first. */
+@Composable
+fun unsent(kind: String): List<Waiting> {
+    val wallet = LocalWallet.current
+    val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    val session by wallet.session.collectAsStateWithLifecycle()
+    return waiting.filter { it.kind == kind && it.database == session?.database?.id }.asReversed()
+}
+
+@Composable
+fun Unsaved(change: Waiting, modifier: Modifier = Modifier) {
+    val go = LocalGo.current
+    Item(change.title, listOf(change.detail, stringResource(R.string.not_sent)).filter { it.isNotEmpty() }.joinToString(". "), modifier = modifier, onClick = { go(Place.Unsent) }) { Sign(Icons.clock, 22, shades.word) }
+}
+
+/** A page with nothing on it yet: what it is for, and how to start. */
+@Composable
+fun Empty(text: String, button: String, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().padding(4.dp, 12.dp)) {
+    Words(text, 16, 500, shades.sub, line = 23)
+    Gap(18)
+    MainButton(button, onClick)
+}
+
+/** Asks first, and names what goes or what is recorded. */
+@Composable
+fun Sure(title: String, text: String, yes: String, doing: Doing, onClose: () -> Unit, no: String = stringResource(R.string.keep_it), onYes: () -> Unit) {
+    val online by LocalWallet.current.online.collectAsStateWithLifecycle()
+    Sheet(onClose, title, text) {
+        Problem(doing.problem)
+        if (doing.problem != null) Gap(10)
+        if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+        MainButton(yes, onYes, enabled = online, busy = doing.busy)
+        Gap(8)
+        QuietButton(no, onClose, Modifier.fillMaxWidth())
+    }
+}
+
+/** One of the things behind a page's three dots. */
+class Option(val name: String, val icon: ImageVector, val go: () -> Unit)
+
+/** What else can be done with the thing this page shows. All of it changes the server's list, so it needs a connection. */
+@Composable
+fun More(title: String, all: List<Option>) {
+    if (all.isEmpty()) return
+    val online by LocalWallet.current.online.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    IconButton(Icons.more, stringResource(R.string.more), { open = true })
+    if (open) Sheet({ open = false }, title) {
+        if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+        all.forEach { QuietButton(it.name, { open = false; it.go() }, Modifier.fillMaxWidth().padding(bottom = 8.dp), it.icon, enabled = online, high = 54.dp) }
+    }
+}
+
+/** One thing that was recorded, and the way to take it back. [path]: where the server deletes it. */
+@Composable
+fun Recorded(title: String, sub: String, path: String, delete: String, ask: String, asks: String, done: String, onClose: () -> Unit) {
+    val wallet = LocalWallet.current
+    val voice = LocalVoice.current
+    val doing = rememberDoing()
+    var sure by remember { mutableStateOf(false) }
+    if (sure) Sure(ask, asks, delete, doing, onClose) { doing.go({ wallet.change("DELETE", path) }) { voice.say(done); onClose() } }
+    else Sheet(onClose, title, sub) { QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), Icons.trash, high = 54.dp) }
+}

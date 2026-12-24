@@ -1,0 +1,189 @@
+{
+ "monthly": [
+  {
+   "event_count": 37,
+   "final_balance": 72988.71,
+   "month": "2026-12"
+  }
+ ],
+ "rows": [
+  {
+   "balance_after": 72988.71,
+   "balance_before": 66273.71,
+   "description": "−EGP 125.00 SAMPLE BAKERY, bank's balance EGP 99,000.40 (SMS)",
+   "entity": "Main Bank",
+   "id": 37,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "balance_after": 66273.71,
+   "balance_before": 90603.71,
+   "description": "Paycheck EGP 38,000.00: donation 3,800.00, Life 6,840.00, expenses 27,360.00",
+   "entity": "Paycheck",
+   "id": 36,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "balance_after": 90603.71,
+   "balance_before": 54728.71,
+   "description": "Salary · Paycheck EGP 38,000.00 added · balance EGP 99,125.40 · next card bill EGP 2,000.00 now counted",
+   "entity": "Main Bank",
+   "id": 35,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "balance_after": 54728.71,
+   "balance_before": 55728.71,
+   "description": "From uncle: added, EGP 12,000.00 owed",
+   "entity": "Loan",
+   "id": 34,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 55728.71,
+   "balance_before": 60436.65,
+   "description": "Car loan: added, EGP 105,441.24 owed",
+   "entity": "Loan",
+   "id": 33,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 60436.65,
+   "balance_before": 60036.65,
+   "description": "Food bank",
+   "entity": "Donation",
+   "id": 32,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 60036.65,
+   "balance_before": 61536.65,
+   "description": "Monthly target set to EGP 1,500.00",
+   "entity": "Donation",
+   "id": 31,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 61536.65,
+   "balance_before": 62486.65,
+   "description": "Sofa set EGP 9,000.00 / 10mo",
+   "entity": "Installment Add",
+   "id": 30,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 62486.65,
+   "balance_before": 46486.65,
+   "description": "Laptop EGP 24,000.00 / 12mo",
+   "entity": "Installment Add",
+   "id": 29,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 46486.65,
+   "balance_before": 46786.65,
+   "description": "Got EGP 300.00 — Taxi",
+   "entity": "Ali Example",
+   "id": 28,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 46786.65,
+   "balance_before": 49186.65,
+   "description": "Got EGP 2,400.00 — Borrowed for the car",
+   "entity": "Karim Example",
+   "id": 27,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "balance_after": 49186.65,
+   "balance_before": 48536.65,
+   "description": "Gave EGP 650.00 — Pharmacy",
+   "entity": "Mona Example",
+   "id": 26,
+   "logged_at": "2026-12-24 19:45:59"
+  }
+ ],
+ "totals": [
+  {
+   "entity": "Main Bank",
+   "net_change": 103840.4,
+   "tx_count": 3
+  },
+  {
+   "entity": "Budget Add",
+   "net_change": -24800.0,
+   "tx_count": 10
+  },
+  {
+   "entity": "Paycheck",
+   "net_change": -24330.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Installment Add",
+   "net_change": 15050.0,
+   "tx_count": 2
+  },
+  {
+   "entity": "Budget",
+   "net_change": 11590.0,
+   "tx_count": 3
+  },
+  {
+   "entity": "Second Bank",
+   "net_change": 8200.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "CC Balance Update",
+   "net_change": -7500.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "CC Transaction",
+   "net_change": -5873.75,
+   "tx_count": 6
+  },
+  {
+   "entity": "Loan",
+   "net_change": -5707.94,
+   "tx_count": 2
+  },
+  {
+   "entity": "Karim Example",
+   "net_change": -2400.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Budget Partial Pay",
+   "net_change": 2100.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Sample Friend",
+   "net_change": 1800.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Cash",
+   "net_change": 1770.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Donation",
+   "net_change": -1100.0,
+   "tx_count": 2
+  },
+  {
+   "entity": "Mona Example",
+   "net_change": 650.0,
+   "tx_count": 1
+  },
+  {
+   "entity": "Ali Example",
+   "net_change": -300.0,
+   "tx_count": 1
+  }
+ ]
+}

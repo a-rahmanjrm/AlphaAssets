@@ -1,0 +1,19 @@
+{
+ "disc": 0.0,
+ "donation_percent": 0.0,
+ "expected": 0.0,
+ "expected_source": "last_paycheck",
+ "expenses_needed": 0.0,
+ "installments": [],
+ "installments_total": 0,
+ "items": [],
+ "items_total": 0,
+ "life_percent": 0.0,
+ "life_plan": false,
+ "loans": [],
+ "loans_total": 0,
+ "needed": 0.0,
+ "new_disc": 0.0,
+ "period": "2027-01",
+ "split": null
+}

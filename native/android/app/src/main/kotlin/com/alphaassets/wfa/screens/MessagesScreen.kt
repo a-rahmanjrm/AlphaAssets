@@ -165,7 +165,7 @@ fun MessagesScreen() {
         }
         // Above the conversation, which opens at the first message that needs the person.
         if (all != null && !tiny) PhoneMessagesOffer(Modifier.padding(horizontal = 16.dp))
-        LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pull(listOf(PATH)) { LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head") {
                 Column {
                     if (all == null) Nothing(shown)
@@ -200,7 +200,7 @@ fun MessagesScreen() {
                     Reply(shades.panel, asks = false, onClick = { go(Place.Unsent) }) { Words(stringResource(R.string.not_sent_text), 14, 600, shades.sub, line = 19) }
                 }
             }
-        }
+        } }
     }
     if (pasting) Paste({ show = Show.ALL; jump = true }) { pasting = false }
     all?.applied?.find { it.id == open }?.let { WhatItDid(it, all) { open = 0 } }

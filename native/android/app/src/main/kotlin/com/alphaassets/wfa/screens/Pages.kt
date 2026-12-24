@@ -33,6 +33,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -62,6 +63,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import com.alphaassets.core.Session
+import com.alphaassets.core.WebLink
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Badge
 import com.alphaassets.wfa.design.Icons
@@ -77,8 +79,16 @@ sealed interface Place : NavKey {
     @Serializable data object Home : Place
     /** [from]: the card it is paid from, as [com.alphaassets.core.Held.key]. Empty: the one used last. */
     @Serializable data class Add(val from: String = "") : Place
+    @Serializable data class AddDebt(val uid: String = "") : Place
+    @Serializable data object AddDonation : Place
     @Serializable data object Count : Place
     @Serializable data object Menu : Place
+    @Serializable data object Debts : Place
+    @Serializable data class Person(val uid: String) : Place
+    @Serializable data object Installments : Place
+    @Serializable data class Plan(val id: Int) : Place
+    @Serializable data object AddPlan : Place
+    @Serializable data object Donations : Place
     @Serializable data object Databases : Place
     @Serializable data object Unsent : Place
     @Serializable data object Phone : Place
@@ -88,6 +98,23 @@ sealed interface Place : NavKey {
     @Serializable data object MyCopy : Place
     @Serializable data class Text(val privacy: Boolean) : Place
     @Serializable data object About : Place
+    /** One of the main screens. It is never on top of another page: the ones over it are closed. */
+    @Serializable data class Main(val tab: Tab) : Place
+}
+
+/** Where one of the server's web addresses leads in this app. Null: it has no page here, so what carries it can't be tapped. */
+fun lead(href: String): Place? {
+    val link = WebLink.read(href) ?: return null
+    return when (link.page) {
+        "", "dashboard" -> Place.Main(Tab.WALLET)
+        "budget" -> Place.Main(Tab.BILLS)
+        "bank-sms" -> Place.Main(Tab.MESSAGES)
+        "reports" -> Place.Main(Tab.REPORTS)
+        "debts" -> Place.Debts
+        "installments" -> Place.Installments
+        "donations" -> Place.Donations
+        else -> null
+    }
 }
 
 private val stackSaver = Saver<SnapshotStateList<Place>, String>({ Json.encodeToString(it.toList()) }, { Json.decodeFromString<List<Place>>(it).toMutableStateList() })
@@ -97,16 +124,27 @@ private val stackSaver = Saver<SnapshotStateList<Place>, String>({ Json.encodeTo
 fun Pages(session: Session) {
     val now by rememberUpdatedState(session)                 // an open page keeps the content it was made with, so it has to look here for what changed
     val stack = rememberSaveable(saver = stackSaver) { mutableStateListOf(Place.Home) }
-    val go: (Place) -> Unit = { if (stack.last() != it) stack.add(it) }
-    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     val door = LocalDoor.current
-    LaunchedEffect(door.messages) { if (door.messages) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val voice = LocalVoice.current
+    val go: (Place) -> Unit = { voice.hush(); if (it is Place.Main) door.tab = it.tab else if (stack.last() != it) stack.add(it) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    LaunchedEffect(door.tab) { if (door.tab != null) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val over = stack.size > 1
+    DisposableEffect(over) { voice.low = over; onDispose { voice.low = false } }
     CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
         NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
             NavEntry(place) {
                 when (place) {
-                    Place.Home -> Home()
+                    Place.Home, is Place.Main -> Home()
                     is Place.Add -> AddSpending(place.from, back)
+                    is Place.AddDebt -> AddDebt(place.uid, back)
+                    Place.AddDonation -> AddDonation(back)
+                    Place.Debts -> Debts(back)
+                    is Place.Person -> PersonPage(place.uid, back)
+                    Place.Installments -> Installments(back)
+                    is Place.Plan -> PlanPage(place.id, back)
+                    Place.AddPlan -> AddPlan(back)
+                    Place.Donations -> DonationsPage(back)
                     Place.Count -> CountCash(back)
                     Place.Menu -> Menu(now, back)
                     Place.Databases -> ChooseDatabase(now, back)
@@ -127,7 +165,7 @@ fun Pages(session: Session) {
 private fun <T> AnimatedContentTransitionScope<T>.forward(): ContentTransform = (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
 private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform = fadeIn(tween(200)) togetherWith (fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 12 })
 
-private enum class Tab(val icon: ImageVector, val title: Int) {
+enum class Tab(val icon: ImageVector, val title: Int) {
     WALLET(Icons.wallet, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports)
 }
 
@@ -140,7 +178,7 @@ private fun Home() {
     var front by rememberSaveable { mutableStateOf("") }
     val kept = rememberSaveableStateHolder()
     val door = LocalDoor.current
-    LaunchedEffect(door.messages) { if (door.messages) { tab = Tab.MESSAGES; door.messages = false; door.newest = true } }
+    LaunchedEffect(door.tab) { door.tab?.let { tab = it; door.tab = null } }
     BackHandler(tab != Tab.WALLET) { tab = Tab.WALLET }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().semantics { isTraversalGroup = true }) {

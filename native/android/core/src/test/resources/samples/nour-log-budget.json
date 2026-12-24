@@ -1,0 +1,66 @@
+{
+ "monthly": [
+  {
+   "event_count": 6,
+   "month": "2026-12",
+   "total_checked": 11590.0,
+   "total_unchecked": 11590.0
+  }
+ ],
+ "rows": [
+  {
+   "action": "unchecked",
+   "amount": 2500.0,
+   "category": "Family & Kids",
+   "id": 4,
+   "item_description": "Help for Parents",
+   "item_id": 6,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "unchecked",
+   "amount": 9000.0,
+   "category": "Housing & Rent",
+   "id": 5,
+   "item_description": "Rent",
+   "item_id": 1,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "unchecked",
+   "amount": 90.0,
+   "category": "Subscriptions",
+   "id": 6,
+   "item_description": "Spotify",
+   "item_id": 8,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "checked",
+   "amount": 9000.0,
+   "category": "Housing & Rent",
+   "id": 1,
+   "item_description": "Rent",
+   "item_id": 1,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "action": "checked",
+   "amount": 2500.0,
+   "category": "Family & Kids",
+   "id": 2,
+   "item_description": "Help for Parents",
+   "item_id": 6,
+   "logged_at": "2026-12-24 19:45:59"
+  },
+  {
+   "action": "checked",
+   "amount": 90.0,
+   "category": "Subscriptions",
+   "id": 3,
+   "item_description": "Spotify",
+   "item_id": 8,
+   "logged_at": "2026-12-24 19:45:59"
+  }
+ ]
+}

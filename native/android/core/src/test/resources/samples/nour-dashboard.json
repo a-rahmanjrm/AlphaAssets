@@ -23,7 +23,7 @@
   },
   {
    "balance": 8200.0,
-   "balance_key": "bank:2bc57f33fb2a4f05b4fa3e878ba022d1",
+   "balance_key": "bank:7e734bf3769e4805a47bb8a3e4e19869",
    "bank_code": null,
    "credit_limit": 0.0,
    "cutoff_day": 0,
@@ -115,7 +115,7 @@
   {
    "amount_on_hold": 0,
    "available": 20000.0,
-   "balance_key": "card:428cc1eb9cfe4ef29c2a7f54c7bec019",
+   "balance_key": "card:83f1b3a90a124b46b56e3e82dfc50f6a",
    "bank_code": null,
    "credit": 0.0,
    "credit_limit": 20000.0,

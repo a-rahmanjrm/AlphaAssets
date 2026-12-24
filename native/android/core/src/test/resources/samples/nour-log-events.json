@@ -1,0 +1,139 @@
+{
+ "monthly": [
+  {
+   "by_type": {
+    "Account": 4,
+    "Asset": 1,
+    "BankSMS": 4,
+    "BucketList": 5,
+    "Budget": 12,
+    "Cash": 1,
+    "CreditCard": 7,
+    "Debt": 4,
+    "Donation": 2,
+    "Installment": 6,
+    "Life": 2,
+    "Loan": 2,
+    "Marriage": 1,
+    "Next Month": 1,
+    "Paycheck": 2,
+    "Payroll": 2,
+    "Person": 4,
+    "Savings": 1,
+    "Spending": 39
+   },
+   "event_count": 100,
+   "month": "2026-12"
+  }
+ ],
+ "rows": [
+  {
+   "action": "received",
+   "amount": 125.0,
+   "description": "paste: SAMPLE BAKERY",
+   "entity_name": "Debit card",
+   "entity_type": "BankSMS",
+   "id": 100,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "sms_debit_card",
+   "amount": 125.0,
+   "description": "SAMPLE BAKERY, bank's balance EGP 99,000.40",
+   "entity_name": "Main Bank",
+   "entity_type": "Payroll",
+   "id": 99,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "received",
+   "amount": 9.99,
+   "description": "paste: SAMPLE APP",
+   "entity_name": "Card",
+   "entity_type": "BankSMS",
+   "id": 98,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "received",
+   "amount": 450.0,
+   "description": "paste: SAMPLE SHOP",
+   "entity_name": "Card",
+   "entity_type": "BankSMS",
+   "id": 97,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "received",
+   "amount": 120.0,
+   "description": "paste: SAMPLE CAFE",
+   "entity_name": "Card",
+   "entity_type": "BankSMS",
+   "id": 96,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "applied",
+   "amount": 38000.0,
+   "description": "Paycheck EGP 38,000.00: donation 3,800.00, Life 6,840.00, expenses 27,360.00",
+   "entity_name": "Main Bank",
+   "entity_type": "Paycheck",
+   "id": 95,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "started_new_month",
+   "amount": 4900.0,
+   "description": "New target: 3800.0 (10% of EGP 38,000.00), Rollover: 1100.0",
+   "entity_name": "",
+   "entity_type": "Donation",
+   "id": 94,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "paycheck_cycle",
+   "amount": null,
+   "description": "Cycle 2027-01: 4 items unchecked",
+   "entity_name": "",
+   "entity_type": "Budget",
+   "id": 93,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "added",
+   "amount": 38000.0,
+   "description": "Salary · Paycheck EGP 38,000.00 added · balance EGP 99,125.40 · next card bill EGP 2,000.00 now counted",
+   "entity_name": "Main Bank",
+   "entity_type": "Paycheck",
+   "id": 92,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "added",
+   "amount": 1470.71,
+   "description": "Clothing · Cash",
+   "entity_name": "Zara",
+   "entity_type": "Spending",
+   "id": 91,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "added",
+   "amount": 256.0,
+   "description": "Health · Cash",
+   "entity_name": "El Ezaby Pharmacy",
+   "entity_type": "Spending",
+   "id": 90,
+   "logged_at": "2026-12-24 19:46:00"
+  },
+  {
+   "action": "added",
+   "amount": 103.14,
+   "description": "Transport & Fuel · Cash",
+   "entity_name": "Uber",
+   "entity_type": "Spending",
+   "id": 89,
+   "logged_at": "2026-12-24 19:46:00"
+  }
+ ]
+}

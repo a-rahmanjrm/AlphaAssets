@@ -1,0 +1,105 @@
+{
+ "amount": 1500.0,
+ "bills": [
+  {
+   "amount": 9000.0,
+   "due": "2027-01-01",
+   "name": "Rent",
+   "waits": false
+  },
+  {
+   "amount": 2500.0,
+   "due": "2027-01-03",
+   "name": "Help for Parents",
+   "waits": false
+  },
+  {
+   "amount": 4707.94,
+   "due": "2027-01-05",
+   "name": "Car loan",
+   "waits": false
+  },
+  {
+   "amount": 90.0,
+   "due": "2027-01-08",
+   "name": "Spotify",
+   "waits": false
+  },
+  {
+   "amount": 850.0,
+   "due": "2027-01-12",
+   "name": "Electricity",
+   "waits": false
+  },
+  {
+   "amount": 950.0,
+   "due": "2027-01-15",
+   "name": "Sofa set",
+   "waits": false
+  },
+  {
+   "amount": 620.0,
+   "due": "2027-01-18",
+   "name": "Home Internet",
+   "waits": false
+  },
+  {
+   "amount": 1000.0,
+   "due": "2027-01-20",
+   "name": "From uncle",
+   "waits": false
+  },
+  {
+   "amount": 240.0,
+   "due": "2027-01-27",
+   "name": "Netflix",
+   "waits": false
+  },
+  {
+   "amount": 5200.0,
+   "due": "",
+   "name": "Groceries",
+   "waits": false
+  },
+  {
+   "amount": 3000.0,
+   "due": "",
+   "name": "Emergency Fund",
+   "waits": false
+  },
+  {
+   "amount": 1800.0,
+   "due": "",
+   "name": "Fuel",
+   "waits": false
+  },
+  {
+   "amount": 1500.0,
+   "due": "",
+   "name": "Outings",
+   "waits": false
+  }
+ ],
+ "bills_set_aside": 36357.94,
+ "category": "Clothing",
+ "checks": [
+  {
+   "level": "exceeded",
+   "text": "Wants limit: it would go EGP 2,932.29 over. It starts again on 1 Jan."
+  }
+ ],
+ "fits_up_to": 0,
+ "free_after": 71488.71,
+ "free_before": 72988.71,
+ "ok": true,
+ "pay_day": "2027-02-01",
+ "safe": 47416.58,
+ "treat": {
+  "cost": 7000.0,
+  "name": "Weekend in Dahab",
+  "planned_date": "2027-03-04",
+  "saved": 2500.0
+ },
+ "verdict": "no",
+ "want": true
+}

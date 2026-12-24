@@ -156,6 +156,9 @@ fun room(): Dp {
 @Composable
 fun fit(least: Int, full: Int): Int = (least + (full - least) * ((room() - 700.dp) / 130.dp).coerceIn(0f, 1f)).roundToInt()
 
+/** Lower than the design's smallest sizes are made for: an older long phone with a bar of buttons. */
+val low: Boolean @Composable get() = room() < 700.dp
+
 /** So low that a page can't show everything at once whatever the sizes: small old phones, big display sizes, a phone on its side. */
 val tiny: Boolean @Composable get() = room() < 650.dp
 
@@ -263,6 +266,20 @@ fun Field(text: TextFieldState, label: String, modifier: Modifier = Modifier, ke
         cursorBrush = SolidColor(shades.accent), decorator = frame, textObfuscationMode = if (open) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped)
     else BasicTextField(text, whole, inputTransformation = InputTransformation.maxLengthTrim(limit), textStyle = words, keyboardOptions = keyboard, onKeyboardAction = action,
         lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(lines, 9), cursorBrush = SolidColor(shades.accent), decorator = frame)
+}
+
+/** A field that is filled in on a sheet of its own: an amount, a day, one of a few choices. It looks like the fields next to it. */
+@Composable
+fun Pick(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String = "", fill: Color = shades.panel) = Column(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).clickable(role = Role.Button, onClick = onClick).heightIn(62.dp).padding(16.dp, 8.dp), Arrangement.Center) {
+    Words(label, 13, 600, shades.sub, line = 18, lines = 2)
+    if (value.isEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 1) else Words(value, 17, 600, line = 24, lines = 2)
+}
+
+/** How far something is: [done] from 0 to 1. The words next to it say the same. */
+@Composable
+fun Progress(done: Float, modifier: Modifier = Modifier, track: Color = shades.rest, fill: Color = shades.mark) = Box(modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(track).clearAndSetSemantics { }) {
+    if (done > 0) Box(Modifier.fillMaxWidth(done.coerceIn(.02f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(fill))
 }
 
 /** The server's own sentence, or why there is none. */
