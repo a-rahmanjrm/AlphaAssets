@@ -1,7 +1,9 @@
 package com.alphaassets.wfa
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -11,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.alphaassets.wfa.design.settle
+import com.alphaassets.wfa.screens.Door
 import com.alphaassets.wfa.screens.Root
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -20,14 +23,30 @@ class MainActivity : FragmentActivity() {
     private val app get() = application as WalletApp
     /** Someone may add or remove the phone's screen lock while the app is open. */
     private var canLock by mutableStateOf(false)
+    private val door = Door()
+    /** When the phone was asked who is holding it, 0 once it answered. */
+    private var asked = 0L
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         enableEdgeToEdge()
         window.settle()
+        if (saved == null) enter(intent)
         lifecycleScope.launch { app.wallet.settings.map { it.lock }.distinctUntilChanged().collect(::hide) }
-        setContent { Root(app.wallet, app.lock, app.scope, canLock) { done -> Lock.ask(this, getString(R.string.app_name), done) } }
+        setContent { Root(app.wallet, app.lock, app.scope, canLock, door, ::unlock) }
     }
+
+    private fun unlock(done: (Boolean) -> Unit) {
+        val now = SystemClock.elapsedRealtime()
+        if (asked == 0L) { asked = now; Lock.ask(this, getString(R.string.app_name)) { asked = 0; done(it) } }
+        // Nobody can tap here while the phone asks. So it dropped its question without a word, which happens when its own screen breaks off, and only a new start gets another one.
+        else if (now - asked > 2000) { finish(); startActivity(Intent(this, javaClass)) }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enter(intent) }
+
+    /** A notification leads to the page it is about, once the app is unlocked. */
+    private fun enter(intent: Intent) { if (intent.action == MESSAGES) door.messages = true }
 
     override fun onStart() { super.onStart(); canLock = Lock.possible(this); app.lock.back() }
 
@@ -38,4 +57,6 @@ class MainActivity : FragmentActivity() {
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!yes)
         else if (yes) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
+
+    companion object { const val MESSAGES = "com.alphaassets.wfa.MESSAGES" }
 }

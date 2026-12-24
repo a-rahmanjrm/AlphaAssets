@@ -44,6 +44,13 @@ val LocalUnlock = staticCompositionLocalOf<(((Boolean) -> Unit) -> Unit)?> { nul
 /** What the person started is finished here, also when they leave the screen meanwhile. */
 val LocalWork = staticCompositionLocalOf<CoroutineScope> { error("No scope") }
 val LocalVoice = staticCompositionLocalOf<Voice> { error("No voice") }
+/** Where someone who tapped a notification wants to go. It stays open until the page is there. */
+class Door {
+    var messages by mutableStateOf(false)
+    /** The conversation goes to its newest message, also when that one is only just being fetched. */
+    var newest by mutableStateOf(false)
+}
+val LocalDoor = staticCompositionLocalOf { Door() }
 /** Opens another page, and goes back. */
 val LocalGo = staticCompositionLocalOf<(Place) -> Unit> { {} }
 val LocalBack = staticCompositionLocalOf<() -> Unit> { {} }

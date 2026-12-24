@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 
 /** Decides what is on the screen: signing in, the lock, something the server wants settled first, or the app itself. */
 @Composable
-fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, unlock: ((Boolean) -> Unit) -> Unit) {
+fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, door: Door, unlock: ((Boolean) -> Unit) -> Unit) {
     val settings by wallet.settings.collectAsStateWithLifecycle()
     val ready by wallet.ready.collectAsStateWithLifecycle()
     val stuck by wallet.stuck.collectAsStateWithLifecycle()
@@ -70,7 +70,7 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, unl
     val host = remember { SnackbarHostState() }
     val voice = remember { Voice(host, work) }
     WalletTheme(look, settings.shade) {
-        CompositionLocalProvider(LocalWallet provides wallet, LocalWork provides work, LocalVoice provides voice, LocalLock provides lock, LocalUnlock provides (if (canLock) unlock else null)) {
+        CompositionLocalProvider(LocalWallet provides wallet, LocalWork provides work, LocalVoice provides voice, LocalDoor provides door, LocalLock provides lock, LocalUnlock provides (if (canLock) unlock else null)) {
             Box(Modifier.fillMaxSize().background(shades.bg)) {
                 val kept = rememberSaveableStateHolder()
                 val open = remember { arrayOf("") }                                    // whose pages are open: after a sign-out or in another database they start at the wallet again
@@ -79,7 +79,7 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, unl
                 if (s?.user != null) {
                     SideEffect { kept.removeState("signed out") }                      // the next sign-in starts with an empty form, not with what was typed here
                     val life = LocalLifecycleOwner.current
-                    LaunchedEffect(s.server, s.token, life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { try { wallet.start() } catch (_: Failure) { /* the screens say it */ } } }
+                    LaunchedEffect(s.server, s.token, life) { life.repeatOnLifecycle(Lifecycle.State.STARTED) { work.launch { wallet.bank.wake() }; try { wallet.start() } catch (_: Failure) { /* the screens say it */ } } }
                 }
                 when {
                     !ready -> if (stuck) Stuck { work.launch { wallet.load() } }         // otherwise it is a moment: what the phone keeps is being read

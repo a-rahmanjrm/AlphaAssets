@@ -36,8 +36,10 @@ A few flags are whole numbers `0`/`1` instead of `true`/`false` (`is_checked`, `
 
 **Send** `Authorization: Bearer <token>`, `X-Workspace: <database id>`, `Accept: application/json`, and for a body
 `Content-Type: application/json`. For every change also `Idempotency-Key: <16 to 64 letters, digits, - or _>`: a new
-one for each thing the person does, the same one for every retry of it. Never send `Origin`, `Referer` or
-`Sec-Fetch-Site`: a change that seems to come from another site is refused with 403.
+one for each thing the person does, the same one for every retry of it. Leave it out for calls about the account,
+signing in and keys (`/api/account/…`, `/api/users…`, `/api/invites…`, `/api/mobile/…`, `/api/bank-sms/token`): their
+answers aren't kept, so a repeat runs again. Never send `Origin`, `Referer` or `Sec-Fetch-Site`: a change that seems
+to come from another site is refused with 403.
 
 **Answers** are JSON. Many changes answer only `{"ok": true}`; after any change that worked, reload what is on screen.
 `X-Alerts-Unread` in the answer to a change is the new number for the alerts badge.

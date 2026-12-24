@@ -8,11 +8,12 @@ one is called "AlphaAssets new".
 |---|---|---|
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
-| 3 | Reading bank SMS on the phone. Then the old app can go | next |
-| 4 | All the other pages: accounts, cards, debts, loans, installments, donations, goals, savings, alerts, log, people | |
+| 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
+| 4 | All the other pages: accounts, cards, debts, loans, installments, donations, goals, savings, alerts, log, people. Bill reminders and the check for new alerts | next |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
-**Until step 3 the old app has to stay installed:** it is the one that sends the bank messages.
+**Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
+the old app sends none, and says that it was disconnected. After a week in which nothing was missed the old app can go.
 
 The brief is [android-prompt.md](../../docs/native/android-prompt.md), the server's calls are in
 [api-contract.md](../../docs/native/api-contract.md).
@@ -42,9 +43,11 @@ cd native/android
 - **Practice server** with invented people and money: `python docs/native/server/sandbox.py`. In the emulator its
   address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  five tests are skipped.
+  six tests are skipped.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
-  answers change.
+  answers change. With `codes` it records what the server's own rule says about one-time codes.
+- **A bank message for the emulator:** `adb emu sms send CIB "Your credit card ending with#1111 was charged for EGP
+  120.00 at SAMPLE CAFE on 24/12/26 at 11:30."`
 
 ## How it fits together
 
@@ -54,13 +57,14 @@ core/   Kotlin without Android, so all of it is tested on the PC
                     that wait, the full copy
           Client    the only code that talks to the server      Address   which addresses may be used without https
           Waiting   a change that isn't confirmed yet           Keep      what stays on the phone (an interface)
+          BankLine  the bank's messages on their way            Sms       which of them were dealt with; one-time codes
           Look      the colors, Tone the color maths            Keypad    the calculator behind every amount
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
           Vault     the keys, held by the Android Keystore
           Background  sending when the app is closed, and the daily copy
-app/    design/ (theme, icons, parts, keypad) and screens/ (one file per page)
+app/    design/ (theme, icons, parts, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
 ```
 
 - **The server works out all money.** The app shows its answers and never repeats one of its rules.
@@ -70,6 +74,10 @@ app/    design/ (theme, icons, parts, keypad) and screens/ (one file per page)
   statement payment) needs the server at that moment.
 - **The phone has a full copy** of the person's data: the answers its pages need, and the server's own export file. It
   is renewed once a day and with "Copy now", is sealed like everything else, and goes when the person signs out.
+- **Bank messages:** the phone reads only those of the senders that the server names. Each one is written down first,
+  then sent with a key that opens nothing else. They have a queue of their own, so they never hold up what the person
+  does, and go out even when the sign-in has ended. At every opening and once a day the app compares the phone's list
+  with fingerprints of what was dealt with, and sends what it missed. The server knows a message that comes twice.
 - **When the phone can't save** (its storage is full), nothing is shown as saved and the page says so. When its key or
   its database is lost, the app starts over and says that too.
 
@@ -81,12 +89,19 @@ app/    design/ (theme, icons, parts, keypad) and screens/ (one file per page)
 | One ViewModel per screen, `AppGraph` | `Wallet` holds the pages and outlives the screens; what is typed is kept by `rememberSaveable` | the same object serves the screens and the background work, and it is tested without a phone |
 | Colors from the web theme | the Wallet design with three sets, or two or three colors of one's own ([`Look.kt`](core/src/main/kotlin/com/alphaassets/core/Look.kt)) | the owner's choice |
 | Pinned pages at the bottom | Wallet, Bills, +, Messages, Reports; the menu is at the top right | the design the owner approved |
+| A message the server refuses is dropped | it waits for the person, with the server's sentence | nothing gets lost in silence |
+| "Undo" and "Mark as read" on notifications | tapping one opens the message | an undo changes money, so it belongs where the figures are. The alerts page is step 4 |
 | No plain http in release builds | only to private addresses: the home network, Tailscale, names such as `server.local` | that is how the server is reached until it has a public address |
 
 ## Good to know
 
 - **Plain http at home:** whoever controls that network could pretend to be the server. Over Tailscale or https
   nobody can.
+- **SMS on Android 15 and newer:** Android refuses this permission to apps that didn't come from a store, until the
+  person opens the app's settings and picks "Allow restricted settings" in the menu with the three dots. The app shows
+  these steps when it is refused. Installing with `adb` or Android Studio avoids it.
+- **Some makers stop apps in the background** (Realme, Xiaomi, Oppo and others). Then messages arrive only when the
+  app is opened; it notices that, and shows which settings to change.
 - The design showed "Money in" and "Move" on a bank's card. The server has no such calls, so the buttons are Spend, New
   balance and Pay a card.
 - Every text is in `strings.xml`, every layout uses start and end. Arabic can come later without touching the pages.

@@ -144,7 +144,8 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             Free(d) { sheet = HOW }
             val notes = d.moods?.attention.orEmpty() + d.cards.filter { !it.unused && it.warning.isNotEmpty() }.map { Attention("warn", it.name, it.warning) }
             if (notes.isNotEmpty()) { Notice(notes.first().title, Icons.info, { sheet = ATTENTION }, more = notes.size - 1); Gap(8) }
-            if (waiting.isNotEmpty()) { Notice(pluralStringResource(R.plurals.changes_waiting, waiting.size, waiting.size), Icons.clock, { go(Place.Unsent) }, loud = false); Gap(8) }
+            if (phoneLine().stopped) { Notice(stringResource(R.string.messages_stopped), Icons.phone, { go(Place.Phone) }, loud = notes.isEmpty()); Gap(8) }
+            unsentWords()?.let { Notice(it, Icons.clock, { go(Place.Unsent) }, loud = false); Gap(8) }
             if (d.overview.bankSmsWaiting > 0 && notes.isEmpty()) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
             Gap(fit(0, 4))
             val cards = d.held(stringResource(R.string.cash), stringResource(R.string.savings))

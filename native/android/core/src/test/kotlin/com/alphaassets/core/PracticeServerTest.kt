@@ -2,13 +2,17 @@ package com.alphaassets.core
 
 import java.io.IOException
 import java.math.BigDecimal
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -29,8 +33,8 @@ class PracticeServerTest {
         answer
     }.build()
 
-    private suspend fun nour(): Wallet {
-        val w = Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone")
+    private suspend fun nour(phone: Inbox = Inbox.None, tell: (News) -> Unit = {}): Wallet {
+        val w = Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone", phone, tell)
         w.load(); w.signIn(address, "nour", "sandbox-pass-9")
         if (w.session.value!!.database == null) w.choose(w.session.value!!.databases[0])
         return w
@@ -90,6 +94,40 @@ class PracticeServerTest {
         assertNotNull(asked.change.same)
         assertTrue(asked.change.same!!.label.isNotEmpty())
         w.remove(asked.change)
+    }
+
+    @Test fun `every way of losing the connection leaves each bank message there once`() = runBlocking {
+        assumeTrue(address.isNotEmpty())
+        val told = CopyOnWriteArrayList<News>()
+        val phone = Phone()
+        val w = nour(phone) { told += it }
+        w.bank.connect()
+        val bank = w.bank.link.value!!.senders.first()
+        val shop = "KIOSK ${UUID.randomUUID().toString().take(8).uppercase()}"
+        val day = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yy 'at' HH:mm"))
+        suspend fun comes(text: String) = w.bank.received(listOf(phone.gets(text, System.currentTimeMillis(), bank)))
+        for (way in Cut.entries) {
+            cut = way
+            comes("Your credit card ending with#1111 was charged for EGP ${way.ordinal + 1}.25 at $shop on $day. Card available limit is EGP 40000.00.")
+            assertEquals("$way", if (way == Cut.NONE) 0 else 1, w.bank.texts.value.size)
+            cut = Cut.NONE
+            assertTrue(w.bank.send(atOnce = true))
+        }
+        comes("Your OTP is 482913 for EGP 99.00 at $shop")
+        assertEquals("nothing was missed", 0, w.bank.search())
+        val there = w.now<BankMessages>("/api/bank-sms").let { it.applied + it.pending + it.ignored }.filter { shop in it.rawText }
+        assertEquals(listOf("1.25", "2.25", "3.25"), there.map { Money.amount(it.amount!!) }.sorted())
+        assertEquals(listOf("1.25", "2.25", "3.25"), w.now<Spending>("/api/spending").items.filter { shop in it.label.uppercase() }.map { Money.amount(it.amount) }.sorted())
+        assertTrue("the server's own sentence", told.filterIsInstance<News.Recorded>().first().sentence.let { "1.25" in it && !it.startsWith("WFA") })
+
+        val other = nour(Phone())
+        other.bank.connect()
+        comes("Your credit card ending with#1111 was charged for EGP 4.25 at $shop on $day. Card available limit is EGP 40000.00.")
+        assertTrue("another phone took over, and the message waits", w.bank.link.value!!.ended && told.last() is News.Ended && w.bank.texts.value.size == 1)
+        w.bank.disconnect()
+        assertTrue(w.now<Senders>("/api/bank-sms/senders").phoneLinked)
+        other.signOut(keepWaiting = false)
+        assertFalse(w.now<Senders>("/api/bank-sms/senders").phoneLinked)
     }
 
     @Test fun `colors, the copy and a wrong password`() = runBlocking {

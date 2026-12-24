@@ -128,7 +128,7 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 `android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
 
-A fully native app is being built in [`native/android/`](native/android/README.md). It shows no web page, works without a connection, keeps an encrypted copy of your data on the phone, and lets you choose its colors. Ready so far: Wallet, Bills, Add spending, Bank messages and the month report. It will replace the first app once it can also read bank SMS on the phone. How to build it is in its README.
+A fully native app is being built in [`native/android/`](native/android/README.md). It shows no web page, works without a connection, keeps an encrypted copy of your data on the phone, and lets you choose its colors. Ready so far: Wallet, Bills, Add spending, Bank messages (it can also read them on the phone as they arrive) and the month report. It will replace the first app once it has proved itself with real messages. How to build it is in its README.
 
 ### Encrypting and locking down a server
 

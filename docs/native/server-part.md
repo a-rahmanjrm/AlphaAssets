@@ -13,7 +13,7 @@ code since 2026-12-24. The calls themselves are in [api-contract.md](api-contrac
 | `GET /api/mobile/welcome`, `POST …/signup`, `…/agree`, `…/forgot`, `…/reset` | The apps open no web pages, so the same steps exist without a browser. The rules are shared with the web pages, and the legal texts are read out of `privacy.html` and `terms.html`: there is one text to keep. |
 | `Authorization: Bearer <token>` on `/api/` calls | The same session as the web's, so "Signed-in devices" and signing out elsewhere just work. Web pages don't accept it. |
 | `X-Workspace` header | The active database is stored per person, on the server. A change that waited on the phone could land in another database after a switch on the web. With the header, every call names its own. |
-| `Idempotency-Key` header, table `sent_changes` | A phone can't know whether a change arrived when the connection breaks. With a key, sending again gives the first answer and counts once. Kept for 7 days. |
+| `Idempotency-Key` header, table `sent_changes` | A phone can't know whether a change arrived when the connection breaks. With a key, sending again gives the first answer and counts once. Kept for 7 days. Calls about the account, signing in and keys aren't kept (`NOT_KEPT`): a repeat of those runs again. |
 | `ETag` on every GET with a token | The apps keep a copy of every screen's answer. One that didn't change comes back as 304 without a body, which saves mobile data. |
 | `GET /api/mobile/start` | Everything before the first screen: person, databases, colors, navigation, switches. |
 | `GET /api/mobile/summary` | About 800 bytes for widgets, tiles and watches. |

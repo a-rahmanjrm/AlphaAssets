@@ -193,7 +193,7 @@ sections before writing any network code. The rules on this side:
 
 - **One client** for all calls. 10 seconds to connect, 30 to answer, 60 for pasting messages.
 - **Headers:** `Authorization: Bearer`, `X-Workspace` (always, except for the SMS key), `Idempotency-Key` on every
-  change. Never `Origin`, `Referer` or `Sec-Fetch-Site`.
+  change except those about the account, signing in and keys. Never `Origin`, `Referer` or `Sec-Fetch-Site`.
 - **An answer that isn't JSON** doesn't come from the server but from something on the way: Cloudflare, a hotel's
   Wi-Fi. Whatever its status, treat it as "can't reach it". Never take it for a refusal, and never for a sign-out.
 - **Opening the app:** show the last known dashboard at once, then `GET /api/mobile/start`, then the dashboard. Use

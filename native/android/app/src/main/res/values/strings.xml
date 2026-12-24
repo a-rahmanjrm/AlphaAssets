@@ -14,6 +14,7 @@
     <string name="remove">Remove</string>
     <string name="remove_it">Remove it?</string>
     <string name="remove_it_text">%s was never sent to your server. Removing it can’t be undone.</string>
+    <string name="remove_message_text">This message isn’t on your server and won’t be recorded. It’s still in your phone’s own messages.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="all">All</string>
@@ -157,6 +158,7 @@
     <string name="sign_out">Sign out</string>
     <string name="sign_out_title">Sign out?</string>
     <string name="sign_out_text">Your copy is removed from this phone. Everything stays on your server.</string>
+    <string name="sign_out_messages">This phone also stops sending your bank messages.</string>
     <plurals name="sign_out_waiting">
         <item quantity="one">%d change on this phone hasn’t been sent to your server yet.</item>
         <item quantity="other">%d changes on this phone haven’t been sent to your server yet.</item>
@@ -211,6 +213,14 @@
     <plurals name="changes_waiting">
         <item quantity="one">%d change waiting to be sent</item>
         <item quantity="other">%d changes waiting to be sent</item>
+    </plurals>
+    <plurals name="texts_waiting">
+        <item quantity="one">%d bank message waiting to be sent</item>
+        <item quantity="other">%d bank messages waiting to be sent</item>
+    </plurals>
+    <plurals name="both_waiting">
+        <item quantity="one">%d waiting to be sent</item>
+        <item quantity="other">%d waiting to be sent</item>
     </plurals>
     <plurals name="messages_waiting">
         <item quantity="one">%d bank message needs you</item>
@@ -433,6 +443,61 @@
     <string name="update_bill">Update the budget</string>
     <string name="it_is_right">It’s right</string>
     <string name="the_bank">The bank</string>
+
+    <string name="not_sent_text">Not on your server yet. It goes there when it can be reached.</string>
+
+    <!-- Bank messages: this phone sends them by itself -->
+    <string name="phone_messages">Bank messages from this phone</string>
+    <string name="from_this_phone">From this phone</string>
+    <string name="phone_messages_text">When your bank texts you, this phone sends the message to your own server and the app records it. Only your banks’ messages are read, and security codes are never kept.</string>
+    <string name="phone_has_none">This device doesn’t get text messages. Turn this on in the app on your phone.</string>
+    <string name="reads_from">Reads messages from</string>
+    <string name="no_senders">The app doesn’t know yet which name your bank’s messages come from. Add it to your account first.</string>
+    <string name="starts_from">They are recorded in %s, starting after the newest message that’s already there and at most 30 days back.</string>
+    <string name="other_phone">Another Android phone, or the old app on this one, sends them now. When you turn it on here, that one stops, so nothing counts twice.</string>
+    <string name="phone_is_on">It’s on</string>
+    <string name="goes_to">Recorded in %s</string>
+    <string name="last_message">Last message</string>
+    <string name="none_yet">None yet</string>
+    <string name="look_for_missed">Look for missed messages</string>
+    <string name="none_missed">No missed messages</string>
+    <string name="cant_look">This phone’s messages can’t be read right now. Try again in a moment.</string>
+    <plurals name="found_missed">
+        <item quantity="one">%d message found. It’s on its way to your server.</item>
+        <item quantity="other">%d messages found. They’re on their way to your server.</item>
+    </plurals>
+    <string name="other_database">These messages are recorded in %1$s, and %2$s is open now.</string>
+    <string name="send_to">Record them in %s</string>
+    <string name="send_to_title">Record them in %s?</string>
+    <string name="send_to_text">From now on this phone’s bank messages are recorded in %1$s, starting after the newest one that’s already there and at most 30 days back. %2$s gets no more of them.</string>
+    <string name="messages_stopped">Bank messages from this phone stopped</string>
+    <string name="messages_stopped_text">Your server no longer takes messages from this phone</string>
+    <string name="line_ended_text">Another phone may have been connected, or it was turned off on the web page. Messages that came since then are sent when you connect this phone again.</string>
+    <string name="connect_again">Connect it again</string>
+    <string name="not_allowed">This phone no longer lets AlphaAssets read messages</string>
+    <string name="not_allowed_text">Android does this by itself when an app hasn’t been opened for a long time. When you allow it again, the messages that came since then are sent.</string>
+    <string name="allow_again">Allow it again</string>
+    <string name="refused_title">Your phone didn’t allow it yet</string>
+    <string name="refused_steps">1. Open the app’s settings with the button below.\n2. Tap Permissions, then SMS, then Allow.</string>
+    <string name="restricted_steps">If Android says “App was denied access to SMS” or “Restricted setting”, tap the three dots at the top of the app’s settings page first and choose “Allow restricted settings”. Then do step 2.</string>
+    <string name="open_settings">Open the app’s settings</string>
+    <plurals name="came_late">
+        <item quantity="one">%d message was only found when you opened the app</item>
+        <item quantity="other">%d messages were only found when you opened the app</item>
+    </plurals>
+    <string name="came_late_text">Some phones stop apps that work in the background. In the app’s settings, open Battery and allow it to run in the background. If there’s a switch called “Auto launch”, turn it on.</string>
+    <string name="notes_off">Notifications are off, so this phone says nothing when a message is recorded</string>
+    <string name="stopped">Stopped</string>
+    <string name="stop_messages">Stop sending bank messages?</string>
+    <string name="stop_messages_text">What’s recorded stays. New messages from your bank stay on this phone only.</string>
+    <plurals name="stop_unsent">
+        <item quantity="one">%d message isn’t on your server yet and won’t be sent. It’s still in your phone’s own messages.</item>
+        <item quantity="other">%d messages aren’t on your server yet and won’t be sent. They’re still in your phone’s own messages.</item>
+    </plurals>
+    <string name="keep_it_on">Keep it on</string>
+    <string name="offer_phone">Let this phone send them by itself?</string>
+    <string name="offer_phone_text">When your bank texts you, the app records it within seconds, also while it’s closed.</string>
+    <string name="note_hidden">AlphaAssets has a note for you</string>
 
     <!-- Bank messages: a message the app can't read by itself -->
     <string name="what_happened">What happened</string>

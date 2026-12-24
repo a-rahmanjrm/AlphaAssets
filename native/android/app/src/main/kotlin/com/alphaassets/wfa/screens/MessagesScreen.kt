@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -68,7 +69,9 @@ import com.alphaassets.core.bankAfter
 import com.alphaassets.core.body
 import com.alphaassets.core.effects
 import com.alphaassets.core.held
+import com.alphaassets.core.oldestFirst
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.WalletApp
 import com.alphaassets.wfa.design.CardShades
 import com.alphaassets.wfa.design.Chip
 import com.alphaassets.wfa.design.Field
@@ -84,6 +87,7 @@ import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
+import com.alphaassets.wfa.design.tiny
 import java.math.BigDecimal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,8 +103,6 @@ fun messagesWaiting(): Int {
     return messages?.pending?.size ?: known<Dashboard>("/api/dashboard").value?.overview?.bankSmsWaiting ?: 0
 }
 
-private val Message.stamp get() = eventAt.ifEmpty { receivedAt }
-
 /** The bank's messages as a conversation: what the bank wrote on one side, what the app did or needs to know on the other. */
 @Composable
 fun MessagesScreen() {
@@ -108,6 +110,10 @@ fun MessagesScreen() {
     val page = remember { wallet.page<BankMessages>(PATH) }
     val shown = watch(page)
     val dashboard = known<Dashboard>("/api/dashboard").value
+    val go = LocalGo.current
+    val unsent = stuckTexts()
+    val app = LocalContext.current.applicationContext as WalletApp
+    LaunchedEffect(shown.at) { app.notes.seen() }                 // whoever reads them here needs no notification of them
     var show by rememberSaveable { mutableStateOf(Show.ALL) }
     var pasting by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(0) }
@@ -117,16 +123,23 @@ fun MessagesScreen() {
         { kept -> mutableStateMapOf<Int, Given>().apply { kept.forEach { (id, g) -> put(id.toInt(), Json.decodeFromString(g as String)) } } })) { mutableStateMapOf<Int, Given>() }
     val all = shown.value
     val list = remember(all, show) {
-        when { all == null -> emptyList(); show == Show.ALL -> all.pending + all.applied; show == Show.WAITING -> all.pending; else -> all.ignored }.sortedBy { it.stamp }
+        when { all == null -> emptyList(); show == Show.ALL -> all.pending + all.applied; show == Show.WAITING -> all.pending; else -> all.ignored }.oldestFirst()
     }
     val rows = remember(list) { buildList { var day = ""; for (m in list) { if (m.stamp.take(10) != day) { day = m.stamp.take(10); add(day) }; add(m) } } }
     val place = rememberLazyListState()
     var settled by rememberSaveable { mutableStateOf("") }
+    val door = LocalDoor.current
     LaunchedEffect(show, rows.isEmpty()) {
-        if (rows.isEmpty() || settled == show.name) return@LaunchedEffect
+        if (rows.isEmpty() || settled == show.name || door.newest) return@LaunchedEffect
         settled = show.name
         val first = rows.indexOfFirst { it is Message && it.status == "pending" }
         place.scrollToItem(if (first >= 0) (first - 1).coerceAtLeast(0) + HEAD else rows.lastIndex + HEAD)
+    }
+    // From a notification: to the message that the server took last. It may come with the next answer.
+    LaunchedEffect(door.newest) { if (door.newest) { show = Show.ALL; settled = Show.ALL.name; delay(5000); door.newest = false } }
+    LaunchedEffect(rows, door.newest) {
+        val last = rows.filterIsInstance<Message>().maxByOrNull { it.id }
+        if (door.newest && last != null) place.scrollToItem(rows.indexOf(last) + HEAD)
     }
     /** What was just pasted and needs an answer comes into view. */
     var jump by remember { mutableStateOf(false) }
@@ -142,6 +155,7 @@ fun MessagesScreen() {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 6.dp).heightIn(52.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(stringResource(R.string.bank_messages), 26, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -3f, line = 34)
+            if (phoneLine() != PhoneLine.NONE) IconButton(Icons.phone, stringResource(R.string.phone_messages), { go(Place.Phone) })
             IconButton(Icons.paste, stringResource(R.string.paste_messages), { pasting = true })
         }
         if (all != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
@@ -149,11 +163,14 @@ fun MessagesScreen() {
             Chip(if (all.pending.isEmpty()) stringResource(R.string.waiting) else stringResource(R.string.waiting_n, all.pending.size), show == Show.WAITING, { show = Show.WAITING })
             Chip(stringResource(R.string.ignored), show == Show.IGNORED, { show = Show.IGNORED })
         }
+        // Above the conversation, which opens at the first message that needs the person.
+        if (all != null && !tiny) PhoneMessagesOffer(Modifier.padding(horizontal = 16.dp))
         LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head") {
                 Column {
                     if (all == null) Nothing(shown)
                     else {
+                        if (tiny) PhoneMessagesOffer()
                         Reader(all)
                         val old = all.pending.count { it.older }
                         if (old > 1 && show != Show.IGNORED) Panel(Modifier.fillMaxWidth()) {
@@ -168,12 +185,19 @@ fun MessagesScreen() {
             items(rows, key = { if (it is Message) it.id else it }) { row ->
                 if (row is String) Words(Days.read(row)?.let { dayName(it) }.orEmpty(), 13, 700, shades.sub, Modifier.fillMaxWidth().padding(vertical = 8.dp), align = TextAlign.Center)
                 else if (row is Message) Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
-                    Bubble(row)
+                    Bubble(row.rawText, Days.clock(row.stamp))
                     when (row.status) {
                         "pending" -> Question(row, given[row.id] ?: Given(), all!!, { given[row.id] = it }) { reading = row.id }
                         "applied" -> Done(row, look(row.accountId), all!!) { open = row.id }
                         else -> Ignored(row)
                     }
+                }
+            }
+            // What this phone got and the server doesn't have yet.
+            if (show == Show.ALL) items(unsent, key = { it.key }) { text ->
+                Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
+                    Bubble(text.detail, moment(text.made))
+                    Reply(shades.panel, asks = false, onClick = { go(Place.Unsent) }) { Words(stringResource(R.string.not_sent_text), 14, 600, shades.sub, line = 19) }
                 }
             }
         }
@@ -200,9 +224,9 @@ private fun Reader(all: BankMessages) {
 
 /** What the bank wrote. */
 @Composable
-private fun Bubble(m: Message) = Column(Modifier.widthIn(max = 316.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 5.dp)).background(shades.up).padding(14.dp, 11.dp)) {
-    Words(m.rawText, 14, 500, line = 20)
-    Words(Days.clock(m.stamp), 12, 600, shades.sub, Modifier.padding(top = 3.dp), line = 16)
+private fun Bubble(text: String, clock: String) = Column(Modifier.widthIn(max = 316.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 5.dp)).background(shades.up).padding(14.dp, 11.dp)) {
+    Words(text, 14, 500, line = 20)
+    Words(clock, 12, 600, shades.sub, Modifier.padding(top = 3.dp), line = 16)
 }
 
 /** What the app answers: on the other side, in [fill], or with an outline when it needs something. */

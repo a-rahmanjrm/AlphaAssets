@@ -11,9 +11,12 @@ import com.alphaassets.wfa.data.CopyWork
 import com.alphaassets.wfa.data.HasWallet
 import com.alphaassets.wfa.data.PhoneKeep
 import com.alphaassets.wfa.data.SendWork
+import com.alphaassets.wfa.sms.Notes
+import com.alphaassets.wfa.sms.PhoneInbox
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,14 +26,15 @@ import kotlinx.coroutines.launch
 class WalletApp : Application(), HasWallet {
     /** Outlives the screens, so that closing one never breaks off a change on its way. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device()) }
+    override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device(), PhoneInbox(this), notes::tell) }
+    val notes by lazy { Notes(this) }
     val lock by lazy { Lock(wallet) }
 
     override fun onCreate() {
         super.onCreate()
         scope.launch {
             wallet.load()
-            launch { wallet.waiting.map { all -> all.any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
+            launch { combine(wallet.waiting, wallet.bank.texts, wallet.bank.link) { changes, texts, link -> (if (link?.ended == false) changes + texts else changes).any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
             launch { wallet.session.map { it?.database != null }.distinctUntilChanged().collect { if (it) CopyWork.plan(this@WalletApp) else CopyWork.stop(this@WalletApp) } }
         }
         val network = getSystemService(ConnectivityManager::class.java)

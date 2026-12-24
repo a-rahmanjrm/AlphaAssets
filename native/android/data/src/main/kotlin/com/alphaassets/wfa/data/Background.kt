@@ -21,12 +21,13 @@ interface HasWallet { val wallet: Wallet }
 private val Context.wallet: Wallet get() = (applicationContext as HasWallet).wallet
 private val withNetwork = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
-/** Sends the changes that wait, also when the app is closed or the phone was restarted. */
+/** Sends the changes and the bank messages that wait, also when the app is closed or the phone was restarted. */
 class SendWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val wallet = applicationContext.wallet
         wallet.ready.first { it }
-        return if (wallet.send(atOnce = true)) Result.success() else Result.retry()
+        val (changes, texts) = wallet.send(atOnce = true) to wallet.bank.send(atOnce = true)
+        return if (changes && texts) Result.success() else Result.retry()
     }
 
     companion object {
@@ -37,11 +38,12 @@ class SendWork(context: Context, params: WorkerParameters) : CoroutineWorker(con
     }
 }
 
-/** Once a day: the full copy of this person's data, so that the phone has it even if the server is gone. */
+/** Once a day: the full copy of this person's data, so that the phone has it even if the server is gone, and a look for bank messages that were missed. */
 class CopyWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val wallet = applicationContext.wallet
         wallet.ready.first { it }
+        wallet.bank.wake()
         return if (wallet.session.value?.database == null || wallet.copyAll(PATHS)) Result.success() else if (runAttemptCount < 5) Result.retry() else Result.failure()
     }
 

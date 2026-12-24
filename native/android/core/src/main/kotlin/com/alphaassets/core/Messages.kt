@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonObject
 
 @Serializable data class BankMessages(
     val pending: List<Message> = emptyList(), val applied: List<Message> = emptyList(), val ignored: List<Message> = emptyList(), val accounts: List<SmsAccount> = emptyList(),
-    val persons: List<Person> = emptyList(), val reader: ReaderState = ReaderState())
+    val persons: List<Person> = emptyList(), val reader: ReaderState = ReaderState(), val newestEventAt: String = "")
 @Serializable data class SmsAccount(val id: Int, val kind: String, val name: String, val smsDigits: String = "")
 @Serializable data class Person(val uid: String, val fullName: String)
 @Serializable data class ReaderState(val state: String = "", val queued: Int = 0, val enabled: Boolean = true)
@@ -38,6 +38,8 @@ import kotlinx.serialization.json.JsonObject
     @Serializable data class Payer(val name: String, val owed: Amount? = null, val auto: Boolean = false)
     @Serializable data class SubUpdate(val amountOld: Amount? = null, val amountNew: Amount? = null, val dayOld: Int = 0, val dayNew: Int = 0, val done: Boolean = false)
 
+    /** When it happened, as the bank wrote it; without that, when it came in. */
+    val stamp: String get() = eventAt.ifEmpty { receivedAt }
     val foreign: Boolean get() = currency.isNotEmpty() && currency != "EGP"
     /** What it comes to in pounds, once that is known. */
     val inPounds: BigDecimal? get() = if (status == "applied") result.amount ?: amount.takeIf { !foreign } else if (foreign) fx?.total else amount
@@ -48,6 +50,9 @@ import kotlinx.serialization.json.JsonObject
 
     companion object { private val NOTHING = setOf("ad", "notice", "unknown") }
 }
+
+/** As in a conversation: the oldest first, and those of the same minute in the order they came in. */
+fun List<Message>.oldestFirst(): List<Message> = sortedWith(compareBy(Message::stamp, Message::id))
 
 /** The one thing to ask about a waiting message. When there is nothing left to ask, it can be recorded. */
 enum class Ask { WHICH_ACCOUNT, WHOSE_CARD, HOW_MUCH, FROM_WHOM, IS_IT_RIGHT, WHAT_IS_IT, RECORD }

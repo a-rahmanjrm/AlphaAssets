@@ -21,15 +21,22 @@ data class Waiting(
 
     val unsure: Boolean get() = code == Failure.OUTCOME_UNKNOWN
 
+    /** It waited so long that the server may no longer recognise it. Then it only goes when the person says so. */
+    fun old(now: Long) = now - made > if (kind == SMS) OLD_SMS else OLD
+
     companion object {
         const val SPENDING = "spending"
         const val BILL = "bill"
         const val MESSAGE = "message"
+        /** A bank message of this phone, see [BankLine]. */
+        const val SMS = "sms"
         const val OTHER = "other"
         private val PAUSES = listOf(5L, 30L, 120L, 600L).map { it * 1000 }
         private const val HOUR = 3_600_000L
-        /** The server forgets a key after 7 days, so a change that waited longer than 6 is only sent when the person says so. */
+        /** The server forgets a key after 7 days. */
         const val OLD = 6 * 24 * HOUR
+        /** The server believes the time of a message for 60 days. */
+        private const val OLD_SMS = 50 * 24 * HOUR
 
         fun pause(tries: Int): Long = PAUSES.getOrElse(tries - 1) { HOUR }
 
@@ -38,7 +45,7 @@ data class Waiting(
             val held = mutableSetOf<Pair<String, Int>>()
             for (change in all.sortedBy { it.made }) {
                 if (change.state != State.WAITING || change.who to change.database in held) continue
-                if (now - change.made > OLD) return change
+                if (change.old(now)) return change
                 if (atOnce || change.next <= now) return change
                 held += change.who to change.database            // later ones of this database wait behind it
             }

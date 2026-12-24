@@ -33,10 +33,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -79,6 +81,7 @@ sealed interface Place : NavKey {
     @Serializable data object Menu : Place
     @Serializable data object Databases : Place
     @Serializable data object Unsent : Place
+    @Serializable data object Phone : Place
     @Serializable data object Colors : Place
     @Serializable data object AppLock : Place
     @Serializable data object TwoStep : Place
@@ -92,9 +95,12 @@ private val stackSaver = Saver<SnapshotStateList<Place>, String>({ Json.encodeTo
 /** The app of someone who is signed in. */
 @Composable
 fun Pages(session: Session) {
+    val now by rememberUpdatedState(session)                 // an open page keeps the content it was made with, so it has to look here for what changed
     val stack = rememberSaveable(saver = stackSaver) { mutableStateListOf(Place.Home) }
     val go: (Place) -> Unit = { if (stack.last() != it) stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val door = LocalDoor.current
+    LaunchedEffect(door.messages) { if (door.messages) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
     CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
         NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
             NavEntry(place) {
@@ -102,15 +108,16 @@ fun Pages(session: Session) {
                     Place.Home -> Home()
                     is Place.Add -> AddSpending(place.from, back)
                     Place.Count -> CountCash(back)
-                    Place.Menu -> Menu(session, back)
-                    Place.Databases -> ChooseDatabase(session, back)
+                    Place.Menu -> Menu(now, back)
+                    Place.Databases -> ChooseDatabase(now, back)
                     Place.Unsent -> Unsent(back)
+                    Place.Phone -> PhoneMessages(now, back)
                     Place.Colors -> Colors(back)
                     Place.AppLock -> AppLock(back)
-                    Place.TwoStep -> TwoStep(session, back)
+                    Place.TwoStep -> TwoStep(now, back)
                     Place.MyCopy -> MyCopy(back)
-                    is Place.Text -> Reading(session.server, place.privacy, back)
-                    Place.About -> About(session, back)
+                    is Place.Text -> Reading(now.server, place.privacy, back)
+                    Place.About -> About(now, back)
                 }
             }
         }
@@ -132,6 +139,8 @@ private fun Home() {
     var tab by rememberSaveable { mutableStateOf(Tab.WALLET) }
     var front by rememberSaveable { mutableStateOf("") }
     val kept = rememberSaveableStateHolder()
+    val door = LocalDoor.current
+    LaunchedEffect(door.messages) { if (door.messages) { tab = Tab.MESSAGES; door.messages = false; door.newest = true } }
     BackHandler(tab != Tab.WALLET) { tab = Tab.WALLET }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().semantics { isTraversalGroup = true }) {

@@ -281,7 +281,7 @@ sections before writing any network code. The rules on this side:
 
 - **One client** for all calls. 10 seconds to connect, 30 to answer, 60 for pasting messages.
 - **Headers:** `Authorization: Bearer`, `X-Workspace` (always, except for the SMS key), `Idempotency-Key` on every
-  change. Never `Origin`, `Referer` or `Sec-Fetch-Site`.
+  change except those about the account, signing in and keys. Never `Origin`, `Referer` or `Sec-Fetch-Site`.
 - **An answer that isn't JSON** doesn't come from the server but from something on the way: Cloudflare, a hotel's
   Wi-Fi. Whatever its status, treat it as "can't reach it". Never take it for a refusal, and never for a sign-out.
 - **Opening the app:** show the last known dashboard at once, then `GET /api/mobile/start`, then the dashboard. Use
@@ -670,8 +670,8 @@ codes are thrown away unread.
 
 ### Getting messages on the phone
 
-The app in `android/` already does this well: `SmsReceiver.kt`, `SmsLink.kt`, `SmsSendJob.kt`. Take over its
-behaviour, all of it:
+Built in step 3: `BankLine.kt` and `Sms.kt` in `core/`, `sms/` in `app/`. It took over what the app in `android/` does
+well (`SmsReceiver.kt`, `SmsLink.kt`, `SmsSendJob.kt`):
 
 1. `RECEIVE_SMS` and `READ_SMS`, asked for only when the person turns the feature on, with one sentence why. The
    receiver is protected with `BROADCAST_SMS`.
@@ -681,13 +681,17 @@ behaviour, all of it:
 4. Save it first, then send it, oldest first, with the SMS key of `{"device": "android"}`, `received_at` and
    `alerts: true`.
 5. 2xx: remove it, show the `summary` and each of `alerts`. 401: keep all, tell the person once to connect again. Any
-   other 4xx: drop it. 5xx or no answer: keep it, try later.
-6. **Catch up:** on request, and once after connecting, read the inbox from the server's `newest_event_at` (plus one
-   minute), 30 days at most, and send what is missing. Without `alerts` and without notifications.
-7. Nothing in a log. Texts are deleted when the server has them, or when the person disconnects.
+   other 4xx: keep it for the person, with the server's sentence, and go on with the next one. 5xx or no answer: keep
+   it, try later.
+6. **Catch up:** after connecting, at every opening, once a day and on request, read the inbox from the server's
+   `newest_event_at` (plus one minute), 30 days at most, and send what is missing. Without `alerts` and without
+   notifications. Keep a fingerprint of every message that was dealt with, so that none is sent twice. When messages
+   only came in this way, say so: the maker's battery saving keeps the app from getting them.
+7. Nothing in a log. A message that clearly shows a one-time code never leaves the phone. Texts are deleted when the
+   server has them, or when the person disconnects.
 
-What changes: the waiting list is the app's own (`Waiting`), WorkManager does the retries, and it starts again after a
-restart of the phone. The answers' `alerts` open the right screen.
+Its queue is separate from the person's own changes: neither holds the other up, and bank messages still go out when
+the sign-in has ended. WorkManager does the retries, also after a restart of the phone.
 
 While you build, debug versions of phone and watch use `applicationIdSuffix = ".dev"`, so that they sit next to the
 old app. Only one app may send bank messages: connecting the new one replaces the old one's key. The finished app has
@@ -848,9 +852,9 @@ Finish one before the next. After each: tests pass, pictures shown to the owner,
 |---|---|---|
 | **1. Server part** | What section 3 of the contract says | **Done,** live |
 | **2. First app** | Core; signing in and everything around it; the wallet, bills, adding spending, bank messages, the month report; colors, app lock, waiting changes, the full copy | **Done** on a virtual phone, see the README. Next: a real phone |
-| **3. Bank SMS** | Connect, receive, wait, catch up after a night with the maker's battery saving on, notifications. The lists, corrections and pasting are there already | A week of real messages without a lost or doubled one. Then the old app goes and the release key takes its place |
-| **4. All the other pages** | Credit cards, accounts, debts, installments, donations, budget editing · "Add paycheck" with check and split, next month, life or savings, goals · the spending ledger, alerts with "Can I buy it?", log · loans, marriage planner, account and people | Same figures and sentences as the web. A whole pay day done on the practice server, undone, and done again. Every page of the web app has its screen |
-| **5. Tablet, widgets, watch** | Two panes and keyboard; widget, quick settings tile, shortcuts; the Wear OS app with tile and complications, which needs the server's public address | "I paid it" works from the Home screen. A purchase added on the wrist arrives once, with the phone near, switched off, and after an hour without any connection |
+| **3. Bank SMS** | Connect, receive, wait, catch up after a night with the maker's battery saving on, notifications. The lists, corrections and pasting are there already | **Done** on a virtual phone. Next: a week of real messages without a lost or doubled one. Then the old app goes and the release key takes its place |
+| **4. All the other pages** | Credit cards, accounts, debts, installments, donations, budget editing · "Add paycheck" with check and split, next month, life or savings, goals · the spending ledger, alerts with "Can I buy it?", log · loans, marriage planner, account and people · bill reminders and the check for new alerts | Same figures and sentences as the web. A whole pay day done on the practice server, undone, and done again. Every page of the web app has its screen |
+| **5. Tablet, widgets, watch** | Two panes and keyboard; widget, quick settings tile, shortcuts, and a switch that hides amounts outside the app; the Wear OS app with tile and complications, which needs the server's public address | "I paid it" works from the Home screen. A purchase added on the wrist arrives once, with the phone near, switched off, and after an hour without any connection |
 | **Later** | Target 37 with its SMS and network rules, Arabic, the accessibility check, speed | Section 1's list is true |
 
 ## 20. How to work

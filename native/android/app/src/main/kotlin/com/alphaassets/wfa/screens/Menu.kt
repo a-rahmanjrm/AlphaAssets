@@ -54,14 +54,14 @@ fun Menu(session: Session, onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val go = LocalGo.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
-    val waiting by wallet.waiting.collectAsStateWithLifecycle()
     var leaving by remember { mutableStateOf(false) }
     Page(stringResource(R.string.menu), onBack) {
         Words(session.user?.username.orEmpty(), 18, 800, modifier = Modifier.padding(horizontal = 4.dp), tight = -1f)
         Words(session.server.substringAfter("://"), 14, 500, shades.sub, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 14.dp))
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
-            if (waiting.isNotEmpty()) MenuRow(Icons.clock, stringResource(R.string.unsent), pluralStringResource(R.plurals.changes_waiting, waiting.size, waiting.size), { go(Place.Unsent) })
+            unsentWords()?.let { MenuRow(Icons.clock, stringResource(R.string.unsent), it, { go(Place.Unsent) }) }
             MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
+            PhoneMessagesRow()
             MenuRow(Icons.drop, stringResource(R.string.colors), stringResource(lookName(settings.look?.set)), { go(Place.Colors) })
         }
         Gap(10)
@@ -86,16 +86,21 @@ fun Menu(session: Session, onBack: () -> Unit) {
 @Composable
 fun Unsent(onBack: () -> Unit) {
     val wallet = LocalWallet.current
-    val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    val changes by wallet.waiting.collectAsStateWithLifecycle()
+    val waiting = changes + stuckTexts()
     val doing = rememberDoing()
     var going by remember { mutableStateOf<Waiting?>(null) }
+    suspend fun remove(change: Waiting) = if (change.kind == Waiting.SMS) wallet.bank.remove(change) else wallet.remove(change)
     Page(stringResource(R.string.unsent), onBack) {
         Words(stringResource(if (waiting.isEmpty()) R.string.unsent_none else R.string.unsent_text), 16, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 23)
         Problem(doing.problem, Modifier.padding(bottom = 10.dp))
         for (change in waiting) key(change.key) {
             Panel(Modifier.fillMaxWidth()) {
-                Words(change.title, 16, 700, line = 22)
-                Words(listOf(change.detail, moment(change.made)).filter { it.isNotEmpty() }.joinToString(", "), 14, 500, shades.sub, line = 20, lines = 3)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                    Words(change.title, 16, 700, modifier = Modifier.weight(1f), line = 22)
+                    Words(moment(change.made), 14, 500, shades.sub, line = 22)
+                }
+                if (change.detail.isNotEmpty()) Words(change.detail, 14, 500, shades.sub, line = 20, lines = 8)
                 val says = when {
                     change.same != null -> already(change.same!!)
                     change.state == Waiting.State.NEEDS_YOU -> change.refusal
@@ -106,19 +111,19 @@ fun Unsent(onBack: () -> Unit) {
                 Gap(10)
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     if (change.state != Waiting.State.WAITING) QuietButton(stringResource(when { change.same != null -> R.string.add_it_too; change.unsure -> R.string.add_it_again; change.state == Waiting.State.TOO_OLD -> R.string.send_it_now; else -> R.string.try_again }),
-                        { doing.go({ wallet.retry(change, anyway = change.same != null) }) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, enabled = !doing.busy)
+                        { doing.go({ if (change.kind == Waiting.SMS) wallet.bank.retry(change) else wallet.retry(change, anyway = change.same != null) }) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, enabled = !doing.busy)
                     QuietButton(stringResource(if (change.same != null || change.unsure) R.string.it_is_the_same else R.string.remove),
-                        { if (change.same != null || change.unsure) doing.go({ wallet.remove(change) }) else going = change }, Modifier.weight(1f), fill = shades.up, enabled = !doing.busy)
+                        { if (change.same != null || change.unsure) doing.go({ remove(change) }) else going = change }, Modifier.weight(1f), fill = shades.up, enabled = !doing.busy)
                 }
             }
             Gap(8)
         }
-        if (waiting.any { it.state == Waiting.State.WAITING }) { Gap(6); MainButton(stringResource(R.string.send_now), { doing.go({ wallet.send(atOnce = true) }) }, busy = doing.busy) }
+        if (waiting.any { it.state == Waiting.State.WAITING }) { Gap(6); MainButton(stringResource(R.string.send_now), { doing.go({ wallet.send(atOnce = true); wallet.bank.send(atOnce = true) }) }, busy = doing.busy) }
         Gap(24)
     }
     going?.let { change ->
-        Sheet({ going = null }, stringResource(R.string.remove_it), stringResource(R.string.remove_it_text, change.title)) {
-            MainButton(stringResource(R.string.remove), { going = null; doing.go({ wallet.remove(change) }) })
+        Sheet({ going = null }, stringResource(R.string.remove_it), if (change.kind == Waiting.SMS) stringResource(R.string.remove_message_text) else stringResource(R.string.remove_it_text, change.title)) {
+            MainButton(stringResource(R.string.remove), { going = null; doing.go({ remove(change) }) })
             Gap(8)
             QuietButton(stringResource(R.string.keep_it), { going = null }, Modifier.fillMaxWidth())
         }

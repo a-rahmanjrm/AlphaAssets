@@ -18,6 +18,8 @@ KEY_RE = re.compile(r"[A-Za-z0-9_-]{16,64}")
 KEEP_SECONDS = 7 * 86400
 RUNNING_SECONDS = 120
 COLOR_SETS = ("blue", "green", "mono")
+# Passwords, keys and codes go through these: nothing about them is kept, so a repeat simply runs again.
+NOT_KEPT = ("/api/account/", "/api/users", "/api/invites", "/api/mobile/", "/api/bank-sms/token")
 
 
 def _sha(text) -> str:
@@ -87,7 +89,8 @@ def register(app, ctx) -> None:
     @app.before_request
     def repeated_change():
         key = request.headers.get("Idempotency-Key", "")
-        if not key or g.get("workspace") is None or request.method in ("GET", "HEAD", "OPTIONS"):
+        if (not key or g.get("workspace") is None or request.method in ("GET", "HEAD", "OPTIONS")
+                or request.path.startswith(NOT_KEPT)):
             return None
         if not KEY_RE.fullmatch(key):
             return refuse("Bad Idempotency-Key", "bad_key", 400)

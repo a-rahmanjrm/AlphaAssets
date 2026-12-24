@@ -47,6 +47,7 @@ object Icons {
     val base = icon("M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3")
     val page = icon("M6 2h9l4 4v16H6zM14 2v5h5M9 12h7M9 16h7")
     val send = icon("M12 20V5M6 11l6-6 6 6")
+    val phone = icon("M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2zM11 18h2")
 
     /** A category by its name; one the person made gets the dots. */
     fun category(name: String): ImageVector = categories[name] ?: categories.getValue("Other")

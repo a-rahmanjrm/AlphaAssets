@@ -2,6 +2,8 @@ package com.alphaassets.core
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +67,10 @@ class WalletTest {
     private val answered = ConcurrentHashMap<String, String>()
     @Volatile private var line = Line.GOOD
     @Volatile private var clock = 1_798_100_000_000L
+    /** While it is there, the answer to "who am I" is held back until it opens. */
+    @Volatile private var held: CountDownLatch? = null
+    private val holding = Semaphore(0)
+    private var logins = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val keep = MemoryKeep()
     private val http = OkHttpClient.Builder().retryOnConnectionFailure(false).callTimeout(3, TimeUnit.SECONDS).build()
@@ -78,8 +84,10 @@ class WalletTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: "")
                 val change = Sent(request.method, path, request.headers["X-Workspace"], request.headers["Idempotency-Key"], request.body?.utf8().orEmpty(), request.headers["Authorization"])
-                if (path == "/api/mobile/login") return json("""{"ok": true, "token": "tok-${Json.parseToJsonElement(change.body).let { (it as JsonObject)["username"]!!.jsonPrimitive.content }}", "known": "mark"}""")
-                when (line) {
+                if (path == "/api/mobile/login") return json("""{"ok": true, "token": "tok-${Json.parseToJsonElement(change.body).let { (it as JsonObject)["username"]!!.jsonPrimitive.content }}~${++logins}", "known": "mark"}""")
+                val now = line
+                if (path == "/api/mobile/start") held?.let { holding.release(); it.await(3, TimeUnit.SECONDS) }
+                when (now) {
                     Line.CUT_BEFORE -> return MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).onResponseStart(SocketEffect.CloseSocket()).build()
                     Line.HOTEL -> return MockResponse.Builder().code(200).setHeader("Content-Type", "text/html").body("<html>").build()
                     Line.BUSY -> return json("""{"ok": false, "error": "Busy", "code": "still_saving"}""", 503)
@@ -87,7 +95,7 @@ class WalletTest {
                     else -> {}
                 }
                 if (path == "/api/mobile/start") {
-                    val name = change.token!!.removePrefix("Bearer tok-")
+                    val name = change.token!!.removePrefix("Bearer tok-").substringBefore("~")
                     return json("""{"today": "2026-12-24", "user": {"id": ${name.length}, "username": "$name", "role": "user"}, "workspaces": [{"id": 1, "name": "Home"}, {"id": 2, "name": "Shop"}], "look": null}""")
                 }
                 if (path == "/api/account/export") return MockResponse.Builder().body("PK-everything").setHeader("Content-Type", "application/zip").build()
@@ -96,7 +104,7 @@ class WalletTest {
                     else if (path.startsWith("/api/spending")) json(spending, etag = null) else json("""{"alerts": [], "unread": 2}""", etag = "\"v1\"")
                 if (line == Line.REFUSES) return json("""{"ok": false, "error": "That day hasn't come yet"}""", 400)
                 if (line == Line.SAME_THERE && "\"anyway\":true" !in change.body) return json("""{"ok": true, "recorded": false, "same": {"id": 5, "label": "SAMPLE CAFE", "amount": 120.0, "day": "2026-12-23"}}""")
-                val answer = answered.getOrPut(change.key!!) { recorded += change; """{"ok": true, "recorded": true}""" }
+                val answer = answered.getOrPut(change.key ?: Wallet.newKey()) { recorded += change; """{"ok": true, "recorded": true}""" }
                 if (line == Line.FILLS_UP) keep.full = true
                 return if (line == Line.CUT_AFTER) MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() else json(answer)
             }
@@ -218,7 +226,29 @@ class WalletTest {
         w.choose(w.session.value!!.databases[0])
         w.send(atOnce = true)
         assertEquals("it was kept for its own person", listOf("4", "8"), amounts())
-        assertEquals("and goes out with that person's sign-in only", setOf("Bearer tok-Nour", "Bearer tok-nour"), recorded.map { it.token }.toSet())
+        assertEquals("and goes out with that person's sign-in only", setOf("Bearer tok-Nour", "Bearer tok-nour"), recorded.map { it.token!!.substringBefore("~") }.toSet())
+    }
+
+    @Test fun `a late answer undoes nothing that the person did meanwhile`() = runBlocking {
+        val w = signedIn()
+        /** Asks who this is, and lets the person do [what] before the answer comes. */
+        suspend fun during(answer: Line = Line.GOOD, what: suspend () -> Unit) {
+            val door = CountDownLatch(1)
+            held = door; line = answer
+            val late = scope.async { runCatching { w.start() } }
+            assertTrue(holding.tryAcquire(3, TimeUnit.SECONDS))
+            held = null; line = Line.GOOD
+            what()
+            door.countDown()
+            late.await()
+        }
+        during { w.choose(w.session.value!!.databases[1]) }
+        assertEquals("Shop", w.session.value!!.database!!.name)
+        during(Line.SIGNED_OUT) { w.signIn(address, "nour", "secret-pass") }
+        assertNull("that was about the old sign-in", w.gate.value)
+        during { w.signOut(keepWaiting = false) }
+        assertNull("nobody is signed in again", w.session.value)
+        assertNull(keep.read("session"))
     }
 
     @Test fun `signing out clears the phone, changes stay only when asked`() = runBlocking {
@@ -299,6 +329,8 @@ class WalletTest {
         assertFalse(w.settings.value.lookUnsent)
         assertEquals("""{"set":"own","colors":["#306dc4","#ffc04f"]}""", recorded.single { it.path == "/api/mobile/look" }.body)
         assertEquals("own", w.settings.value.look!!.set)
+        w.twoStepOff("secret-pass", "123456")
+        assertTrue("the server keeps nothing about such calls, so they carry no key", recorded.filter { it.path.startsWith("/api/mobile/") || it.path.startsWith("/api/account/") }.let { all -> all.size == 2 && all.all { it.key == null } })
     }
 
     @Test fun `colors are offered to someone who never chose any, once`() = runBlocking {

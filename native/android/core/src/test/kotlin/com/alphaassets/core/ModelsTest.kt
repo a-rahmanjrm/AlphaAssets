@@ -95,6 +95,12 @@ class ModelsTest {
     private val sms = read<BankMessages>("nour-sms")
     private fun waiting(title: String) = sms.pending.first { it.title == title }
 
+    @Test fun `messages of the same minute stand in the order they came in`() {
+        val m = waiting("SAMPLE SHOP").copy(eventAt = "2026-12-24 19:24")
+        val newestFirst = listOf(m.copy(id = 9, eventAt = "", receivedAt = "2026-12-24 19:30:05"), m.copy(id = 8), m.copy(id = 7), m.copy(id = 10, eventAt = "2026-12-24 08:00"))
+        assertEquals(listOf(10, 7, 8, 9), newestFirst.oldestFirst().map { it.id })
+    }
+
     @Test fun `an unknown card is asked for, then recorded`() {
         val m = waiting("SAMPLE SHOP")
         assertEquals(Ask.WHICH_ACCOUNT, m.ask(Given()))

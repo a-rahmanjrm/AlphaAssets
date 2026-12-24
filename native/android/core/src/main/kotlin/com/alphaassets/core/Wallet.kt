@@ -43,8 +43,11 @@ sealed interface Added {
  */
 class Wallet(
     private val keep: Keep, private val client: Client, private val scope: CoroutineScope, private val io: CoroutineDispatcher,
-    private val device: String, private val now: () -> Long = System::currentTimeMillis,
+    private val device: String, inbox: Inbox = Inbox.None, tell: (News) -> Unit = {}, private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** The bank's messages on their way from this phone to the server. */
+    val bank = BankLine(this, keep, client, inbox, tell, scope, io, now)
+
     private val _ready = MutableStateFlow(false)
     private val _stuck = MutableStateFlow(false)
     private val _session = MutableStateFlow<Session?>(null)
@@ -77,6 +80,7 @@ class Wallet(
     /** What the server said to the changes that [add] is waiting for. */
     private val said = ConcurrentHashMap<String, Reply>()
     private val sending = Mutex()
+    private val entering = Mutex()
     private val setting = Mutex()
     private val listing = Mutex()
     private val painting = Mutex()
@@ -92,6 +96,7 @@ class Wallet(
                 _session.value = read(SESSION)
             }
             listWaiting()
+            bank.load()
             if (withContext(io) { keep.emptied }) set { it.copy(emptied = true) }
             if (_session.value?.let { it.user != null && it.database == null } == true) _gate.value = Gate.CHOOSE_DATABASE
             _stuck.value = false; _ready.value = true
@@ -103,7 +108,13 @@ class Wallet(
     private inline fun <reified T> read(name: String): T? = keep.read(name)?.let { runCatching { Json.decodeFromString<T>(it) }.getOrNull() }
 
     // Written down first and shown then: what the screen says is what the next start will find.
-    private suspend fun save(session: Session?) { withContext(io) { keep.write(SESSION, session?.let { Json.encodeToString(it) }) }; _session.value = session }
+    private suspend fun save(session: Session?) = entering.withLock { put(session) }
+    private suspend fun put(session: Session?) { withContext(io) { keep.write(SESSION, session?.let { Json.encodeToString(it) }) }; _session.value = session }
+
+    /** Changes the sign-in that [s] was read from. Null when it is over: a late answer must not bring it back, nor undo what the person chose meanwhile. */
+    private suspend fun renew(s: Session, next: (Session) -> Session): Session? = entering.withLock { _session.value?.takeIf { it.token == s.token }?.let(next)?.also { put(it) } }
+
+    private fun closePages() = synchronized(pages) { pages.clear() }
 
     suspend fun set(change: (Settings) -> Settings) = setting.withLock {
         val next = change(_settings.value)
@@ -139,14 +150,17 @@ class Wallet(
     /** Who this is, their databases, colors and day. Called on every opening and after a gate. */
     suspend fun start(): Boolean {
         val s = _session.value ?: return false
-        val start: Start = try { client.get(Caller(s.server, s.token), "/api/mobile/start").read() } catch (e: Failure) { notice(e); throw e }
-        val database = start.workspaces.find { it.id == s.database?.id } ?: start.workspaces.singleOrNull()
-        if (s.database != null && database?.id != s.database.id) pages.clear()
+        val start: Start = try { client.get(Caller(s.server, s.token), "/api/mobile/start").read() } catch (e: Failure) { notice(e, s.token); throw e }
         val today = start.today ?: phoneDay()
-        _offerColors.value = start.look == null && !_settings.value.lookUnsent
-        save(s.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, dayShift = today.toEpochDay() - phoneDay().toEpochDay()))
+        val offer = start.look == null && !_settings.value.lookUnsent
+        val here = renew(s) { was ->
+            val database = start.workspaces.find { it.id == was.database?.id } ?: start.workspaces.singleOrNull()
+            if (was.database != null && database?.id != was.database.id) closePages()
+            _offerColors.value = offer
+            was.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, dayShift = today.toEpochDay() - phoneDay().toEpochDay())
+        } ?: return false
         if (_settings.value.lookUnsent) sendLook() else if (_settings.value.look != start.look) set { it.copy(look = start.look) }
-        _gate.value = if (database == null) Gate.CHOOSE_DATABASE else null
+        _gate.value = if (here.database == null) Gate.CHOOSE_DATABASE else null
         listWaiting()
         if (_waiting.value.isNotEmpty()) scope.launch { send(atOnce = true) }
         _changes.update { it + 1 }
@@ -155,8 +169,7 @@ class Wallet(
 
     suspend fun choose(database: Database) {
         val s = _session.value ?: return
-        if (s.database?.id != database.id) pages.clear()
-        save(s.copy(database = database))
+        renew(s) { if (it.database?.id != database.id) closePages(); it.copy(database = database) } ?: return
         _gate.value = null
         _changes.update { it + 1 }
     }
@@ -170,6 +183,7 @@ class Wallet(
     /** Ends the sign-in on the server when it can be reached, and clears this phone. [keepWaiting]: changes not sent stay for this person. */
     suspend fun signOut(keepWaiting: Boolean) {
         val s = _session.value ?: return
+        bank.disconnect()
         try { client.send(Caller(s.server, s.token), "POST", "/api/mobile/logout", body(), null) } catch (_: Failure) { /* the phone forgets the token either way */ }
         // Whoever leaves changes here comes back for them, so their name stays in the form; otherwise nobody's does.
         if (!keepWaiting) { withContext(io) { _waiting.value.forEach { keep.remove(it.key) } }; set { it.copy(username = "") } }
@@ -177,11 +191,12 @@ class Wallet(
     }
 
     private suspend fun forget() {
+        bank.disconnect()
         nextTry?.cancel()
-        pages.clear()
+        closePages()
         withContext(io) { keep.forgetAnswers(); keep.saveCopy(null) }
         save(null as Session?)
-        set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "") }
+        set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "", smsAsked = false) }
         _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null
     }
 
@@ -234,8 +249,9 @@ class Wallet(
         suspend fun refresh(): Boolean = one.withLock {
             if (state.value.value == null) known()
             state.update { it.copy(loading = true) }
+            val token = _session.value?.token
             try {
-                val reply = client.get(Caller(session.server, _session.value?.token, database), path, etag)
+                val reply = client.get(Caller(session.server, token, database), path, etag)
                 val value = if (reply.same) state.value.value else withContext(io) { read(reply) }
                 withContext(io) {
                     if (_session.value?.who != session.who) return@withContext          // someone else signed in meanwhile
@@ -245,7 +261,7 @@ class Wallet(
                 state.value = Shown(value, now())
                 true
             } catch (e: Failure) {
-                notice(e)
+                notice(e, token)
                 state.update { it.copy(loading = false, failure = e) }
                 false
             }
@@ -259,8 +275,8 @@ class Wallet(
         }
     }
 
-    /** 401 and three kinds of 409 are for the whole app, not for the screen that met them. */
-    private fun notice(e: Failure) {
+    /** 401 and three kinds of 409 are for the whole app, not for the screen that met them. [token]: whose call it was, since a late answer may be about a sign-in that is over. */
+    internal fun notice(e: Failure, token: String?) {
         val gate = when {
             e is Failure.SignedOut -> Gate.SIGN_IN_AGAIN
             e !is Failure.Refused -> return
@@ -269,7 +285,7 @@ class Wallet(
             e.code == Failure.NO_WORKSPACE -> Gate.CHOOSE_DATABASE
             else -> return
         }
-        if (_session.value != null) _gate.value = gate
+        if (token != null && _session.value?.token == token) _gate.value = gate
     }
 
     // ── changing ──
@@ -280,12 +296,12 @@ class Wallet(
     private suspend fun call(method: String, path: String, body: JsonObject, plain: Boolean = false, slow: Boolean = false): Reply {
         val s = _session.value ?: throw Failure.SignedOut("")
         val same = "$method ${s.database?.id} $path $body"
-        val key = synchronized(keys) { keys.values.removeAll { now() - it.second > 600_000 }; keys.getOrPut(same) { newKey() to now() }.first }
+        val key = if (NOT_KEPT.any(path::startsWith)) null else synchronized(keys) { keys.values.removeAll { now() - it.second > 600_000 }; keys.getOrPut(same) { newKey() to now() }.first }
         try {
             return client.send(Caller(s.server, s.token, if (plain) null else s.database?.id), method, path, body, key, slow).also { synchronized(keys) { keys.remove(same) } }
         } catch (e: Failure) {
             if (e is Failure.Refused && !e.later) synchronized(keys) { keys.remove(same) }
-            notice(e)
+            notice(e, s.token)
             throw e
         }
     }
@@ -296,6 +312,9 @@ class Wallet(
     }
 
     fun unread(count: Int) { _unread.value = count }
+
+    /** The server recorded something that no screen asked for. */
+    internal fun moved() = _changes.update { it + 1 }
 
     /** A simple addition. It is saved on the phone before the first try, so nothing that happens on the way can lose it. */
     suspend fun add(kind: String, method: String, path: String, body: JsonObject, title: String, detail: String = "", category: String = ""): Added {
@@ -318,7 +337,7 @@ class Wallet(
             while (true) {
                 val s = _session.value?.takeIf { it.user != null } ?: break
                 val change = Waiting.next(_waiting.value.filter { it.who == s.who }, now(), atOnce) ?: break
-                if (now() - change.made > Waiting.OLD) { replace(change, change.copy(state = Waiting.State.TOO_OLD)); continue }
+                if (change.old(now())) { replace(change, change.copy(state = Waiting.State.TOO_OLD)); continue }
                 var after: Waiting?
                 val failure = try {
                     val reply = client.send(Caller(s.server, s.token, change.database), change.method, change.path, Json.parseToJsonElement(change.body) as JsonObject, change.key, change.kind == Waiting.MESSAGE)
@@ -326,7 +345,7 @@ class Wallet(
                     if (after == null) { said.replace(change.key, reply); reply.unread?.let { _unread.value = it }; sent = true; if (change.category.isNotEmpty()) sort(s, change) }
                     null
                 } catch (e: Failure) { after = Waiting.after(change, e, now()); e }
-                if (failure != null) notice(failure)
+                if (failure != null) notice(failure, s.token)
                 if (_waiting.value.any { it.key == change.key }) replace(change, after)     // or the person removed it meanwhile
                 if (failure != null && after?.state == Waiting.State.WAITING) break       // no answer, busy, or signed out: the rest waits too
             }
@@ -366,10 +385,12 @@ class Wallet(
     fun online(yes: Boolean) {
         if (yes == _online.value) return
         _online.value = yes
-        if (yes) scope.launch { if (_waiting.value.isNotEmpty()) send(atOnce = true); _changes.update { it + 1 } }
+        if (!yes) return
+        scope.launch { if (_waiting.value.isNotEmpty()) send(atOnce = true); _changes.update { it + 1 } }
+        scope.launch { if (bank.texts.value.isNotEmpty()) bank.send(atOnce = true) }
     }
 
-    private suspend fun listWaiting() = listing.withLock { _waiting.value = withContext(io) { keep.waiting() }.filter { it.who == _session.value?.who }.sortedBy { it.made } }
+    private suspend fun listWaiting() = listing.withLock { _waiting.value = withContext(io) { keep.waiting() }.filter { it.who == _session.value?.who && it.kind != Waiting.SMS }.sortedBy { it.made } }
 
     /** On the phone first, then in the list everyone sees. */
     private suspend fun write(change: Waiting?, instead: String) = listing.withLock {
@@ -421,7 +442,7 @@ class Wallet(
             if (_session.value?.who != s.who) return
             withContext(io) { keep.saveCopy(file) }
             set { it.copy(copiedAt = now()) }
-        } catch (e: Failure) { notice(e); throw e }
+        } catch (e: Failure) { notice(e, s.token); throw e }
     }
 
     /** The same by itself, once a day. False: it has to be tried again. */
@@ -433,6 +454,8 @@ class Wallet(
         private const val SESSION = "session"
         private const val SETTINGS = "settings"
         private const val KNOWN = "known "
+        /** Passwords and codes go through these calls. The server keeps nothing about them, so there is nothing a key could bring back. */
+        private val NOT_KEPT = listOf("/api/account/", "/api/mobile/")
         /** The server hasn't said anything about this change yet. */
         private val NOTHING = Reply("{}", null, null)
         fun newKey(): String = UUID.randomUUID().toString()

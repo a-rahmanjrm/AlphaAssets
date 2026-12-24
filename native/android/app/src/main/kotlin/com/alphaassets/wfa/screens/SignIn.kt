@@ -517,6 +517,7 @@ fun ChooseDatabase(session: Session, onBack: (() -> Unit)? = null) {
     val doing = rememberDoing()
     var naming by rememberSaveable { mutableStateOf(false) }
     val name = rememberTextFieldState()
+    LaunchedEffect(Unit) { try { wallet.start() } catch (_: Failure) { /* then it's the list from the last time */ } }          // somebody may have shared one
     Page(stringResource(if (session.databases.isEmpty()) R.string.first_database else R.string.choose_database), onBack) {
         if (session.databases.isEmpty()) { Words(stringResource(R.string.first_database_text), 16, 500, line = 23); Gap(16) }
         for (database in session.databases) {
@@ -569,8 +570,10 @@ fun LockOffer(unlock: ((Boolean) -> Unit) -> Unit) {
 fun SignOutSheet(onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val waiting by wallet.waiting.collectAsStateWithLifecycle()
+    val link by wallet.bank.link.collectAsStateWithLifecycle()
     val doing = rememberDoing()
     Sheet(onClose, stringResource(R.string.sign_out_title), if (waiting.isEmpty()) stringResource(R.string.sign_out_text) else pluralStringResource(R.plurals.sign_out_waiting, waiting.size, waiting.size)) {
+        if (link?.ended == false) Words(stringResource(R.string.sign_out_messages), 15, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 21)
         Problem(doing.problem, Modifier.padding(bottom = 10.dp))
         if (waiting.isEmpty()) MainButton(stringResource(R.string.sign_out), { doing.go({ wallet.signOut(false) }) }, busy = doing.busy)
         else {

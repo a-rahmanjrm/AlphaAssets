@@ -301,7 +301,7 @@ fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Com
             content()
             if (!pinned) foot?.invoke(this)
         }
-        if (pinned) foot?.invoke(this)
+        if (pinned) foot(this)
     }
 }
 

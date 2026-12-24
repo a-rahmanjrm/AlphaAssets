@@ -304,6 +304,20 @@ def test_the_same_change_at_the_same_moment_counts_once(phone):
     assert codes == [200] * 6 and phone.spent() == 77.5
 
 
+def test_account_calls_and_keys_are_not_kept(phone, admin):
+    def kept():
+        return [r["answer"] for r in admin.db._execute("SELECT answer FROM sent_changes", fetch="all")]
+    first = phone.ask("POST", "/api/bank-sms/token", {"device": "android"}, key=KEY).get_json()["token"]
+    again = phone.ask("POST", "/api/bank-sms/token", {"device": "android"}, key=KEY).get_json()["token"]
+    assert first != again, "a repeat makes a new key"
+    assert phone.ask("POST", "/api/account/two-step/start", {"password": ADMIN[1]}, key=KEY).get_json()["secret"]
+    assert phone.ask("PUT", "/api/mobile/look", {"set": "green"}, key=KEY).status_code == 200
+    assert kept() == []
+    account = {"kind": "bank", "name": "Second", "balance": 10}
+    assert phone.ask("POST", "/api/accounts", account, key=KEY).status_code == 200, "a bank account is money, not an account call"
+    assert len(kept()) == 1
+
+
 def test_a_change_that_stopped_half_way_is_never_repeated_silently(phone, admin):
     assert phone.ask("POST", "/api/spending", SPEND, key=KEY).status_code == 200
     admin.db._execute("UPDATE sent_changes SET status = NULL, answer = NULL")

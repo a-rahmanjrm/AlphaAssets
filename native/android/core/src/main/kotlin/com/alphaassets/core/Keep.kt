@@ -40,7 +40,7 @@ data class Session(
 data class Settings(
     val shade: Shade = Shade.AUTO, val look: SavedLook? = null, val lookUnsent: Boolean = false,
     val lock: Boolean = false, val lockAsked: Boolean = false, val lockAfter: Int = 1, val lastPaidFrom: String = "", val server: String = "", val username: String = "",
-    val copiedAt: Long = 0, /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false) {
+    val copiedAt: Long = 0, /** Sending bank messages was offered once. */ val smsAsked: Boolean = false, /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false) {
     @Serializable enum class Shade { AUTO, LIGHT, DARK }
 }
 
