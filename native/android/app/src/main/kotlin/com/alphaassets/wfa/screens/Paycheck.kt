@@ -215,7 +215,7 @@ private fun ToCheck(row: Check, checked: Checked, ticks: Ticks, onChange: (Check
     if (row.kind == Check.BUDGET) row.items.filter { ticks.all[it.id] != true }.forEach { item ->
         Row(Modifier.fillMaxWidth().heightIn(48.dp).padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Beside({ Words(Money.amount(item.amount), 15, 600, line = 20, lines = 1) }, Modifier.weight(1f), middle = true) {
-                Column { Words(item.name, 15, 600, line = 20, lines = 2); if (item.category != item.name) Words(item.category, 13, 500, shades.sub, line = 18) }
+                Column { Words(item.name, 15, 600, line = 20, lines = 2); if (item.category != item.name) Words(categoryName(item.category), 13, 500, shades.sub, line = 18) }
             }
             Toggle(false, { ticks.set(item.id, item.name, true) }, stringResource(R.string.paid_switch, item.name))
         }

@@ -91,6 +91,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -109,11 +110,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -131,8 +134,12 @@ val LocalInk = compositionLocalOf { Color.Unspecified }
 @Composable
 fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
     val large = LocalDensity.current.fontScale > 1.3f
-    Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), autoSize = if (large) Whole(size, size * 3 / 5) else null, style = type(size, weight, line, tight, facing(text)), maxLines = if (large && lines in 2..99) lines * 2 else lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), autoSize = if (large) Whole(size, size * 3 / 5) else null, style = type(size, weight, line, tight, facing(text)), maxLines = if (large && lines in 2..99) lines * 2 else lines, overflow = TextOverflow.Ellipsis, textAlign = side(align))
 }
+
+/** Start and end are the page's, not the line's: on a page from right to left a name in Latin letters begins at the right too. */
+@Composable
+private fun side(align: TextAlign?): TextAlign? = if (LocalLayoutDirection.current == LayoutDirection.Ltr) align else when (align) { null, TextAlign.Unspecified, TextAlign.Start -> TextAlign.Right; TextAlign.End -> TextAlign.Left; else -> align }
 
 @Composable
 private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
@@ -140,12 +147,12 @@ private fun pick(color: Color): Color = if (color != Color.Unspecified) color el
 /** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. What doesn't fit even then ends in "…", so that nobody takes it for the whole. */
 @Composable
 fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center, tight: Float = 0f) =
-    BasicText(Money.inOrder(text), modifier, style = type(size, weight, tight = tight, way = facing(text)).copy(color = pick(color), textAlign = align), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+    BasicText(Money.inOrder(text), modifier, style = type(size, weight, tight = tight, way = facing(text)).copy(color = pick(color), textAlign = side(align) ?: align), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
 
 /** What a page, a sheet or a part of them is called. It takes the lines it needs, but none of its words is torn: where the longest one wouldn't fit, all of them get a little smaller. */
 @Composable
 fun Heading(text: String, size: Int, modifier: Modifier = Modifier, line: Int = size + 8, tight: Float = -1f, align: TextAlign = TextAlign.Unspecified) =
-    BasicText(Money.inOrder(Money.tied(text)), modifier.semantics { heading() }, style = type(size, 800, tight = tight, way = facing(text)).copy(color = pick(Color.Unspecified), lineHeight = (line.toFloat() / size).em, textAlign = align), autoSize = Whole(size, size * 3 / 5))
+    BasicText(Money.inOrder(Money.tied(text)), modifier.semantics { heading() }, style = type(size, 800, tight = tight, way = facing(text)).copy(color = pick(Color.Unspecified), lineHeight = (line.toFloat() / size).em, textAlign = side(align) ?: align), autoSize = Whole(size, size * 3 / 5))
 
 /** The biggest size at which every line ends between two words. Where not even [least] is small enough, as with a long web address, nothing gets smaller. */
 private data class Whole(val size: Int, val least: Int) : TextAutoSize {
@@ -164,7 +171,7 @@ fun Figure(value: BigDecimal?, size: Int, cents: Int, modifier: Modifier = Modif
         val (whole, rest) = Money.parts(value)
         buildAnnotatedString { append(whole); withStyle(SpanStyle(fontSize = (cents.toFloat() / size).em, letterSpacing = (-.01f).em)) { append(rest) } }
     }
-    BasicText(text, modifier, style = type(size, 800, size + 8, tight).copy(color = pick(color)), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(14.sp, size.sp, 1.sp))
+    BasicText(text, modifier, style = type(size, 800, size + 8, tight, TextDirection.Ltr).copy(color = pick(color), textAlign = side(null) ?: TextAlign.Unspecified), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(14.sp, size.sp, 1.sp))
 }
 
 @Composable
@@ -359,7 +366,7 @@ fun MenuRow(icon: ImageVector, title: String, detail: String = "", onClick: (() 
 fun Field(text: TextFieldState, label: String, modifier: Modifier = Modifier, keyboard: KeyboardOptions = KeyboardOptions.Default, done: (() -> Unit)? = null, secret: Boolean = false, lines: Int = 1,
           limit: Int = 200, fill: Color = shades.panel, hint: String = "", fills: ContentType? = null) {
     var open by remember { mutableStateOf(false) }
-    val words = type(17, 600, 24).copy(color = shades.ink)
+    val words = type(17, 600, 24).copy(color = shades.ink, textAlign = side(null) ?: TextAlign.Unspecified)
     // Other apps that read the screen get dots for a hidden password, as the eye does.
     val whole = modifier.fillMaxWidth().semantics { if (fills != null) contentType = fills; if (secret && !open) editableText = AnnotatedString("•".repeat(text.text.length)) }
     val action = done?.let { KeyboardActionHandler { _ -> it() } }

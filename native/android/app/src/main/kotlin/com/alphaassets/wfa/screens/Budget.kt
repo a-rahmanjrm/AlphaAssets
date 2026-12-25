@@ -220,10 +220,10 @@ private fun Group(category: Category, items: List<BudgetItem>, waits: Set<Int>, 
     val (total, left) = items.sumOf { it.amount } to items.sumOf { it.left }
     val paid = items.count { it.isChecked }
     val all = paid == items.size
-    Fold(open, onTurn, modifier, { CategoryMark(category.name, all) }, category.name, stringResource(R.string.kind_paid, needName(category.need), paid, items.size), if (all) stringResource(R.string.paid) else Money.amount(left),
+    Fold(open, onTurn, modifier, { CategoryMark(category.name, all) }, categoryName(category.name), stringResource(R.string.kind_paid, needName(category.need), paid, items.size), if (all) stringResource(R.string.paid) else Money.amount(left),
         if (all) Money.amount(total) else if (left < total) stringResource(R.string.left_of_total, Money.amount(total)) else stringResource(R.string.to_pay)) {
         items.forEach { item ->
-            Switched(item.name, about(item, item.id in waits), Money.amount(if (item.isChecked) item.amount else item.left), item.isChecked, stringResource(R.string.paid_switch, item.name), { onSwitch(item, it) }, quiet = item.isChecked) { onOpen(item) }
+            Switched(LocalResources.current.called(item.name), about(item, item.id in waits), Money.amount(if (item.isChecked) item.amount else item.left), item.isChecked, stringResource(R.string.paid_switch, item.name), { onSwitch(item, it) }, quiet = item.isChecked) { onOpen(item) }
         }
     }
 }
@@ -325,7 +325,7 @@ fun BudgetBill(item: BudgetItem, sub: String, onClose: () -> Unit, onTick: (Bool
     if (asked == "delete") return Sure(stringResource(R.string.delete_name, item.name), stringResource(R.string.delete_item_text), stringResource(R.string.delete), doing, onClose) {
         doing.go({ wallet.change("DELETE", "/api/budget/${item.id}") }) { voice.say(res.getString(R.string.deleted)); onClose() }
     }
-    Sheet(onClose, item.name, listOf(item.category.takeIf { it != item.name }.orEmpty(), price(item).orEmpty(), sub).filter { it.isNotEmpty() }.joinToString(", ")) {
+    Sheet(onClose, LocalResources.current.called(item.name), listOf(item.category.takeIf { it != item.name }?.let { categoryName(it) }.orEmpty(), price(item).orEmpty(), sub).filter { it.isNotEmpty() }.joinToString(", ")) {
         Words(Money.egp(if (item.isChecked) item.amount else item.left), 30, 800, tight = -3f, line = 38)
         Gap(16)
         if (item.isChecked) MainButton(stringResource(R.string.not_paid_after_all), { onTick(false); onClose() })

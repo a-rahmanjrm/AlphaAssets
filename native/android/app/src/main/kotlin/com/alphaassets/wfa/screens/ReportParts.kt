@@ -84,7 +84,7 @@ class Chapters(private val r: Report, private val from: Resources, private val t
         return if (much != null && much.signum() > 0) count(R.plurals.pace_left, n, Money.egp(much), n) else count(R.plurals.pace_used, n, n)
     }
 
-    private fun category(name: String) = if (name.isEmpty() || name == Spent.NO_CATEGORY) say(R.string.not_sorted) else name
+    private fun category(name: String) = if (name.isEmpty() || name == Spent.NO_CATEGORY) say(R.string.not_sorted) else from.called(name)
     /** "average 916, before 1,356", or how many entries it was. */
     fun usual(name: String): String {
         val share = r.byCategory.find { it.name == name } ?: return ""

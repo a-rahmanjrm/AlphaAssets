@@ -2529,4 +2529,27 @@
     <!-- Found while trying it on a phone -->
     <string name="over_the_limit">over the limit</string>
     <string name="at_the_end_is">At the end: %s</string>
+
+    <!-- The app's language -->
+    <string name="language">Language</string>
+    <string name="language_text">Only for the app on this phone. Figures keep the digits 0 to 9.</string>
+
+    <!-- The app’s own categories. They are kept by their English names, and shown by these -->
+    <string name="category_housing">Housing &amp; Rent</string>
+    <string name="category_utilities">Utility Bills</string>
+    <string name="category_phone">Phone &amp; Internet</string>
+    <string name="category_groceries">Groceries</string>
+    <string name="category_household">Household</string>
+    <string name="category_transport">Transport &amp; Fuel</string>
+    <string name="category_health">Health</string>
+    <string name="category_education">Education</string>
+    <string name="category_family">Family &amp; Kids</string>
+    <string name="category_personal">Personal Care</string>
+    <string name="category_clothing">Clothing</string>
+    <string name="category_eating_out">Eating Out &amp; Fun</string>
+    <string name="category_subscriptions">Subscriptions</string>
+    <string name="category_gifts">Gifts &amp; Occasions</string>
+    <string name="category_fees">Fees &amp; Obligations</string>
+    <string name="category_savings">Savings</string>
+    <string name="category_other">Other</string>
 </resources>

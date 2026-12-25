@@ -107,7 +107,7 @@ fun SignedOut(session: Session?) {
     if (once.codes.isNotEmpty()) return SaveCodes(once.codes) { done = waits; step = Step.SIGN_IN }
     when (step) {
         Step.ADDRESS -> AskAddress(server, settings.emptied) { server = it; step = Step.SIGN_IN }
-        Step.SIGN_IN -> Page(stringResource(R.string.sign_in), null) {
+        Step.SIGN_IN -> Page(stringResource(R.string.sign_in), null, end = { LanguageButton() }) {
             Beside({ QuietButton(stringResource(R.string.change), { step = Step.ADDRESS }, fill = shades.up) }, Modifier.fillMaxWidth(), middle = true) { Words(server.substringAfter("://"), 15, 600, shades.sub, lines = 2) }
             Gap(14)
             if (done.isNotEmpty()) { Problem(done); Gap(14) } else if (settings.emptied) { Problem(stringResource(R.string.started_over)); Gap(14) }
@@ -158,7 +158,7 @@ private fun AskAddress(before: String, emptied: Boolean, onFound: (String) -> Un
         if (address == null) { doing.problem = from.getString(when (read.problem) { AddressProblem.EMPTY -> R.string.address_empty; AddressProblem.NEEDS_HTTPS -> R.string.address_https; else -> R.string.address_wrong }); return }
         doing.go({ try { wallet.welcome(address) } catch (_: Failure) { null } }) { if (it == null) doing.problem = from.getString(R.string.address_silent) else onFound(address) }
     }
-    Page(stringResource(R.string.your_server), null) {
+    Page(stringResource(R.string.your_server), null, end = { LanguageButton() }) {
         if (emptied) { Problem(stringResource(R.string.started_over)); Gap(16) }
         Words(stringResource(R.string.address_text), 16, 500, line = 23)
         Gap(16)
@@ -406,7 +406,7 @@ fun Reading(server: String, privacy: Boolean, onBack: () -> Unit) {
 
 @Composable
 private fun Paragraph(block: Block) = CompositionLocalProvider(LocalLayoutDirection provides if (block.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-    val text = buildAnnotatedString { block.parts.forEach { p -> if (p.bold) withStyle(SpanStyle(fontWeight = FontWeight(800))) { append(p.text) } else append(p.text) } }
+    val text = buildAnnotatedString { block.parts.forEach { p -> if (p.bold) withStyle(SpanStyle(fontWeight = FontWeight(800), fontFamily = type(16, 800).fontFamily)) { append(p.text) } else append(p.text) } }
     val style = if (block.kind == "heading") type(19, 800, 26, -1f) else type(16, 500, 25)
     Row(Modifier.fillMaxWidth().padding(top = if (block.kind == "heading") 20.dp else 8.dp, start = if (block.kind == "item") 6.dp else 0.dp).then(if (block.kind == "heading") Modifier.semantics { heading() } else Modifier), Arrangement.spacedBy(10.dp)) {
         if (block.kind == "item") Text("–", color = shades.sub, style = style)

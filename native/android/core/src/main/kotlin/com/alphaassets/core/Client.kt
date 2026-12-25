@@ -97,6 +97,7 @@ class Client(http: OkHttpClient = OkHttpClient()) {
         val url = (caller.server + path).toHttpUrlOrNull()?.takeIf { it.isHttps || Address.private(it.host) } ?: throw Failure.Unreachable()
         val content = if (method == "GET") null else (body ?: JsonObject(emptyMap())).toString().toRequestBody(JSON)
         return Request.Builder().url(url).method(method, content).header("Accept", "application/json").apply {
+            if (Tongue.now != Tongue.EN) header("X-Language", Tongue.now.code)
             caller.token?.let { header("Authorization", "Bearer $it") }
             caller.database?.let { header("X-Workspace", it.toString()) }
             key?.let { header("Idempotency-Key", it) }

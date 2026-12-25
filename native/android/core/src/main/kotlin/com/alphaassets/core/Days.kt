@@ -4,21 +4,21 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 /** Dates as the app writes them. The server's day is "today", not the phone's. */
-class Days(locale: Locale = Locale.ENGLISH) {
-    private val full = DateTimeFormatter.ofPattern("EEEE, d MMMM", locale)
-    private val due = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
+class Days(tongue: Tongue = Tongue.EN) {
+    private val locale = tongue.dates
+    private val full = DateTimeFormatter.ofPattern(when (tongue) { Tongue.EN -> "EEEE, d MMMM"; Tongue.AR -> "EEEE، d MMMM"; Tongue.ES -> "EEEE, d 'de' MMMM" }, locale)
+    private val due = DateTimeFormatter.ofPattern(if (tongue == Tongue.ES) "EEEE d 'de' MMMM" else "EEEE d MMMM", locale)
     private val short = DateTimeFormatter.ofPattern("d MMM", locale)
     private val dated = DateTimeFormatter.ofPattern("d MMM yyyy", locale)
-    private val weekday = DateTimeFormatter.ofPattern("EEE, d MMM", locale)
-    private val month = DateTimeFormatter.ofPattern("MMMM yyyy", locale)
+    private val weekday = DateTimeFormatter.ofPattern(if (tongue == Tongue.AR) "EEEE، d MMM" else "EEE, d MMM", locale)
+    private val month = DateTimeFormatter.ofPattern(if (tongue == Tongue.ES) "MMMM 'de' yyyy" else "MMMM yyyy", locale)
     private val monthOnly = DateTimeFormatter.ofPattern("MMMM", locale)
     private val monthShort = DateTimeFormatter.ofPattern("MMM yyyy", locale)
 
     /** Thursday, 24 December */
-    fun full(day: LocalDate): String = full.format(day)
+    fun full(day: LocalDate): String = full.format(day).replaceFirstChar(Char::uppercase)
     /** Friday 1 January */
     fun due(day: LocalDate): String = due.format(day)
     /** 24 Dec */

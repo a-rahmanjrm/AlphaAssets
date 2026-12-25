@@ -88,7 +88,7 @@ private fun line(kind: LogKind, r: LogRow, today: LocalDate, res: Resources): Li
     return when (kind) {
         LogKind.FREE -> Line(r.id, r.day, plain(r.entity, res), sub(r.description), r.change?.let(::signed).orEmpty(), r.balanceAfter?.let { res.getString(R.string.then_amount, Money.amount(it)) }.orEmpty())
         LogKind.CARDS -> { val spent = r.txnType == "Debit"; Line(r.id, r.day, r.description.ifEmpty { res.getString(if (spent) R.string.purchase else R.string.payment_or_refund) }, sub(r.cardName), r.amount?.let { signed(if (spent) it.negate() else it) }.orEmpty()) }
-        LogKind.BUDGET -> one(r.itemDescription.ifEmpty { r.category }, sub(r.category.takeIf { r.itemDescription.isNotEmpty() }.orEmpty()), small = res.getString(if (r.action == "checked") R.string.paid_small else R.string.unpaid_again))
+        LogKind.BUDGET -> one(r.itemDescription.ifEmpty { res.called(r.category) }, sub(res.called(r.category).takeIf { r.itemDescription.isNotEmpty() }.orEmpty()), small = res.getString(if (r.action == "checked") R.string.paid_small else R.string.unpaid_again))
         LogKind.DEBTS -> one(r.fullName, sub(r.description), small = res.getString(if (r.txnType == GAVE) R.string.you_gave_small else R.string.you_got_small))
         LogKind.DONATIONS -> one(r.description.ifEmpty { res.getString(R.string.donation) }, sub())
         LogKind.SAVINGS -> Line(r.id, r.day, r.amount?.let(Money::amount).orEmpty(), sub(), r.delta?.takeIf { it.signum() != 0 }?.let(::signed).orEmpty())

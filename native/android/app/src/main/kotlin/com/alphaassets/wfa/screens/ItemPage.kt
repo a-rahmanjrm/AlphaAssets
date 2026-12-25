@@ -147,7 +147,7 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
                 CategoryMark(category)
                 Beside({ Words(stringResource(R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
                     Column {
-                        Words(category, 15, 700, line = 21)
+                        Words(categoryName(category), 15, 700, line = 21)
                         Words(needName(now.need), 13, 500, shades.sub, line = 18)
                     }
                 }
@@ -218,7 +218,7 @@ private fun WhichCategory(all: List<Category>, now: String, onBack: () -> Unit, 
                         Row(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(if (on) shades.accent else shades.panel).selectable(on, role = Role.RadioButton) { onPick(category.name) }.heightIn(56.dp).padding(14.dp, 8.dp),
                             Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                             Sign(Icons.category(category.name), 22, if (on) shades.onAccent else shades.word)
-                            Words(category.name, 15, 700, if (on) shades.onAccent else shades.ink, Modifier.weight(1f), line = 20, lines = 2)
+                            Words(categoryName(category.name), 15, 700, if (on) shades.onAccent else shades.ink, Modifier.weight(1f), line = 20, lines = 2)
                         }
                     }
                     if (row.size < columns) Spacer(Modifier.weight(1f))

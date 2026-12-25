@@ -13,6 +13,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.withTranslation
 import com.alphaassets.core.Money
+import com.alphaassets.wfa.design.arabicFaces
 import com.alphaassets.wfa.screens.Chapter
 import com.alphaassets.wfa.screens.Piece
 import java.io.ByteArrayOutputStream
@@ -22,15 +23,16 @@ abstract class Paper(context: Context) {
     protected val app = context.getString(R.string.app_name)
     protected val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val font = ResourcesCompat.getFont(context, R.font.manrope)
+    private val faces = if (rtl) arabicFaces(context) else emptyMap()
 
     /** One pen for each look. With a new one every time the file would hold hundreds of copies of the font. */
     private val pens = HashMap<Triple<Float, Int, Int>, TextPaint>()
-    protected fun pen(size: Float, weight: Int, ink: Int) = pens.getOrPut(Triple(size, weight, ink)) { TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { hinting = Paint.HINTING_OFF; typeface = font; textSize = size; color = ink; fontVariationSettings = "'wght' $weight"; fontFeatureSettings = "tnum" } }
+    protected fun pen(size: Float, weight: Int, ink: Int) = pens.getOrPut(Triple(size, weight, ink)) { TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { hinting = Paint.HINTING_OFF; textSize = size; color = ink; faces[weight]?.let { typeface = it } ?: run { typeface = font; fontVariationSettings = "'wght' $weight" }; fontFeatureSettings = "tnum" } }
 
     /** [end]: at the end of its line, as a figure is. */
     protected fun lay(text: String, pen: TextPaint, wide: Float, end: Boolean = false): StaticLayout = (if (rtl) Money.tied(text) else Money.inOrder(Money.tied(text))).let {
-        // English runs from left to right, also when an Arabic name comes first, as on the screen. On an Arabic page any Arabic word makes the line run its way.
-        val way = if (rtl) TextDirectionHeuristics.ANYRTL_LTR else if (text.any { c -> c in 'A'..'Z' || c in 'a'..'z' } || end) TextDirectionHeuristics.LTR else TextDirectionHeuristics.FIRSTSTRONG_LTR
+        // English runs from left to right, also when an Arabic name comes first, as on the screen. On an Arabic page an Arabic word makes the line run its way.
+        val way = if (rtl) (if (Money.runsArabic(text)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR) else if (text.any { c -> c in 'A'..'Z' || c in 'a'..'z' } || end) TextDirectionHeuristics.LTR else TextDirectionHeuristics.FIRSTSTRONG_LTR
         val right = rtl != end
         StaticLayout.Builder.obtain(it, 0, it.length, pen, wide.toInt().coerceAtLeast(1)).setAlignment(if (right == way.isRtl(it, 0, it.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE).setLineSpacing(0f, 1.12f).setIncludePad(false).setTextDirection(way).build()
     }

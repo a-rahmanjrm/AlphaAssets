@@ -20,7 +20,7 @@ object Icons {
     val donation = icon("M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z")
     val goal = icon("M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z")
     val life = icon("M3 20h18M5 14h2a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1zM11 10h2a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1zM17 5h2a1 1 0 0 1 1 1v13a1 1 0 0 1 -1 1h-2a1 1 0 0 1 -1 -1v-13a1 1 0 0 1 1 -1z")
-    val nextMonth = icon("M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM16 2v4M8 2v4M3 10h18M10 13l3 2.5L10 18")
+    val nextMonth = icon("M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM16 2v4M8 2v4M3 10h18M10 13l3 2.5L10 18", true)
     val paycheck = icon("M4 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2zM8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M2 12.5h20M12 11.5v2.5")
     val messages = icon("M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9L16 9M8 13L13 13")
     val spending = icon("M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2zM8 9h8M8 13h5")
@@ -28,6 +28,7 @@ object Icons {
     val marriage = icon("M12 21s-8-4.35-8-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 8 3.6C20 16.65 12 21 12 21Z")
     val reports = icon("M4 20V4M4 20h16M9 12h1a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM14 8h1a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1zM19 5h1a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1z")
     val log = icon("M22 12h-4l-3 9L9 3l-3 9H2")
+    val speech = icon("M5 8l6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6")
     val globe = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18")
     val bell = icon("M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10.5 20a2 2 0 0 0 3 0")
     val person = icon("M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z")
@@ -37,11 +38,11 @@ object Icons {
     /** Something to look at: an exclamation mark. */
     val look = icon("M12 5.5v8M12 18v.01")
     val close = icon("M6 6l12 12M18 6L6 18")
-    val right = icon("M9 5l7 7-7 7")
-    val left = icon("M15 5l-7 7 7 7")
+    val right = icon("M9 5l7 7-7 7", true)
+    val left = icon("M15 5l-7 7 7 7", true)
     val down = icon("M5 9l7 7 7-7")
     val up = icon("M5 15l7-7 7 7")
-    val back = icon("M20 12H5M11 5l-7 7 7 7")
+    val back = icon("M20 12H5M11 5l-7 7 7 7", true)
     val del = icon("M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM12 9.5l5 5M17 9.5l-5 5")
     val clock = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7v5l3.5 2")
     val edit = icon("M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4")
@@ -51,7 +52,7 @@ object Icons {
     val eye = icon("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z")
     val drop = icon("M12 3s6.5 6.6 6.5 11.2a6.5 6.5 0 0 1-13 0C5.5 9.6 12 3 12 3z")
     val shield = icon("M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z")
-    val out = icon("M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9")
+    val out = icon("M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 8l-4 4 4 4M6 12h9", true)
     val info = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 11v5M12 8v.01")
     val save = icon("M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14")
     val base = icon("M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3")
@@ -91,7 +92,7 @@ object Icons {
         "Other" to more,
     )
 
-    /** Its name is its drawing, so that a file on paper can have the same picture. */
-    private fun icon(path: String): ImageVector = ImageVector.Builder(path, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    /** Its name is its drawing, so that a file on paper can have the same picture. [turns]: it points to a side, so it points to the other one where the page runs from right to left. */
+    private fun icon(path: String, turns: Boolean = false): ImageVector = ImageVector.Builder(path, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = turns)
         .addPath(addPathNodes(path), stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 }

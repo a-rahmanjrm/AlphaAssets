@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Look
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Report
+import com.alphaassets.core.Tongue
 import com.alphaassets.core.marks
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.ReportFile
@@ -121,7 +122,7 @@ private fun ColumnsChart(c: Piece.Columns) {
     var touched by remember(c) { mutableStateOf<Int?>(null) }
     val marks = marks(values)
     val scale = marks.map { measure.measure(c.scale(it), small.copy(color = s.sub)) }
-    val names = c.labels.map { measure.measure(it.take(3), small.copy(color = s.sub)) }
+    val names = c.labels.map { measure.measure(if (Tongue.now == Tongue.AR) it.substringBefore(' ') else it.take(3), small.copy(color = s.sub)) }
     val left = scale.maxOf { it.size.width } + with(density) { 8.dp.toPx() }
     val fills = listOf(s.mark, s.quiet)
     Words(touched?.let(c::read) ?: c.name, 14, 600, shades.sub, line = 19)

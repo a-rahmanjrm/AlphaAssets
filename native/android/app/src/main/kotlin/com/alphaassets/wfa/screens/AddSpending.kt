@@ -93,7 +93,7 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
     }, add = { amount ->
         val (day, note) = entry.day.value to entry.note.value
         wallet.set { it.copy(lastPaidFrom = card.key) }
-        val title = res.getString(R.string.entry_title, note.ifEmpty { category }.ifEmpty { res.getString(R.string.spending) }, Money.egp(amount))
+        val title = res.getString(R.string.entry_title, note.ifEmpty { res.called(category) }.ifEmpty { res.getString(R.string.spending) }, Money.egp(amount))
         if (card.place == Held.Place.CARD) {
             val words = note.ifEmpty { category }.ifEmpty { res.getString(R.string.card_purchase) }
             wallet.add(Waiting.SPENDING, "POST", "/api/cc/transaction", body("card_id" to card.id, "amount" to amount, "type" to "Debit", "description" to words, "date" to day), title, card.name, category)
@@ -148,7 +148,7 @@ private fun Categories(all: List<Category>, picked: String, onPick: (String) -> 
     if (all.isEmpty()) return
     LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         // The app's own names are pairs, "Transport & Fuel": the first half is enough next to its picture.
-        items(all, key = { it.name }) { c -> Square(brief(c.name), c.name == picked, { onPick(c.name) }, c.name) { Sign(Icons.category(c.name), 26, it) } }
+        items(all, key = { it.name }) { c -> Square(brief(c.name), c.name == picked, { onPick(c.name) }, categoryName(c.name)) { Sign(Icons.category(c.name), 26, it) } }
     }
     Gap(fit(4, 8))
 }

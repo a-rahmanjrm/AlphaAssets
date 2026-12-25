@@ -51,6 +51,7 @@ import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Session
 import com.alphaassets.core.Spending
+import com.alphaassets.core.Tongue
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.BuildConfig
 import com.alphaassets.wfa.R
@@ -137,6 +138,8 @@ fun Menu(session: Session, onBack: () -> Unit) {
     val go = LocalGo.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
     var leaving by remember { mutableStateOf(false) }
+    var tongues by rememberSaveable { mutableStateOf(false) }
+    if (tongues) Languages { tongues = false }
     val d = known<Dashboard>(Paths.DASHBOARD).value
     val groups = groups(d)
     val columns = if (LocalDensity.current.fontScale > 1.25f) 1 else 2
@@ -155,6 +158,7 @@ fun Menu(session: Session, onBack: () -> Unit) {
             MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
             PhoneMessagesRow()
             RemindersRow()
+            MenuRow(Icons.speech, stringResource(R.string.language), Tongue.now.own, { tongues = true })
             MenuRow(Icons.globe, stringResource(R.string.main_currency), d?.mainCurrency ?: Money.main, { go(Place.Currency) })
             MenuRow(Icons.edit, stringResource(R.string.bottom_buttons), settings.tabs().map { stringResource(it.title) }.joinToString(", "), { go(Place.Bar) })
             MenuRow(Icons.drop, stringResource(R.string.colors), stringResource(lookName(settings.look?.set)), { go(Place.Colors) })

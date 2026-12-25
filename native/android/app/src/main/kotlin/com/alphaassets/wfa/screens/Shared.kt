@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.alphaassets.core.Days
+import com.alphaassets.core.Tongue
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Shown
 import com.alphaassets.core.Wallet
@@ -80,7 +81,7 @@ val LocalDoor = staticCompositionLocalOf { Door() }
 val LocalGo = staticCompositionLocalOf<(Place) -> Unit> { {} }
 val LocalBack = staticCompositionLocalOf<() -> Unit> { {} }
 
-val days = Days()
+val days: Days get() = Tongue.now.days
 
 /** Does this person see bank interest as riba? People differ on it, so only the wording and which debt goes first follow it. Whoever was never asked is taken to. */
 val seesRiba: Boolean @Composable get() { val session by LocalWallet.current.session.collectAsStateWithLifecycle(); return session?.riba != false }

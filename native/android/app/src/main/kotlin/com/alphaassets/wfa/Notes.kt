@@ -20,6 +20,7 @@ import com.alphaassets.core.Due
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
 import com.alphaassets.core.News
+import com.alphaassets.core.Tongue
 import com.alphaassets.core.Wallet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -45,7 +46,9 @@ class Notes(private val context: Context, private val locked: () -> Boolean) {
     }
 
     private val phone = NotificationManagerCompat.from(context)
-    private val days = Days()
+    /** The app's own words, in the language it speaks at this moment: these notes come from the background, too. */
+    private val words: Context get() = Speech.speaking(context)
+    private val days get() = Tongue.now.days
 
     fun tell(news: News) = when (news) {
         is News.Recorded -> { show(Kind.RECORDED, (System.nanoTime() / 1_000_000).toInt(), news.sentence, news.sender); together(Kind.RECORDED) }
@@ -56,8 +59,8 @@ class Notes(private val context: Context, private val locked: () -> Boolean) {
         }
         is News.Today -> today(news)
         is News.Left -> { news.alerts?.let { left(Kind.WARNING, it) }; news.bills?.let { bills -> left(Kind.BILL, bills.map { it.hashCode() }.toSet()) } }
-        News.Shut -> show(Kind.SHUT, 0, context.getString(R.string.please_open), context.getString(R.string.please_open_text))
-        News.Ended -> show(Kind.ENDED, 0, context.getString(R.string.messages_stopped), context.getString(R.string.messages_stopped_text))
+        News.Shut -> show(Kind.SHUT, 0, words.getString(R.string.please_open), words.getString(R.string.please_open_text))
+        News.Ended -> show(Kind.ENDED, 0, words.getString(R.string.messages_stopped), words.getString(R.string.messages_stopped_text))
     }
 
     /** The person is looking at the messages themselves. */
@@ -69,10 +72,10 @@ class Notes(private val context: Context, private val locked: () -> Boolean) {
     /** One note for each bill, because each can be paid by itself. The first of the list is on top. */
     private fun today(news: News.Today) {
         for (bill in news.bills.asReversed()) {
-            val words = context.getString(R.string.bill_note_text, Money.egp(bill.amount), days.due(bill.due!!)) + if (bill.covered) "" else "\n" + context.getString(R.string.not_covered)
-            show(Kind.BILL, bill.key.hashCode(), context.getString(R.string.bill_note, bill.name), words, door(Kind.BILL.page, bill.key)) {
+            val text = words.getString(R.string.bill_note_text, Money.egp(bill.amount), days.due(bill.due!!)) + if (bill.covered) "" else "\n" + words.getString(R.string.not_covered)
+            show(Kind.BILL, bill.key.hashCode(), words.getString(R.string.bill_note, bill.name), text, door(Kind.BILL.page, bill.key)) {
                 // It changes the figures. So with the app's own lock on it takes the app, and with the phone's lock on the phone has to be open.
-                if (bill.kind == Due.BUDGET && !locked()) addAction(NotificationCompat.Action.Builder(0, context.getString(R.string.i_paid_it), PaidIt.of(context, news.database, bill)).setAuthenticationRequired(true).build())
+                if (bill.kind == Due.BUDGET && !locked()) addAction(NotificationCompat.Action.Builder(0, words.getString(R.string.i_paid_it), PaidIt.of(context, news.database, bill)).setAuthenticationRequired(true).build())
             }
         }
         together(Kind.BILL)
@@ -92,25 +95,25 @@ class Notes(private val context: Context, private val locked: () -> Boolean) {
     }
 
     /** The one around all of its kind. It makes the sound, once for however many there are, and isn't seen while there is only one. */
-    private fun together(kind: Kind) { if (kind.together != null) post(kind.all, 0, kind, context.getString(kind.together), "", door(kind.page)) { setGroup(kind.tag).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY) } }
+    private fun together(kind: Kind) { if (kind.together != null) post(kind.all, 0, kind, words.getString(kind.together), "", door(kind.page)) { setGroup(kind.tag).setGroupSummary(true).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY) } }
 
     @SuppressLint("MissingPermission")          // without it Android simply shows nothing, and the app has it all
     private fun post(tag: String, id: Int, kind: Kind, title: String, text: String, door: PendingIntent, more: NotificationCompat.Builder.() -> Unit) {
         // Making a channel again changes nothing but its name, so the person's own choices stay.
         phone.createNotificationChannelsCompat(listOf(MESSAGES to R.string.bank_messages, ALERTS to R.string.alerts, BILLS to R.string.bills).map { (channel, name) ->
-            NotificationChannelCompat.Builder(channel, if (channel == MESSAGES) NotificationManagerCompat.IMPORTANCE_LOW else NotificationManagerCompat.IMPORTANCE_DEFAULT).setName(context.getString(name)).build()
+            NotificationChannelCompat.Builder(channel, if (channel == MESSAGES) NotificationManagerCompat.IMPORTANCE_LOW else NotificationManagerCompat.IMPORTANCE_DEFAULT).setName(words.getString(name)).build()
         })
         fun plain() = NotificationCompat.Builder(context, kind.channel).setSmallIcon(R.drawable.note).setColor(context.getColor(R.color.launcher)).setAutoCancel(true).setContentIntent(door)
             .setCategory(if (kind == Kind.RECORDED || kind == Kind.ENDED) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_REMINDER)
         // On a locked screen the phone's own setting decides whether the words are shown or only that there are some.
-        val hidden = plain().setContentTitle(context.getString(R.string.note_hidden)).build()
-        val (head, words) = listOf(title, text).map(::leftToRight)
-        phone.notify(tag, id, plain().setContentTitle(head).setContentText(words).setStyle(NotificationCompat.BigTextStyle().bigText(words))
+        val hidden = plain().setContentTitle(words.getString(R.string.note_hidden)).build()
+        val (head, body) = listOf(title, text).map(::leftToRight)
+        phone.notify(tag, id, plain().setContentTitle(head).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setTimeoutAfter(kind.lasts).apply(more).build())
     }
 
     /** Android writes a line from the side of its first letter: an English one may begin with a shop's Arabic name. */
-    private fun leftToRight(line: String): String = Money.inOrder(line).let { if (it == line) line else "\u200E$it" }
+    private fun leftToRight(line: String): String = Money.inOrder(line).let { if (it == line) line else (if (Tongue.now.rtl) "\u200F" else "\u200E") + it }
 
     /** Opens the app at [page], and there at [about]. Two that differ only in extras would be one to Android. */
     private fun door(page: String, about: String = ""): PendingIntent = PendingIntent.getActivity(context, 0,
@@ -131,7 +134,7 @@ class PaidIt : BroadcastReceiver() {
         during(context) { wallet ->
             if (ASKS && !opened(context)) return@during
             // When it can't be written down, the reminder stays where it is.
-            try { wallet.reminders.paid(intent.getIntExtra(DATABASE, 0), intent.getIntExtra(ID, 0), name, context.getString(R.string.marked_paid))?.join() } catch (_: Failure.NoRoom) { }
+            try { wallet.reminders.paid(intent.getIntExtra(DATABASE, 0), intent.getIntExtra(ID, 0), name, Speech.speaking(context).getString(R.string.marked_paid))?.join() } catch (_: Failure.NoRoom) { }
         }
     }
 

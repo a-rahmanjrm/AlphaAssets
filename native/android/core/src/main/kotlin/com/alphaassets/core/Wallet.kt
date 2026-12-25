@@ -254,6 +254,11 @@ class Wallet(
         _changes.update { it + 1 }
     }
 
+    /** The server writes its own mails and notes in the language this person picked. An older server doesn't know the question, and nothing depends on its answer. */
+    suspend fun speaks(tongue: Tongue) {
+        if (_session.value != null) try { call("POST", "/api/account/language", body("language" to tongue.code), plain = true) } catch (_: Failure) { }
+    }
+
     /** Signs out every other device. The server also takes back the keys that send bank messages; this phone gets a new one by itself. */
     suspend fun changePassword(current: String, new: String) = bank.keptThrough { call("POST", "/api/account/password", body("current" to current, "new" to new), plain = true) }
 

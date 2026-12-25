@@ -234,7 +234,7 @@ private fun Asking(a: Alerts, b: Buying, online: Boolean) {
     Column(Modifier.fillMaxWidth()) {
         Words(stringResource(R.string.can_i_buy_text), 15, 500, shades.sub, Modifier.padding(4.dp, 4.dp, 4.dp, 10.dp), line = 21)
         Two({ Pick(stringResource(R.string.price), b.price.value?.let(Money::amount).orEmpty(), { asked = "price" }, it, "0.00") },
-            { Pick(stringResource(R.string.category), b.category.value, { asked = "category" }, it, stringResource(R.string.choose)) })
+            { Pick(stringResource(R.string.category), LocalResources.current.called(b.category.value), { asked = "category" }, it, stringResource(R.string.choose)) })
         Field(b.what, stringResource(R.string.what_optional), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), limit = 80, hint = stringResource(R.string.headphones))
         Gap(10)
         Refusal(doing, Modifier.padding(bottom = 10.dp))
@@ -249,7 +249,7 @@ private fun Asking(a: Alerts, b: Buying, online: Boolean) {
     val close = { asked = "" }
     when (asked) {
         "price" -> AskNumber(stringResource(R.string.price), b.price.value, close, Accepts(min = BigDecimal("0.01"))) { b.price.value = it; b.answer.value = "" }
-        "category" -> OneOf(stringResource(R.string.category), "", a.categories.map { it.name to it.name }, b.category.value, close) { b.category.value = it; b.answer.value = "" }
+        "category" -> OneOf(stringResource(R.string.category), "", a.categories.map { it.name to categoryName(it.name) }, b.category.value, close) { b.category.value = it; b.answer.value = "" }
     }
 }
 
@@ -436,7 +436,7 @@ private fun Filling(a: Alerts, limit: Limit?, idea: Idea?, first: String, onBack
             Pick(stringResource(R.string.watch), kind.label, { asked = "kind" })
             Gap(14)
             when {
-                kind.target == "category" -> { Pick(stringResource(R.string.which_one), which, { asked = "target" }, hint = stringResource(R.string.choose)); Gap(14) }
+                kind.target == "category" -> { Pick(stringResource(R.string.which_one), LocalResources.current.called(which), { asked = "target" }, hint = stringResource(R.string.choose)); Gap(14) }
                 targets.isNotEmpty() -> Choices(stringResource(R.string.which_one), targets.map { it.id to it.name }, which) { target = it }
             }
             if (kind.periods.isNotEmpty()) Choices(stringResource(R.string.starts_again_every), kind.periods.map { it to everyName(it) }, every) { period = it }

@@ -352,13 +352,13 @@ private fun Buying(goal: Goal, all: Goals, onBack: () -> Unit) {
             Words(stringResource(if (bank != null) R.string.untick_if_there else when (from) { SAVINGS -> R.string.savings_go_down; CARD -> R.string.charge_is_matched; else -> R.string.recount_cash }), 14, 500, shades.sub, line = 20)
             Gap(12)
         }
-        Pick(stringResource(R.string.category), category, { asked = "category" }, hint = stringResource(R.string.work_it_out))
+        Pick(stringResource(R.string.category), LocalResources.current.called(category), { asked = "category" }, hint = stringResource(R.string.work_it_out))
         Gap(16)
     }
     val close = { asked = "" }
     when (asked) {
         "amount" -> AskNumber(stringResource(R.string.what_it_cost), amount, close, Accepts(min = BigDecimal("0.01"))) { amount = it }
         "day" -> DaySheet(day, close) { day = it }
-        "category" -> OneOf(stringResource(R.string.category), "", listOf("" to stringResource(R.string.work_it_out)) + all.categories.map { it.name to it.name }, category, close) { category = it }
+        "category" -> OneOf(stringResource(R.string.category), "", listOf("" to stringResource(R.string.work_it_out)) + all.categories.map { it.name to categoryName(it.name) }, category, close) { category = it }
     }
 }

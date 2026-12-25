@@ -75,7 +75,7 @@ fun warnsFrom(way: String, amount: BigDecimal, warnAt: Int): BigDecimal? {
 }
 
 /** 1st, 2nd, 3rd, 11th */
-fun nth(n: Int): String = "$n" + if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+fun nth(n: Int): String = "$n" + if (Tongue.now != Tongue.EN) "" else if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
 /** What someone is called, however it was typed: "  mona EXAMPLE" is Mona Example. The server looks for people the same way. */
 fun sameName(a: String, b: String): Boolean = a.trim().replace(SPACES, " ").equals(b.trim().replace(SPACES, " "), ignoreCase = true)

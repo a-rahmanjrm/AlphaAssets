@@ -30,7 +30,7 @@ class MainActivity : FragmentActivity() {
     /** When the phone was asked who is holding it, 0 once it answered. */
     private var asked = 0L
 
-    override fun attachBaseContext(base: Context) { super.attachBaseContext(base); applyOverrideConfiguration(english(base)) }
+    override fun attachBaseContext(base: Context) { super.attachBaseContext(base); applyOverrideConfiguration(Speech.of(base)) }
 
     override fun onCreate(saved: Bundle?) {
         // An update may have other pages than the ones that were open before it. Then the app starts at the wallet.

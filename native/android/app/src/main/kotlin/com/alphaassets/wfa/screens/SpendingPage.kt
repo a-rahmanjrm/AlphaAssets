@@ -1,5 +1,6 @@
 package com.alphaassets.wfa.screens
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +54,7 @@ import java.time.YearMonth
 
 /** What a category is called on the screen. What has none isn't sorted yet. */
 @Composable
-fun categoryName(name: String): String = if (name.isEmpty() || name == Spent.NO_CATEGORY) stringResource(R.string.not_sorted) else name
+fun categoryName(name: String): String = if (name.isEmpty() || name == Spent.NO_CATEGORY) stringResource(R.string.not_sorted) else LocalResources.current.called(name)
 
 /** Everything that was spent in a month: how much, on what, and every entry of it. [start]: which month, as 2026-11. [first]: only needs, only wants, or what isn't sorted. */
 @Composable
@@ -95,7 +96,7 @@ fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
             LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(s.byCategory.entries.sortedByDescending { it.value }, key = { it.key }) { (name, amount) ->
                     val (called, much) = categoryName(name) to Money.amount(amount)
-                    Square(brief(called), name == only, { category = if (name == only) "" else name }, "$called, $much", much) { Sign(Icons.category(name), 26, it) }
+                    Square(brief(name), name == only, { category = if (name == only) "" else name }, "$called, $much", much) { Sign(Icons.category(name), 26, it) }
                 }
             }
         }
@@ -135,8 +136,23 @@ fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
     back?.let { one -> CountIt(one, online) { back = null } }
 }
 
+private val NAMES = mapOf(
+    "Housing & Rent" to R.string.category_housing, "Utility Bills" to R.string.category_utilities, "Phone & Internet" to R.string.category_phone,
+    "Groceries" to R.string.category_groceries, "Household" to R.string.category_household, "Transport & Fuel" to R.string.category_transport,
+    "Health" to R.string.category_health, "Education" to R.string.category_education, "Family & Kids" to R.string.category_family,
+    "Personal Care" to R.string.category_personal, "Clothing" to R.string.category_clothing, "Eating Out & Fun" to R.string.category_eating_out,
+    "Subscriptions" to R.string.category_subscriptions, "Gifts & Occasions" to R.string.category_gifts, "Fees & Obligations" to R.string.category_fees,
+    "Savings" to R.string.category_savings, "Other" to R.string.category_other,
+)
+
+/** What the app's own categories are called in the person's language. One they made keeps the name they gave it. */
+fun Resources.called(category: String): String = NAMES[category]?.let(::getString) ?: category
+
+private val AND = Regex(" (& |y |e |و)")
+
 /** Housing for Housing & Rent: next to its picture the first half of the app's own names is enough. */
-fun brief(category: String): String = if (Icons.knows(category)) category.substringBefore(" & ") else category
+@Composable
+fun brief(category: String): String = categoryName(category).let { if (Icons.knows(category)) it.split(AND, 2)[0] else it }
 
 /** 125.00, or +90.00 for money that came back. */
 private fun plain(one: Spent): String = (if (one.refund) "+" else "") + Money.amount(one.amount)

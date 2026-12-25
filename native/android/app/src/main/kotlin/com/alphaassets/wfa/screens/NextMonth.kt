@@ -124,7 +124,7 @@ fun NextMonthPage(onBack: () -> Unit) {
         item("items title") { Title(stringResource(R.string.what_you_planned)) }
         items(items.byCategory(categories) { it.category }, key = { "group ${it.first.name}" }) { (category, some) ->
             val counted = some.filter { it.counts }
-            Fold(category.name !in turned, { turned = if (category.name in turned) turned - category.name else turned + category.name }, Modifier.animateItem(), { CategoryMark(category.name) }, category.name,
+            Fold(category.name !in turned, { turned = if (category.name in turned) turned - category.name else turned + category.name }, Modifier.animateItem(), { CategoryMark(category.name) }, categoryName(category.name),
                 stringResource(R.string.kind_included, needName(category.need), counted.size, some.size), Money.amount(counted.sumOf { it.amount })) {
                 some.forEach { item ->
                     val sub = when { item.replacedBySplit -> stringResource(R.string.covered_by_donation); item.replacedByAuto -> stringResource(R.string.added_by_itself); !item.isIncluded -> stringResource(R.string.skipped_next); else -> "" }
@@ -245,7 +245,7 @@ private fun OpenItem(item: PlannedItem, onClose: () -> Unit) {
     if (sure) return Sure(stringResource(R.string.delete_name, item.name), stringResource(R.string.delete_planned_text), stringResource(R.string.delete), doing, onClose) {
         doing.go({ wallet.change("DELETE", "/api/next-month/${item.id}") }) { voice.say(res.getString(R.string.deleted)); onClose() }
     }
-    Sheet(onClose, item.name, item.category.takeIf { it != item.name }.orEmpty()) {
+    Sheet(onClose, item.name, item.category.takeIf { it != item.name }?.let { categoryName(it) }.orEmpty()) {
         Words(Money.egp(item.amount), 30, 800, tight = -3f, line = 38)
         Gap(16)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))

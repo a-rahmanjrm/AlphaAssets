@@ -1,5 +1,8 @@
 package com.alphaassets.wfa.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,16 +22,20 @@ import com.alphaassets.core.Currencies
 import com.alphaassets.core.Currency
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Settings
+import com.alphaassets.core.Tongue
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.Speech
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MenuRow
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
+import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
+import kotlinx.coroutines.launch
 
 /** Which currency everything is counted in. Nothing is ever converted: once there are amounts, another one only corrects what they are called. */
 @Composable
@@ -57,6 +65,30 @@ fun OneCurrency(title: String, all: Currencies?, picked: String, onClose: () -> 
     val first = listOf(all?.main ?: picked, "USD", "EUR", "SAR", "AED", "GBP", "KWD")
     val choices = all?.choices.orEmpty().ifEmpty { listOf(Currency(picked)) }.sortedBy { c -> first.indexOf(c.code).takeIf { it >= 0 } ?: first.size }
     OneOf(title, "", choices.map { it.code to listOf(it.code, it.name).filter { word -> word.isNotEmpty() }.joinToString(", ") }, picked, onClose, onPick = onPick)
+}
+
+/** The language of the app on this phone. The pages start anew in it, each where it was. */
+@Composable
+fun Languages(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val wallet = LocalWallet.current
+    val work = LocalWork.current
+    OneOf(stringResource(R.string.language), stringResource(R.string.language_text), listOf(null to stringResource(R.string.like_the_phone)) + Tongue.entries.map { it to it.own }, Speech.picked(context), onClose) { tongue ->
+        val before = Tongue.now
+        Speech.pick(context, tongue)
+        onClose()
+        if (Tongue.now != before) { work.launch { wallet.speaks(Tongue.now) }; context.page()?.recreate() }
+    }
+}
+
+private tailrec fun Context.page(): Activity? = this as? Activity ?: (this as? ContextWrapper)?.baseContext?.page()
+
+/** Its button, for whoever isn't signed in yet and may not read what is there. */
+@Composable
+fun LanguageButton() {
+    var open by rememberSaveable { mutableStateOf(false) }
+    QuietButton(Tongue.now.own, { open = true }, icon = Icons.speech)
+    if (open) Languages { open = false }
 }
 
 /** What stands in the bar: the wallet, the bills, the + in the middle, and the two the person picked. */
