@@ -236,7 +236,7 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
                 Gap(8)
                 if (key == AccountForm.YEARLY_FEE) { Pick(stringResource(R.string.month_charged), if (form.feeMonth == 0) "" else monthName(form.feeMonth), { asked = "month" }, hint = stringResource(R.string.not_sure)); Gap(8) }
             }
-            if (card && form.product != "islamic_card") Words(stringResource(R.string.card_interest_text), 14, 500, shades.sub, Modifier.padding(4.dp, 4.dp), line = 20)
+            if (card && form.product != "islamic_card" && seesRiba) Words(stringResource(R.string.card_interest_text), 14, 500, shades.sub, Modifier.padding(4.dp, 4.dp), line = 20)
             Gap(8)
         }
     }
@@ -269,7 +269,7 @@ fun RateSheet(currency: String, rate: BigDecimal?, published: BigDecimal?, onClo
 }
 
 @Composable
-private fun label(field: BankField) = if (field.riba) "${field.label} · ربا" else field.label
+private fun label(field: BankField) = if (field.riba && seesRiba) "${field.label} · ربا" else field.label
 
 @Composable
 private fun monthName(month: Int): String = LocalWallet.current.today().let { days.month(YearMonth.of(it.year, month), it) }
@@ -344,7 +344,7 @@ private fun FigureSheet(key: String, field: BankField, meta: Banks, form: Accoun
                 if (figure.sourceUrl.isNotEmpty()) QuietButton(stringResource(R.string.see_source), { open(figure.sourceUrl) })
                 QuietButton(stringResource(R.string.leave_empty), { onDone(null, unit); onClose() })
             }
-            if (field.riba) QuietButton(stringResource(R.string.about_interest), { onClose(); go(Place.AboutInterest) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Icons.info)
+            if (field.riba && seesRiba) QuietButton(stringResource(R.string.about_interest), { onClose(); go(Place.AboutInterest) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Icons.info)
         }) { onDone(it, unit); onClose() }
 }
 

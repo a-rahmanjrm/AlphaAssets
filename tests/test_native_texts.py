@@ -35,7 +35,7 @@ def test_every_sentence_is_the_web_pages_own():
     web = "\n".join([plain(page), plain(TEXTS["ARABIC_SUMMARY"])] + [plain(t) for name, text, _ in TEXTS["RULINGS"] for t in (name, text)]
                     + [plain(meaning) for _, _, meaning in TEXTS["AYAT"]])
     texts = app_texts()
-    assert len(texts) == 37       # a text with a new kind of name must be added to OURS
+    assert len(texts) == 41       # a text with a new kind of name must be added to OURS
     assert {name: text for name, text in texts.items() if plain(text) not in web} == {}
 
 
@@ -58,6 +58,20 @@ def test_the_report_speaks_of_it_as_the_web_report_does():
     words = all_texts()
     assert words["paid_as_riba"].replace("%s", "${egp(m.riba_paid)}") + " " + words["end_riba"] in web
     assert words["no_riba_paid"] in web
+
+
+def test_whoever_does_not_see_it_as_riba_reads_the_web_pages_other_words():
+    words = all_texts()
+    report = (ROOT / "static" / "features" / "reports.js").read_text(encoding="utf-8")
+    other = plain(re.sub(r'\$\{window\.RIBA_VIEW \? `[^`]*` : "([^"]*)"\}', r"\1", report))
+    assert words["paid_as_interest"].replace("%s", "${egp(m.riba_paid)}") in other + "."
+    assert words["no_interest_paid"] in other
+    loans = (ROOT / "templates" / "loans.html").read_text(encoding="utf-8")
+    without = plain(re.sub(r"\{%.*?%\}", "", re.sub(r"\{% if riba_view %\}[^{]*(?:\{% else %\}([^{]*))?\{% endif %\}", r"\1", loans)))
+    assert words["debt_murabaha_plain"] in without
+    assert words["interest_a_day"].replace("%s", "${egp(r.per_day)}").replace("interest", "${RIBA}") in without
+    account = plain((ROOT / "templates" / "account.html").read_text(encoding="utf-8"))
+    assert all(words[name] in account for name in ("interest_view_on", "interest_view_text"))
 
 
 def test_the_verse_about_balance_is_the_web_pages_own():

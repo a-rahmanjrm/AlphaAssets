@@ -135,7 +135,7 @@ interface Standing {
 @Serializable data class BudgetItem(
     val id: Int, val category: String, val description: String = "", val amount: Amount, /** 0: any day. */ val billingDay: Int = 0, val isChecked: Flag = false, /** The part of it that is paid. */ val paidAmount: Amount? = null,
     /** Taken by itself every month. */ val isSubscription: Flag = false,
-    /** Its price in another currency; empty when it is in the main one. [amount] is what that comes to at [fxRate]. */ val currency: String = "", val foreignAmount: Amount? = null, val fxRate: Amount? = null) {
+    /** Its price in another currency; empty when it is in the main one. [amount] is what that comes to at [fxRate]. */ val currency: String = "", val foreignAmount: Amount? = null, val fxRate: Amount? = null, /** That rate is the person's own, not the published one. */ val fxOwn: Flag = false) {
     val foreign get() = currency.isNotEmpty() && (foreignAmount?.signum() ?: 0) > 0
     val name get() = description.ifEmpty { category }
     val left: BigDecimal get() = if (isChecked) BigDecimal.ZERO else (amount - (paidAmount ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)

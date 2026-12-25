@@ -165,9 +165,14 @@ fun BudgetPage(onBack: () -> Unit) {
 @Composable
 fun needName(need: String): String = stringResource(when (need) { "want" -> R.string.want; "save" -> R.string.savings; else -> R.string.need })
 
+/** "USD 20.00 at 48.9", or null for a price in the main currency. */
+@Composable
+fun price(item: BudgetItem): String? = if (!item.foreign) null else Money.of(item.currency, item.foreignAmount!!).let { p -> item.fxRate?.let { stringResource(R.string.price_at, p, Money.plain(it, 4)) } ?: p }
+
 /** What there is to know about an item next to its name and amount. */
 @Composable
 private fun about(item: BudgetItem, waits: Boolean): String = listOfNotNull(
+    price(item),
     if (item.billingDay > 0) stringResource(R.string.due_day, item.billingDay) else null, if (item.isSubscription) stringResource(R.string.charged_by_itself) else null,
     item.paidAmount?.takeIf { !item.isChecked && it.signum() > 0 }?.let { stringResource(R.string.part_paid, Money.amount(it), Money.amount(item.amount)) }, if (waits) stringResource(R.string.not_sent) else null).mapIndexed { i, one -> if (i == 0) one else one.replaceFirstChar(Char::lowercase) }.joinToString(", ")
 
@@ -320,7 +325,7 @@ fun BudgetBill(item: BudgetItem, sub: String, onClose: () -> Unit, onTick: (Bool
     if (asked == "delete") return Sure(stringResource(R.string.delete_name, item.name), stringResource(R.string.delete_item_text), stringResource(R.string.delete), doing, onClose) {
         doing.go({ wallet.change("DELETE", "/api/budget/${item.id}") }) { voice.say(res.getString(R.string.deleted)); onClose() }
     }
-    Sheet(onClose, item.name, listOf(item.category.takeIf { it != item.name }.orEmpty(), sub).filter { it.isNotEmpty() }.joinToString(", ")) {
+    Sheet(onClose, item.name, listOf(item.category.takeIf { it != item.name }.orEmpty(), price(item).orEmpty(), sub).filter { it.isNotEmpty() }.joinToString(", ")) {
         Words(Money.egp(if (item.isChecked) item.amount else item.left), 30, 800, tight = -3f, line = 38)
         Gap(16)
         if (item.isChecked) MainButton(stringResource(R.string.not_paid_after_all), { onTick(false); onClose() })

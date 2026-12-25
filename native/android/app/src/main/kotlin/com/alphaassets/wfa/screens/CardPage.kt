@@ -87,8 +87,8 @@ private fun OneCard(card: CreditCard, cards: List<CreditCard>, shown: Shown<Acco
     }) {
         if (cards.size > 1) item("cards") { Strip(cards.map { it.id to it.name }, card.id, scroll = names, onPick = onOther) }
         item("card") {
-            BigCard(card.name, Icons.wallet, card.available, stringResource(R.string.left_of, Money.amount(card.creditLimit, 0)) + ". " + stringResource(R.string.percent_used, Money.amount(card.used * BigDecimal(100), 1)), listOf(
-                Act(stringResource(R.string.spend)) { go(Place.Add(card.held().key)) }, Act(stringResource(R.string.pay_the_card)) { sheet = "pay" }, Act(stringResource(R.string.update)) { sheet = "update" }), card.used.toFloat())
+            BigCard(card.name, Icons.wallet, card.available, stringResource(if (card.over) R.string.over_limit_of else R.string.left_of, Money.amount(card.creditLimit, 0)) + ". " + stringResource(R.string.percent_used, Money.amount(card.used * BigDecimal(100), 1)), listOf(
+                Act(stringResource(R.string.spend)) { go(Place.Add(card.held().key)) }, Act(stringResource(R.string.pay_the_card)) { sheet = "pay" }, Act(stringResource(R.string.update)) { sheet = "update" }), card.used.toFloat().coerceIn(0f, 1f))
         }
         if (card.warning.isNotEmpty()) item("warning") { Problem(card.warning, Modifier.padding(top = 4.dp)) }
         item("statement") { Statement(card) { sheet = "day" } }
@@ -165,6 +165,7 @@ private fun CanCost(costs: Costs, onAdd: () -> Unit) = Panel(Modifier.fillMaxWid
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     val go = LocalGo.current
     val only = costs.minimumOnly
+    val riba = seesRiba
     when {
         costs.islamic -> Words(stringResource(R.string.cost_islamic), 15, 500, line = 21)
         costs.balance.signum() <= 0 -> Words(stringResource(R.string.cost_nothing_due), 15, 500, line = 21)
@@ -178,17 +179,16 @@ private fun CanCost(costs: Costs, onAdd: () -> Unit) = Panel(Modifier.fillMaxWid
             Words(stringResource(R.string.cost_minimum, Money.egp(costs.balance)), 15, 600, line = 21)
             Gap(4)
             Fact(stringResource(R.string.minimum_now), Money.amount(only.firstPayment))
-            Fact(stringResource(R.string.interest_next), Money.amount(only.firstInterest))
+            Fact(stringResource(if (riba) R.string.interest_next else R.string.interest_next_plain), Money.amount(only.firstInterest))
             val months = only.months
             Fact(stringResource(R.string.until_cleared), when {
                 only.neverClears -> stringResource(R.string.never_clears)
                 months == null -> stringResource(R.string.add_smallest)
                 else -> years(months)?.let { stringResource(R.string.years_count, it) } ?: pluralStringResource(R.plurals.months_count, months, months)
             })
-            only.totalInterest?.let { Fact(stringResource(R.string.interest_by_then), Money.amount(it), strong = true) }
+            only.totalInterest?.let { Fact(stringResource(if (riba) R.string.interest_by_then else R.string.interest_by_then_plain), Money.amount(it), strong = true) }
             Words(stringResource(R.string.cost_estimate), 13, 500, shades.sub, Modifier.padding(top = 4.dp), line = 18)
-            Gap(10)
-            QuietButton(stringResource(R.string.about_interest), { go(Place.AboutInterest) }, Modifier.fillMaxWidth(), Icons.info, fill = shades.up)
+            if (riba) { Gap(10); QuietButton(stringResource(R.string.about_interest), { go(Place.AboutInterest) }, Modifier.fillMaxWidth(), Icons.info, fill = shades.up) }
         }
     }
     Gap(6)

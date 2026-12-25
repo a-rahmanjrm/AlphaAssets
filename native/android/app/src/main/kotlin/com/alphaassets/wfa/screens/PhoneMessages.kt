@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,15 +29,20 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Senders
 import com.alphaassets.core.Session
 import com.alphaassets.core.Waiting
+import com.alphaassets.core.body
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -103,7 +112,8 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
     var moving by remember { mutableStateOf(false) }
     /** The bank doesn't seem to text this phone. */
     var strange by rememberSaveable { mutableStateOf(false) }
-    val said = if (line == PhoneLine.OFF || line == PhoneLine.ENDED) known<Senders>("/api/bank-sms/senders").value else null
+    val said = if (line == PhoneLine.NONE) null else known<Senders>(Paths.SENDERS).value
+    var naming by rememberSaveable { mutableStateOf(false) }
 
     fun tell(found: Int?, none: Int) = voice.say(when { found == null -> res.getString(R.string.cant_look); found == 0 -> res.getString(none); else -> res.getQuantityString(R.plurals.found_missed, found, found) })
     fun connect(sure: Boolean = false) = doing.go({ sure || wallet.bank.texted(link?.senders ?: said?.senders.orEmpty()) != false }) { if (it) tell(wallet.bank.connect(), R.string.phone_is_on) else strange = true }
@@ -118,7 +128,7 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
             PhoneLine.OFF -> {
                 Words(stringResource(R.string.phone_messages_text), 16, 500, line = 23)
                 Gap(16)
-                if (said != null) From(said.senders)
+                if (said != null) From(said.senders) { naming = true }
                 if (said?.phoneLinked == true) { Gap(8); Notice(stringResource(R.string.other_phone), Icons.info, null, loud = false) }
                 Words(stringResource(R.string.starts_from, open.name), 15, 500, shades.sub, Modifier.padding(4.dp, 14.dp), line = 22)
                 Refusal(doing)
@@ -151,7 +161,7 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
                     Words(if (on.lastAt == 0L) stringResource(R.string.none_yet) else "${on.last}, ${moment(on.lastAt)}", 15, 700, line = 21)
                 }
                 Gap(8)
-                From(on.senders)
+                From(on.senders, if (on.database == open.id && said != null) ({ naming = true }) else null)
                 if (left.isNotEmpty()) { val go = LocalGo.current; Gap(8); Notice(pluralStringResource(R.plurals.texts_waiting, left.size, left.size), Icons.clock, { go(Place.Unsent) }, loud = false) }
                 if (on.database != open.id) {
                     Gap(8)
@@ -186,6 +196,7 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
         }
         Gap(24)
     }
+    if (naming && said != null) Names(said) { naming = false }
     if (leaving) Sheet({ leaving = false }, stringResource(R.string.stop_messages), stringResource(R.string.stop_messages_text)) {
         val left = wallet.bank.texts.collectAsStateWithLifecycle().value.size
         if (left > 0) { Words(pluralStringResource(R.plurals.stop_unsent, left, left), 15, 600, line = 21); Gap(12) }
@@ -208,9 +219,41 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
 
 /** Whose messages the app reads. */
 @Composable
-private fun From(senders: List<String>) = Panel(Modifier.fillMaxWidth()) {
+private fun From(senders: List<String>, onChange: (() -> Unit)?) = Panel(Modifier.fillMaxWidth()) {
     Words(stringResource(R.string.reads_from), 14, 600, shades.sub, line = 19)
     if (senders.isEmpty()) Words(stringResource(R.string.no_senders), 15, 500, line = 21) else Words(senders.joinToString(", "), 16, 700, line = 22)
+    if (onChange != null) { Gap(10); QuietButton(stringResource(R.string.bank_senders), onChange, Modifier.fillMaxWidth(), Icons.edit, fill = shades.up) }
+}
+
+/** The names whose messages are read. A bank that writes under another name than the app knows is added here, picked from who wrote to this phone or typed. */
+@Composable
+private fun Names(said: Senders, onClose: () -> Unit) {
+    val wallet = LocalWallet.current
+    val voice = LocalVoice.current
+    val res = LocalResources.current
+    val online by wallet.online.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    val name = rememberTextFieldState()
+    var lately by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(said.senders) { lately = wallet.bank.others(said.senders) }
+    fun change(how: String, sender: String) = doing.go({ wallet.change(how, Paths.SENDERS, body("name" to sender)); wallet.bank.wake() }) {
+        voice.say(res.getString(if (how == "POST") R.string.sender_added else R.string.sender_removed)); if (how == "POST") name.clearText()
+    }
+    val typed = name.text.toString().trim()
+    Sheet(onClose, stringResource(R.string.bank_senders), stringResource(R.string.bank_senders_text)) {
+        said.senders.forEach { sender ->
+            val own = sender in said.own
+            WithButton(sender, if (own) "" else stringResource(R.string.from_your_accounts), stringResource(R.string.remove).takeIf { own }, doing, fill = shades.up) { change("DELETE", sender) }
+            Gap(6)
+        }
+        Gap(8)
+        Field(name, stringResource(R.string.bank_sender_name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done), limit = 11, hint = stringResource(R.string.sender_name_hint))
+        Gap(10)
+        Refusal(doing, Modifier.padding(bottom = 10.dp))
+        if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+        MainButton(stringResource(R.string.add_sender), { change("POST", typed) }, enabled = online && typed.length > 1, busy = doing.busy)
+        if (lately.isNotEmpty()) { Gap(14); Choices(stringResource(R.string.wrote_lately), lately.map { it to it }, null, fill = shades.up) { name.setTextAndPlaceCursorAtEnd(it) } }
+    }
 }
 
 /** The phone won't ask a third time, and it holds back apps that didn't come from a store. */

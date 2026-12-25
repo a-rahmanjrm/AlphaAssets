@@ -70,7 +70,8 @@ fun ChapterPage(kind: String, period: String, key: String, onBack: () -> Unit) {
     val shown = known<Report>(path)
     val (from, today) = LocalResources.current to LocalWallet.current.today()
     val report = shown.value
-    val parts = remember(report, from, today) { report?.let { Chapters(it, from, today) } }
+    val riba = seesRiba
+    val parts = remember(report, from, today, riba) { report?.let { Chapters(it, from, today, riba) } }
     val chapter = parts?.pages?.find { it.key == key }
     val go = LocalGo.current
     ListPage(chapter?.title ?: stringResource(R.string.report), shown, listOf(path), onBack) {

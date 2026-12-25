@@ -851,7 +851,6 @@
     <string name="whose_card">Who uses this card?</string>
     <string name="whose_card_text">Someone else’s charges go on their debts, not on your spending.</string>
     <string name="me">Me</string>
-    <string name="how_much_pounds">How much was it in pounds?</string>
     <string name="our_estimate">Our estimate is %s. Change it if your statement says otherwise.</string>
     <string name="no_rate">There’s no rate for %s yet.</string>
     <string name="type_amount">Type the amount</string>
@@ -884,7 +883,6 @@
     <string name="limit_includes">%s’s available limit already includes this, so nothing moves.</string>
     <string name="limit_down">%1$s’s available limit goes down by %2$s.</string>
     <string name="limit_up">%1$s’s available limit goes up by %2$s.</string>
-    <string name="pound_amount">the amount in pounds</string>
     <string name="stays_at">%1$s stays at %2$s: it already includes this.</string>
     <string name="moves_to">%1$s: %2$s → %3$s</string>
     <string name="already_shows">%s already shows this</string>
@@ -2491,4 +2489,40 @@
     <string name="count_it_in_free">Count it in Free to spend</string>
     <string name="account_number_optional">Account number (optional)</string>
     <string name="hotline_optional">Bank’s support number (optional)</string>
+
+    <!-- Interest: seen as riba or not, each person's own view -->
+    <string name="riba_ask">Do you see bank interest as riba?</string>
+    <string name="riba_ask_text">People differ on this. If you do, the app says so, puts those debts first and helps you leave them. If you don’t, it only shows the figures. You can change this any time in Account.</string>
+    <string name="riba_ask_yes">Yes, help me leave it</string>
+    <string name="riba_ask_no">No, only the figures</string>
+    <string name="interest_view">Interest</string>
+    <string name="interest_view_on">I see bank interest as riba</string>
+    <string name="interest_view_text">On: loans and certificates say so, and those debts come first in your plan. Off: the same figures, called interest. Only you see your choice.</string>
+    <string name="paid_as_interest">%s of what you paid was interest.</string>
+    <string name="no_interest_paid">No interest was paid in this period.</string>
+    <string name="interest_a_day">This balance costs you about %s a day in interest.</string>
+    <string name="interest_next_plain">Interest added next month</string>
+    <string name="interest_by_then_plain">Interest by then</string>
+    <string name="debt_murabaha_plain">The bank buys the item and sells it to you at an agreed price.</string>
+
+    <!-- A budget item with a price in another currency -->
+    <string name="priced_in">Priced in</string>
+    <string name="one_in">1 %1$s in %2$s</string>
+    <string name="price_about">About %s.</string>
+    <string name="price_rate_follows">Left empty, the rate follows %s, and your bank’s own rate counts once it is paid.</string>
+    <string name="price_no_rate">There is no published rate for it yet.</string>
+    <string name="price_at">%1$s at %2$s</string>
+
+    <!-- Whose messages the phone reads -->
+    <string name="bank_senders">Bank senders</string>
+    <string name="bank_senders_text">Only messages from these senders are read on your phone. The banks of your accounts are here by themselves. If your bank uses another name, add it.</string>
+    <string name="from_your_accounts">From your accounts</string>
+    <string name="bank_sender_name">Sender name</string>
+    <string name="sender_name_hint">As your Messages app shows it</string>
+    <string name="add_sender">Add this sender</string>
+    <string name="sender_added">Sender added</string>
+    <string name="sender_removed">Sender removed</string>
+    <string name="wrote_lately">Wrote to this phone lately</string>
+    <string name="how_much_in">How much was it in %s?</string>
+    <string name="amount_in">the amount in %s</string>
 </resources>

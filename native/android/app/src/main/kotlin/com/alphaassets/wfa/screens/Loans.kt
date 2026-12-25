@@ -73,8 +73,11 @@ fun LoansPage(onBack: () -> Unit) {
     val all = shown.value
     var sheet by rememberSaveable { mutableStateOf("") }
     val add = { go(Place.LoanForm()) }
+    val riba = seesRiba
+    val asked = LocalWallet.current.session.collectAsStateWithLifecycle().value?.ribaAsked != false
     ListPage(stringResource(R.string.loans), shown, listOf(Paths.LOANS), onBack, { Plus(stringResource(R.string.add_a_loan), add) }) {
         if (all == null) return@ListPage
+        if (!asked) item("ask") { RibaQuestion() }
         if (all.summary.loans.isEmpty()) item("none") { Empty(stringResource(R.string.no_loans), stringResource(R.string.add_a_loan), add) }
         else {
             item("card") {
@@ -97,10 +100,24 @@ fun LoansPage(onBack: () -> Unit) {
             if (all.closed.isNotEmpty()) item("closed") { Title(stringResource(R.string.closed)) }
             items(all.closed, key = { it.id }) { OneLoan(it, Modifier.animateItem()) { go(Place.Loan(it.id)) } }
         }
-        item("interest") { Leads(Icons.info, stringResource(R.string.about_interest), stringResource(R.string.about_interest_what)) { go(Place.AboutInterest) } }
+        if (riba) item("interest") { Leads(Icons.info, stringResource(R.string.about_interest), stringResource(R.string.about_interest_what)) { go(Place.AboutInterest) } }
     }
     val loan = all?.open?.find { it.id == all.plan?.nextStep?.loanId } ?: return
     if (sheet.isNotEmpty()) PayLoan(loan, all.banks, sheet == MORE) { sheet = "" }
+}
+
+/** Asked once, before anything here is called riba or not. */
+@Composable
+private fun RibaQuestion() = Panel(Modifier.fillMaxWidth()) {
+    val wallet = LocalWallet.current
+    val online by wallet.online.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    Words(stringResource(R.string.riba_ask), 16, 800, line = 23)
+    Words(stringResource(R.string.riba_ask_text), 15, 500, shades.sub, Modifier.padding(top = 4.dp, bottom = 12.dp), line = 21)
+    QuietButton(stringResource(R.string.riba_ask_yes), { doing.go({ wallet.ribaView(true) }) }, Modifier.fillMaxWidth(), fill = shades.up, enabled = online && !doing.busy)
+    Gap(8)
+    QuietButton(stringResource(R.string.riba_ask_no), { doing.go({ wallet.ribaView(false) }) }, Modifier.fillMaxWidth(), fill = shades.up, enabled = online && !doing.busy)
+    Refusal(doing)
 }
 
 /** A line that leads to another page. */
@@ -120,7 +137,7 @@ private fun NextStep(step: Payoff.Step, onGo: () -> Unit) = Panel(Modifier.fillM
 @Composable
 private fun about(loan: Loan): String = listOfNotNull(
     loan.kindLabel, stringResource(R.string.agreed_price).takeIf { loan.sale },
-    if (!loan.riba) null else stringResource(if (loan.sale) R.string.late_riba else R.string.riba),
+    if (!loan.riba || !seesRiba) null else stringResource(if (loan.sale) R.string.late_riba else R.string.riba),
     stringResource(R.string.information_only).takeIf { loan.open && !loan.inDisc }).joinToString(", ")
 
 /** Where it stands this month. */
@@ -218,7 +235,7 @@ fun LoanPage(id: Int, onBack: () -> Unit) {
         }
         if (page.growth.isNotEmpty()) item("growth") {
             Panel(Modifier.fillMaxWidth()) {
-                Words(stringResource(R.string.costs_a_day, Money.egp(page.perDay)), 16, 700, line = 23)
+                Words(stringResource(if (seesRiba) R.string.costs_a_day else R.string.interest_a_day, Money.egp(page.perDay)), 16, 700, line = 23)
                 Gap(8)
                 Words(stringResource(R.string.if_nothing_paid), 14, 600, shades.sub, line = 19)
                 page.growth.forEach { Fact(pluralStringResource(R.plurals.after_years, it.years, it.years), Money.amount(it.owed)) }

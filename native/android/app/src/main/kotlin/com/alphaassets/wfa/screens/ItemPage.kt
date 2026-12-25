@@ -39,6 +39,7 @@ import com.alphaassets.core.Accepts
 import com.alphaassets.core.Budget
 import com.alphaassets.core.BudgetItem
 import com.alphaassets.core.Category
+import com.alphaassets.core.Currencies
 import com.alphaassets.core.Money
 import com.alphaassets.core.NextMonth
 import com.alphaassets.core.Paths
@@ -61,6 +62,7 @@ import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
+import kotlinx.serialization.json.JsonObject
 
 private const val PICK = "pick"
 private const val FORM = "form"
@@ -92,7 +94,17 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
     var step by rememberSaveable { mutableStateOf(if (item == null) PICK else FORM) }
     var category by rememberSaveable { mutableStateOf(item?.category.orEmpty()) }
     val name = rememberTextFieldState(item?.description.orEmpty())
-    var amount by rememberSaveable { mutableStateOf(item?.amount) }
+    val main = Money.main
+    val currencies = if (next) null else known<Currencies>(Paths.CURRENCY).value
+    /** The price as it is written: in [currency], at the person's own [rate] or the published one. */
+    val firstPrice = if (item?.foreign == true) item.foreignAmount else item?.amount
+    val firstCurrency = if (item?.foreign == true) item.currency else main
+    val firstRate = item?.fxRate?.takeIf { item.foreign && (item.fxOwn || item.isChecked) }
+    var amount by rememberSaveable { mutableStateOf(firstPrice) }
+    var currency by rememberSaveable { mutableStateOf(firstCurrency) }
+    var rate by rememberSaveable { mutableStateOf(firstRate) }
+    val foreign = currency != main
+    val samePrice = currency == firstCurrency && firstPrice != null && amount?.compareTo(firstPrice) == 0 && (rate == firstRate || rate != null && firstRate != null && rate?.compareTo(firstRate) == 0)
     var day by rememberSaveable { mutableStateOf(item?.billingDay ?: 0) }
     var paid by rememberSaveable { mutableStateOf(item?.paidAmount ?: BigDecimal.ZERO) }
     var auto by rememberSaveable { mutableStateOf(item?.isSubscription == true) }
@@ -102,13 +114,18 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
     val now = all.find { it.name == category } ?: Category(category, "need")
     val what = name.text.toString().trim()
     val changed = added == null && if (item == null) what.isNotEmpty() || amount != null || day != 0 else
-        category != item.category || what != item.description || amount?.compareTo(item.amount) != 0 || day != item.billingDay || paid.compareTo(item.paidAmount ?: BigDecimal.ZERO) != 0 || auto != item.isSubscription
+        category != item.category || what != item.description || !samePrice || day != item.billingDay || paid.compareTo(item.paidAmount ?: BigDecimal.ZERO) != 0 || auto != item.isSubscription
     val leave = leaving(step == FORM && changed, onBack)
     val again = step == PICK && category.isNotEmpty()              // the form was on the screen already, so the way back leads there
     BackHandler(again) { step = FORM }
     fun save() {
-        val fields = if (next) body("category" to category, "description" to what, "amount" to amount) else body("category" to category, "description" to what, "amount" to amount, "billing_day" to day,
-            "is_subscription" to (auto || now.auto), "paid_amount" to paid.takeIf { item != null && !item.isChecked })
+        val price = when {
+            !foreign -> body("amount" to amount, "currency" to main.takeIf { item?.foreign == true })
+            samePrice -> body()               // the price didn't change: neither does what it came to
+            else -> body("currency" to currency, "foreign_amount" to amount, "fx_rate" to rate)
+        }
+        val fields = if (next) body("category" to category, "description" to what, "amount" to amount) else JsonObject(body("category" to category, "description" to what, "billing_day" to day,
+            "is_subscription" to (auto || now.auto), "paid_amount" to paid.takeIf { item != null && !item.isChecked }) + price)
         val path = if (next) "/api/next-month" else "/api/budget"
         doing.go({ if (item == null) wallet.change("POST", path, fields) else wallet.change("PUT", "$path/${item.id}", fields) }) { answer ->
             if (answer.json.word("past_due") == "true") added = answer.json.word("id").toIntOrNull()
@@ -142,8 +159,19 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
         } else Gap(8)
         Field(name, stringResource(R.string.what_is_it), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), hint = now.presets.firstOrNull()?.name.orEmpty())
         Gap(8)
-        Two({ Pick(stringResource(R.string.amount), amount?.let(Money::amount).orEmpty(), { asked = "amount" }, it, "0.00") },
+        Two({ Pick(stringResource(R.string.amount), amount?.let { a -> if (foreign) Money.of(currency, a) else Money.amount(a) }.orEmpty(), { asked = "amount" }, it, "0.00") },
             if (next) null else ({ Pick(stringResource(R.string.its_due_day), if (day == 0) "" else nth(day), { asked = "day" }, it, stringResource(R.string.none)) }))
+        if (currencies != null || foreign) {
+            Gap(8)
+            val known = currencies?.find(currency)
+            Two({ Pick(stringResource(R.string.priced_in), currency, { asked = "currency" }, it) }, if (!foreign) null else ({ Pick(stringResource(R.string.one_in, currency, main), rate?.let { r -> Money.plain(r, 4) }.orEmpty(), { asked = "rate" }, it,
+                known?.sellRate?.let { r -> Money.plain(r, 4) } ?: stringResource(R.string.type_the_rate)) }))
+            if (foreign) {
+                val cost = amount?.let { a -> rate?.let { r -> (a * r).setScale(2, java.math.RoundingMode.HALF_UP) } ?: currencies?.cost(currency, a) }
+                Words(listOfNotNull(cost?.let { stringResource(R.string.price_about, Money.egp(it)) }, if (known?.sellRate != null) stringResource(R.string.price_rate_follows, known.rateFrom) else stringResource(R.string.price_no_rate)).joinToString(" "),
+                    13, 500, shades.sub, Modifier.padding(4.dp, 8.dp), line = 18)
+            }
+        }
         if (!next) {
             if (item != null && !item.isChecked) { Pick(stringResource(R.string.paid_so_far_name), paid.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "paid" }, hint = "0.00"); Gap(8) }
             Gap(2)
@@ -157,7 +185,9 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
 
     val close = { asked = "" }
     when (asked) {
-        "amount" -> AskNumber(stringResource(R.string.amount), amount, close, Accepts(min = if (next) BigDecimal.ZERO else BigDecimal("0.01"))) { amount = it }
+        "amount" -> AskNumber(stringResource(R.string.amount), amount, close, Accepts(min = if (next) BigDecimal.ZERO else BigDecimal("0.01")), if (foreign) currency else "") { amount = it }
+        "currency" -> OneCurrency(stringResource(R.string.priced_in), currencies, currency, close) { if (it != currency) { currency = it; rate = null } }
+        "rate" -> RateSheet(currency, rate, currencies?.find(currency)?.sellRate, close) { rate = it }
         "paid" -> AskNumber(stringResource(R.string.paid_so_far_name), paid.takeIf { it.signum() > 0 }, close) { paid = it }
         "day" -> OneOf(stringResource(R.string.its_due_day), "", listOf(0 to stringResource(R.string.none)) + (1..31).map { it to "$it" }, day, close) { day = it }
     }

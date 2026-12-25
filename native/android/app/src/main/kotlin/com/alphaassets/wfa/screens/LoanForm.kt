@@ -76,6 +76,7 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
     val online by wallet.online.collectAsStateWithLifecycle()
     val doing = rememberDoing()
     val adding = loan == null
+    val riba = seesRiba
     val name = rememberTextFieldState(loan?.name.orEmpty())
     val lender = rememberTextFieldState(loan?.lender.orEmpty())
     val note = rememberTextFieldState(loan?.note.orEmpty())
@@ -90,8 +91,8 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
     /** A new debt that is in the app already, or one with interest, is asked about first. The server knows which it is, also when the preview is still on its way. */
     fun check(sure: Boolean = false) {
         if (!adding) return save()
-        if (sure) { if (terms.riba) asked = RIBA else save(); return }
-        doing.go({ wallet.question("${Paths.LOANS}/preview", fields).read<Offer>() }) { if (it.duplicates.isNotEmpty()) asked = TWICE else if (terms.riba) asked = RIBA else save() }
+        if (sure) { if (terms.riba && riba) asked = RIBA else save(); return }
+        doing.go({ wallet.question("${Paths.LOANS}/preview", fields).read<Offer>() }) { if (it.duplicates.isNotEmpty()) asked = TWICE else if (terms.riba && riba) asked = RIBA else save() }
     }
     Page(stringResource(if (adding) R.string.add_a_loan else R.string.edit_terms), leaving(changed, onBack), Modifier.imePadding(), foot = {
         if (asked != TWICE && asked != RIBA) Refusal(doing, Modifier.padding(top = 8.dp))
@@ -101,7 +102,7 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
         Gap(12)
     }) {
         val kind = KINDS.find { it.first == terms.kind } ?: KINDS.last()
-        Pick(stringResource(R.string.what_is_it), stringResource(kind.second), { asked = "kind" }, small = stringResource(kind.third))
+        Pick(stringResource(R.string.what_is_it), stringResource(kind.second), { asked = "kind" }, small = stringResource(if (kind.first == Loan.MURABAHA && !riba) R.string.debt_murabaha_plain else kind.third))
         Gap(8)
         if (terms.kind == Loan.CARD && all.cards.isNotEmpty()) Choices(stringResource(R.string.which_card), all.cards.map { it.id to it.name }, terms.card) { id -> all.cards.find { it.id == id }.let { terms = if (adding) terms.on(it) else terms.copy(card = id) } }
         val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
@@ -134,7 +135,7 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
                 Field(note, stringResource(R.string.note), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), lines = 2, limit = 500, fill = shades.up)
             }
         }
-        if (terms.riba) {
+        if (terms.riba && riba) {
             Gap(8)
             Panel(Modifier.fillMaxWidth()) {
                 Words(stringResource(R.string.riba_notice), 16, 800, line = 23)

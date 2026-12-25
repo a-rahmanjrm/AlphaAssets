@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
@@ -44,6 +45,7 @@ import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
+import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 
@@ -84,6 +86,8 @@ fun MyAccount(session: Session, onBack: () -> Unit) {
             val others = devices?.count { !it.current }
             MenuRow(Icons.phone, stringResource(R.string.devices), when (others) { null -> ""; 0 -> stringResource(R.string.only_this_phone); else -> pluralStringResource(R.plurals.this_and_others, others, others) }, { go(Place.Devices) })
         }
+        Gap(8)
+        InterestView()
         // The owner's account runs the server: it can't be deleted.
         if (!me.owner) { Gap(8); Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(Icons.trash, stringResource(R.string.delete_account), onClick = { asked = GONE }) } }
         Gap(24)
@@ -99,6 +103,18 @@ fun MyAccount(session: Session, onBack: () -> Unit) {
                 Gap(12)
             }) { password -> doing.go({ wallet.deleteAccount(password); voice.say(gone) }) }
         }
+    }
+}
+
+/** Whether this person sees bank interest as riba. People differ on it, so nobody but them decides or sees it. */
+@Composable
+private fun InterestView() {
+    val wallet = LocalWallet.current
+    val online by wallet.online.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    Panel(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 12.dp)) {
+        ToggleRow(stringResource(R.string.interest_view_on), seesRiba, { on -> doing.go({ wallet.ribaView(on) }) }, 16, 700, stringResource(R.string.interest_view_text), online && !doing.busy)
+        Refusal(doing)
     }
 }
 
@@ -195,10 +211,10 @@ fun DevicesPage(onBack: () -> Unit) {
 
 /** A line of a list with a button of its own. It changes something on the server, so it needs a connection. */
 @Composable
-fun WithButton(title: String, sub: String, button: String?, doing: Doing, onClick: () -> Unit) {
+fun WithButton(title: String, sub: String, button: String?, doing: Doing, fill: Color = shades.panel, onClick: () -> Unit) {
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).heightIn(64.dp).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
-        Beside({ if (button != null) QuietButton(button, onClick, fill = shades.up, enabled = online && !doing.busy) }, middle = true) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).heightIn(64.dp).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+        Beside({ if (button != null) QuietButton(button, onClick, fill = if (fill == shades.up) shades.panel else shades.up, enabled = online && !doing.busy) }, middle = true) {
             Column {
                 Words(title, 15, 700, line = 20, lines = 4)
                 if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18)

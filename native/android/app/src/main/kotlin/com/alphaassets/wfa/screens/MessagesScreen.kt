@@ -242,7 +242,7 @@ private fun Reply(fill: androidx.compose.ui.graphics.Color, asks: Boolean, onCli
 
 private fun Message.signed(): String {
     val pounds = inPounds
-    val text = if (pounds != null) Money.amount(pounds) else amount?.let { Money.of(currency, it) } ?: return ""
+    val text = if (pounds != null) (if (unit.isEmpty() || unit == Money.main) Money.amount(pounds) else money(pounds)) else amount?.let { Money.of(currency, it) } ?: return ""
     return (if (estimated) "≈ " else "") + when (direction) { "out" -> "${Money.MINUS}$text"; "in" -> "+$text"; else -> text }
 }
 
@@ -271,7 +271,7 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
         val (title, sub) = when (ask) {
             Ask.WHICH_ACCOUNT -> (if (m.digits.isEmpty()) stringResource(if (card) R.string.which_card_is_it else R.string.which_account_is_it) else stringResource(if (card) R.string.which_card_ends else R.string.which_account_ends, m.digits)) to stringResource(R.string.pick_once)
             Ask.WHOSE_CARD -> stringResource(R.string.whose_card) to stringResource(R.string.whose_card_text)
-            Ask.HOW_MUCH -> stringResource(R.string.how_much_pounds) to (m.fx?.total?.let { stringResource(R.string.our_estimate, Money.egp(it)) } ?: stringResource(R.string.no_rate, m.currency))
+            Ask.HOW_MUCH -> stringResource(R.string.how_much_in, m.unit.ifEmpty { Money.main }) to (m.fx?.total?.let { stringResource(R.string.our_estimate, m.money(it)) } ?: stringResource(R.string.no_rate, m.currency))
             Ask.FROM_WHOM -> stringResource(R.string.who_sent_it) to stringResource(R.string.who_sent_it_text)
             Ask.IS_IT_RIGHT -> stringResource(R.string.is_it_right) to m.reason
             Ask.WHAT_IS_IT -> stringResource(R.string.what_does_it_say) to m.reason
@@ -292,7 +292,7 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
                 Fact(stringResource(R.string.what), stringResource(kindName(m)))
                 m.amount?.let { Fact(stringResource(R.string.amount), Money.of(m.currency, it)) }
                 Fact(stringResource(R.string.number), if (m.digits.isEmpty()) stringResource(R.string.not_stated) else "•• ${m.digits}")
-                (m.cardAvailable ?: m.bankBalance).let { Fact(stringResource(if (card) R.string.limit_left else R.string.balance_after), it?.let(Money::egp) ?: stringResource(R.string.not_stated)) }
+                (m.cardAvailable ?: m.bankBalance).let { Fact(stringResource(if (card) R.string.limit_left else R.string.balance_after), it?.let(m::money) ?: stringResource(R.string.not_stated)) }
                 if (m.accountId == null) { Gap(8); Choices(stringResource(if (card) R.string.your_card else R.string.your_account), all.accounts.filter { it.kind == m.accountKind }.map { it.id to it.name }, given.account, fill = shades.up) { onGiven(given.copy(account = it)) } }
                 Effects(m, given, onGiven)
             }
@@ -314,7 +314,7 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
     }
     if (typing) {
         val sum = rememberSum(m.fx?.total, Accepts(min = BigDecimal("0.01")))
-        AmountSheet(stringResource(R.string.how_much_pounds), listOfNotNull(m.title.ifEmpty { null }, m.amount?.let { Money.of(m.currency, it) }).joinToString(", "), sum, stringResource(R.string.record), doing, { typing = false }) { amount -> typing = false; answer(given.copy(amount = amount)) }
+        AmountSheet(stringResource(R.string.how_much_in, m.unit.ifEmpty { Money.main }), listOfNotNull(m.title.ifEmpty { null }, m.amount?.let { Money.of(m.currency, it) }).joinToString(", "), sum, stringResource(R.string.record), doing, { typing = false }) { amount -> typing = false; answer(given.copy(amount = amount)) }
     }
 }
 
@@ -348,7 +348,7 @@ private fun Effects(m: Message, given: Given, onGiven: (Given) -> Unit) {
     m.holder?.let { Words(stringResource(if (it.charge) R.string.goes_on_debts else R.string.comes_off_debts, it.name, it.label), 14, 500, shades.sub, line = 19) }
     m.cardPreview?.let { preview ->
         val had = given.already ?: preview.included
-        val amount = m.inPounds?.let(Money::egp) ?: stringResource(R.string.pound_amount)
+        val amount = m.inPounds?.let(m::money) ?: stringResource(R.string.amount_in, m.unit.ifEmpty { Money.main })
         Words(if (had) stringResource(R.string.limit_includes, m.accountName) else stringResource(if (m.kind == "card_charge") R.string.limit_down else R.string.limit_up, m.accountName, amount), 14, 500, line = 19)
         Already(m.accountName, had) { onGiven(given.copy(already = it)) }
     }
@@ -356,7 +356,7 @@ private fun Effects(m: Message, given: Given, onGiven: (Given) -> Unit) {
         val had = (if (payment) given.bankAlready else given.already) ?: preview.included
         val name = preview.bankName.ifEmpty { m.accountName }
         val after = m.bankAfter(had) ?: preview
-        Words(if (had) stringResource(R.string.stays_at, name, Money.egp(preview.before)) else stringResource(R.string.moves_to, name, Money.egp(after.before), Money.egp(after.after)), 14, 500, line = 19)
+        Words(if (had) stringResource(R.string.stays_at, name, m.money(preview.before)) else stringResource(R.string.moves_to, name, m.money(after.before), m.money(after.after)), 14, 500, line = 19)
         Already(name, had) { onGiven(if (payment) given.copy(bankAlready = it) else given.copy(already = it)) }
     }
 }
@@ -375,8 +375,8 @@ private fun Done(m: Message, look: CardShades, all: BankMessages, onOpen: () -> 
         Beside({ Words(m.signed(), 15, 800, look.ink, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(m.title.ifEmpty { m.kindLabel }, 15, 800, look.ink, line = 21) }
         val r = m.result
         Words(when {
-            r.after != null -> stringResource(R.string.recorded_is, m.accountName, Money.amount(r.after!!))
-            m.left != null -> stringResource(R.string.recorded_left, m.accountName, Money.amount(m.left!!))
+            r.after != null -> stringResource(R.string.recorded_is, m.accountName, m.money(r.after!!))
+            m.left != null -> stringResource(R.string.recorded_left, m.accountName, m.money(m.left!!))
             m.accountName.isNotEmpty() -> stringResource(R.string.recorded_on, m.accountName)
             else -> stringResource(R.string.recorded_dot)
         }, 14, 600, look.sub, line = 19)
@@ -406,7 +406,7 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
         Gap(8)
         QuietButton(stringResource(R.string.keep_it), { undoing = false }, Modifier.fillMaxWidth())
     }
-    if (matching) return Sheet({ matching = false }, stringResource(R.string.use_bank_figure), stringResource(R.string.use_bank_figure_text, m.accountName, m.check?.bankSays?.let(Money::egp).orEmpty())) {
+    if (matching) return Sheet({ matching = false }, stringResource(R.string.use_bank_figure), stringResource(R.string.use_bank_figure_text, m.accountName, m.check?.bankSays?.let(m::money).orEmpty())) {
         Refusal(doing); Gap(8)
         MainButton(stringResource(R.string.use_bank_figure), { fix("match-bank") }, busy = doing.busy)
         Gap(8)

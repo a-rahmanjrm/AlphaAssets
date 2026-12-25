@@ -42,7 +42,7 @@ sealed interface Piece {
 class Series(val name: String, val values: List<BigDecimal?>)
 
 /** A report taken apart, with the web page's own sentences. */
-class Chapters(private val r: Report, private val from: Resources, private val today: LocalDate) {
+class Chapters(private val r: Report, private val from: Resources, private val today: LocalDate, /** See [seesRiba]. */ private val riba: Boolean) {
     private fun say(id: Int, vararg with: Any): String = if (with.isEmpty()) from.getString(id) else from.getString(id, *with)
     private fun count(id: Int, many: Int, vararg with: Any): String = from.getQuantityString(id, many, *with)
     private fun List<String?>.sentences() = filterNot { it.isNullOrEmpty() }.joinToString(" ")
@@ -203,13 +203,14 @@ class Chapters(private val r: Report, private val from: Resources, private val t
     private fun loans(): Chapter {
         val m = r.money
         val people = m.peopleOwedEnd?.takeIf { it.signum() > 0 }?.let { listOf(Piece.Say(say(R.string.owe_people, Money.egp(it))), Piece.Way(say(R.string.debts), Place.Debts)) }.orEmpty()
-        val (end, change) = (m.debtEnd ?: return Chapter(LOANS, Icons.loan, say(R.string.loans_riba), say(R.string.no_loans_brief), listOf(Piece.Say(say(R.string.no_loans_text)), Piece.Way(say(R.string.add_a_loan), Place.LoanForm())) + people)) to (m.paidDown ?: BigDecimal.ZERO)
+        val title = say(if (riba) R.string.loans_riba else R.string.loans)
+        val (end, change) = (m.debtEnd ?: return Chapter(LOANS, Icons.loan, title, say(R.string.no_loans_brief), listOf(Piece.Say(say(R.string.no_loans_text)), Piece.Way(say(R.string.add_a_loan), Place.LoanForm())) + people)) to (m.paidDown ?: BigDecimal.ZERO)
         val some = r.history.filter { it.debt != null }
-        val riba = m.ribaPaid?.takeIf { it.signum() > 0 }
-        return Chapter(LOANS, Icons.loan, say(R.string.loans_riba), say(R.string.still_owed_brief, Money.amount(end)), listOfNotNull(
+        val paid = m.ribaPaid?.takeIf { it.signum() > 0 }
+        return Chapter(LOANS, Icons.loan, title, say(R.string.still_owed_brief, Money.amount(end)), listOfNotNull(
             Piece.Line(say(R.string.at_the_start), m.debtStart?.let(Money::amount) ?: "–"), m.debtNew?.takeIf { it.signum() != 0 }?.let { Piece.Line(say(R.string.added_name), "+" + Money.amount(it)) },
             Piece.Line(say(if (change.signum() >= 0) R.string.paid_down else R.string.grew_by), Money.amount(change.abs())), Piece.Line(say(R.string.still_owed_name), Money.amount(end), strong = true),
-            Piece.Say(if (riba != null) say(R.string.paid_as_riba, Money.egp(riba)) else say(R.string.no_riba_paid)), Piece.Way(say(R.string.end_riba), Place.Loans).takeIf { riba != null }) + people +
+            Piece.Say(if (paid != null) say(if (riba) R.string.paid_as_riba else R.string.paid_as_interest, Money.egp(paid)) else say(if (riba) R.string.no_riba_paid else R.string.no_interest_paid)), Piece.Way(say(R.string.end_riba), Place.Loans).takeIf { paid != null }) + people +
             history(say(R.string.owed_on_loans), some.map { it.label }, listOf(Series(say(R.string.owed_on_loans), some.map { it.debt })), value = Money::amount))
     }
 

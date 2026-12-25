@@ -74,6 +74,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
     val res = LocalResources.current
     val online by wallet.online.collectAsStateWithLifecycle()
     val doing = rememberDoing()
+    val riba = seesRiba
     var extra by rememberSaveable { mutableStateOf(saved.extra) }
     var strategy by rememberSaveable { mutableStateOf(saved.strategy) }
     var ribaFirst by rememberSaveable { mutableStateOf(saved.ribaFirst) }
@@ -117,8 +118,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
         Gap(12)
         Choices("", listOf(Payoff.DEAREST to stringResource(R.string.dearest_first), Payoff.SMALLEST to stringResource(R.string.smallest_first)), strategy) { strategy = it }
         Words(stringResource(if (strategy == Payoff.SMALLEST) R.string.smallest_note else R.string.dearest_note), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20)
-        Gap(8)
-        ToggleRow(stringResource(R.string.riba_first), ribaFirst, { ribaFirst = it })
+        if (riba) { Gap(8); ToggleRow(stringResource(R.string.riba_first), ribaFirst, { ribaFirst = it }) }
         Gap(4)
         if (!fresh && refused.isNotEmpty()) { Problem(refused); Gap(8) }
         Column(Modifier.fillMaxWidth().alpha(if (fresh) 1f else .45f)) {
@@ -126,7 +126,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
             if (tried.order.isNotEmpty()) { Title(stringResource(R.string.where_extra_goes)); Gap(4) }
             tried.order.forEachIndexed { i, turn ->
                 val loan = all.summary.loans.find { it.id == turn.id }
-                Item("${i + 1}. ${turn.name}", loan?.let { l -> listOfNotNull(stringResource(R.string.riba).takeIf { l.riba }, Money.amount(l.owed), l.ear?.let { stringResource(R.string.a_year, Money.percent(it)) }).joinToString(", ").replaceFirstChar(Char::uppercase) }.orEmpty(),
+                Item("${i + 1}. ${turn.name}", loan?.let { l -> listOfNotNull(stringResource(R.string.riba).takeIf { l.riba && riba }, Money.amount(l.owed), l.ear?.let { stringResource(R.string.a_year, Money.percent(it)) }).joinToString(", ").replaceFirstChar(Char::uppercase) }.orEmpty(),
                     turn.ends?.let { days.short(it) } ?: stringResource(R.string.never), Modifier.padding(bottom = 6.dp))
             }
             if (tried.milestones.isNotEmpty()) {

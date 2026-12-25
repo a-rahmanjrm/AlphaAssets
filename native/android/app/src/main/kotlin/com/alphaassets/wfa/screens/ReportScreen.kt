@@ -117,7 +117,8 @@ fun ReportScreen() {
     var kinds by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(report) { report?.let { all = it.periods; kinds = it.kinds.size } }
     val today = wallet.today()
-    val parts = remember(report, from, today) { report?.let { Chapters(it, from, today) } }
+    val riba = seesRiba
+    val parts = remember(report, from, today, riba) { report?.let { Chapters(it, from, today, riba) } }
     val here = period.ifEmpty { report?.period ?: YearMonth.from(today).toString() }
     val cycle = report?.cycle ?: (kind == Report.CYCLE)
     val at = all.indexOfFirst { it.period == here }
