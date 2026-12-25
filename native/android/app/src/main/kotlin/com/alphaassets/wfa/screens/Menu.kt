@@ -140,6 +140,7 @@ fun Menu(session: Session, onBack: () -> Unit) {
             unsentWords()?.let { MenuRow(Icons.clock, stringResource(R.string.unsent), it, { go(Place.Unsent) }) }
             MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
             PhoneMessagesRow()
+            RemindersRow()
             MenuRow(Icons.drop, stringResource(R.string.colors), stringResource(lookName(settings.look?.set)), { go(Place.Colors) })
         }
         Gap(10)

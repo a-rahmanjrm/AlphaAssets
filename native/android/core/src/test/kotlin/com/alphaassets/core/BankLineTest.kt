@@ -120,7 +120,7 @@ class BankLineTest {
     private suspend fun Wallet.idle() { bank.send(atOnce = true) }
     private suspend fun Wallet.comes(text: String, sender: String = "SAMPLEBANK", listed: Long = clock) = bank.received(listOf(phone.gets(text, clock, sender, listed)))
     private fun texts() = got.map { it.text }
-    private fun said() = told.map { when (it) { is News.Recorded -> it.sentence; is News.Warning -> it.alert.title; News.Ended -> "ended" } }
+    private fun said() = told.flatMap { when (it) { is News.Recorded -> listOf(it.sentence); is News.Warning -> it.alerts.map { one -> one.title }; News.Ended -> listOf("ended"); else -> emptyList() } }
 
     @Test fun `a bank message is recorded and told, everything else stays on the phone`() = runBlocking {
         val w = linked()

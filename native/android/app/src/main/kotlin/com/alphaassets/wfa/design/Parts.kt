@@ -176,7 +176,7 @@ fun Beside(figure: @Composable () -> Unit, modifier: Modifier = Modifier, middle
     val space = when {
         value == null -> wide
         rest >= line || rest >= least && rest >= text.minIntrinsicWidth(Constraints.Infinity) -> rest      // the figure keeps to one line
-        line + gap + least <= wide -> line                                                                 // a short name with a long text at its end
+        line + gap + maxOf(least, value.minIntrinsicWidth(Constraints.Infinity)) <= wide -> line           // a short name with a long text at its end
         else -> wide
     }
     val under = value != null && space == wide

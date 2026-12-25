@@ -37,7 +37,14 @@ data class Link(
 sealed interface News {
     /** [sentence] is the server's own. [waits]: the person has to look at it. */
     class Recorded(val sentence: String, val sender: String, val waits: Boolean) : News
-    class Warning(val alert: Alert) : News
+    /** What the server noticed. [here]: it is about the open database. */
+    class Warning(val alerts: List<Alert>, val here: Boolean = true) : News
+    /** These bills are due and not paid. */
+    class Today(val bills: List<Due>, val database: Int) : News
+    /** Of the alerts and bills that were told, only these are still open. Null: nothing is known about that kind. */
+    class Left(val alerts: Set<Int>? = null, val bills: Set<String>? = null) : News
+    /** The server wants something from the person first, such as signing in again. Until then the phone hears nothing new. */
+    data object Shut : News
     /** The server stopped taking this phone's messages. */
     data object Ended : News
 }
@@ -229,7 +236,7 @@ class BankLine internal constructor(
         change(link) { it.copy(last = sentence, lastAt = now()) }
         if (!aloud) return
         if (sentence.isNotEmpty()) tell(News.Recorded(sentence, text.title, answer.status == "pending"))
-        answer.alerts.forEach { tell(News.Warning(it)) }
+        wallet.reminders.came(link.who, link.database, answer.alerts)
     }
 
     /** The key doesn't work any more. What waits stays: a new key for the same database sends it. */

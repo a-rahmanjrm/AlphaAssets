@@ -241,7 +241,7 @@ interface Standing {
 @Serializable data class Unread(val alerts: List<Alert> = emptyList(), val unread: Int = 0)
 @Serializable data class Alert(
     val id: Int, val level: String, val title: String, val text: String = "", val href: String = "", val read: Boolean = false, val createdAt: String = "", val snoozedUntil: Day = null, /** The day it was over. */ val resolvedAt: Day = null) {
-    companion object { const val NOTE = "info"; const val WARNING = "warning"; const val EXCEEDED = "exceeded" }
+    companion object { const val NOTE = "info"; const val WARNING = "warning"; const val EXCEEDED = "exceeded"; /** Where a reminder leads that the person asked for: "Do you still want it?" */ const val ASKED_FOR = "/alerts#buy" }
 }
 /** The alerts page: what is true now, the person's own limits, what they gave a day to think about, and what is over. */
 @Serializable data class Alerts(

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +48,7 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.bills
 import com.alphaassets.core.with
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Chip
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
@@ -70,6 +72,8 @@ fun BillsScreen() {
     var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
     fun tick(bill: Due, to: Boolean) = ticks.set(bill.id!!, bill.name, to)
+    val door = LocalDoor.current
+    LaunchedEffect(door.bill) { if (door.bill.isNotEmpty()) { kind = ""; asked = door.bill; door.bill = "" } }
 
     val d = dashboard.value
     val moods = d?.moods
@@ -81,12 +85,11 @@ fun BillsScreen() {
             verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head", span = StaggeredGridItemSpan.FullLine) {
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Beside({ if (moods != null) Words(Money.amount(d.discBreakdown.toPay.total), 24, 800, tight = -2f, line = 34, lines = 1) }, Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 5.dp), middle = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, tight = -3f, line = 38)
                             IconButton(Icons.edit, stringResource(R.string.edit_budget), { go(Place.Budget) }, size = 20, color = shades.sub)
                         }
-                        if (moods != null) Words(Money.amount(d.discBreakdown.toPay.total), 24, 800, tight = -2f, line = 34, lines = 1)
                     }
                     if (moods != null) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
                         val count = moods.bills.count
@@ -104,6 +107,7 @@ fun BillsScreen() {
                         if (budget.value?.items.isNullOrEmpty()) Empty(stringResource(R.string.no_bills_ever), stringResource(R.string.add_first_bill), { go(Place.Item()) })
                         else Words(stringResource(R.string.no_bills), 16, 500, shades.sub, line = 23)
                     }
+                    if (all.any { it.due != null && !it.done }) RemindersOffer(Modifier.padding(top = 12.dp))
                     Gap(4)
                 }
             }
@@ -112,6 +116,8 @@ fun BillsScreen() {
             }
         }
     }
+    // Paid meanwhile, so there is nothing left to open, and next month it mustn't open by itself.
+    LaunchedEffect(dashboard.at, asked) { if (asked.isNotEmpty() && moods != null && !dashboard.loading && all.none { it.key == asked }) asked = "" }
     all.find { it.key == asked }?.let { bill ->
         val close = { asked = "" }
         when (bill.kind) {

@@ -2,6 +2,10 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /** One card in the wallet: a bank, a credit card, cash, or the savings that are kept apart. */
 data class Held(
@@ -38,6 +42,13 @@ data class Due(
     val key: String get() = "$kind:${id ?: name}"
     companion object { const val BUDGET = "budget"; const val LOAN = "loan"; const val INSTALLMENT = "installment"; const val CARD = "card"; const val DONATION = "donation" }
 }
+
+private val CHECK = Regex("/api/budget/(\\d+)/check")
+
+/** Budget items that were ticked or unticked on this phone and aren't on the server yet. */
+fun ticks(changes: List<Waiting>): Map<Int, Boolean> = changes.filter { it.kind == Waiting.BILL && it.state == Waiting.State.WAITING }.sortedBy { it.made }.mapNotNull { change ->
+    CHECK.matchEntire(change.path)?.let { it.groupValues[1].toInt() to (((Json.parseToJsonElement(change.body) as JsonObject)["to"] as? JsonPrimitive)?.booleanOrNull == true) }
+}.toMap()
 
 /** The items with what was ticked or unticked on this phone. An item that was paid in parts until it was full has nothing paid once it is unticked, like on the server. */
 fun List<BudgetItem>.with(ticked: Map<Int, Boolean>): List<BudgetItem> = map { item ->

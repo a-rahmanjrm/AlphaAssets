@@ -15,6 +15,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.alphaassets.wfa.design.settle
 import com.alphaassets.wfa.screens.Door
+import com.alphaassets.wfa.screens.Place
 import com.alphaassets.wfa.screens.Root
 import com.alphaassets.wfa.screens.Tab
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -53,7 +54,16 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enter(intent) }
 
     /** A notification leads to the page it is about, once the app is unlocked. */
-    private fun enter(intent: Intent) { if (intent.action == MESSAGES) { door.newest = true; door.tab = Tab.MESSAGES } }
+    private fun enter(intent: Intent) {
+        // From the list of recent apps it comes once more with what it was opened with the first time.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val about = intent.data?.schemeSpecificPart.orEmpty()
+        when (intent.action) {
+            MESSAGES -> { door.newest = true; door.tab = Tab.MESSAGES }
+            ALERTS -> door.page = Place.Alerts(about)
+            BILL -> { door.bill = about; door.tab = Tab.BILLS }
+        }
+    }
 
     override fun onStart() { super.onStart(); canLock = Lock.possible(this); app.lock.back() }
 
@@ -65,5 +75,10 @@ class MainActivity : FragmentActivity() {
         else if (yes) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    companion object { const val MESSAGES = "com.alphaassets.wfa.MESSAGES"; private const val VERSION = "version" }
+    companion object {
+        const val MESSAGES = "com.alphaassets.wfa.MESSAGES"
+        const val ALERTS = "com.alphaassets.wfa.ALERTS"
+        const val BILL = "com.alphaassets.wfa.BILL"
+        private const val VERSION = "version"
+    }
 }

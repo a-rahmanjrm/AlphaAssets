@@ -48,6 +48,7 @@ import com.alphaassets.core.Waiting
 import com.alphaassets.core.body
 import com.alphaassets.core.byCategory
 import com.alphaassets.core.byNeed
+import com.alphaassets.core.ticks
 import com.alphaassets.core.with
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
@@ -68,12 +69,6 @@ import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.jsonPrimitive
-
-private val CHECK = Regex("/api/budget/(\\d+)/check")
 
 /** Budget items that were ticked or unticked on this phone. They count as such at once: [all]. [waits]: the ones the server doesn't know about yet. */
 class Ticks(val all: Map<Int, Boolean>, val waits: Set<Int>, val set: (id: Int, name: String, paid: Boolean) -> Unit)
@@ -87,9 +82,7 @@ fun rememberTicks(budget: Budget?): Ticks {
     /** Switched and sent, but the lists on the screen are still the ones from before. */
     var sent by remember { mutableStateOf(emptyMap<Int, Boolean>()) }
     LaunchedEffect(budget) { sent = sent.filter { (id, to) -> budget?.items?.find { it.id == id }?.isChecked != to } }
-    val onTheWay = unsent(Waiting.BILL).asReversed().filter { it.state == Waiting.State.WAITING }.mapNotNull { change ->
-        CHECK.matchEntire(change.path)?.let { it.groupValues[1].toInt() to ((Json.parseToJsonElement(change.body) as JsonObject)["to"]?.jsonPrimitive?.booleanOrNull == true) }
-    }.toMap()
+    val onTheWay = ticks(unsent(Waiting.BILL))
 
     fun tick(id: Int, name: String, to: Boolean, undo: Boolean = false) {
         work.launch {

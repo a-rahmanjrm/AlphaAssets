@@ -4,6 +4,7 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -40,11 +41,11 @@ class PracticeServerTest {
     }.build()
 
     /** A new phone. */
-    private suspend fun phone(phone: Inbox = Inbox.None, tell: (News) -> Unit = {}) =
-        Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone", phone, tell).also { it.load() }
+    private suspend fun phone(phone: Inbox = Inbox.None, now: () -> Long = System::currentTimeMillis, tell: (News) -> Unit = {}) =
+        Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone", phone, tell, now).also { it.load() }
 
-    private suspend fun nour(phone: Inbox = Inbox.None, tell: (News) -> Unit = {}): Wallet {
-        val w = phone(phone, tell)
+    private suspend fun nour(phone: Inbox = Inbox.None, now: () -> Long = System::currentTimeMillis, tell: (News) -> Unit = {}): Wallet {
+        val w = phone(phone, now, tell)
         w.signIn(address, "nour", "sandbox-pass-9")
         if (w.session.value!!.database == null) w.choose(w.session.value!!.databases[0])
         return w
@@ -383,6 +384,35 @@ class PracticeServerTest {
         val hash = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(secret, "HmacSHA1")) }.doFinal(ByteBuffer.allocate(8).putLong(System.currentTimeMillis() / 30_000).array())
         val at = hash.last().toInt() and 15
         return "%06d".format((ByteBuffer.wrap(hash, at, 4).int and Int.MAX_VALUE) % 1_000_000)
+    }
+
+    @Test fun `the bills of the day and new alerts, each told once`() = runBlocking<Unit> {
+        assumeTrue(address.isNotEmpty())
+        val told = CopyOnWriteArrayList<News>()
+        fun heard() = told.toList().also { told.clear() }
+        val ten = LocalDateTime.now().toLocalDate().atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val w = nour(now = { ten }) { told += it }
+        val name = "Water " + UUID.randomUUID().toString().take(8)
+        w.reminders.bills(true); w.reminders.morning(); w.reminders.alerts(true); w.reminders.look(); heard()
+        w.reminders.bills(true)
+        w.change("POST", Paths.BUDGET, body("category" to "Utility Bills", "description" to name, "amount" to BigDecimal("75.5"), "billing_day" to w.today().dayOfMonth))
+        val item = w.now<Budget>(Paths.BUDGET).items.first { it.description == name }
+        w.reminders.morning()
+        val bill = heard().filterIsInstance<News.Today>().single().also { assertEquals(w.session.value!!.database!!.id, it.database) }.bills.single { it.name == name }
+        assertEquals(listOf(Due.BUDGET, item.id, BigDecimal("75.5"), w.today()), listOf(bill.kind, bill.id, bill.amount.stripTrailingZeros(), bill.due))
+        w.reminders.morning(); assertEquals(emptyList<News.Today>(), heard().filterIsInstance<News.Today>())
+        w.reminders.paid(w.session.value!!.database!!.id, item.id, name, "")!!.join()
+        assertTrue(w.now<Budget>(Paths.BUDGET).items.first { it.id == item.id }.isChecked)
+        assertFalse(bill.key in heard().filterIsInstance<News.Left>().last { it.bills != null }.bills!!)
+
+        val limit = w.change("POST", "${Paths.ALERTS}/limits", body("kind" to "savings_below", "target" to "", "period" to "", "amount" to BigDecimal("7654321"), "warn_at" to 80)).json.getValue("id").jsonPrimitive.int
+        w.reminders.look()
+        val alert = heard().filterIsInstance<News.Warning>().single().alerts.single()
+        assertEquals("Savings is below EGP 7,654,321", alert.title)
+        w.reminders.look(); assertEquals(emptyList<News.Warning>(), heard().filterIsInstance<News.Warning>())
+        w.change("POST", "${Paths.ALERTS}/${alert.id}/read")
+        w.reminders.look(); assertFalse(alert.id in heard().filterIsInstance<News.Left>().last { it.alerts != null }.alerts!!)
+        w.change("DELETE", "${Paths.ALERTS}/limits/$limit"); w.change("DELETE", "${Paths.BUDGET}/${item.id}")
     }
 
     @Test fun `colors, the copy and a wrong password`() = runBlocking {

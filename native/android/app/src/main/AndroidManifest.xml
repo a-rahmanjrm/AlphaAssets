@@ -39,6 +39,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- "I paid it" on a bill's reminder. Only the reminder itself can say it. -->
+        <receiver
+            android:name=".PaidIt"
+            android:exported="false" />
+
         <!-- A report or a list on its way to another app. Only the app the person picks may open it, and only that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"

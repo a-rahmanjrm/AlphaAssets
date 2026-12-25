@@ -97,7 +97,7 @@ fun AlertsPage(first: String, onBack: () -> Unit) {
     val buying = rememberBuying()
     var later by rememberSaveable { mutableStateOf<Int?>(null) }
     var early by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(shown.at) { if (shown.failure == null) shown.value?.let { wallet.unread(it.alerts.count { one -> !one.read }) } }
+    LaunchedEffect(shown.at, shown.loading) { if (shown.failure == null && !shown.loading) shown.value?.let { wallet.unread(it.alerts.count { one -> !one.read }); wallet.reminders.seen(it) } }
     ListPage(stringResource(R.string.alerts), shown, listOf(Paths.ALERTS), onBack, { if (tab == LIMITS && a != null) Plus(stringResource(R.string.add_a_limit)) { go(Place.LimitForm()) } },
         head = { Strip(TABS.map { (key, name) -> key to stringResource(name) }, tab) { tab = it } }) {
         if (a == null) return@ListPage
@@ -326,6 +326,8 @@ private fun LazyListScope.limits(a: Alerts, flips: Flips, online: Boolean, act: 
             }
             Gap(8)
             Pick(stringResource(R.string.bills_this_early), a.dueDays?.let { pluralStringResource(R.plurals.days_count, it, it) }.orEmpty(), { if (online) onEarly() })
+            Gap(8)
+            Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { RemindersRow() }
         }
     }
 }

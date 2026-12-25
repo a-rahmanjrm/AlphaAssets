@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.alphaassets.core.Paths
+import com.alphaassets.core.Reminders
 import com.alphaassets.core.Wallet
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
@@ -55,5 +56,45 @@ class CopyWork(context: Context, params: WorkerParameters) : CoroutineWorker(con
         }
 
         fun stop(context: Context) { WorkManager.getInstance(context).cancelUniqueWork("copy") }
+    }
+}
+
+/** About every six hours: did the server notice something new? */
+class LookWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val wallet = applicationContext.wallet
+        wallet.ready.first { it }
+        return if (wallet.reminders.look()) Result.success() else if (runAttemptCount < 3) Result.retry() else Result.failure()
+    }
+
+    companion object {
+        fun plan(context: Context) {
+            val work = PeriodicWorkRequestBuilder<LookWork>(6, TimeUnit.HOURS).setConstraints(withNetwork).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.MINUTES).build()
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, work)
+        }
+
+        fun stop(context: Context) { WorkManager.getInstance(context).cancelUniqueWork("look") }
+    }
+}
+
+/** Every morning at nine: the bills of the day. It doesn't wait for a connection, because what the phone knows from before is good enough. */
+class MorningWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val wallet = applicationContext.wallet
+        wallet.ready.first { it }
+        wallet.reminders.morning()
+        // Each morning plans the next one. A piece of work that repeats by itself would drift away from nine o'clock.
+        next(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
+        return Result.success()
+    }
+
+    companion object {
+        fun plan(context: Context) = next(context, ExistingWorkPolicy.KEEP)
+
+        fun stop(context: Context) { WorkManager.getInstance(context).cancelUniqueWork("morning") }
+
+        private fun next(context: Context, policy: ExistingWorkPolicy) {
+            WorkManager.getInstance(context).enqueueUniqueWork("morning", policy, OneTimeWorkRequestBuilder<MorningWork>().setInitialDelay(Reminders.untilMorning()).build())
+        }
     }
 }

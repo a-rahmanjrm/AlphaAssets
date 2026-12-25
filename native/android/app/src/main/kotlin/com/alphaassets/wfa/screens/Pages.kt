@@ -149,6 +149,7 @@ sealed interface Place : NavKey {
     @Serializable data object People : Place
     @Serializable data object Unsent : Place
     @Serializable data object Phone : Place
+    @Serializable data object Reminders : Place
     @Serializable data object Colors : Place
     @Serializable data object AppLock : Place
     @Serializable data object TwoStep : Place
@@ -201,6 +202,7 @@ fun Pages(session: Session) {
     val go: (Place) -> Unit = { voice.hush(); if (it is Place.Main) door.tab = it.tab else if (stack.last() != it) stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     LaunchedEffect(door.tab) { if (door.tab != null) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    LaunchedEffect(door.page) { door.page?.let { go(it); door.page = null } }
     val over = stack.size > 1
     DisposableEffect(over) { voice.low = over; onDispose { voice.low = false } }
     NewMonth(now)
@@ -258,6 +260,7 @@ fun Pages(session: Session) {
                     Place.People -> PeoplePage(now, back)
                     Place.Unsent -> Unsent(back)
                     Place.Phone -> PhoneMessages(now, back)
+                    Place.Reminders -> RemindersPage(back)
                     Place.Colors -> Colors(back)
                     Place.AppLock -> AppLock(back)
                     Place.TwoStep -> TwoStep(now, back)
@@ -280,7 +283,7 @@ private fun NewMonth(session: Session) {
     val life = LocalLifecycleOwner.current
     val done = stringResource(R.string.new_month_done)
     LaunchedEffect(session.database?.id, online) {
-        if (online) life.repeatOnLifecycle(Lifecycle.State.STARTED) { try { if (wallet.newMonth()) voice.say(done) } catch (_: Failure) { /* the next visit asks again */ } }
+        if (online) life.repeatOnLifecycle(Lifecycle.State.STARTED) { try { if (wallet.newMonth() || wallet.reminders.began()) voice.say(done) } catch (_: Failure) { /* the next visit asks again */ } }
     }
 }
 
@@ -348,11 +351,11 @@ private fun RowScope.One(tab: Tab, open: Tab, onTab: (Tab) -> Unit, badge: Int =
     val on = tab == open
     val waits = if (badge > 0) stringResource(R.string.waiting_count, badge) else ""
     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab) { onTab(tab) }
-        .heightIn(58.dp).padding(vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
+        .heightIn(58.dp).padding(horizontal = 2.dp, vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
         Box {
             Sign(tab.icon, 24, if (on) shades.ink else shades.sub)
             if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset(13.dp, (-7).dp), waits)
         }
-        OneLine(stringResource(tab.title), 13, 10, if (on) 800 else 600, if (on) shades.ink else shades.sub)
+        OneLine(stringResource(tab.title), 13, 9, if (on) 800 else 600, if (on) shades.ink else shades.sub)
     }
 }

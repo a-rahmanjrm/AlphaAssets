@@ -39,12 +39,14 @@ data class Session(
     val who: String get() = "$server#${user?.id}"
 }
 
-/** This phone's own settings. They stay when someone signs out, except the colors. */
+/** This phone's own settings. They stay when someone signs out, except the colors and what the phone tells: those are each person's own. */
 @Serializable
 data class Settings(
     val shade: Shade = Shade.AUTO, val look: SavedLook? = null, val lookUnsent: Boolean = false,
     val lock: Boolean = false, val lockAsked: Boolean = false, val lockAfter: Int = 1, val lastPaidFrom: String = "", val server: String = "", val username: String = "",
-    val copiedAt: Long = 0, /** The report goes from paycheck to paycheck, not from month to month. */ val reportCycles: Boolean = false, /** Sending bank messages was offered once. */ val smsAsked: Boolean = false, /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false) {
+    val copiedAt: Long = 0, /** The report goes from paycheck to paycheck, not from month to month. */ val reportCycles: Boolean = false, /** Sending bank messages was offered once. */ val smsAsked: Boolean = false,
+    /** The phone tells the bills of the day, and what the server noticed. */ val billNotes: Boolean = false, val alertNotes: Boolean = false, /** The first of them was offered once. */ val notesAsked: Boolean = false,
+    /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false) {
     @Serializable enum class Shade { AUTO, LIGHT, DARK }
 }
 

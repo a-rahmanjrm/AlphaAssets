@@ -55,7 +55,7 @@ enum class PhoneLine { NONE, OFF, ON, ENDED, NOT_ALLOWED;
 
 /** Read again whenever the person comes back to the app: they may have been in the phone's settings. */
 @Composable
-private fun <T> onReturn(read: (Context) -> T): T {
+fun <T> onReturn(read: (Context) -> T): T {
     val context = LocalContext.current
     var now by remember { mutableStateOf(read(context)) }
     LifecycleResumeEffect(Unit) { now = read(context); onPauseOrDispose { } }
@@ -172,7 +172,7 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
                 }
                 if (!onReturn { NotificationManagerCompat.from(it).areNotificationsEnabled() }) {
                     Gap(8)
-                    Notice(stringResource(R.string.notes_off), Icons.bell, { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }, loud = false)
+                    NotesOff(stringResource(R.string.notes_off))
                 }
                 Gap(14)
                 Refusal(doing)

@@ -55,6 +55,8 @@ class Wallet(
 ) {
     /** The bank's messages on their way from this phone to the server. */
     val bank = BankLine(this, keep, client, inbox, tell, scope, io, now)
+    /** What the phone tells by itself: the bills of the day, and what the server noticed. */
+    val reminders = Reminders(this, keep, tell, io, now)
 
     private val _ready = MutableStateFlow(false)
     private val _stuck = MutableStateFlow(false)
@@ -269,7 +271,7 @@ class Wallet(
         closePages()
         withContext(io) { keep.forgetAnswers(); keep.saveCopy(null) }
         save(null as Session?)
-        set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "", smsAsked = false) }
+        set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "", smsAsked = false, billNotes = false, alertNotes = false, notesAsked = false) }
         _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null; _visitors.value = Visitors(); _once.value = Once()
     }
 
@@ -432,8 +434,7 @@ class Wallet(
 
     /** A simple addition. It is saved on the phone before the first try, so nothing that happens on the way can lose it. */
     suspend fun add(kind: String, method: String, path: String, body: JsonObject, title: String, detail: String = "", category: String = ""): Added {
-        val s = checkNotNull(_session.value)
-        val change = Waiting(newKey(), s.who, checkNotNull(s.database).id, method, path, body.toString(), title, detail, kind, made = maxOf(now(), (_waiting.value.maxOfOrNull { it.made } ?: 0) + 1), category = category)
+        val change = made(kind, method, path, body, title, detail, category)
         said[change.key] = NOTHING
         try { write(change, change.key) } catch (e: Failure.NoRoom) { said.remove(change.key); throw e }
         // A server that is slow to answer must not hold up the person: after a moment the change simply waits.
@@ -442,6 +443,18 @@ class Wallet(
         val reply = said.remove(change.key)!!
         if (reply !== NOTHING) return Added.Sent(reply)
         return _waiting.value.find { it.key == change.key }?.takeIf { it.state != Waiting.State.WAITING }?.let { Added.NeedsYou(it) } ?: Added.Waits
+    }
+
+    /** The same from outside the app, such as a tap on a notification: once this returns it is written down, and it goes out by itself. */
+    suspend fun leave(kind: String, method: String, path: String, body: JsonObject, title: String, detail: String = ""): Job {
+        val change = made(kind, method, path, body, title, detail)
+        write(change, change.key)
+        return scope.launch { send(atOnce = true) }
+    }
+
+    private fun made(kind: String, method: String, path: String, body: JsonObject, title: String, detail: String, category: String = ""): Waiting {
+        val s = checkNotNull(_session.value)
+        return Waiting(newKey(), s.who, checkNotNull(s.database).id, method, path, body.toString(), title, detail, kind, made = maxOf(now(), (_waiting.value.maxOfOrNull { it.made } ?: 0) + 1), category = category)
     }
 
     /** Sends what waits, oldest first. True when nothing is left that could go out by itself. */

@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner, the whole report (also as a PDF, a table or all data), account and people, sharing databases, the first steps of a new one and the lists for a spreadsheet. To come: bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner, the whole report (also as a PDF, a table or all data), account and people, sharing databases, the first steps of a new one and the lists for a spreadsheet. And what the phone tells by itself: the bills of the day and new alerts | built, tried on a virtual phone |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -46,7 +46,7 @@ cd native/android
   paycheck, with figures that nobody checked for a while: that is when the app has the most to ask. With `--months`
   four months were already used, so the reports have something to compare.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  twelve tests are skipped. They need a server that was just started, because they change its data.
+  thirteen tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
   answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
   answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
@@ -72,6 +72,7 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Client    the only code that talks to the server      Address   which addresses may be used without https
           Waiting   a change that isn't confirmed yet           Keep      what stays on the phone (an interface)
           BankLine  the bank's messages on their way            Sms       which of them were dealt with; one-time codes
+          Reminders the bills of the day and new alerts, each told once and taken back when it is settled
           Look      the colors, Tone the color maths            Keypad    the calculator behind every amount
           Paths     every page's address on the server, and what the full copy fetches
           Links     where the server's web addresses lead       Plans     small previews while something is typed
@@ -82,8 +83,9 @@ core/   Kotlin without Android, so all of it is tested on the PC
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
           Vault     the keys, held by the Android Keystore
-          Background  sending when the app is closed, and the daily copy
-app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
+          Background  sending when the app is closed, the daily copy, nine in the morning, and a look every six hours
+app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages)
+          Notes           every notification, and "I paid it" on the one about a bill
           screens/MyAccount  the person: password, codes, devices. A bank account is screens/AccountPage
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
           screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)
@@ -107,6 +109,9 @@ the menu, and what would lead to it can't be tapped.
   then sent with a key that opens nothing else. They have a queue of their own, so they never hold up what the person
   does, and go out even when the sign-in has ended. At every opening and once a day the app compares the phone's list
   with fingerprints of what was dealt with, and sends what it missed. The server knows a message that comes twice.
+- **Reminders** are the phone's own; the server pushes nothing. At nine in the morning it tells the bills of the day,
+  also without a connection, and about every six hours it asks what the server noticed. Both are off until the person
+  turns them on. Nothing is told twice, and what was paid or read elsewhere is taken back. "The day" is the server's.
 - **When the phone can't save** (its storage is full), nothing is shown as saved and the page says so. When its key or
   its database is lost, the app starts over and says that too.
 
@@ -119,7 +124,10 @@ the menu, and what would lead to it can't be tapped.
 | Colors from the web theme | the Wallet design with three sets, or two or three colors of one's own ([`Look.kt`](core/src/main/kotlin/com/alphaassets/core/Look.kt)) | the owner's choice |
 | Pinned pages at the bottom | Wallet, Bills, +, Messages, Reports; the menu is at the top right | the design the owner approved |
 | A message the server refuses is dropped | it waits for the person, with the server's sentence | nothing gets lost in silence |
-| "Undo" and "Mark as read" on notifications | tapping one opens the message | an undo changes money, so it belongs where the figures are |
+| "Undo" and "Mark as read" on notifications | tapping one opens the message or the alert | an undo changes money, so it belongs where the figures are, and an alert has more than one answer (read, later) |
+| "I paid it" on the reminder of every bill | only for what is in the budget, and not while the app's own lock is on | a loan, an installment or a card needs an account or an amount; and nobody should change figures past the lock |
+| Planning the reminders again after every refresh | each morning at nine looks at what is due then | nothing was planned that could be out of date. The last answer the phone has is good enough |
+| The light call for the check every six hours | the alerts page's own | the light one names only the first five |
 | No plain http in release builds | only to private addresses: the home network, Tailscale, names such as `server.local` | that is how the server is reached until it has a public address |
 
 ## Good to know
@@ -130,7 +138,9 @@ the menu, and what would lead to it can't be tapped.
   person opens the app's settings and picks "Allow restricted settings" in the menu with the three dots. The app shows
   these steps when it is refused. Installing with `adb` or Android Studio avoids it.
 - **Some makers stop apps in the background** (Realme, Xiaomi, Oppo and others). Then messages arrive only when the
-  app is opened; it notices that, and shows which settings to change.
+  app is opened; it notices that, and shows which settings to change. Reminders come late there too, or not at all.
+- **Nine o'clock is about nine:** Android lets a phone that lies still finish its sleep first. Mornings on which it was
+  off are caught up, a week at most.
 - The design showed "Money in" and "Move" on a bank's card. The server has no such calls, so the buttons are Spend, New
   balance and Pay a card.
 - Every text is in `strings.xml`, every layout uses start and end. Arabic can come later without touching the pages.

@@ -10,10 +10,7 @@ import android.provider.Telephony
 import androidx.core.content.ContextCompat
 import com.alphaassets.core.Inbox
 import com.alphaassets.core.Sms
-import com.alphaassets.wfa.WalletApp
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import com.alphaassets.wfa.during
 
 /** The phone's own list of messages. */
 class PhoneInbox(private val context: Context) : Inbox {
@@ -46,15 +43,11 @@ class PhoneInbox(private val context: Context) : Inbox {
 class SmsIn : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-        val app = context.applicationContext as WalletApp
         val at = System.currentTimeMillis()
         // A long message comes in parts.
         val parts = try { Telephony.Sms.Intents.getMessagesFromIntent(intent) } catch (_: RuntimeException) { return }
         val messages = parts.orEmpty().filterNotNull().groupBy { it.displayOriginatingAddress.orEmpty() }.map { (sender, all) -> Sms(sender, all.joinToString("") { it.displayMessageBody.orEmpty() }, at) }
         if (messages.isEmpty()) return
-        val done = goAsync()
-        val work = app.scope.launch { app.wallet.ready.first { it }; app.wallet.bank.received(messages) }
-        // Android gives a receiver ten seconds. What isn't sent by then is written down and goes out with the next piece of background work.
-        app.scope.launch { try { withTimeoutOrNull(9000) { work.join() } } finally { done.finish() } }
+        during(context) { it.bank.received(messages) }
     }
 }

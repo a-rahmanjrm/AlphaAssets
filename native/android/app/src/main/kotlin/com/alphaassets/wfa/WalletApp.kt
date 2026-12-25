@@ -11,9 +11,10 @@ import com.alphaassets.core.Waiting
 import com.alphaassets.core.Wallet
 import com.alphaassets.wfa.data.CopyWork
 import com.alphaassets.wfa.data.HasWallet
+import com.alphaassets.wfa.data.LookWork
+import com.alphaassets.wfa.data.MorningWork
 import com.alphaassets.wfa.data.PhoneKeep
 import com.alphaassets.wfa.data.SendWork
-import com.alphaassets.wfa.sms.Notes
 import com.alphaassets.wfa.sms.PhoneInbox
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +33,8 @@ fun english(phone: Context) = Configuration().apply { fontScale = 0f; setLocale(
 class WalletApp : Application(), HasWallet {
     /** Outlives the screens, so that closing one never breaks off a change on its way. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device(), PhoneInbox(this), notes::tell) }
-    val notes by lazy { Notes(this) }
+    override val wallet: Wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device(), PhoneInbox(this), notes::tell) }
+    val notes: Notes by lazy { Notes(this) { wallet.settings.value.lock } }
     val lock by lazy { Lock(wallet) }
     val outbox by lazy { Outbox(this, scope) }
 
@@ -45,7 +46,12 @@ class WalletApp : Application(), HasWallet {
             wallet.load()
             launch { combine(wallet.waiting, wallet.bank.texts, wallet.bank.link) { changes, texts, link -> (if (link?.ended == false) changes + texts else changes).any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
             launch { wallet.session.map { it?.database != null }.distinctUntilChanged().collect { if (it) CopyWork.plan(this@WalletApp) else CopyWork.stop(this@WalletApp) } }
-            launch(Dispatchers.IO) { wallet.session.map { it?.user == null }.distinctUntilChanged().collect { outbox.tidy(all = it) } }
+            launch { combine(wallet.session, wallet.settings) { session, set -> (session?.database != null && set.billNotes) to (session?.database != null && set.alertNotes) }.distinctUntilChanged().collect { (bills, alerts) ->
+                if (bills) MorningWork.plan(this@WalletApp) else MorningWork.stop(this@WalletApp)
+                if (alerts) LookWork.plan(this@WalletApp) else LookWork.stop(this@WalletApp)
+            } }
+            launch { wallet.reminders.watch() }
+            launch(Dispatchers.IO) { wallet.session.map { it?.user == null }.distinctUntilChanged().collect { if (it) notes.clear(); outbox.tidy(all = it) } }
         }
         val network = getSystemService(ConnectivityManager::class.java)
         wallet.online(network.activeNetwork != null)

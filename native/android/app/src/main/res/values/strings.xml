@@ -959,6 +959,23 @@
     <string name="offer_phone">Let this phone send them by itself?</string>
     <string name="offer_phone_text">When your bank texts you, the app records it within seconds, also while it’s closed.</string>
     <string name="note_hidden">AlphaAssets has a note for you</string>
+    <string name="please_open">Please open AlphaAssets</string>
+    <string name="please_open_text">Your server needs something from you first. Until then this phone hears nothing new.</string>
+    <string name="bill_note">Bill due: %s</string>
+    <string name="bill_note_text">%1$s, %2$s</string>
+
+    <!-- What the phone tells by itself -->
+    <string name="reminders">Reminders</string>
+    <string name="reminders_text">What this phone tells you by itself, also while the app is closed.</string>
+    <string name="remind_bills">Bills of the day</string>
+    <string name="remind_bills_text">At 9:00 on the day a bill is due, unless it’s paid already.</string>
+    <string name="remind_alerts">New alerts</string>
+    <string name="remind_alerts_text">When your server notices something, such as a limit that’s nearly used up. This phone looks about every six hours.</string>
+    <string name="reminders_locked">Whether a locked phone shows the words or only that there’s a note is up to the phone’s own settings.</string>
+    <string name="reminders_off">Notifications are off for this app, so the phone can’t remind you. You can allow them in the phone’s settings.</string>
+    <string name="offer_bills">Want a reminder when a bill is due?</string>
+    <string name="remind_me">Remind me</string>
+    <string name="bills_will_be_told">You’ll hear of each bill at 9:00 on its day</string>
 
     <!-- Bank messages: a message the app can't read by itself -->
     <string name="what_happened">What happened</string>

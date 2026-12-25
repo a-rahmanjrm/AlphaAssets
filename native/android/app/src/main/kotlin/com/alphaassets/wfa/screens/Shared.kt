@@ -64,9 +64,14 @@ val LocalUnlock = staticCompositionLocalOf<(((Boolean) -> Unit) -> Unit)?> { nul
 /** What the person started is finished here, also when they leave the screen meanwhile. */
 val LocalWork = staticCompositionLocalOf<CoroutineScope> { error("No scope") }
 val LocalVoice = staticCompositionLocalOf<Voice> { error("No voice") }
-/** Where a tapped notification or a link leads when it is one of the main screens: the pages on top of it are closed. It stays open until the screen is there. */
+/** Where a tapped notification or a link leads. It stays open until the screen is there. */
 class Door {
+    /** One of the main screens: the pages on top of it are closed. */
     var tab by mutableStateOf<Tab?>(null)
+    /** Any other page: it comes on top of what is open, so a form that is being filled in is still there afterwards. */
+    var page by mutableStateOf<Place?>(null)
+    /** One bill among the others, as [com.alphaassets.core.Due.key]. */
+    var bill by mutableStateOf("")
     /** The conversation goes to its newest message, also when that one is only just being fetched. */
     var newest by mutableStateOf(false)
 }
