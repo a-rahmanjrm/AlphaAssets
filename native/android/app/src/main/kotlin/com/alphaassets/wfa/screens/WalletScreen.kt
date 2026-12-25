@@ -1,6 +1,7 @@
 package com.alphaassets.wfa.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -8,8 +9,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +24,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -53,8 +57,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -78,6 +82,7 @@ import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.CardFace
 import com.alphaassets.wfa.design.CardShades
+import com.alphaassets.wfa.design.CardShadow
 import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
@@ -91,7 +96,9 @@ import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.card
+import com.alphaassets.wfa.design.cardEdge
 import com.alphaassets.wfa.design.fit
+import com.alphaassets.wfa.design.movingCard
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -252,18 +259,26 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, cou
         scope.launch { view.bringIntoView(with(density) { Rect(0f, (strip * (order.size - 1)).toPx(), 1f, (strip * (order.size - 1) + high + under).toPx()) }) }
     }
     // The whole stack glides to its new height, so opening a card never jumps the cards under it.
-    val stackHeight by animateDpAsState(strip * (order.size - 1) + high, spring(.9f, 420f), label = "stack")
-    Box(Modifier.fillMaxWidth().bringIntoViewRequester(view).height(stackHeight)) {
+    // What moves is read only where it is placed or drawn: nothing is built again on the way, which an older phone could not keep up with.
+    val stackHeight = animateDpAsState(strip * (order.size - 1) + high, spring(.9f, 420f), label = "stack")
+    val edge = cardEdge
+    Box(Modifier.fillMaxWidth().bringIntoViewRequester(view).layout { it, room ->
+        val all = it.measure(room.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        layout(all.width, stackHeight.value.roundToPx()) { all.place(0, 0) }
+    }) {
         for (card in cards) key(card.key) {
             val place = order.indexOfFirst { it.key == card.key }
             val front = place == order.lastIndex
-            val y by animateDpAsState(strip * place, spring(.86f, 420f), label = "place")
-            val tall by animateDpAsState(if (front) high else strip + hidden, spring(.9f, 420f), label = "height")
+            val y = animateDpAsState(strip * place, spring(.86f, 420f), label = "place")
+            val tall = animateDpAsState(if (front) high else strip + hidden, spring(.9f, 420f), label = "height")
             val look = if (front) shades.front else shades.back(order.lastIndex - place, order.lastIndex)
-            Box(Modifier.offset { IntOffset(0, y.roundToPx()) }.zIndex(place.toFloat()).fillMaxWidth().height(tall).card(look.bg)) {
-                AnimatedContent(front, transitionSpec = { (fadeIn(tween(220, 90)) + scaleIn(tween(260), initialScale = .985f)) togetherWith fadeOut(tween(110)) }, label = "card") { inFront ->
-                    if (inFront) Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, counted, acts(card)) }
-                    else Strip(card, look, strip, counted) { open(card) }
+            val fill = animateColorAsState(look.bg, tween(260), label = "card")
+            val finger = remember { MutableInteractionSource() }
+            Box(Modifier.zIndex(place.toFloat()).graphicsLayer { translationY = y.value.toPx() }.fillMaxWidth()) {
+                CardShadow()
+                AnimatedContent(front, Modifier.movingCard(fill, tall, if (front) 0.dp else strip + hidden, finger.collectIsPressedAsState(), edge), { (fadeIn(tween(220, 90)) + scaleIn(tween(260), initialScale = .985f)) togetherWith fadeOut(tween(110)) using null }, label = "card") { inFront ->
+                    if (inFront) Column(Modifier.onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, counted, acts(card)) }
+                    else Strip(card, look, strip, counted, finger) { open(card) }
                 }
             }
         }
@@ -271,9 +286,9 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, cou
 }
 
 @Composable
-private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, onClick: () -> Unit) {
+private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, finger: MutableInteractionSource, onClick: () -> Unit) {
     val label = stringResource(R.string.bring_to_front)
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clickable(finger, LocalIndication.current, onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OneLine(card.name, 16, 12, 700, look.ink, Modifier.weight(1f, fill = false), TextAlign.Start)
             if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(if (card.amount.signum() < 0) R.string.over_the_limit else R.string.left_to_use), 13, 600, look.sub, lines = 1)
@@ -320,7 +335,7 @@ private fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
     return when (card.place) {
         Held.Place.BANK -> listOfNotNull(spend, R.string.new_balance to BALANCE, (R.string.pay_a_card to PAY).takeIf { card.currency.isEmpty() && d.cards.any { !it.unused } }).let { if (card.currency.isEmpty()) it else it - spend }
         Held.Place.CARD -> listOf(spend, R.string.pay_the_card to PAY, R.string.update to UPDATE)
-        Held.Place.CASH -> listOf(spend, R.string.received to RECEIVED, R.string.count_cash to COUNT)
+        Held.Place.CASH -> listOf(spend, R.string.received_cash to RECEIVED, R.string.count_cash to COUNT)
         Held.Place.SAVINGS -> listOf(R.string.new_balance to BALANCE)
     }.map { (name, what) -> Act(stringResource(name)) { onAsk(what) } }
 }
@@ -407,7 +422,7 @@ private fun HowItAddsUp(free: BigDecimal, b: Breakdown, onClose: () -> Unit) = S
     Gap(10)
     val t = b.toPay
     Part(stringResource(R.string.still_to_pay), Money.egp(t.total)) {
-        t.budget.forEach { Fact(it.category, Money.amount(it.amount)) }
+        t.budget.forEach { Fact(categoryName(it.category), Money.amount(it.amount)) }
         if (t.installmentsTotal.some()) Fact(stringResource(R.string.installments), Money.amount(t.installmentsTotal!!), t.installments.joinToString(", ") { it.name })
         if (t.loansTotal.some()) Fact(stringResource(R.string.loan_payments), Money.amount(t.loansTotal!!), t.loans.joinToString(", ") { it.name })
         if (t.donation.some()) Fact(stringResource(R.string.donation), Money.amount(t.donation!!))

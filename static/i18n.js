@@ -146,7 +146,7 @@
 
   /* In a right-to-left line a figure keeps its sign, currency and percent on the side they are read
      from: −512.10, EGP 1,200.00, 50%, 3–5, •• 4444. The marks around it aren't seen. */
-  const FIGURE = /(^|[^A-Za-z\d\u2066])((?:≈ )?[−+]?(?:[A-Z]{3}[ \u00a0])?[−+]?\d(?:[\d,.:/–-]*\d)?%?|•+[ \u00a0]?\d+)/g;
+  const FIGURE = /(^|[^A-Za-z\d\u2066])((?:≈ )?[−+]?(?:[A-Z]{3}[ \u00a0]?)?[−+]?\d(?:[\d,.:/–-]*\d)?%?|•+[ \u00a0]?\d+)/g;
   const SUM = /\d.* = .*\d/;   // USD 9.99 × 50.1 = EGP 500.50 is read from the left, all of it
   const inOrder = (text) => {
     if (!rtl) return text;

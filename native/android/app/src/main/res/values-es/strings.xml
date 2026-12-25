@@ -2118,7 +2118,8 @@
     <string name="parents">Padres</string>
     <string name="expected_in">Esperada en</string>
     <string name="which_month">¿Qué mes?</string>
-    <string name="received">Recibida</string>
+    <string name="received">Recibido</string>
+    <string name="received_cash">Recibido</string>
     <string name="received_from">Recibida de %s</string>
     <string name="expected_in_month">Esperada en %s</string>
     <string name="overdue_expected">Atrasada, esperada en %s</string>

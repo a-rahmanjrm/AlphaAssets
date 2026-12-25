@@ -39,7 +39,7 @@ object Money {
 
     /** An Arabic word pulls the figures behind it in an English line to its other side: "60.1 ,18,000.00%". An unseen mark at the end of the Arabic part, with a number that belongs to it, keeps the rest in its order. */
     fun inOrder(line: String): String = when {
-        Tongue.now.rtl -> if (line.none(::arabic)) line else line.replace(", ", "، ").replace(FIGURE) { "$ISOLATED${it.value}$TOGETHER" }
+        Tongue.now.rtl && runsArabic(line) -> line.replace(", ", "، ").replace(FIGURE) { "$ISOLATED${it.value}$TOGETHER" }
         line.none { it in 'A'..'Z' || it in 'a'..'z' } -> line
         else -> line.replace(ARABIC) { it.value + LEFT_TO_RIGHT }
     }
@@ -48,7 +48,7 @@ object Money {
     /** On an Arabic page: does this text run from right to left? One Arabic word is enough, unless it is only quoted in a long sentence in Latin letters. */
     fun runsArabic(text: String): Boolean { val own = text.count(::arabic); return own > 0 && text.count { it in 'a'..'z' || it in 'A'..'Z' } <= own * 12 }
     /** In an Arabic line a figure keeps its sign, its currency and its percent on the side they are read from: −512.10, EGP 1,200.00, 50%, 3-5, •• 4444. */
-    private val FIGURE = Regex("(?<![A-Za-z\\d])(?:(?:≈ )?[−+]?(?:[A-Z]{3}[ \u00A0])?[−+]?\\d(?:[\\d,.:/–-]*\\d)?%?|•+[ \u00A0]?\\d+)")
+    private val FIGURE = Regex("(?<![A-Za-z\\d])(?:(?:≈ )?[−+]?(?:[A-Z]{3}[ \u00A0]?)?[−+]?\\d(?:[\\d,.:/–-]*\\d)?%?|•+[ \u00A0]?\\d+)")
     private const val ISOLATED = '\u2066'
     private const val TOGETHER = '\u2069'
     private const val LEFT_TO_RIGHT = '\u200E'

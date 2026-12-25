@@ -2263,6 +2263,7 @@
     <string name="expected_in">متوقعة في</string>
     <string name="which_month">أي شهر؟</string>
     <string name="received">وصلت</string>
+    <string name="received_cash">استلمت</string>
     <string name="received_from">وصلت من %s</string>
     <string name="expected_in_month">متوقعة %s</string>
     <string name="overdue_expected">متأخرة، كانت متوقعة %s</string>

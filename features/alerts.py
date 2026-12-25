@@ -404,7 +404,7 @@ def _check_certificates(snap: Snap):
         money = f"{c['currency']} {c['amount']:,.2f}"
         say = {"matures": (f"{c['name']} ends on {_dmy(c['day'])}", f"{money} comes back or renews then. Decide before it does."),
                "matured": (f"{c['name']} has ended", f"Say what happened to the {money}: did it come back, or renew?"),
-               "payment": (f"{c['name']}: interest was due", f"About {money} on {_dmy(c['day'])}. Record it once it is in your account.")}[c["kind"]]
+               "payment": (f"{c['name']}: interest payment was due", f"About {money} on {_dmy(c['day'])}. Record it once it is in your account.")}[c["kind"]]
         yield {"key": f"certificate-{c['kind']}:{c['id']}", "period": c["day"], "level": "warning" if c["kind"] == "matured" else "info",
                "title": say[0], "text": say[1], "href": "/certificates"}
 
@@ -533,7 +533,8 @@ def _check_card_full(snap: Snap):
             yield {"key": f"card-full:{card_id}", "period": snap.month,
                    "level": "exceeded" if used >= 100 else "warning",
                    "title": f"{card['name']} is {math.floor(used)}% used",
-                   "text": f"{_egp(max(card['available'], 0))} is left of {_egp(card['credit_limit'])}.{held}",
+                   "text": (f"{_egp(card['available'])} is left of {_egp(card['credit_limit'])}." if card["available"] >= 0
+                            else f"It is {_egp(-card['available'])} over its {_egp(card['credit_limit'])} limit.") + held,
                    "href": "/credit-card"}
 
 

@@ -11,12 +11,23 @@ import android.text.TextPaint
 import android.view.View
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
 import com.alphaassets.core.Money
 import com.alphaassets.wfa.design.arabicFaces
 import com.alphaassets.wfa.screens.Chapter
 import com.alphaassets.wfa.screens.Piece
 import java.io.ByteArrayOutputStream
+
+/** Older phones round the width of each word, which shows in small writing. So everything is laid out this many times larger, and drawn back at its size. */
+private const val FINE = 8f
+
+class Pen(val paint: TextPaint) { fun measureText(text: String): Float = paint.measureText(text) / FINE }
+
+class Laid(private val lines: StaticLayout) {
+    val height = lines.height / FINE
+    fun draw(on: Canvas) = on.withScale(1 / FINE, 1 / FINE) { lines.draw(this) }
+}
 
 /** What every file is written with. In a language that runs from right to left, names stand on the right and figures on the left. */
 abstract class Paper(context: Context) {
@@ -26,15 +37,15 @@ abstract class Paper(context: Context) {
     private val faces = if (rtl) arabicFaces(context) else emptyMap()
 
     /** One pen for each look. With a new one every time the file would hold hundreds of copies of the font. */
-    private val pens = HashMap<Triple<Float, Int, Int>, TextPaint>()
-    protected fun pen(size: Float, weight: Int, ink: Int) = pens.getOrPut(Triple(size, weight, ink)) { TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { hinting = Paint.HINTING_OFF; textSize = size; color = ink; faces[weight]?.let { typeface = it } ?: run { typeface = font; fontVariationSettings = "'wght' $weight" }; fontFeatureSettings = "tnum" } }
+    private val pens = HashMap<Triple<Float, Int, Int>, Pen>()
+    protected fun pen(size: Float, weight: Int, ink: Int) = pens.getOrPut(Triple(size, weight, ink)) { Pen(TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply { hinting = Paint.HINTING_OFF; textSize = size * FINE; color = ink; faces[weight]?.let { typeface = it } ?: run { typeface = font; fontVariationSettings = "'wght' $weight" }; fontFeatureSettings = "tnum" }) }
 
     /** [end]: at the end of its line, as a figure is. */
-    protected fun lay(text: String, pen: TextPaint, wide: Float, end: Boolean = false): StaticLayout = (if (rtl) Money.tied(text) else Money.inOrder(Money.tied(text))).let {
+    protected fun lay(text: String, pen: Pen, wide: Float, end: Boolean = false): Laid = Money.inOrder(Money.tied(text)).let {
         // English runs from left to right, also when an Arabic name comes first, as on the screen. On an Arabic page an Arabic word makes the line run its way.
         val way = if (rtl) (if (Money.runsArabic(text)) TextDirectionHeuristics.RTL else TextDirectionHeuristics.LTR) else if (text.any { c -> c in 'A'..'Z' || c in 'a'..'z' } || end) TextDirectionHeuristics.LTR else TextDirectionHeuristics.FIRSTSTRONG_LTR
         val right = rtl != end
-        StaticLayout.Builder.obtain(it, 0, it.length, pen, wide.toInt().coerceAtLeast(1)).setAlignment(if (right == way.isRtl(it, 0, it.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE).setLineSpacing(0f, 1.12f).setIncludePad(false).setTextDirection(way).build()
+        Laid(StaticLayout.Builder.obtain(it, 0, it.length, pen.paint, (wide * FINE).toInt().coerceAtLeast(1)).setAlignment(if (right == way.isRtl(it, 0, it.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE).setLineSpacing(0f, 1.12f).setIncludePad(false).setTextDirection(way).build())
     }
 
     companion object {
@@ -87,11 +98,11 @@ class ReportFile(context: Context, private val title: String, private val under:
         }
     }
 
-    private fun draw(text: StaticLayout, x: Float, high: Float) = canvas.withTranslation(x, high) { text.draw(this) }
+    private fun draw(text: Laid, x: Float, high: Float) = canvas.withTranslation(x, high) { text.draw(this) }
 
-    private fun words(text: String, pen: TextPaint, after: Float) {
+    private fun words(text: String, pen: Pen, after: Float) {
         val lines = lay(text, pen, WIDE)
-        room(lines.height.toFloat())
+        room(lines.height)
         draw(lines, EDGE, y)
         y += lines.height + after
     }
@@ -102,12 +113,12 @@ class ReportFile(context: Context, private val title: String, private val under:
         val wide = if (figure.isEmpty()) 0f else pen.measureText(figure) + 14f
         val (words, value) = lay(name, pen(10.5f, if (strong) 800 else 500, INK), WIDE - wide) to figure.takeIf { it.isNotEmpty() }?.let { lay(it, pen, wide, end = true) }
         val note = small.takeIf { it.isNotEmpty() }?.let { lay(it, pen(9f, 500, SUB), WIDE - wide) }
-        room(words.height + (note?.height ?: 0) + 5f)
+        room(words.height + (note?.height ?: 0f) + 5f)
         val names = if (rtl) EDGE + wide else EDGE
         draw(words, names, y)
         value?.let { draw(it, if (rtl) EDGE else EDGE + WIDE - wide, y) }
         note?.let { draw(it, names, y + words.height + 1f) }
-        y += words.height + (note?.height?.plus(1) ?: 0) + 5f
+        y += words.height + (note?.height?.plus(1f) ?: 0f) + 5f
     }
 
     private fun bar(share: Float) {
@@ -188,7 +199,7 @@ class OnePage(context: Context, private val title: String, private val under: St
 
     private fun box(x: Float, y: Float, wide: Float, high: Float) { canvas?.drawRoundRect(x, y, x + wide, y + high, 7f, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LINE; style = Paint.Style.STROKE; strokeWidth = .8f }) }
 
-    private fun words(text: String, pen: TextPaint, x: Float, y: Float, wide: Float, end: Boolean = false): Float = lay(text, pen, wide, end).let { lines -> canvas?.withTranslation(x, y) { lines.draw(this) }; lines.height.toFloat() }
+    private fun words(text: String, pen: Pen, x: Float, y: Float, wide: Float, end: Boolean = false): Float = lay(text, pen, wide, end).let { lines -> canvas?.withTranslation(x, y) { lines.draw(this) }; lines.height }
 
     /** One part in its box. Returns how high it is. */
     private fun part(c: Chapter, x: Float, y: Float, wide: Float, frame: Boolean): Float {

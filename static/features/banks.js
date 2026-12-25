@@ -70,7 +70,12 @@ const BankForm = (() => {
     s.product = product;
     s.tier = "";
     const bank = bankOf(s.code), name = $("accName");
-    const suggested = bank ? `${bank.short} ${s.kind === "card" ? "card" : meta.products.bank[product].toLowerCase()}`.slice(0, 40) : "";
+    const what = bank && (s.kind === "card" ? "card" : meta.products.bank[product].toLowerCase());
+    const suggested = bank ? `${bank.short} ${window.Language ? Language.say(what) : what}`.slice(0, 40) : "";
+    if (!s.editing && s.kind === "bank") {
+      $("accSavings").checked = product === "savings";
+      $("accSavings").dispatchEvent(new Event("change"));
+    }
     if (!s.editing && (!name.value.trim() || name.value === s.suggested)) name.value = suggested;
     s.suggested = suggested;
     await refresh(true);

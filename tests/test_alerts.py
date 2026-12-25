@@ -230,6 +230,14 @@ def test_card_full_and_own_limit(a):
     assert titles(a) == []
 
 
+def test_a_card_over_its_limit_says_by_how_much(a):
+    a.charge(9500)
+    card = a.card()
+    a.post("/api/dashboard/cc-balance", {"card_id": card["id"], "balance": -250})
+    got = [x for x in alerts(a)["alerts"] if "% used" in x["title"]]
+    assert [(x["title"], x["text"]) for x in got] == [("Credit Card is 102% used", "It is EGP 250 over its EGP 10,000 limit.")]
+
+
 def test_goal_behind(a, clock):
     a.post("/api/goals", {"name": "Trip", "target": 10000, "type": "treat", "planned_date": "2027-06-01"})
     assert titles(a) == []

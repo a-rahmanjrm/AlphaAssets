@@ -213,17 +213,18 @@ def say(text: str, code: str) -> str:
 # ── Answers to the phone app ─────────────────────────────────────────────────
 # Only what is written to be read. The rest are names, codes and things people typed.
 READ = {"error", "message", "title", "text", "note", "detail", "hint", "why", "reason", "summary", "label", "warning",
-        "username_rules", "password_rules"}
-READ_IF_WORDS = {"tip", "action", "how"}         # a code word elsewhere: read only when there is a space in it
+        "username_rules", "password_rules", "rate_from"}
+READ_IF_WORDS = {"tip", "action", "how", "product"}      # a code word elsewhere: read only when there is a space in it
 READ_INSIDE = {"milestones", "units", "products"}      # lists of names the app itself gave
+OWN_NAMES = {"presets", "choices"}               # what a budget item can be called, and the currencies
 LEGAL = {"privacy", "terms"}                     # whole and in English, like the pages
 WEDDING = {word for row in MARRIAGE_TEMPLATE for word in row if word}      # what the marriage list starts with
 
 
 def _said(value, book: Dictionary, key: str = "", inside: str = ""):
     if isinstance(value, dict):
-        if key == "presets" and "name" in value:           # what a budget item can be called
-            return {**value, "name": book.say(value["name"])}
+        if key in OWN_NAMES and "name" in value:
+            value = {**value, "name": book.say(value["name"])}
         return {k: _said(v, book, k, key if key in READ_INSIDE else inside) for k, v in value.items()}
     if isinstance(value, list):
         return value if key in LEGAL else [_said(v, book, key, inside) for v in value]

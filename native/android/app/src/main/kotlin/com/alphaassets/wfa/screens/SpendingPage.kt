@@ -213,7 +213,7 @@ fun SpentSheet(entry: Spent, onClose: () -> Unit) {
             QuietButton(stringResource(R.string.count_both), { doing.go({ wallet.change("POST", "${Paths.SPENDING}/separate", body("kind" to cover.kind, "ref" to cover.ref)) }) { voice.say(res.getString(R.string.both_count)); onClose() } },
                 Modifier.fillMaxWidth(), fill = shades.up, enabled = online && !doing.busy)
         }
-        Pick(stringResource(R.string.category), category, { picking = true }, hint = stringResource(R.string.not_sorted))
+        Pick(stringResource(R.string.category), if (category.isEmpty()) "" else categoryName(category), { picking = true }, hint = stringResource(R.string.not_sorted))
         if (entry.canLearn && category.isNotEmpty()) Column(Modifier.padding(horizontal = 4.dp)) { ToggleRow(stringResource(R.string.always_use, entry.merchant.ifEmpty { entry.label }), always, { always = it }) }
         Gap(8)
         Field(note, stringResource(R.string.note), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), lines = 2, limit = 500)
@@ -228,7 +228,7 @@ fun SpentSheet(entry: Spent, onClose: () -> Unit) {
         }
         if (entry.byHand) act(R.string.delete, Icons.trash) { step = GONE }
     }
-    if (picking) OneOf(stringResource(R.string.category), "", listOf("" to stringResource(R.string.not_sorted)) + categories.map { it.name to it.name }, category, { picking = false }) { category = it }
+    if (picking) OneOf(stringResource(R.string.category), "", listOf("" to stringResource(R.string.not_sorted)) + categories.map { it.name to res.called(it.name) }, category, { picking = false }) { category = it }
 }
 
 /** The same money was recorded twice: by the person or the budget, and by the card or the bank. */

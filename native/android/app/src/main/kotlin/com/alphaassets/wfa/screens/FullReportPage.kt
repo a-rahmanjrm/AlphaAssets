@@ -86,13 +86,13 @@ class Whole(private val r: FullReport, private val from: Resources, private val 
 
     private fun cards(): Chapter = r.cards.let { k ->
         Chapter("card", Icons.wallet, say(R.string.credit_cards), say(R.string.amount_left, Money.egp(k.available)), if (k.rows.isEmpty()) listOf(Piece.Say(say(R.string.no_credit_cards))) else k.rows.map {
-            Piece.Meter(it.name, say(R.string.amount_due, Money.egp(it.due)), part(it.limit - it.available, it.limit), some(say(R.string.limit_is, Money.egp(it.limit)), say(R.string.available_is, Money.egp(it.available)), if (it.overLimit) say(R.string.over_its_limit) else null))
+            Piece.Meter(it.name, say(R.string.amount_due, Money.egp(it.due)), part(it.limit - it.available, it.limit), sentences(some(say(R.string.limit_is, Money.egp(it.limit)), say(R.string.available_is, Money.egp(it.available))), if (it.overLimit) say(R.string.over_its_limit) else null))
         } + total(R.string.due_on_all, k.due))
     }
 
     private fun cash(): Chapter = r.cash.let { m ->
         Chapter("cash", Icons.cash, say(R.string.cash_and_accounts), Money.egp(m.cash + m.accountsTotal + m.savings), listOf(Piece.Line(say(R.string.cash_in_hand), Money.egp(m.cash))) +
-            m.accounts.map { Piece.Line(it.name, Money.of(it.currency, it.balance), some(it.bank, if (it.countsInFree) null else say(R.string.not_in_free), it.inMain?.takeIf { _ -> it.currency != r.main }?.let { worth -> say(R.string.about_amount, Money.egp(worth)) })) } +
+            m.accounts.map { Piece.Line(it.name, Money.of(it.currency, it.balance), sentences(some(it.bank, it.inMain?.takeIf { _ -> it.currency != r.main }?.let { worth -> say(R.string.about_amount, Money.egp(worth)) }), if (it.countsInFree) null else say(R.string.not_in_free))) } +
             (if (m.savings.signum() == 0) emptyList() else listOf(Piece.Line(say(R.string.savings), Money.egp(m.savings), if (m.forGoals.signum() > 0) say(R.string.for_goals, Money.egp(m.forGoals)) else ""))) +
             Piece.Head(say(R.string.after_it_all)) + Piece.Line(say(if (r.free.signum() >= 0) R.string.free_to_spend else R.string.short_by_label), Money.egp(r.free.abs()), strong = true))
     }

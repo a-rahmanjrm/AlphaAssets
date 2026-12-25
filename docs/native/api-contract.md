@@ -1,7 +1,7 @@
 # AlphaAssets server API
 
 Reference for the native apps ([iOS prompt](ios-prompt.md), [Android prompt](android-prompt.md)). The shapes were
-captured from the running server on 2026-12-24 at commit `2fa44ad`, with invented data. Fields the example data left
+captured from the running server on 2026-12-24 at commit `2fa44ad` (section 22: 2026-12-25), with invented data. Fields the example data left
 empty got their type from the code. If a real answer disagrees with this page, the server is right: fix this page.
 
 Contents: [Reading the shapes](#1-reading-the-shapes) · [Every call](#2-every-call) ·
@@ -11,7 +11,7 @@ Contents: [Reading the shapes](#1-reading-the-shapes) · [Every call](#2-every-c
 [Donations](#11-donations) · [Life and goals](#12-life-savings-and-goals) · [Marriage](#13-marriage-planner) ·
 [Spending](#14-spending-and-exchange-rates) · [Bank SMS](#15-bank-sms) · [Loans](#16-loans) ·
 [Alerts](#17-alerts) · [Reports](#18-reports) · [Log](#19-log) · [Account](#20-account-people-and-databases) ·
-[Files](#21-files)
+[Files](#21-files) · [Currencies, savings accounts, certificates, banks](#22-currencies-savings-accounts-certificates-banks)
 
 ## 1. Reading the shapes
 
@@ -40,6 +40,13 @@ one for each thing the person does, the same one for every retry of it. Leave it
 signing in and keys (`/api/account/…`, `/api/users…`, `/api/invites…`, `/api/mobile/…`, `/api/bank-sms/token`): their
 answers aren't kept, so a repeat runs again. Never send `Origin`, `Referer` or `Sec-Fetch-Site`: a change that seems
 to come from another site is refused with 403.
+
+**Language.** `X-Language: ar` or `es` has the sentences and labels in an answer said in Arabic or Spanish: errors, alerts,
+reasons, `…_label`. Without it, or with a server from before 2026-12-25, they are English. Names people typed, categories,
+`kind`, `status` and everything else the app works with stay as they are saved, so nothing has to be turned back. Amounts keep
+the digits 0 to 9 and stay `EGP 1,250.00`. A sentence the server's dictionary doesn't know comes in English, never half in
+each. Religious texts, the privacy policy and the terms are English until someone who knows them has checked a translation.
+Answers in two languages have different `ETag`s.
 
 **Answers** are JSON. Many changes answer only `{"ok": true}`; after any change that worked, reload what is on screen.
 `X-Alerts-Unread` in the answer to a change is the new number for the alerts badge.
@@ -118,6 +125,7 @@ newest.
   today: date, user: {id: i, username, role},
   workspace: {id: i, name, shared_by}|null, workspaces: [{id: i, name}],
   theme: {c1, c2, c3, ink, mode, ref}, look: Look|null, life_plan: b, marriage_plan: b,
+  riba_view: b, riba_asked: b, language: "en"|"ar"|"es"|null, main_currency,
   nav: {pins: [text], groups: [{name, pages: [{key, path, label}]}]},
   recovery_codes_left: i, two_step: {on: b, must: b, everyone: b}
 }
@@ -126,6 +134,9 @@ newest.
 `shared_by` is the owner's name when someone else shared this database, else empty. `today` is the server's day: use it
 for "today", not the phone's. `two_step.must`: this account has to use it (the owner's rule for everyone, or an admin on
 a public server), so after turning it off the next call asks to set it up again. `theme` is the web pages' theme.
+`riba_view`: this person sees bank interest as riba; `riba_asked: false` = never asked (section 22). `language` is their choice
+for the web pages, null when they never chose. `main_currency` names every total. A server from before 2026-12-25 leaves these
+four out: true, true, null and `EGP`.
 
 **`PUT /api/mobile/look`** `Look` → `{ok, look: Look}`: the app's colors this person chose, for all their devices.
 `Look = {set: "blue"|"green"|"mono"}` or `{set: "own", colors: [text × 2 or 3]}`: cards, buttons and, if they like, the
@@ -404,7 +415,8 @@ What the fixed values are:
 |---|---|---|
 | `POST /api/dashboard/payroll` | `{account_id, amount, description}`: the bank's balance as the bank shows it now | `{ok, paycheck_detected: false}` |
 | `POST /api/dashboard/cc-balance` | `{card_id, balance, description, date}`: the card's **available** credit now. A description is needed when it changed; the difference is recorded as a card entry. | `{ok}` |
-| `POST /api/dashboard/cash` | `{denominations: {"200": 3, "0.5": 2}}`: the whole wallet, how many of each. Notes: 200 100 50 20 10 5 1 0.5 0.25; left out = 0 | `{ok, cash: n}` |
+| `POST /api/dashboard/cash` | `{denominations: {"200": 3, "0.5": 2}}`: the whole wallet, how many of each. Notes: `notes` in `GET /api/currency` (EGP: 200 100 50 20 10 5 1 0.5 0.25); left out = 0 | `{ok, cash: n}` |
+| `POST /api/dashboard/cash/add` | `{denominations, note}`: cash received; only the new notes, which join the ones counted before | `{ok, added: n, cash: n}` |
 
 `GET /api/dashboard/cash` gives the last count: `{*: i}`.
 
@@ -458,7 +470,8 @@ screen. `POST /api/paycheck/{run_id}/undo {}` works for the latest applied one o
     cutoff_day: i, figures: {*: Figure}, holders: []  (always empty for banks), id: i, is_archived: i,
     is_primary: b, kind, last_verified: date|"", min_balance: n|null, name, product_label,
     product_type: text|null, savings_note: {links: [{label, url}], text}|null, sms_digits, sms_sender,
-    terms_json, tier, unclaimed: {*: {count: i, total: n}}, unused: b
+    terms_json, tier, unclaimed: {*: {count: i, total: n}}, unused: b,
+    currency, fx_rate: n|null, fx_own: b, in_main: n|null, counted: n, is_savings: b, counts_in_disc: b  (section 22)
   }],
   cards: [CardState + {
     annual_fee_month: i|null, ask_bank: b, bank: Bank|null,
@@ -553,7 +566,8 @@ the bank's published figures for one product.
   donation: {amount: n, paid: b, target: n}, installment_period: month, installments: [Installment],
   items: [{
     amount: n, billing_day: i, category, description, id: i, is_checked: i, is_subscription: i,
-    last_auto_deducted, paid_amount: n
+    last_auto_deducted, paid_amount: n,
+    currency: text|"", foreign_amount: n, fx_rate: n, fx_own: i     (a price in another currency: section 22)
   }],
   total_all: n, total_checked: n, total_unchecked: n
 }
@@ -823,7 +837,9 @@ key>`, not the session token, and no `X-Workspace`: the key belongs to one perso
 kept once, so sending again is safe. 401: the key was replaced; ask the person to open the app. Any other 4xx: drop it.
 5xx or no answer: keep it and try again.
 
-**`GET /api/bank-sms/senders`** → `{phone_linked: b, senders: [text]}`: the only senders the phone may read.
+**`GET /api/bank-sms/senders`** → `{phone_linked: b, senders: [text], own: [text]}`: the only senders the phone may read; `own`
+are the ones this person added. `POST {name}` adds one, `DELETE {name}` takes away one of `own`; both answer `{ok, senders, own}`.
+A name has up to 11 characters, a short number up to 6 digits, so a person's own number is refused.
 
 **`GET /api/bank-sms`** The whole screen: up to 300 waiting, 80 recorded, 40 ignored.
 
@@ -1114,6 +1130,8 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 | `POST /api/account/themes` | `{name, colors: ["#rrggbb" × 3]}`: background, tint, accent | `{ok, id, theme}` |
 | `DELETE /api/account/themes/{id}` | | `{ok}` |
 | `POST /api/account/nav` | `{pins: [3 to 5 page keys]}` | `{ok}` |
+| `POST /api/account/language` | `{language: "en"\|"ar"\|"es"}`: the web pages of this person. The app keeps its own choice on the phone and sends `X-Language` | `{ok, language}` |
+| `POST /api/account/riba-view` | `{enabled: b}` | `{ok, enabled}` |
 | `POST /api/account/password` | `{current, new}`; other devices are signed out | `{ok}` |
 | `POST /api/account/recovery-codes` | `{password}`; shown once | `{ok, codes: [text × 8]}` |
 | `DELETE /api/account/sessions/{id}`, `DELETE /api/account/sessions` | one device; every device, this one too | `{ok}` |
@@ -1169,3 +1187,88 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 CSV: `GET /api/export/{dashboard|cc|budget|debts|donations|savings|disclog|loans|bucketlist}` and
 `GET /api/export/reports?kind=&period=`. JSON: `GET /api/insights/export`. Zip: `GET /api/account/export`, everything the
 person owns: each database as an SQLite file and as CSV, 10 times an hour at most. Download with the token to a temporary file, open the share sheet, then delete the file.
+
+## 22. Currencies, savings accounts, certificates, banks
+
+Added 2026-12-25; how it works: [money.md](../modules/money.md). An older server answers 404 here: hide these pages then.
+
+**`GET /api/currency`**
+
+```
+{
+  ok: b, main, notes: [n], locked: b,
+  choices: [{code, name, rate: n|null, sell_rate: n|null, rate_day: date|null, rate_from}],
+  needs_rate: [{id: i, name, currency}]
+}
+```
+
+`main` names every total. `notes` are its banknotes and coins. `rate` is what one is worth, `sell_rate` what buying one costs.
+`needs_rate`: accounts that count as 0 until someone types a rate. `locked: true` = amounts are recorded already.
+`POST {main}` changes it; when `locked` it answers 422 with `needs_rename: true` and a sentence. Show that, and after a yes send
+`{main, rename: true}` with a new key. **Nothing is ever converted,** only the name changes.
+
+**Bank accounts.** `balance` is in the account's `currency`; `in_main` is what that comes to (null without a rate), `counted` the
+part that is in Free to spend. Send `currency`, `fx_rate` (0 = the published one), `is_savings`, `counts_in_disc`,
+`account_number` and `hotline` with the other fields of `POST` and `PUT /api/accounts`; a field left out stays as it is. A new savings account is out of Free to spend until the person switches it on.
+Cards are in the main currency only.
+
+**A budget price in another currency:** `{currency, foreign_amount, fx_rate}` in place of `amount`, `fx_rate` 0 = the published
+one. `amount` stays in the main currency and follows the rate until it is paid. To go back send `{currency: "", amount}`.
+
+**Free to spend below zero** (`disc`, `free`): say what is missing ("Short by"), never "Free to spend" over a minus. **A card over
+its limit** has an available credit below zero and `over_limit: true` in the overview: show the minus.
+
+**`GET /api/certificates`**
+
+```
+{
+  ok: b, today: date, main, riba_view: b, about: {links: [{label, url}], text}|null,
+  certificates: [Certificate], totals: {count: i, principal: n, interest_received: n, interest_left: n, without_rate: i},
+  accounts: [{id: i, name, currency, sms: b}], currencies: [text], payouts: [{key, label}], endings: [{key, label}]
+}
+Certificate = {
+  id: i, name, bank, number, account_id: i|null, account_name, currency, principal: n, rates: [n], rate_now: n,
+  payout, payout_label, term_months: i, started_on: date, maturity: date, days_left: i, matured: b, status, ended_on,
+  at_maturity, at_maturity_label, note, renewed_from: i|null, created_at: stamp, payments: [Payment], next_payment: Payment|null,
+  overdue: i, payouts: [the ones that came], total_interest: n, interest_received: n, interest_left: n,
+  in_main: n|null, received_in_main: n|null, left_in_main: n|null
+}
+Payment = {due_on: date, amount: n, paid: b, payout_id: i|null, received: n|null}
+```
+
+`rates` has one rate, or one for each year. `about` is a checked religious text: show it whole and unchanged, or not at all.
+`sms: true` = that account's balance follows the bank's messages, so suggest not to raise it here as well.
+
+| Call | Body | Answer |
+|---|---|---|
+| `POST /api/certificates` | `{name, bank, number, account_id, currency, principal, rate or rates, payout, term_months: i, started_on, at_maturity, note}`; `past_received: true` = the interest due until today came already; `preview: true` saves nothing | `{ok, id}` or `{ok, preview}` |
+| `PUT /api/certificates/{id}`, `DELETE` | the same fields; deleting leaves balances as they are | `{ok}` |
+| `POST /api/certificates/{id}/payout` | `{amount, day, due_on, account_id, note}`: interest that came. An `account_id` also raises that balance. `{all_due: true}` records every one that was due and moves no balance | `{ok, recorded?: i}` |
+| `DELETE /api/certificates/payouts/{payout_id}` | takes one back, the balance too | `{ok}` |
+| `POST /api/certificates/{id}/end` | `{how: "withdraw"\|"renew_all"\|"renew_principal", amount, day, account_id, rate or rates, term_months}`; renewing makes a new certificate | `{ok, id: i\|null}` |
+
+**`GET /api/overview/banks`** (not `GET /api/banks`, the bank list): everything by bank, most money first.
+
+```
+{
+  ok: b, main, riba_view: b,
+  banks: [{
+    name, full_name, name_ar, hotline, have: n, owe: n,
+    accounts: [{id: i, name, product, account_number, balance: n, currency, rate: n|null, in_main: n|null, counted: n,
+                counts_in_free: b, is_savings: b, debit_cards: [text], hotline, last_verified: date|""}],
+    cards: [{id: i, name, account_number, digits: [text], limit: n, available: n, owed: n, due: n, over_limit: b, hotline,
+             last_verified: date|""}],
+    loans: [{id: i, name, owed: n, payment: n, due_date: date, months_left: i, ends: month, riba: b}],
+    certificates: [{id: i, name, account_name, currency, principal: n, in_main: n|null, rate_now: n, payout_label,
+                    maturity: date, days_left: i, matured: b, next_payment: Payment|null}]
+  }],
+  totals: {accounts: n, savings: n, certificates: n, have: n, cards_owed: n, cards_available: n, loans_owed: n, owe: n}
+}
+```
+
+**`GET /api/report/full`** The one-page report, which only reads: `free`, `have`, `owe`, `net`, `today`, and `cash`, `cards`,
+`bank_debts`, `people`, `certificates`, `installments`, `bills`, `donation`, each with its rows (shapes as above) and totals.
+
+**Riba wording** is each person's choice (`riba_view`). Off: the same figures, called interest, with no Arabic word, no "riba
+first" and no religious text. A loan's `interest` says that it carries interest; `riba` is that and the person sees it so. Ask
+once, while `riba_asked` is false.

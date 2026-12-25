@@ -148,6 +148,14 @@ def test_the_suggested_names_come_in_the_language(admin):
     assert rent(headers=headers) == languages.say("Rent", "ar") != "Rent"
 
 
+def test_the_currencies_have_a_name_in_the_language(admin):
+    for code in OTHERS:
+        plain = admin.http.get("/api/currency").get_json()["choices"]
+        said = admin.http.get("/api/currency", headers={"X-Language": code}).get_json()["choices"]
+        assert [c["code"] for c in plain] == [c["code"] for c in said]
+        assert [c["name"] for c, d in zip(plain, said) if c["name"] == d["name"] and c["code"] != "EUR"] == []
+
+
 def test_the_marriage_list_reads_in_every_language_and_is_kept_in_english(admin):
     client, ar = admin.http, {"X-Language": "ar"}
     for code in OTHERS:                       # so each one is found again when it comes back

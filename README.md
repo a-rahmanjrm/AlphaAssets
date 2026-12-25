@@ -23,6 +23,7 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - Activity logs and CSV exports.
 - Open sign-up with approval by the owner, up to 3 databases per person, sharing by invitation, custom colour themes and a bottom bar you can customise.
 - Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included, and a fully native one is being built in [`native/android/`](native/android/README.md).
+- Speaks English, Arabic (right to left) and Spanish. Each person picks their own; digits stay 0 to 9.
 
 ## Requirements
 
@@ -128,7 +129,7 @@ Finance endpoints act on the signed-in user's active database. Without a session
 
 `android/` contains a small Kotlin app that opens the web app full screen. It stores no finance data. It connects to the server on your PC, so the phone, the browser and the desktop app all see the same databases, and web changes show up without rebuilding the app.
 
-A fully native app is being built in [`native/android/`](native/android/README.md). It shows no web page, works without a connection, keeps an encrypted copy of your data on the phone, and lets you choose its colors. Ready so far: Wallet, Bills, Add spending, Bank messages (it can also read them on the phone as they arrive) and the month report. It will replace the first app once it has proved itself with real messages. How to build it is in its README.
+A fully native app is being built in [`native/android/`](native/android/README.md). It shows no web page, works without a connection, keeps an encrypted copy of your data on the phone, and lets you choose its colors. Ready so far: every page of the web app, reading bank messages on the phone as they arrive, reminders, and English, Arabic and Spanish. It will replace the first app once it has proved itself with real messages. How to build it is in its README.
 
 ### Encrypting and locking down a server
 

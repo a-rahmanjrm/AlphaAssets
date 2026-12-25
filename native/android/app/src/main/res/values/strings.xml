@@ -2264,6 +2264,7 @@
     <string name="expected_in">Expected in</string>
     <string name="which_month">Which month?</string>
     <string name="received">Received</string>
+    <string name="received_cash">Received</string>
     <string name="received_from">Received from %s</string>
     <string name="expected_in_month">Expected %s</string>
     <string name="overdue_expected">Overdue, expected %s</string>

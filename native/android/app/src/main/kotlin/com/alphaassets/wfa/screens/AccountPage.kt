@@ -142,7 +142,7 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
     fun step(to: String) { doing.problem = null; step = to }
     fun fill(bank: String, product: String?, terms: Terms?) {
         val same = form == clean
-        form = form.with(bank).copy(product = product).told(terms, follow = true)
+        form = form.with(bank).copy(product = product, savings = if (account == null) product == "savings" else form.savings).told(terms, follow = true)
         if (same && account == null) clean = form
         val name2 = meta.suggest(bank, card, product)
         if (account == null && name.text.toString().let { it.isBlank() || it == suggested }) name.setTextAndPlaceCursorAtEnd(name2)

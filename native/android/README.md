@@ -10,6 +10,7 @@ one is called "AlphaAssets new".
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
 | 4 | All the other pages: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner, the whole report (also as a PDF, a table or all data), account and people, sharing databases, the first steps of a new one and the lists for a spreadsheet. And what the phone tells by itself: the bills of the day and new alerts | built, tried on a virtual phone |
+| 4b | The fourteen wishes of 2026-12-25: other currencies, savings accounts, cash received, certificates, my banks, the full report on one page, budget prices in another currency, Bills in three views, two bottom buttons of one's own, riba wording as a choice, bank sender names, Arabic and Spanish | built, tried on a Galaxy S8 with invented data |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -46,7 +47,8 @@ cd native/android
   address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`. With `--rates` it also has (invented)
   exchange rates, for the currency converter on the card page. With `--payday` it stands just before the month's
   paycheck, with figures that nobody checked for a while: that is when the app has the most to ask. With `--months`
-  four months were already used, so the reports have something to compare.
+  four months were already used, so the reports have something to compare. With `--more` it has savings, dollars,
+  certificates and a card over its limit.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
   thirteen tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
@@ -58,10 +60,11 @@ cd native/android
   devices (the server must run with `--months`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
 - What the app says about interest is the Loans page's own text, word for word. `tests/test_native_texts.py` in the
   web app's tests compares them, so a change there has to be made here too.
-- **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
-  too (`english()` in [`WalletApp.kt`](app/src/main/kotlin/com/alphaassets/wfa/WalletApp.kt)); that goes once
-  `strings.xml` has a translation. Try it with `adb shell cmd locale set-app-locales com.alphaassets.wfa.dev --locales
-  ar-EG`.
+- **Language:** English, Arabic and Spanish: like the phone, or the one picked in the menu
+  ([`Speech.kt`](app/src/main/kotlin/com/alphaassets/wfa/Speech.kt), `Tongue.kt` in `core/`). A new text goes into
+  `values/`, `values-ar/` and `values-es/`; `tests/test_native_languages.py` finds what is missing. Digits stay 0 to 9. The
+  server's own sentences come in the language too (`X-Language`). Religious texts stay in English until someone who knows
+  them has checked a translation.
 - **A bank message for the emulator:** `adb emu sms send CIB "Your credit card ending with#1111 was charged for EGP
   120.00 at SAMPLE CAFE on 24/12/26 at 11:30."`
 
@@ -81,6 +84,8 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Log       the server's seven logs as one kind of line
           Report    a month or a paycheck cycle looked back on, and where a chart draws its lines
           People    who is on the server, who shares what, and where this person is signed in
+          Deposits  currencies, certificates, the banks together, the full report
+          Tongue    the three languages: names of days, direction
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
@@ -127,7 +132,7 @@ the menu, and what would lead to it can't be tapped.
 | Room, KSP and DataStore | Android's own SQLite with three small tables | every row is sealed, so there is nothing to query, and three dependencies fewer |
 | One ViewModel per screen, `AppGraph` | `Wallet` holds the pages and outlives the screens; what is typed is kept by `rememberSaveable` | the same object serves the screens and the background work, and it is tested without a phone |
 | Colors from the web theme | the Wallet design with three sets, or two or three colors of one's own ([`Look.kt`](core/src/main/kotlin/com/alphaassets/core/Look.kt)) | the owner's choice |
-| Pinned pages at the bottom | Wallet, Bills, +, Messages, Reports; the menu is at the top right | the design the owner approved |
+| Pinned pages at the bottom | Wallet, Bills, + and two the person picks (Messages and Reports at first); the menu is at the top right | the design the owner approved |
 | A message the server refuses is dropped | it waits for the person, with the server's sentence | nothing gets lost in silence |
 | "Undo" and "Mark as read" on notifications | tapping one opens the message or the alert | an undo changes money, so it belongs where the figures are, and an alert has more than one answer (read, later) |
 | "I paid it" on the reminder of every bill | only for what is in the budget, and not while the app's own lock is on | a loan, an installment or a card needs an account or an amount; and nobody should change figures past the lock |
@@ -150,6 +155,13 @@ the menu, and what would lead to it can't be tapped.
   off are caught up, a week at most.
 - The design showed "Money in" and "Move" on a bank's card. The server has no such calls, so the buttons are Spend, New
   balance and Pay a card.
-- Every text is in `strings.xml`, every layout uses start and end. Arabic can come later without touching the pages.
+- Every text is in `strings.xml`, every layout uses start and end. In an Arabic line an English piece with an amount keeps
+  its order through `Money.inOrder`; look at a new page in Arabic too.
+- **"Remove animations"** in the phone's accessibility settings makes the cards jump instead of glide. That is the phone's
+  setting, and the app follows it.
+- **The Wallet's cards** read their places only while they are drawn (`movingCard` in `Cards.kt`), so nothing is laid out
+  again while they move. Keep it so: older phones stutter otherwise.
+- **The PDF** is laid out eight times larger and scaled back (`ReportFile.kt`), because older Androids round the gaps
+  between words.
 - The server lets each person export their data ten times an hour. "Copy now" counts.
 - Only invented names, digits and amounts belong in the tests and samples: this repository is public.

@@ -799,9 +799,11 @@ Never repeat an alert the person has seen.
   Rings and bars read their values. The order follows the screen.
 - Touch targets of 48 dp, contrast of 4.5 for text, everything works with a keyboard and Switch Access.
 - **Arabic:** every text of the app is in `strings.xml` from the first day, and every layout uses start and end, not
-  left and right. The translation itself is a late milestone, and the owner checks each sentence. The server's own
-  sentences (alerts, reasons, refusals) are English for now: show them as they are, left to right; never translate
-  them with a machine. Digits stay Western, dates follow the language.
+  left and right.
+  The translation itself is a late milestone, and the owner checks each sentence. Send the app's language with every call
+  (`X-Language`): the server then says its own sentences (alerts, reasons, refusals) in it. What still comes in English
+  (religious and legal texts, anything its dictionary doesn't know) is shown as it is, left to right; never translate it
+  with a machine. Digits stay Western, dates follow the language.
 
 ## 18. Testing
 

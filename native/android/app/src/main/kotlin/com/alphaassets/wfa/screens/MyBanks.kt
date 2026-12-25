@@ -26,6 +26,7 @@ import com.alphaassets.core.BankOverview
 import com.alphaassets.core.Money
 import com.alphaassets.core.OverviewAccount
 import com.alphaassets.core.Paths
+import com.alphaassets.core.Tongue
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
@@ -62,7 +63,8 @@ private fun OneBank(b: BankGroup, modifier: Modifier) = Panel(modifier.fillMaxWi
     }, Modifier.fillMaxWidth()) {
         Column {
             Words(b.name.ifEmpty { stringResource(R.string.no_bank_chosen) }, 18, 800, modifier = Modifier.semantics { heading() }, line = 25)
-            if (b.fullName.isNotEmpty() && b.fullName != b.name) Words(b.fullName, 13, 500, shades.sub, line = 18)
+            val full = b.nameAr.takeIf { it.isNotEmpty() && Tongue.now == Tongue.AR } ?: b.fullName
+            if (full.isNotEmpty() && full != b.name) Words(full, 13, 500, shades.sub, line = 18)
         }
     }
     Hotline(b.hotline)
