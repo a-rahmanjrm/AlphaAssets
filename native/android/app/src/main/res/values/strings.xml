@@ -916,6 +916,10 @@
     <string name="no_senders">The app doesn’t know yet which name your bank’s messages come from. Add it to your account first.</string>
     <string name="starts_from">They are recorded in %s, starting after the newest message that’s already there and at most 30 days back.</string>
     <string name="other_phone">Another Android phone, or the old app on this one, sends them now. When you turn it on here, that one stops, so nothing counts twice.</string>
+    <string name="bank_texts_here">Does your bank text this phone?</string>
+    <string name="bank_texts_here_text">No message from your bank came to this phone in the last 30 days. Turn this on only on the phone your bank texts.</string>
+    <string name="other_would_stop">Another phone sends them now. That one would stop, and new messages might not be recorded.</string>
+    <string name="yes_turn_on">Yes, turn it on</string>
     <string name="phone_is_on">It’s on</string>
     <string name="goes_to">Recorded in %s</string>
     <string name="last_message">Last message</string>

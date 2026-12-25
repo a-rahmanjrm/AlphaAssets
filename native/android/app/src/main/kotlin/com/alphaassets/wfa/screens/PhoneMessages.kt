@@ -101,9 +101,12 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
     var refused by rememberSaveable { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
+    /** The bank doesn't seem to text this phone. */
+    var strange by rememberSaveable { mutableStateOf(false) }
+    val said = if (line == PhoneLine.OFF || line == PhoneLine.ENDED) known<Senders>("/api/bank-sms/senders").value else null
 
     fun tell(found: Int?, none: Int) = voice.say(when { found == null -> res.getString(R.string.cant_look); found == 0 -> res.getString(none); else -> res.getQuantityString(R.plurals.found_missed, found, found) })
-    fun connect() = doing.go({ wallet.bank.connect() }) { tell(it, R.string.phone_is_on) }
+    fun connect(sure: Boolean = false) = doing.go({ sure || wallet.bank.texted(link?.senders ?: said?.senders.orEmpty()) != false }) { if (it) tell(wallet.bank.connect(), R.string.phone_is_on) else strange = true }
     fun allow() { refused = false; if (link == null || line == PhoneLine.ENDED) connect() }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (PhoneInbox.allowed(context)) allow() else refused = true }
     fun start() = if (allowed) connect() else ask.launch(PhoneInbox.NEEDED + if (Build.VERSION.SDK_INT >= 33) arrayOf(android.Manifest.permission.POST_NOTIFICATIONS) else emptyArray())
@@ -113,7 +116,6 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
         when (line) {
             PhoneLine.NONE -> Words(stringResource(R.string.phone_has_none), 16, 500, line = 23)
             PhoneLine.OFF -> {
-                val said = known<Senders>("/api/bank-sms/senders").value
                 Words(stringResource(R.string.phone_messages_text), 16, 500, line = 23)
                 Gap(16)
                 if (said != null) From(said.senders)
@@ -191,8 +193,14 @@ fun PhoneMessages(session: Session, onBack: () -> Unit) {
         Gap(8)
         QuietButton(stringResource(R.string.keep_it_on), { leaving = false }, Modifier.fillMaxWidth())
     }
+    if (strange) Sheet({ strange = false }, stringResource(R.string.bank_texts_here), stringResource(R.string.bank_texts_here_text)) {
+        if (said?.phoneLinked == true) { Words(stringResource(R.string.other_would_stop), 15, 600, line = 21); Gap(12) }
+        MainButton(stringResource(R.string.yes_turn_on), { strange = false; connect(sure = true) })
+        Gap(8)
+        QuietButton(stringResource(R.string.not_now), { strange = false }, Modifier.fillMaxWidth())
+    }
     if (moving) Sheet({ moving = false }, stringResource(R.string.send_to_title, open.name), stringResource(R.string.send_to_text, open.name, link?.name.orEmpty())) {
-        MainButton(stringResource(R.string.send_to, open.name), { moving = false; connect() })
+        MainButton(stringResource(R.string.send_to, open.name), { moving = false; connect(sure = true) })
         Gap(8)
         QuietButton(stringResource(R.string.not_now), { moving = false }, Modifier.fillMaxWidth())
     }

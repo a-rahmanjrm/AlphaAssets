@@ -85,6 +85,15 @@ class BankLine internal constructor(
 
     // ── on and off ──
 
+    /**
+     * Whether one of these [senders] wrote to this phone in the last month. Null when that can't be told.
+     * Somebody with two phones may be holding the one their bank doesn't text, and turning it on there would end the one that works.
+     */
+    suspend fun texted(senders: List<String>): Boolean? {
+        val banks = bankNames(senders).toSet()
+        return if (banks.isEmpty() || !inbox.open) null else withContext(io) { inbox.read(banks, now() - MONTH) }?.isNotEmpty()
+    }
+
     /** From now on this phone sends its bank messages to the open database, beginning after the newest one that is there. Returns how many it found, or null when the phone's list can't be read. */
     suspend fun connect(): Int? {
         val s = wallet.session.value ?: throw Failure.SignedOut("")

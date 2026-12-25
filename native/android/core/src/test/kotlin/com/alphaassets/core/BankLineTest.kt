@@ -407,6 +407,21 @@ class BankLineTest {
         assertEquals(1, w.bank.link.value!!.late)
     }
 
+    @Test fun `a phone that the bank doesn't text is noticed before it takes over`() = runBlocking {
+        val w = signedIn()
+        val banks = listOf("SampleBank", "+201000000000")
+        assertEquals(false, w.bank.texted(banks))
+        phone.gets("Old EGP 1.00", clock - 31 * 86_400_000L)
+        phone.gets("A friend's EGP 2.00", clock, sender = "+201000000000")
+        assertEquals("what is older than a month says nothing about today, and a friend is no bank", false, w.bank.texted(banks))
+        phone.gets("New EGP 3.00", clock - 86_400_000L)
+        assertEquals(true, w.bank.texted(banks))
+        assertNull("no bank is known yet", w.bank.texted(emptyList()))
+        phone.open = false
+        assertNull("the list can't be read", w.bank.texted(banks))
+        assertTrue("looking changes nothing", got.isEmpty() && keys.isEmpty())
+    }
+
     @Test fun `signed out while the first messages are fetched`() = runBlocking {
         val w = signedIn()
         signedOut = true

@@ -675,7 +675,8 @@ Built in step 3: `BankLine.kt` and `Sms.kt` in `core/`, `sms/` in `app/`. It too
 well (`SmsReceiver.kt`, `SmsLink.kt`, `SmsSendJob.kt`):
 
 1. `RECEIVE_SMS` and `READ_SMS`, asked for only when the person turns the feature on, with one sentence why. The
-   receiver is protected with `BROADCAST_SMS`.
+   receiver is protected with `BROADCAST_SMS`. When none of the senders wrote to this phone in the last 30 days, ask
+   before connecting: it would take the messages away from the phone that gets them.
 2. Read **only** messages from the senders the server names (`GET /api/bank-sms/senders`): a name of 2 to 11
    characters with a letter, never a phone number, at most 20. Everything else isn't looked at.
 3. Join the parts of a long message, in order. Remember the time it arrived.

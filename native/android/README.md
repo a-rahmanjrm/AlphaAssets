@@ -14,6 +14,8 @@ one is called "AlphaAssets new".
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
 the old app sends none, and says that it was disconnected. After a week in which nothing was missed the old app can go.
+With more than one phone, turn them on only on the one the bank texts; the app asks first when it finds no message from
+the bank there.
 
 The brief is [android-prompt.md](../../docs/native/android-prompt.md), the server's calls are in
 [api-contract.md](../../docs/native/api-contract.md).
