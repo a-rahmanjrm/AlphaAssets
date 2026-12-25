@@ -25,6 +25,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.Failure
 import com.alphaassets.core.Shown
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.R
@@ -57,6 +60,7 @@ import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 // What the pages with a list have in common.
@@ -99,12 +103,12 @@ fun Plus(says: String, onClick: () -> Unit) = Box(Modifier.size(48.dp).clip(Roun
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.accent), Alignment.Center) { Sign(Icons.plus, 22, shades.onAccent) }
 }
 
-/** Which month a page is about, between the arrows to the ones around it. */
+/** Which month a page is about, between the arrows to the ones around it. [year]: it goes from year to year. */
 @Composable
-fun Pager(month: String, before: Boolean, after: Boolean, onBefore: () -> Unit, onAfter: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(48.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(Icons.left, stringResource(R.string.month_before), onBefore, enabled = before)
+fun Pager(month: String, before: Boolean, after: Boolean, onBefore: () -> Unit, onAfter: () -> Unit, year: Boolean = false) = Row(Modifier.fillMaxWidth().heightIn(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(Icons.left, stringResource(if (year) R.string.year_before else R.string.month_before), onBefore, enabled = before)
     Words(month, 18, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -1f, line = 25, align = TextAlign.Center)
-    IconButton(Icons.right, stringResource(R.string.month_after), onAfter, enabled = after)
+    IconButton(Icons.right, stringResource(if (year) R.string.year_after else R.string.month_after), onAfter, enabled = after)
 }
 
 /** The name of a part of a page. */
@@ -212,4 +216,21 @@ fun Recorded(title: String, sub: String, path: String, delete: String, ask: Stri
     var sure by remember { mutableStateOf(false) }
     if (sure) Sure(ask, asks, delete, doing, onClose) { doing.go({ wallet.change("DELETE", path) }) { voice.say(done); onClose() } }
     else Sheet(onClose, title, sub) { QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), icon, high = 54.dp) }
+}
+
+/** Switches that move under the finger. Each goes back when the server says no. They hold until a new answer [from] the server is there. */
+class Flips(private val moved: Map<String, Boolean>, private val set: (String, Boolean, suspend () -> Unit) -> Unit) {
+    fun on(key: String, now: Boolean) = moved[key] ?: now
+    fun turn(key: String, to: Boolean, what: suspend () -> Unit) = set(key, to, what)
+}
+
+@Composable
+fun rememberFlips(from: Any?): Flips {
+    val (work, voice, res) = Triple(LocalWork.current, LocalVoice.current, LocalResources.current)
+    var moved by remember { mutableStateOf(emptyMap<String, Boolean>()) }
+    LaunchedEffect(from) { moved = emptyMap() }
+    return Flips(moved) { key, to, what ->
+        moved = moved + (key to to)
+        work.launch(Dispatchers.Main.immediate) { try { what() } catch (e: Failure) { moved = moved - key; voice.say(e.sentence(res)) } }
+    }
 }

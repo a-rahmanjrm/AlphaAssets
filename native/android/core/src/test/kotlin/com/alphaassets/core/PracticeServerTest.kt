@@ -178,6 +178,88 @@ class PracticeServerTest {
         }
     }
 
+    @Test fun `every kind of loan means the same to the server`() = runBlocking {
+        assumeTrue(address.isNotEmpty())
+        val w = nour()
+        for ((kind, methods) in Loan.METHODS) for (method in methods) for (late in listOf(false, true)) {
+            val terms = LoanTerms(kind, method, BigDecimal("60000"), BigDecimal("18"), BigDecimal("9000"), 12, BigDecimal("5000"), w.today(), 10, late = late, counts = kind !in Loan.CARRIED)
+            val loan = w.question("${Paths.LOANS}/preview", terms.body("Test", "", "", adding = true)).read<Offer>().loan
+            assertEquals(kind to method, loan.kind to loan.method)
+            assertEquals("$kind $method: the notice about interest", loan.riba, terms.riba)
+            assertEquals("$kind $method: counted in Free to spend", loan.inDisc, terms.counts)
+        }
+    }
+
+    @Test fun `a loan is paid once though the answer was lost, and can be undone, settled and deleted`() = runBlocking {
+        assumeTrue(address.isNotEmpty())
+        val w = nour()
+        val name = "Loan ${UUID.randomUUID().toString().take(8)}"
+        suspend fun bank() = w.now<Dashboard>(Paths.DASHBOARD).banks.first { it.isPrimary }
+        suspend fun loan() = w.now<Loans>(Paths.LOANS).summary.loans.first { it.name == name }
+        suspend fun undo(answer: Reply) = w.change("DELETE", "${Paths.LOANS}/payments/${answer.json.getValue("payment_id").jsonPrimitive.int}")
+        w.change("POST", Paths.LOANS, LoanTerms(principal = BigDecimal("12000"), rate = BigDecimal("12"), months = 12, start = w.today().minusMonths(2), dueDay = 10, bank = bank().id).body(name, "", "", adding = true))
+        val (new, there) = loan() to bank().balance
+        assertTrue("this month is due", new.due.signum() > 0)
+        val pay = body("kind" to Loan.DUE, "amount" to new.due, "day" to w.today(), "account_id" to new.accountId, "lower_bank" to true)
+        cut = Cut.AFTER
+        assertTrue(runCatching { w.change("POST", "${Paths.loan(new.id)}/pay", pay) }.isFailure)
+        cut = Cut.NONE
+        val answer = w.change("POST", "${Paths.loan(new.id)}/pay", pay)
+        assertEquals("one payment", listOf(Loan.DUE), w.ask(Paths.loan(new.id)).read<LoanDetail>().history.map { it.kind })
+        assertEquals("off the bank once", 0, bank().balance.compareTo(there - new.due))
+        assertTrue(loan().paidThisMonth && loan().owed < new.owed)
+        undo(answer)
+        assertEquals(0, bank().balance.compareTo(there)); assertEquals(0, loan().owed.compareTo(new.owed))
+
+        val close = arrayOf("figure" to BigDecimal("11500"), "fee" to BigDecimal("50"))
+        val offer = w.question("${Paths.loan(new.id)}/settle", body(*close, "preview" to true)).read<Settlement>()
+        assertEquals(0, offer.total.compareTo(BigDecimal("11550")))
+        assertTrue("asking changes nothing", loan().open)
+        val settled = w.change("POST", "${Paths.loan(new.id)}/settle", body(*close, "day" to w.today()))
+        assertFalse(loan().open)
+        undo(settled)
+        assertTrue(loan().open)
+        w.change("DELETE", Paths.loan(new.id))
+        assertTrue(w.now<Loans>(Paths.LOANS).summary.loans.none { it.name == name })
+        assertEquals("deleting moves no money", 0, bank().balance.compareTo(there))
+    }
+
+    @Test fun `the wedding plan changes one thing at a time`() = runBlocking<Unit> {
+        assumeTrue(address.isNotEmpty())
+        val w = nour()
+        val name = "Lamp ${UUID.randomUUID().toString().take(8)}"
+        suspend fun plan() = w.now<Marriage>(Paths.MARRIAGE)
+        suspend fun lamp() = plan().purchases.first { it.name == name }
+        w.change("POST", "${Paths.MARRIAGE}/plan", body("enabled" to true))
+        val before = plan()
+        w.change("POST", "${Paths.MARRIAGE}/settings", body("monthly_saving" to BigDecimal("4321")))
+        val after = plan()
+        assertEquals(0, after.settings.monthlySaving.compareTo(BigDecimal("4321")))
+        assertEquals("the rest stays", before.settings.copy(monthlySaving = after.settings.monthlySaving), after.settings)
+
+        w.change("POST", "${Paths.MARRIAGE}/purchases", body("name" to name, "category" to "Furniture", "room" to "", "estimate" to BigDecimal("700"), "planned_month" to ""))
+        assertTrue(plan().unscheduled.any { it.name == name })
+        val month = after.months[1].month!!
+        val path = "${Paths.MARRIAGE}/purchases/${lamp().id}"
+        w.change("PUT", path, body("planned_month" to month))
+        assertEquals("only its month", Triple(month, "700.00", "Furniture"), lamp().let { Triple(it.plannedMonth, Money.amount(it.estimate), it.category) })
+        w.change("POST", "$path/purchase", body("actual" to BigDecimal("650")))
+        assertEquals(true to "650.00", lamp().let { it.bought to Money.amount(it.cost) })
+        assertEquals(0, plan().summary.spent.compareTo(before.summary.spent + BigDecimal("650")))
+        w.change("POST", "$path/unpurchase")
+        assertEquals(false to "700.00", lamp().let { it.bought to Money.amount(it.cost) })
+        w.change("DELETE", path)
+        assertTrue(plan().purchases.none { it.name == name })
+
+        suspend fun then() = plan().months.first { it.month == month }.let { it.savedCustom to Money.amount(it.saved) }
+        w.change("PUT", "${Paths.MARRIAGE}/savings/$month", body("amount" to BigDecimal("100")))
+        assertEquals(true to "100.00", then())
+        w.change("PUT", "${Paths.MARRIAGE}/savings/$month", body("amount" to null))
+        assertEquals(false to "4,321.00", then())
+        w.change("POST", "${Paths.MARRIAGE}/settings", body("monthly_saving" to before.settings.monthlySaving))
+        w.change("POST", "${Paths.MARRIAGE}/plan", body("enabled" to (before.purchases.isNotEmpty())))
+    }
+
     @Test fun `colors, the copy and a wrong password`() = runBlocking {
         assumeTrue(address.isNotEmpty())
         val w = nour()

@@ -4,12 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -71,6 +68,7 @@ import com.alphaassets.wfa.design.Pick
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -192,10 +190,9 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
             Gap(8)
             Field(name, stringResource(R.string.name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), limit = 40, hint = stringResource(if (card) R.string.card_name_hint else R.string.bank_name_hint))
             Gap(8)
-            if (card) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-                Pick(stringResource(R.string.credit_limit), form.limit?.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "limit" }, Modifier.weight(1f).fillMaxHeight(), "0.00")
-                Pick(stringResource(R.string.statement_day), dayText(form.cutoff), { asked = "day" }, Modifier.weight(1f).fillMaxHeight())
-            } else if (account == null) Pick(stringResource(R.string.balance_today), form.balance?.let(Money::amount).orEmpty(), { asked = "balance" }, hint = "0.00")
+            if (card) Two({ Pick(stringResource(R.string.credit_limit), form.limit?.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "limit" }, it, "0.00") },
+                { Pick(stringResource(R.string.statement_day), dayText(form.cutoff), { asked = "day" }, it) })
+            else if (account == null) Pick(stringResource(R.string.balance_today), form.balance?.let(Money::amount).orEmpty(), { asked = "balance" }, hint = "0.00")
             Title(stringResource(R.string.numbers_in_sms))
             Words(stringResource(if (card) R.string.numbers_text_card else R.string.numbers_text_bank), 13, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 8.dp), line = 18)
             for (number in form.numbers) {
@@ -300,6 +297,7 @@ fun <T> OneOf(title: String, text: String, all: List<Pair<T, String>>, picked: T
 private fun FigureSheet(key: String, field: BankField, meta: Banks, form: AccountForm, onClose: () -> Unit, onDone: (BigDecimal?, String) -> Unit) {
     val figure = form.figures[key]
     val open = rememberBrowser()
+    val go = LocalGo.current
     var unit by rememberSaveable { mutableStateOf(figure?.unit ?: field.units[0]) }
     val sum = rememberSum(figure?.value, Accepts(min = if (field.positive) BigDecimal("0.01") else BigDecimal.ZERO, whole = unit == "days"))
     val percent = unit.startsWith("percent")
@@ -315,6 +313,7 @@ private fun FigureSheet(key: String, field: BankField, meta: Banks, form: Accoun
                 if (figure.sourceUrl.isNotEmpty()) QuietButton(stringResource(R.string.see_source), { open(figure.sourceUrl) })
                 QuietButton(stringResource(R.string.leave_empty), { onDone(null, unit); onClose() })
             }
+            if (field.riba) QuietButton(stringResource(R.string.about_interest), { onClose(); go(Place.AboutInterest) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Icons.info)
         }) { onDone(it, unit); onClose() }
 }
 

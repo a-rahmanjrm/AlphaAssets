@@ -1,0 +1,55 @@
+"""What the native Android app says about interest: word for word what the Loans page says, with the same links.
+
+These sentences come from the team's checked notes (features/loan_texts.py), so none is ever reworded on the way."""
+import re
+import runpy
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "native" / "android" / "app" / "src" / "main"
+TEXTS = runpy.run_path(str(ROOT / "features" / "loan_texts.py"))
+# The names of these texts in the app.
+OURS = re.compile(r"riba_\w+|ayah_\d+_\d+|ruling_\w+|carries_riba\w*|about_interest|costs_a_day|i_owe_it")
+
+
+def plain(text: str) -> str:
+    """The words alone: without tags, with straight quotes and single spaces."""
+    text = re.sub(r"</?(span|strong|em|p|br|a|small)\b[^>]*>", "", text).replace("\\n", " ").replace("’", "'")
+    return " ".join(text.split())
+
+
+def app_texts() -> dict:
+    words = ET.parse(APP / "res" / "values" / "strings.xml").getroot().iter("string")
+    return {w.get("name"): "".join(w.itertext()) for w in words if OURS.fullmatch(w.get("name"))}
+
+
+def test_every_sentence_is_the_web_pages_own():
+    page = (ROOT / "templates" / "loans.html").read_text(encoding="utf-8")
+    riba = re.search(r"const RIBA = [\"'`](.+?)[\"'`];", page).group(1)
+    for ours, real in (("{{ texts.DIFFERING_VIEW[0] }}", TEXTS["DIFFERING_VIEW"][0]), ("${RIBA}", riba),
+                       ("${egp(r.per_day)}", "%s"), ("Open a debt above to see", "Open a debt to see")):
+        assert ours in page, ours        # the app's own page has nothing above it
+        page = page.replace(ours, real)
+    web = "\n".join([plain(page), plain(TEXTS["ARABIC_SUMMARY"])] + [plain(t) for name, text, _ in TEXTS["RULINGS"] for t in (name, text)]
+                    + [plain(meaning) for _, _, meaning in TEXTS["AYAT"]])
+    texts = app_texts()
+    assert len(texts) == 37       # a text with a new kind of name must be added to OURS
+    assert {name: text for name, text in texts.items() if plain(text) not in web} == {}
+
+
+def test_every_source_has_its_own_text_and_link():
+    code, texts = (APP / "kotlin/com/alphaassets/wfa/screens/AboutInterest.kt").read_text(encoding="utf-8"), app_texts()
+    ayat = re.findall(r'Triple\("(\d+:\d+)", R\.string\.(\w+), "([^"]+)"\)', code)
+    assert [(ref, link, plain(texts[name])) for ref, name, link in ayat] == TEXTS["AYAT"]
+    rulings = re.findall(r'Triple\(R\.string\.(\w+), R\.string\.(\w+), "([^"]+)"\)', code)
+    assert [(plain(texts[whose]), plain(texts[says]), link) for whose, says, link in rulings] == TEXTS["RULINGS"]
+    assert f'OTHER_VIEW = "{TEXTS["DIFFERING_VIEW"][1]}"' in code
+
+
+def test_the_verse_about_balance_is_the_web_pages_own():
+    words = {w.get("name"): plain("".join(w.itertext())) for w in ET.parse(APP / "res/values/strings.xml").getroot().iter("string")}
+    web = (ROOT / "templates" / "alerts.html").read_text(encoding="utf-8")
+    line = re.search(r'<p class="al-ayah">(.+?)<a href="([^"]+)"[^>]*>(.+?)</a>', web)
+    assert (words["praised_way"], words["ayah_source"]) == (plain(line.group(1)), plain(line.group(3)))
+    assert f'"{line.group(2)}"' in (APP / "kotlin/com/alphaassets/wfa/screens/AlertsPage.kt").read_text(encoding="utf-8")

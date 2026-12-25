@@ -33,8 +33,19 @@ object Money {
     fun tied(sentence: String): String = if ("EGP " in sentence) sentence.replace(TORN, "EGP\u00A0") else sentence
     private val TORN = Regex("EGP (?=\\d)")
 
+    /** An Arabic word pulls the figures behind it in an English line to its other side: "60.1 ,18,000.00%". An unseen mark at the end of the Arabic part, with a number that belongs to it, keeps the rest in its order. */
+    fun inOrder(line: String): String = if (line.none { it in 'A'..'Z' || it in 'a'..'z' }) line else line.replace(ARABIC) { it.value + LEFT_TO_RIGHT }
+    private const val LEFT_TO_RIGHT = '\u200E'
+    private val ARABIC = "[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFC]".let { letter ->
+        val number = "[0-9]+%?(?![0-9.,:]*[0-9])"            // 10 in a name, but not the 1 of 1,234.50
+        Regex("$letter(?:(?:[^\\n,;:()·•–|A-Za-z0-9.]|[.,:;](?=\\S)|$number)*(?:$letter|$number))?")
+    }
+
     /** 6 for 6.00, 6.25 for 6.250: for a figure that goes back into the keypad. */
     fun plain(value: BigDecimal): String = value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
+
+    /** 24%, 26.8%: one place is enough to compare two offers. */
+    fun percent(value: BigDecimal): String = plain(value.setScale(1, RoundingMode.HALF_UP)) + "%"
 
     /** What someone pasted: "1,234.50", "EGP 1,234.50", Arabic digits. Null when it isn't one number. */
     fun read(text: String): BigDecimal? {

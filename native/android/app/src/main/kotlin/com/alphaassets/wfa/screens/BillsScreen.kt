@@ -21,10 +21,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,7 +37,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.alphaassets.core.Accepts
 import com.alphaassets.core.Budget
 import com.alphaassets.core.BudgetItem
 import com.alphaassets.core.Dashboard
@@ -47,9 +44,7 @@ import com.alphaassets.core.Due
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
-import com.alphaassets.core.Spending
 import com.alphaassets.core.bills
-import com.alphaassets.core.body
 import com.alphaassets.core.with
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Chip
@@ -57,15 +52,11 @@ import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
-import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Toggle
-import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
-import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
-import java.math.BigDecimal
 
 private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
 
@@ -126,7 +117,7 @@ fun BillsScreen() {
         when (bill.kind) {
             Due.BUDGET -> BudgetBill(budget.value?.items?.with(ticks.all)?.find { it.id == bill.id } ?: BudgetItem(bill.id!!, bill.category, bill.name, bill.total ?: bill.amount, isChecked = bill.done, paidAmount = bill.paid),
                 words(bill).replace("\n", ", "), close) { tick(bill, it) }
-            Due.LOAN -> PayLoan(bill, close)
+            Due.LOAN -> LoanBill(bill, close)
             Due.CARD -> d?.let { PayCard(it, bill.id, close) }
             else -> PaySimple(bill, close)
         }
@@ -163,37 +154,10 @@ private fun Tile(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Un
 
 /** This month's payment of a loan. */
 @Composable
-private fun PayLoan(bill: Due, onClose: () -> Unit) {
-    val wallet = LocalWallet.current
-    val voice = LocalVoice.current
-    val doing = rememberDoing()
-    val loans = known<Loans>("/api/loans")
-    val banks = known<Spending>(Paths.SPENDING).value?.banks.orEmpty()
+private fun LoanBill(bill: Due, onClose: () -> Unit) {
+    val loans = known<Loans>(Paths.LOANS)
     val loan = loans.value?.summary?.loans?.find { it.id == bill.id }
-    val sum = rememberSum(bill.amount, Accepts(min = BigDecimal("0.01")))
-    var bankId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var lower by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var day by rememberSaveable { mutableStateOf(wallet.today()) }
-    var dating by remember { mutableStateOf(false) }
-    LaunchedEffect(loan?.accountId, banks.size) { if (bankId == null) bankId = loan?.accountId?.takeIf { id -> banks.any { it.id == id } } ?: banks.singleOrNull()?.id }
-    val bank = banks.find { it.id == bankId }
-    val takeOff = lower ?: (bank?.sms == false)
-    val amount = sum.value.value
-    val line = when {
-        bank == null -> stringResource(R.string.choose_bank)
-        lower == null && bank.sms -> stringResource(R.string.bank_does_it, bank.name)
-        takeOff && amount != null -> stringResource(R.string.after_payment, bank.name, Money.egp(bank.balance - amount))
-        else -> stringResource(R.string.bank_stays, bank.name)
-    }
-    val saved = stringResource(R.string.recorded)
-    AmountSheet(stringResource(R.string.payment_of, bill.name), words(bill), sum, stringResource(R.string.record), doing, onClose, line, enabled = bank != null, small = true, extras = {
-        if (banks.size > 1) Choices(stringResource(R.string.paid_from), banks.map { it.id to it.name }, bankId, row = true) { bankId = it; lower = null }
-        if (bank != null) ToggleRow(stringResource(R.string.take_it_off, bank.name), takeOff, { lower = it })
-        QuietButton(dayName(day), { dating = true }, Modifier.fillMaxWidth(), Icons.clock, high = 46.dp); Gap(12)
-    }) { paid ->
-        doing.go({ wallet.change("POST", "/api/loans/${bill.id}/pay", body("kind" to "due", "amount" to paid, "day" to day, "account_id" to bankId, "lower_bank" to takeOff)) }) { voice.say(saved); onClose() }
-    }
-    if (dating) DaySheet(day, { dating = false }) { day = it }
+    if (loan != null) PayLoan(loan, loans.value?.banks.orEmpty(), extra = false, onClose = onClose) else Sheet(onClose, bill.name, words(bill)) { Nothing(loans) }
 }
 
 /** An installment's month and what is left of the donation: the server knows the amount, it only needs a yes. */

@@ -3,8 +3,6 @@ package com.alphaassets.wfa.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -28,7 +25,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,15 +35,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,6 +55,7 @@ import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Shades
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.Slide
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.color
 import com.alphaassets.wfa.design.shades
@@ -168,9 +161,9 @@ private fun Picker(title: String, start: Int, onClose: () -> Unit, onNone: (() -
         }
     }
     Gap(14)
-    Slide(stringResource(R.string.hue), hue / 360f, (0..12).map { tone(.68f, .13f, it * 30f).color }) { take(h = it * 360f, c = strength.coerceAtLeast(.05f)) }
-    Slide(stringResource(R.string.strength), strength / .25f, (0..6).map { tone(c = it / 6f * .25f).color }) { take(c = it * .25f) }
-    Slide(stringResource(R.string.lightness), light, (0..8).map { tone(l = it / 8f).color }) { take(l = it.coerceIn(.05f, .98f)) }
+    Over(stringResource(R.string.hue), hue / 360f, (0..12).map { tone(.68f, .13f, it * 30f).color }) { take(h = it * 360f, c = strength.coerceAtLeast(.05f)) }
+    Over(stringResource(R.string.strength), strength / .25f, (0..6).map { tone(c = it / 6f * .25f).color }) { take(c = it * .25f) }
+    Over(stringResource(R.string.lightness), light, (0..8).map { tone(l = it / 8f).color }) { take(l = it.coerceIn(.05f, .98f)) }
     Gap(8)
     if (onNone != null) { QuietButton(stringResource(R.string.no_own_background), onNone, Modifier.fillMaxWidth()); Gap(8) }
     MainButton(stringResource(R.string.done), onClose)
@@ -178,20 +171,13 @@ private fun Picker(title: String, start: Int, onClose: () -> Unit, onNone: (() -
 
 /** A slider over the colors it leads to. */
 @Composable
-private fun Slide(name: String, value: Float, colors: List<Color>, onSlide: (Float) -> Unit) {
-    var wide by remember { mutableIntStateOf(1) }
-    val slide by rememberUpdatedState(onSlide)
+private fun Over(name: String, value: Float, colors: List<Color>, onSlide: (Float) -> Unit) {
     Words(name, 14, 600, shades.sub, Modifier.padding(start = 4.dp, top = 6.dp), line = 19)
-    Box(Modifier.fillMaxWidth().height(48.dp).onSizeChanged { wide = it.width.coerceAtLeast(1) }
-        .pointerInput(Unit) { detectTapGestures { slide((it.x / wide).coerceIn(0f, 1f)) } }
-        .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume(); slide((change.position.x / wide).coerceIn(0f, 1f)) } }
-        .semantics { contentDescription = name; setProgress { slide(it.coerceIn(0f, 1f)); true } }.progressSemantics(value.coerceIn(0f, 1f)), Alignment.CenterStart) {
+    Slide(name, value, onSlide) {
         Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).drawBehind {
             // From one color to the next, piece by piece: one gradient of all of them is more than some graphics chips take.
             val piece = size.width / (colors.size - 1)
             for (i in 0 until colors.lastIndex) drawRect(Brush.horizontalGradient(listOf(colors[i], colors[i + 1]), piece * i, piece * (i + 1)), Offset(piece * i, 0f), Size(piece + 1f, size.height))
         }.border(1.dp, shades.edge, RoundedCornerShape(10.dp)))
-        val at = with(LocalDensity.current) { (wide * value.coerceIn(0f, 1f)).toDp() }
-        Box(Modifier.offset(x = (at - 7.dp).coerceAtLeast(0.dp)).width(14.dp).height(40.dp).clip(RoundedCornerShape(7.dp)).background(shades.ink).border(3.dp, shades.bg, RoundedCornerShape(7.dp)))
     }
 }

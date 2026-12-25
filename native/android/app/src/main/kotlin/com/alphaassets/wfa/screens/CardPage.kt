@@ -166,6 +166,7 @@ private fun Used(card: CreditCard) = Panel(Modifier.fillMaxWidth().padding(top =
 @Composable
 private fun CanCost(costs: Costs, onAdd: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
+    val go = LocalGo.current
     val only = costs.minimumOnly
     when {
         costs.islamic -> Words(stringResource(R.string.cost_islamic), 15, 500, line = 21)
@@ -189,6 +190,8 @@ private fun CanCost(costs: Costs, onAdd: () -> Unit) = Panel(Modifier.fillMaxWid
             })
             only.totalInterest?.let { Fact(stringResource(R.string.interest_by_then), Money.amount(it), strong = true) }
             Words(stringResource(R.string.cost_estimate), 13, 500, shades.sub, Modifier.padding(top = 4.dp), line = 18)
+            Gap(10)
+            QuietButton(stringResource(R.string.about_interest), { go(Place.AboutInterest) }, Modifier.fillMaxWidth(), Icons.info, fill = shades.up)
         }
     }
     Gap(6)

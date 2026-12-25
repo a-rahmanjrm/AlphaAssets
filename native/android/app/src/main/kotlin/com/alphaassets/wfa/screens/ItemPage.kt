@@ -56,6 +56,7 @@ import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
@@ -139,13 +140,11 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
         } else Gap(8)
         Field(name, stringResource(R.string.what_is_it), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), hint = now.presets.firstOrNull()?.name.orEmpty())
         Gap(8)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(R.string.amount), amount?.let(Money::amount).orEmpty(), { asked = "amount" }, Modifier.weight(1f).fillMaxHeight(), "0.00")
-            if (!next) Pick(stringResource(R.string.its_due_day), if (day == 0) "" else nth(day), { asked = "day" }, Modifier.weight(1f).fillMaxHeight(), stringResource(R.string.none))
-        }
+        Two({ Pick(stringResource(R.string.amount), amount?.let(Money::amount).orEmpty(), { asked = "amount" }, it, "0.00") },
+            if (next) null else ({ Pick(stringResource(R.string.its_due_day), if (day == 0) "" else nth(day), { asked = "day" }, it, stringResource(R.string.none)) }))
         if (!next) {
-            if (item != null && !item.isChecked) { Gap(8); Pick(stringResource(R.string.paid_so_far_name), paid.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "paid" }, hint = "0.00") }
-            Gap(10)
+            if (item != null && !item.isChecked) { Pick(stringResource(R.string.paid_so_far_name), paid.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "paid" }, hint = "0.00"); Gap(8) }
+            Gap(2)
             Column(Modifier.padding(horizontal = 4.dp)) {
                 if (now.auto) Words(stringResource(R.string.auto_charged), 15, 600, line = 21) else ToggleRow(stringResource(R.string.auto_charged), auto, { auto = it })
                 Words(stringResource(R.string.auto_charged_text), 13, 500, shades.sub, line = 18)

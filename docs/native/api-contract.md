@@ -256,6 +256,8 @@ MarriageItem = {
 Contribution = {amount: n, expected_month: month, id: i, is_received: i, name, overdue: b}
 ```
 
+`overdue` is left out of what was bought or received already.
+
 ```
 Figure = {value: n, unit, origin, source_url, as_of: date, as_of_kind, confidence, note, min_value?: n, max_value?: n}
 
@@ -741,12 +743,12 @@ Off until the person turns it on: `POST /api/marriage/plan {enabled: b}`. **`GET
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/marriage/settings` | `{target: month, budget, fund_balance, monthly_saving}` | `{ok}` |
+| `POST /api/marriage/settings` | any of `{target: month\|"", budget, fund_balance, monthly_saving}`; the rest stays | `{ok}` |
 | `PUT /api/marriage/savings/{month}` | `{amount: n\|null}`; null = the usual saving again | `{ok}` |
-| `POST /api/marriage/purchases`, `PUT …/{id}` | `{category, room, name, estimate, planned_month}` | `{ok}` |
+| `POST /api/marriage/purchases`, `PUT …/{id}` | `{category, room, name, estimate, planned_month}`; `PUT` takes any of them, and `actual` for what was bought | `{ok}` |
 | `POST …/purchases/{id}/purchase` | `{actual}` | `{ok}` |
 | `POST …/purchases/{id}/unpurchase`, `DELETE …/purchases/{id}` | | `{ok}` |
-| `POST /api/marriage/contributions`, `PUT …/{id}` | `{name, amount, expected_month}` | `{ok}` |
+| `POST /api/marriage/contributions`, `PUT …/{id}` | `{name, amount, expected_month}`; `PUT` takes any of them | `{ok}` |
 | `POST …/contributions/{id}/toggle` | `{to: b}`: received | `{ok}` |
 | `DELETE …/contributions/{id}` | | `{ok}` |
 
@@ -911,6 +913,12 @@ from now on; `also_applied` says how many others that cleared.
 
 `duplicates` = this debt seems to be recorded somewhere else too; `href` leads there. Card and overdraft debts are
 already in Free to spend, so their payment isn't counted again.
+
+In `POST …/pay`, `amount` left out = what is still due, `period` = an earlier month that has no payment (`missed`), and
+`account_id` left out = the loan's own bank, null = no bank of this database. A payment above what is owed, or on a day
+that is still to come, is refused. Only the newest entry of a loan can be undone. `preview` and `settle` with
+`preview: true` record nothing. The preview of a loan that is here already doesn't know its recorded payments, so its
+`owed` and `ends` are those of the first day. `contract.total`, `interest` and `months` are null where it never ends.
 
 ## 17. Alerts
 

@@ -23,6 +23,7 @@ object Icons {
     val messages = icon("M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9L16 9M8 13L13 13")
     val spending = icon("M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2zM8 9h8M8 13h5")
     val loan = icon("M3 7h13a4 4 0 0 1 0 8H8M11 12L8 15L11 18M21 21H3M6 4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z")
+    val marriage = icon("M12 21s-8-4.35-8-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 8 3.6C20 16.65 12 21 12 21Z")
     val reports = icon("M4 20V4M4 20h16M9 12h1a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1zM14 8h1a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1zM19 5h1a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-1a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1z")
     val log = icon("M22 12h-4l-3 9L9 3l-3 9H2")
     val globe = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18")

@@ -116,6 +116,22 @@ sealed interface Place : NavKey {
     /** Sets a limit, or changes the one with [id]. [kind]: what it watches. [idea]: one of the app's ideas to start from. */
     @Serializable data class LimitForm(val id: Int? = null, val kind: String = "", val idea: String = "") : Place
     @Serializable data object Log : Place
+    @Serializable data object Loans : Place
+    @Serializable data class Loan(val id: Int) : Place
+    /** Every payment of a loan that is still ahead. */
+    @Serializable data class LoanMonths(val id: Int) : Place
+    /** Adds a loan, or changes the terms of the one with [id]. */
+    @Serializable data class LoanForm(val id: Int? = null) : Place
+    /** Closes a loan with the lender's own figure. */
+    @Serializable data class SettleLoan(val id: Int) : Place
+    /** The way out of all loans. */
+    @Serializable data object Payoff : Place
+    @Serializable data object AboutInterest : Place
+    @Serializable data object Marriage : Place
+    /** Adds something to the wedding's checklist, or changes the thing with [id]. */
+    @Serializable data class ToBuy(val id: Int? = null) : Place
+    /** Adds what somebody gives for the wedding, or changes the one with [id]. */
+    @Serializable data class Gift(val id: Int? = null) : Place
     @Serializable data object Accounts : Place
     @Serializable data class Bank(val id: Int) : Place
     /** [id]: null for the first card. */
@@ -153,6 +169,8 @@ fun lead(href: String): Place? {
         "spending" -> Place.Spending(link.asks["month"].orEmpty())
         "alerts" -> Place.Alerts(link.part)
         "disc-log" -> Place.Log
+        "loans" -> Place.Loans
+        "marriage" -> Place.Marriage
         "credit-card" -> Place.Card(link.number("card"))
         else -> null
     }
@@ -202,6 +220,16 @@ fun Pages(session: Session) {
                     is Place.Alerts -> AlertsPage(place.tab, back)
                     is Place.LimitForm -> LimitForm(place.id, place.kind, place.idea, back)
                     Place.Log -> LogPage(back)
+                    Place.Loans -> LoansPage(back)
+                    is Place.Loan -> LoanPage(place.id, back)
+                    is Place.LoanMonths -> LoanMonthsPage(place.id, back)
+                    is Place.LoanForm -> LoanForm(place.id, back)
+                    is Place.SettleLoan -> SettleLoan(place.id, back)
+                    Place.Payoff -> PayoffPage(back)
+                    Place.AboutInterest -> AboutInterest(back)
+                    Place.Marriage -> MarriagePage(back)
+                    is Place.ToBuy -> ToBuyForm(place.id, back)
+                    is Place.Gift -> GiftForm(place.id, back)
                     Place.Accounts -> AccountsPage(back)
                     is Place.Bank -> BankPage(place.id, back)
                     is Place.Card -> CardPage(place.id, back)

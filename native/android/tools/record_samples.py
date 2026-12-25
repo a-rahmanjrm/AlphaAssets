@@ -8,6 +8,7 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py known    only the ones with a bank's published figures; needs the server with --rates
     python native/android/tools/record_samples.py payday   only the ones around a paycheck; needs the server with --payday
     python native/android/tools/record_samples.py used     only goals, spending and alerts after someone used them
+    python native/android/tools/record_samples.py debts    only loans and the wedding plan after someone used them; needs the server with --payday
 
 PRACTICE=http://127.0.0.1:5098 asks a practice server on another port.
 """
@@ -16,6 +17,7 @@ import os
 import re
 import sys
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -24,6 +26,7 @@ import bank_sms
 BASE = os.environ.get("PRACTICE", "http://127.0.0.1:5099")
 OUT = Path(__file__).resolve().parents[1] / "core" / "src" / "test" / "resources" / "samples"
 PASSWORD = "sandbox-pass-9"
+BEGAN = date.today().isoformat()
 CALLS = {
     "start": "/api/mobile/start", "summary": "/api/mobile/summary", "dashboard": "/api/dashboard", "unread": "/api/alerts/unread",
     "accounts": "/api/accounts", "budget": "/api/budget", "spending": "/api/spending", "sms": "/api/bank-sms", "report": "/api/reports?kind=month",
@@ -166,6 +169,54 @@ def used():
     call("/api/mobile/logout", token, {})
 
 
+def debts():
+    """Loans in use: one that is paid, a month nobody paid, a balance that never ends, a flat rate, a sale, one that is written down twice, one that asks for more than was borrowed, and one that was closed early.
+    And a wedding plan with a thing that is bought, one that is late, help that came and help that didn't, a month with its own saving and months the money runs out. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    accounts = call("/api/accounts", token)
+    (bank, other), card = [b["id"] for b in accounts["banks"]], accounts["cards"][0]["id"]
+    car = next(loan["id"] for loan in call("/api/loans", token)["summary"]["loans"] if loan["name"] == "Car loan")
+    call(f"/api/loans/{car}/pay", token, {"kind": "due", "account_id": other, "lower_bank": True, "note": "At the branch"})
+    call(f"/api/loans/{car}/pay", token, {"kind": "extra", "amount": 5000, "account_id": bank})
+    paid = call("/api/dashboard/payroll", token, {
+        "mode": "paycheck", "account_id": bank, "paycheck_amount": 38000, "balance_after": 99125.4, "description": "Salary",
+        "precheck": {"banks": {}, "cards": {}, "confirmed": [row["key"] for row in call(f"/api/paycheck/readiness?account_id={bank}", token)["rows"]]}})
+    call("/api/paycheck/apply", token, {"run_id": paid["run_id"], "amount": 38000})          # the next month begins, and nobody paid the other loan
+
+    add = lambda **fields: call("/api/loans", token, fields)["id"]
+    stuck = add(kind="card", name="Gold Card balance", card_id=card, principal=18000, annual_rate=48, payment=600)
+    flat = add(kind="consumer", method="flat", name="Kitchen", lender="Sample Finance", principal=24000, annual_rate=18, months=24, upfront_fee=300, monthly_fee=25, note="Ask for the early figure")
+    add(kind="murabaha", method="sale", name="Van", lender="Sample Bank", principal=200000, profit=40000, months=48, late_interest=True)
+    add(kind="consumer", method="free", name="Sofa set", principal=9500, months=10)
+    add(kind="other", method="free", name="Club", principal=10000, payment=1200, months=10, in_disc=False)
+    closed = add(kind="qard", method="free", name="Old help", lender="A friend", principal=3000, months=3)
+    keep("nour-settle", call(f"/api/loans/{flat}/settle", token, {"figure": 25000, "fee": 250, "preview": True}))
+    call(f"/api/loans/{closed}/settle", token, {"figure": 2800, "fee": 0})
+    call("/api/loans/plan", token, {"extra": 1500, "strategy": "snowball", "riba_first": False})
+    keep("nour-loans-used", call("/api/loans", token))
+    for name, loan in (("paid", car), ("stuck", stuck), ("closed", closed)):
+        keep(f"nour-loan-{name}", short(call(f"/api/loans/{loan}", token)))
+
+    things = {thing["name"]: thing["id"] for thing in call("/api/marriage", token)["purchases"]}
+    fridge = things.pop("Fridge")
+    late, dear, given, *rest = things.values()
+    for thing in rest[6:]:
+        call(f"/api/marriage/purchases/{thing}", token, method="DELETE")          # a short list is enough
+    before = lambda months: f"{(at := int(BEGAN[:4]) * 12 + int(BEGAN[5:7]) - 1 + months) // 12}-{at % 12 + 1:02d}"
+    call(f"/api/marriage/purchases/{fridge}/purchase", token, {"actual": 30500})
+    call(f"/api/marriage/purchases/{given}/purchase", token, {"actual": 0})
+    call(f"/api/marriage/purchases/{late}", token, {"estimate": 4000, "planned_month": before(-1)}, "PUT")
+    call(f"/api/marriage/purchases/{dear}", token, {"estimate": 45000, "planned_month": before(2)}, "PUT")
+    call(f"/api/marriage/purchases/{rest[0]}", token, {"estimate": 7500}, "PUT")
+    call("/api/marriage/contributions", token, {"name": "Grandma", "amount": 5000, "expected_month": before(-2)})
+    gifts = {gift["name"]: gift["id"] for gift in call("/api/marriage", token)["contributions"]}
+    call(f"/api/marriage/contributions/{gifts['Family gift']}/toggle", token, {"to": True})
+    call("/api/marriage/contributions", token, {"name": "Parents", "amount": 20000, "expected_month": before(4)})
+    call(f"/api/marriage/savings/{before(1)}", token, {"amount": 1000}, "PUT")
+    keep("nour-marriage-used", call("/api/marriage", token))
+    call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -180,6 +231,9 @@ if __name__ == "__main__":
         sys.exit()
     if "used" in sys.argv:
         used()
+        sys.exit()
+    if "debts" in sys.argv:
+        debts()
         sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:

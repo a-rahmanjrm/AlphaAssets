@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,8 +49,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -87,6 +91,7 @@ import com.alphaassets.wfa.design.type
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.JsonObject
@@ -155,13 +160,13 @@ fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 30
     MainButton(button ?: stringResource(R.string.done), ::done, enabled = can, busy = doing?.busy == true)
 }
 
-/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. [onNone]: no day is an answer too. */
+/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. [past]: how many years back there may be a reason to go. [onNone]: no day is an answer too. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
+fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, past: Int = 10, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
     val today = LocalWallet.current.today()
     fun LocalDate.stamp() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val state = rememberDatePickerState(day?.stamp(), (day ?: today).stamp(), yearRange = today.year - 10..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
+    val state = rememberDatePickerState(day?.stamp(), (day ?: today).stamp(), yearRange = today.year - past..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
         override fun isSelectableDate(utcTimeMillis: Long) = later || utcTimeMillis <= today.stamp()
         override fun isSelectableYear(year: Int) = later || year <= today.year
     })
@@ -174,6 +179,32 @@ fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, onNon
             QuietButton(stringResource(R.string.yesterday), { pick(today.minusDays(1)) })
         }
         DatePicker(state, Modifier.calendar(), title = null, headline = null, showModeToggle = false, colors = DatePickerDefaults.colors(containerColor = shades.bg, todayContentColor = shades.word, todayDateBorderColor = shades.word))
+    }
+}
+
+/** Which month, from [from] to [to]. [none]: what it is called when there is none, where that is an answer too. With [doing] it is saved right away, and the sheet stays until [onPick] closes it. */
+@Composable
+fun MonthSheet(title: String, month: YearMonth?, from: YearMonth, to: YearMonth, onClose: () -> Unit, none: String = "", doing: Doing? = null, onPick: (YearMonth?) -> Unit) = Sheet(onClose, title) {
+    var year by rememberSaveable { mutableIntStateOf((month ?: from).year.coerceIn(from.year, to.year)) }
+    val online by LocalWallet.current.online.collectAsStateWithLifecycle()
+    val can = doing == null || online && !doing.busy
+    fun pick(picked: YearMonth?) { if (picked == month) onClose() else { onPick(picked); if (doing == null) onClose() } }
+    if (doing != null) Refusal(doing, Modifier.padding(bottom = 10.dp))
+    if (doing != null && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+    if (none.isNotEmpty()) { QuietButton(none, { pick(null) }, Modifier.fillMaxWidth(), if (month == null) Icons.check else null, enabled = can); Gap(6) }
+    Pager("$year", year > from.year, year < to.year, { year-- }, { year++ }, year = true)
+    Gap(4)
+    val columns = if (LocalDensity.current.fontScale > 1.6f) 2 else 3
+    (1..12).chunked(columns).forEach { row ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
+            row.forEach { number ->
+                val one = YearMonth.of(year, number)
+                val on = one == month
+                Box(Modifier.weight(1f).heightIn(48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) shades.accent else shades.panel).selectable(on, can && one in from..to, Role.RadioButton) { pick(one) }, Alignment.Center) {
+                    Words(days.months[number - 1], 16, 700, if (on) shades.onAccent else if (one in from..to) shades.ink else shades.quiet, line = 22)
+                }
+            }
+        }
     }
 }
 

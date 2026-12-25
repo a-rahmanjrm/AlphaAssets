@@ -330,10 +330,6 @@ interface Standing {
 /** Three months of what the person's needs cost, or why that can't be said yet. */
 @Serializable data class Emergency(val enough: Flag, val months: Int = 0, val reason: String = "", val amount: Amount? = null, val monthlyNeeds: Amount? = null, val monthlyUnsorted: Amount? = null)
 
-@Serializable data class Loans(val summary: LoanSummary = LoanSummary(), val period: String = "")
-@Serializable data class LoanSummary(val loans: List<Loan> = emptyList())
-@Serializable data class Loan(val id: Int, val name: String, val due: Amount, val accountId: Int? = null, val missed: List<String> = emptyList())
-
 /** Someone there is money with. */
 @Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false)
 /** The same with how much. [balance] is above zero when they owe the person using the app. */

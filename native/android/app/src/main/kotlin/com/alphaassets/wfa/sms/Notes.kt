@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.alphaassets.core.Money
 import com.alphaassets.core.News
 import com.alphaassets.wfa.MainActivity
 import com.alphaassets.wfa.R
@@ -35,9 +36,13 @@ class Notes(private val context: Context) {
         })
         // On a locked screen the phone's own setting decides whether the words are shown or only that there are some.
         val hidden = plain(channel, tag).setContentTitle(context.getString(R.string.note_hidden)).build()
-        phone.notify(tag, id, plain(channel, tag).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+        val (head, words) = listOf(title, text).map(::leftToRight)
+        phone.notify(tag, id, plain(channel, tag).setContentTitle(head).setContentText(words).setStyle(NotificationCompat.BigTextStyle().bigText(words))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(hidden).setTimeoutAfter(forLong).build())
     }
+
+    /** Android writes a line from the side of its first letter: an English one may begin with a shop's Arabic name. */
+    private fun leftToRight(line: String): String = Money.inOrder(line).let { if (it == line) line else "\u200E$it" }
 
     private fun plain(channel: String, tag: String) = NotificationCompat.Builder(context, channel).setSmallIcon(R.drawable.note).setColor(context.getColor(R.color.launcher)).setAutoCancel(true)
         .setCategory(if (tag == WARNING) Notification.CATEGORY_REMINDER else Notification.CATEGORY_STATUS).setContentIntent(door(tag))

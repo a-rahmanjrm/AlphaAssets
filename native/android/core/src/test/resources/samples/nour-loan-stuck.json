@@ -1,0 +1,116 @@
+{
+ "growth": [
+  {
+   "owed": 28818.58,
+   "years": 1
+  },
+  {
+   "owed": 73870.79,
+   "years": 3
+  },
+  {
+   "owed": 189353.29,
+   "years": 5
+  }
+ ],
+ "history": [],
+ "loan": {
+  "account_id": null,
+  "annual_rate": 48.0,
+  "apr": 48.0,
+  "card_id": 2,
+  "counted": 0.0,
+  "due": 600.0,
+  "due_date": "2027-01-25",
+  "due_day": 25,
+  "ear": 60.1,
+  "ends": null,
+  "fees_left": null,
+  "fees_paid": 0.0,
+  "fixed": false,
+  "id": 3,
+  "in_disc": false,
+  "interest_left": null,
+  "interest_paid": 0.0,
+  "kind": "card",
+  "kind_label": "Credit card balance",
+  "last_payment": null,
+  "late_interest": false,
+  "lender": "",
+  "method": "revolving",
+  "missed": [],
+  "month_interest": 720.0,
+  "monthly_fee": 0.0,
+  "months": 0,
+  "months_left": null,
+  "name": "Gold Card balance",
+  "never_ends": true,
+  "note": "",
+  "opening_balance": 18000.0,
+  "owed": 18000.0,
+  "paid_months": 0,
+  "paid_this_month": false,
+  "payment": 600.0,
+  "payment_below_interest": true,
+  "payoff": 18720.0,
+  "principal": 18000.0,
+  "progress": 0.0,
+  "riba": true,
+  "start_date": "2026-12-25",
+  "status": "active",
+  "unexplained_extra": 0.0,
+  "upfront_fee": 0.0
+ },
+ "ok": true,
+ "per_day": 23.67,
+ "schedule": [
+  {
+   "balance": 18120.0,
+   "fees": 0.0,
+   "interest": 720.0,
+   "payment": 600.0,
+   "period": "2027-01",
+   "principal": -120.0
+  },
+  {
+   "balance": 18244.8,
+   "fees": 0.0,
+   "interest": 724.8,
+   "payment": 600.0,
+   "period": "2027-02",
+   "principal": -124.8
+  },
+  {
+   "balance": 18374.59,
+   "fees": 0.0,
+   "interest": 729.79,
+   "payment": 600.0,
+   "period": "2027-03",
+   "principal": -129.79
+  },
+  {
+   "balance": 18509.57,
+   "fees": 0.0,
+   "interest": 734.98,
+   "payment": 600.0,
+   "period": "2027-04",
+   "principal": -134.98
+  },
+  {
+   "balance": 18649.95,
+   "fees": 0.0,
+   "interest": 740.38,
+   "payment": 600.0,
+   "period": "2027-05",
+   "principal": -140.38
+  },
+  {
+   "balance": 18795.95,
+   "fees": 0.0,
+   "interest": 746.0,
+   "payment": 600.0,
+   "period": "2027-06",
+   "principal": -146.0
+  }
+ ]
+}

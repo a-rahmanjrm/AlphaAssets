@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts and the log. To come: loans, marriage, people, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans and the wedding planner. To come: account and people, the rest of the report, first steps, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -45,12 +45,15 @@ cd native/android
   exchange rates, for the currency converter on the card page. With `--payday` it stands just before the month's
   paycheck, with figures that nobody checked for a while: that is when the app has the most to ask.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  seven tests are skipped. They need a server that was just started, because they change its data.
+  ten tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
   answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
   answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
-  with `payday` a whole pay day (the server must run with `--payday`, and goes through it), and with `used` goals,
-  spending and alerts after someone worked with them. `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
+  with `payday` a whole pay day (the server must run with `--payday`, and goes through it), with `used` goals,
+  spending and alerts after someone worked with them, and with `debts` loans and the wedding planner after that (the
+  server must run with `--payday`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
+- What the app says about interest is the Loans page's own text, word for word. `tests/test_native_texts.py` in the
+  web app's tests compares them, so a change there has to be made here too.
 - **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
   too (`english()` in [`WalletApp.kt`](app/src/main/kotlin/com/alphaassets/wfa/WalletApp.kt)); that goes once
   `strings.xml` has a translation. Try it with `adb shell cmd locale set-app-locales com.alphaassets.wfa.dev --locales

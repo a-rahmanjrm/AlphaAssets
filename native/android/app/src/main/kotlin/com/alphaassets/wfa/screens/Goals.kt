@@ -1,15 +1,12 @@
 package com.alphaassets.wfa.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -55,6 +52,7 @@ import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -284,11 +282,8 @@ private fun Filling(goal: Goal?, amount: BigDecimal?, emergency: Boolean, onBack
         Gap(14)
         Choices(stringResource(R.string.goal_type), TYPES.map { (key, one) -> key to stringResource(one) }, type) { type = it }
         Choices(stringResource(R.string.priority), listOf(1 to stringResource(R.string.high), 2 to stringResource(R.string.normal), 3 to stringResource(R.string.low)), priority) { priority = it }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(R.string.cost), cost?.let(Money::amount).orEmpty(), { asked = "cost" }, Modifier.weight(1f).fillMaxHeight(), stringResource(R.string.not_known))
-            Pick(stringResource(R.string.planned_for), day?.let { days.short(it, wallet.today()) }.orEmpty(), { asked = "day" }, Modifier.weight(1f).fillMaxHeight(), stringResource(R.string.no_day))
-        }
-        Gap(8)
+        Two({ Pick(stringResource(R.string.cost), cost?.let(Money::amount).orEmpty(), { asked = "cost" }, it, stringResource(R.string.not_known)) },
+            { Pick(stringResource(R.string.planned_for), day?.let { d -> days.short(d, wallet.today()) }.orEmpty(), { asked = "day" }, it, stringResource(R.string.no_day)) })
         Field(note, stringResource(R.string.note), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), lines = 2, limit = 500)
         Gap(16)
     }
@@ -346,11 +341,8 @@ private fun Buying(goal: Goal, all: Goals, onBack: () -> Unit) {
         MainButton(stringResource(R.string.save), ::save, enabled = online && amount != null && from.isNotEmpty(), busy = doing.busy)
         Gap(12)
     }) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(R.string.what_it_cost), amount?.let(Money::amount).orEmpty(), { asked = "amount" }, Modifier.weight(1f).fillMaxHeight(), "0.00")
-            Pick(stringResource(R.string.day), dayName(day), { asked = "day" }, Modifier.weight(1f).fillMaxHeight())
-        }
-        Gap(14)
+        Two({ Pick(stringResource(R.string.what_it_cost), amount?.let(Money::amount).orEmpty(), { asked = "amount" }, it, "0.00") }, { Pick(stringResource(R.string.day), dayName(day), { asked = "day" }, it) })
+        Gap(6)
         val payers = listOfNotNull((SAVINGS to stringResource(R.string.savings_amount, Money.amount(all.savings))).takeIf { all.savings.signum() > 0 }) + all.banks.map { it.id.toString() to it.name } +
             listOf(CARD to stringResource(R.string.credit_card), CASH to stringResource(R.string.cash))
         Choices(stringResource(R.string.paid_from), payers, from) { from = it }

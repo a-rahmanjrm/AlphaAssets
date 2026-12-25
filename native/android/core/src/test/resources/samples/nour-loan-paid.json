@@ -1,0 +1,161 @@
+{
+ "growth": [
+  {
+   "owed": 124087.47,
+   "years": 1
+  },
+  {
+   "owed": 199586.9,
+   "years": 3
+  },
+  {
+   "owed": 321023.01,
+   "years": 5
+  }
+ ],
+ "history": [
+  {
+   "amount": 5000.0,
+   "balance": 97842.12,
+   "day": "2026-12-25",
+   "fee": 0.0,
+   "fees": 0.0,
+   "id": 2,
+   "interest": 0.0,
+   "kind": "extra",
+   "note": "",
+   "period": "2026-12",
+   "principal": 5000.0,
+   "saved": null,
+   "took_bank": 0.0
+  },
+  {
+   "amount": 4707.94,
+   "balance": 102842.12,
+   "day": "2026-12-25",
+   "fee": 0.0,
+   "fees": 0.0,
+   "id": 1,
+   "interest": 2108.82,
+   "kind": "due",
+   "note": "At the branch",
+   "period": "2026-12",
+   "principal": 2599.12,
+   "saved": null,
+   "took_bank": 4707.94
+  }
+ ],
+ "loan": {
+  "account_id": null,
+  "annual_rate": 24.0,
+  "apr": 24.0,
+  "card_id": null,
+  "counted": 4707.94,
+  "due": 4707.94,
+  "due_date": "2027-01-05",
+  "due_day": 5,
+  "ear": 26.82,
+  "ends": "2029-04",
+  "fees_left": 0.0,
+  "fees_paid": 0.0,
+  "fixed": false,
+  "id": 1,
+  "in_disc": true,
+  "interest_left": 29890.81,
+  "interest_paid": 2108.82,
+  "kind": "bank",
+  "kind_label": "Bank loan",
+  "last_payment": {
+   "amount": 5000.0,
+   "balance": 97842.12,
+   "day": "2026-12-25",
+   "fee": 0.0,
+   "fees": 0.0,
+   "id": 2,
+   "interest": 0.0,
+   "kind": "extra",
+   "note": "",
+   "period": "2026-12",
+   "principal": 5000.0,
+   "saved": null,
+   "took_bank": 0.0
+  },
+  "late_interest": false,
+  "lender": "Main Bank",
+  "method": "reducing",
+  "missed": [],
+  "month_interest": 1956.84,
+  "monthly_fee": 0.0,
+  "months": 36,
+  "months_left": 28,
+  "name": "Car loan",
+  "never_ends": false,
+  "note": "",
+  "opening_balance": 105441.24,
+  "owed": 97842.12,
+  "paid_months": 6,
+  "paid_this_month": false,
+  "payment": 4707.94,
+  "payment_below_interest": false,
+  "payoff": 99798.96,
+  "principal": 120000.0,
+  "progress": 18.5,
+  "riba": true,
+  "start_date": "2026-05-29",
+  "status": "active",
+  "unexplained_extra": 0.0,
+  "upfront_fee": 0.0
+ },
+ "ok": true,
+ "per_day": 64.33,
+ "schedule": [
+  {
+   "balance": 95091.02,
+   "fees": 0.0,
+   "interest": 1956.84,
+   "payment": 4707.94,
+   "period": "2027-01",
+   "principal": 2751.1
+  },
+  {
+   "balance": 92284.9,
+   "fees": 0.0,
+   "interest": 1901.82,
+   "payment": 4707.94,
+   "period": "2027-02",
+   "principal": 2806.12
+  },
+  {
+   "balance": 89422.66,
+   "fees": 0.0,
+   "interest": 1845.7,
+   "payment": 4707.94,
+   "period": "2027-03",
+   "principal": 2862.24
+  },
+  {
+   "balance": 86503.17,
+   "fees": 0.0,
+   "interest": 1788.45,
+   "payment": 4707.94,
+   "period": "2027-04",
+   "principal": 2919.49
+  },
+  {
+   "balance": 83525.29,
+   "fees": 0.0,
+   "interest": 1730.06,
+   "payment": 4707.94,
+   "period": "2027-05",
+   "principal": 2977.88
+  },
+  {
+   "balance": 80487.86,
+   "fees": 0.0,
+   "interest": 1670.51,
+   "payment": 4707.94,
+   "period": "2027-06",
+   "principal": 3037.43
+  }
+ ]
+}

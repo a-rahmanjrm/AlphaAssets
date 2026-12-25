@@ -27,6 +27,11 @@ class MoneyTest {
         assertEquals("6.25", Money.plain(d("6.250")))
     }
 
+    @Test fun `figures behind an Arabic word keep their order`() {
+        val lines = listOf("Riba (ربا|), 18,000.00, 60.1% a year", "شركة 10|, 500.00 left", "Paid to كارفور| 1,234.50", "ش.م.م|, EGP 5", "كارفور مصر|, paid", "خصم 10%| off", "Sofa, 500.00", "قرض حسن, 500.00")
+        for (line in lines) assertEquals(line.replace("|", "\u200E"), Money.inOrder(line.replace("|", "")))
+    }
+
     @Test fun `pasted amounts are read, anything else is not`() {
         for (text in listOf("1,234.50", " EGP 1,234.50 ", "١٬٢٣٤٫٥٠", "۱۲۳۴٫۵", "1234.5", "1 234.50")) assertEquals(text, 0, Money.read(text)!!.compareTo(d("1234.5")))
         assertEquals(d("-5"), Money.read("\u22125"))

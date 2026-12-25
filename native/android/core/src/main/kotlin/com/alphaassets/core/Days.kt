@@ -27,6 +27,10 @@ class Days(locale: Locale = Locale.ENGLISH) {
     fun short(day: LocalDate, today: LocalDate): String = (if (day.year == today.year) short else dated).format(day)
     /** Thu, 24 Dec */
     fun weekday(day: LocalDate): String = weekday.format(day)
+    /** Dec 2026 */
+    fun short(month: YearMonth): String = monthShort.format(month)
+    /** Jan to Dec, for a year's twelve buttons */
+    val months: List<String> = (1..12).map { DateTimeFormatter.ofPattern("MMM", locale).format(YearMonth.of(2000, it)) }
     /** December in this year, December 2025 in another one */
     fun month(month: YearMonth, today: LocalDate): String = (if (month.year == today.year) monthOnly else this.month).format(month)
 

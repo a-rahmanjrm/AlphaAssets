@@ -3,12 +3,9 @@ package com.alphaassets.wfa.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -70,11 +67,11 @@ import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Toggle
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
 import java.time.LocalDate
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 // The parts of the page, by the names the web page has for them in its addresses.
@@ -122,23 +119,6 @@ fun AlertsPage(first: String, onBack: () -> Unit) {
     }
     if (early && a != null) OneOf(stringResource(R.string.bills_this_early), "", (1..14).map { it to pluralStringResource(R.plurals.days_count, it, it) }, a.dueDays ?: 0, { early = false }) { days ->
         doing.go({ wallet.change("POST", "${Paths.ALERTS}/prefs", body("due_days" to days)) })
-    }
-}
-
-/** Switches that move under the finger. Each goes back when the server says no. */
-private class Flips(private val moved: Map<String, Boolean>, private val set: (String, Boolean, suspend () -> Unit) -> Unit) {
-    fun on(key: String, now: Boolean) = moved[key] ?: now
-    fun turn(key: String, to: Boolean, what: suspend () -> Unit) = set(key, to, what)
-}
-
-@Composable
-private fun rememberFlips(from: Any?): Flips {
-    val (work, voice, res) = Triple(LocalWork.current, LocalVoice.current, LocalResources.current)
-    var moved by remember { mutableStateOf(emptyMap<String, Boolean>()) }
-    LaunchedEffect(from) { moved = emptyMap() }
-    return Flips(moved) { key, to, what ->
-        moved = moved + (key to to)
-        work.launch(Dispatchers.Main.immediate) { try { what() } catch (e: Failure) { moved = moved - key; voice.say(e.sentence(res)) } }
     }
 }
 
@@ -253,11 +233,8 @@ private fun Asking(a: Alerts, b: Buying, online: Boolean) {
     val question = body("amount" to b.price.value, "category" to b.category.value, "what" to b.what.text.toString().trim())
     Column(Modifier.fillMaxWidth()) {
         Words(stringResource(R.string.can_i_buy_text), 15, 500, shades.sub, Modifier.padding(4.dp, 4.dp, 4.dp, 10.dp), line = 21)
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(R.string.price), b.price.value?.let(Money::amount).orEmpty(), { asked = "price" }, Modifier.weight(1f).fillMaxHeight(), "0.00")
-            Pick(stringResource(R.string.category), b.category.value, { asked = "category" }, Modifier.weight(1f).fillMaxHeight(), stringResource(R.string.choose))
-        }
-        Gap(8)
+        Two({ Pick(stringResource(R.string.price), b.price.value?.let(Money::amount).orEmpty(), { asked = "price" }, it, "0.00") },
+            { Pick(stringResource(R.string.category), b.category.value, { asked = "category" }, it, stringResource(R.string.choose)) })
         Field(b.what, stringResource(R.string.what_optional), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), limit = 80, hint = stringResource(R.string.headphones))
         Gap(10)
         Refusal(doing, Modifier.padding(bottom = 10.dp))

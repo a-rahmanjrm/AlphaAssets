@@ -8,11 +8,15 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +36,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,9 +70,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -76,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -89,6 +99,8 @@ import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.editableText
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -113,7 +125,7 @@ val LocalInk = compositionLocalOf { Color.Unspecified }
 
 @Composable
 fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(Money.tied(text), modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+    Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
 
 @Composable
 private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
@@ -121,7 +133,7 @@ private fun pick(color: Color): Color = if (color != Color.Unspecified) color el
 /** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. */
 @Composable
 fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center) =
-    BasicText(text, modifier, style = type(size, weight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+    BasicText(Money.inOrder(text), modifier, style = type(size, weight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
 
 /** A big figure: the cents smaller, and everything smaller when it wouldn't fit. */
 @Composable
@@ -247,12 +259,31 @@ private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.selectedStat
 fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, says: String, modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = shades.up, edge: Color = shades.edge, knob: Color = shades.sub) = Box(
     modifier.size(60.dp, 48.dp).clip(RoundedCornerShape(14.dp)).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange).semantics { contentDescription = says }.alpha(if (enabled) 1f else .45f), Alignment.Center) { Knob(on, track, edge, knob) }
 
-/** A sentence with its switch: the whole line takes the tap and is read out as one thing. */
+/** A sentence with its switch: the whole line takes the tap and is read out as one thing. [sub]: what it means. */
 @Composable
-fun ToggleRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, size: Int = 15, weight: Int = 600) = Row(
-    Modifier.fillMaxWidth().heightIn(48.dp).toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Words(text, size, weight, modifier = Modifier.weight(1f), line = size + 6)
-    Box(Modifier.size(60.dp, 48.dp), Alignment.Center) { Knob(on) }
+fun ToggleRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, size: Int = 15, weight: Int = 600, sub: String = "", enabled: Boolean = true) = Row(
+    Modifier.fillMaxWidth().heightIn(48.dp).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Words(text, size, weight, line = size + 6)
+        if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, Modifier.padding(bottom = 4.dp), line = 18)
+    }
+    Box(Modifier.size(60.dp, 48.dp).alpha(if (enabled) 1f else .45f), Alignment.Center) { Knob(on) }
+}
+
+/** A handle on a line, from 0 to 1. [name] and [says] are what a screen reader hears; [line] is what the handle moves over. */
+@Composable
+fun Slide(name: String, value: Float, onSlide: (Float) -> Unit, says: String = "", line: @Composable BoxScope.() -> Unit) {
+    var wide by remember { mutableIntStateOf(1) }
+    val slide by rememberUpdatedState(onSlide)
+    Box(Modifier.fillMaxWidth().height(48.dp).onSizeChanged { wide = it.width.coerceAtLeast(1) }
+        .pointerInput(Unit) { detectTapGestures { slide((it.x / wide).coerceIn(0f, 1f)) } }
+        .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume(); slide((change.position.x / wide).coerceIn(0f, 1f)) } }
+        .semantics { contentDescription = name; if (says.isNotEmpty()) stateDescription = says; setProgress { slide(it.coerceIn(0f, 1f)); true } }.progressSemantics(value.coerceIn(0f, 1f)), Alignment.CenterStart) {
+        line()
+        val at = with(LocalDensity.current) { (wide * value.coerceIn(0f, 1f)).toDp() }
+        val most = with(LocalDensity.current) { wide.toDp() } - 14.dp
+        Box(Modifier.offset(x = (at - 7.dp).coerceIn(0.dp, most.coerceAtLeast(0.dp))).width(14.dp).height(40.dp).clip(RoundedCornerShape(7.dp)).background(shades.ink).border(3.dp, shades.bg, RoundedCornerShape(7.dp)))
+    }
 }
 
 @Composable
@@ -319,10 +350,21 @@ fun Field(text: TextFieldState, label: String, modifier: Modifier = Modifier, ke
 /** A field that is filled in on a sheet of its own: an amount, a day, one of a few choices. It looks like the fields next to it. [small]: something to know about it. */
 @Composable
 fun Pick(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, hint: String = "", fill: Color = shades.panel, small: String = "") = Column(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).clickable(role = Role.Button, onClick = onClick).heightIn(62.dp).padding(16.dp, 8.dp), Arrangement.Center) {
+    modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).clickable(role = Role.Button, onClick = onClick).heightIn(62.dp).padding(16.dp, 8.dp), Arrangement.Bottom) {
     Words(label, 13, 600, shades.sub, line = 18, lines = 2)
-    if (value.isEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 1) else Words(value, 17, 600, line = 24, lines = 3)
+    // A figure is one word, and is never torn in two.
+    if (value.isEmpty()) Words(hint, 17, 500, shades.quiet, line = 24, lines = 2) else if (value[0].isDigit() && ' ' !in value) OneLine(value, 17, 11, 600, shades.ink) else Words(value, 17, 600, line = 24, lines = 3)
     if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18)
+}
+
+/** Two boxes of a form side by side, or the one there is. Large text needs the whole width for each. */
+@Composable
+fun Two(one: (@Composable (Modifier) -> Unit)?, other: (@Composable (Modifier) -> Unit)?) {
+    val both = listOfNotNull(one, other)
+    val text = LocalDensity.current.fontScale
+    if (text > 1.4f || narrow && text > 1.15f) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { both.forEach { it(Modifier) } }
+    else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { both.forEach { it(Modifier.weight(1f).fillMaxHeight()) } }
+    Gap(8)
 }
 
 /** How far something is: [done] from 0 to 1. The words next to it say the same. */
