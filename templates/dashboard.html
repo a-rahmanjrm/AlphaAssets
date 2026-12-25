@@ -222,7 +222,7 @@
 {% block scripts %}
 {% include "_paycheck_split.html" %}
 {% include "_cash_in.html" %}
-<script src="/static/features/moods.js?v=20261225-b"></script>
+<script src="/static/features/moods.js?v=20261225-c"></script>
 <script>
 let DENOMS = [];             // the main currency's notes and coins, largest first
 let cashData   = {};
@@ -256,7 +256,7 @@ async function loadDashboard() {
     document.getElementById("mDiscLabel").textContent = d.disc >= 0 ? "Free to spend" : "Short by";
     document.getElementById("discHero").setAttribute("aria-label", d.disc >= 0 ? "Free to spend" : "Short by");
     discEl.textContent = dashboardAmount(Math.abs(d.disc));
-    discEl.className   = "disc-value " + (d.disc >= 0 ? "green" : "red");
+    discEl.className   = `disc-value ${freeTone(d.disc)}`;
     renderDiscExplain(d.disc_breakdown);
 
     const cards = d.cards.filter(c => !c.unused);
@@ -354,8 +354,8 @@ function renderDiscExplain(b) {
   }
 
   lines.push(b.disc >= 0
-    ? `<p class="disc-explain-total">Enjoy the rest: <strong>${money(b.disc)}</strong>. Everything above is already taken care of.</p>`
-    : `<p class="disc-explain-total short">You're short by <strong>${money(b.disc)}</strong> this month. <a href="/next-month">Plan next month</a> to cover it.</p>`);
+    ? `<p class="disc-explain-total">Enjoy the rest: <strong class="${freeTone(b.disc)}">${money(b.disc)}</strong>. Everything above is already taken care of.</p>`
+    : `<p class="disc-explain-total">You're short by <strong class="${freeTone(b.disc)}">${money(b.disc)}</strong> this month. <a href="/next-month">Plan next month</a> to cover it.</p>`);
   document.getElementById("discExplain").innerHTML = lines.join("");
 }
 

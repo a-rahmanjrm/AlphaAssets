@@ -79,7 +79,7 @@ data class Look(val set: String = BLUE, val colors: List<Tone> = emptyList()) {
         }
 
         /** Moves [tone] away from the grounds it lies on until it can be told apart from all of them. */
-        private fun clear(tone: Tone, grounds: List<Tone>, contrast: Double, night: Boolean): Tone {
+        internal fun clear(tone: Tone, grounds: List<Tone>, contrast: Double, night: Boolean): Tone {
             val (l, c, h) = tone.lch
             var light = l
             var out = tone
@@ -105,6 +105,10 @@ class Palette(
 ) {
     /** The open card: always the strongest one. */
     val front: Skin = skin(cards.last())
+
+    /** What is free to spend, and what is missing: a green and a red in every set, picked or ready. They only underline what the words next to them say. */
+    val plus: Tone = Look.clear(if (night) Tone.lch(.78, .18, 152.0) else Tone.lch(.50, .13, 152.0), listOf(bg, panel), 4.6, night)
+    val short: Tone = Look.clear(if (night) Tone.lch(.67, .21, 25.0) else Tone.lch(.51, .20, 27.0), listOf(bg, panel), 4.6, night)
 
     /** The card [fromFront] places behind the open one, of [count] behind it. More than five spread evenly over the shades. */
     fun back(fromFront: Int, count: Int): Skin {

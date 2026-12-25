@@ -8,6 +8,8 @@ const fmtAmount = (n) => (Math.round(Number(n ?? 0) * 100) / 100 || 0)
 const CUR = window.MAIN_CURRENCY || "EGP";
 const money = (n, code = CUR) => `${code} ${fmtAmount(n)}`.replace(`${code} −`, `−${code} `);
 const egp = (n) => money(n);
+/** The class of a figure that says what is left over or missing: green, red, and none at zero. */
+const freeTone = (n) => (n > 0 ? "free-plus" : n < 0 ? "free-short" : "");
 
 // Small helpers for every page. On window (not const), so a page that still has its
 // own copy under the same name keeps working.

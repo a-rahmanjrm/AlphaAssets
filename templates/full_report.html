@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Full report — AlphaAssets{% endblock %}
 {% block page_title %}Full report{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-b">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-c">{% endblock %}
 {% block top_right %}<button class="btn btn-secondary btn-sm fr-noprint" id="frPrint">Print or PDF</button>{% endblock %}
 
 {% block content %}
@@ -55,7 +55,7 @@ const part = (icon, title, sum, body) => `<section class="card fr-part"><div cla
     part("cash", "Cash and accounts", egp(m.cash + m.accounts_total + m.savings),
       row("Cash in hand", "", egp(m.cash)) + m.accounts.map(x => row(x.name, [x.bank && esc(x.bank), x.counts_in_free ? "" : "not in Free to spend", x.currency !== r.main && x.in_main !== null ? `about ${egp(x.in_main)}` : ""].filter(Boolean).join(" · "), money(x.balance, x.currency))).join("")
       + (m.savings ? row("Savings", m.for_goals ? `${egp(m.for_goals)} of it is for goals` : "", egp(m.savings)) : "")
-      + `<div class="wl-kind">After bills, cards and what you owe</div>` + row(r.free >= 0 ? "Free to spend" : "Short by", "", egp(Math.abs(r.free)))),
+      + `<div class="wl-kind">After bills, cards and what you owe</div>` + row(r.free >= 0 ? "Free to spend" : "Short by", "", `<b class="${freeTone(r.free)}">${egp(Math.abs(r.free))}</b>`)),
     part("bills", "Bills this cycle", `${i.paid_count} of ${i.count} paid`,
       i.count ? bar(i.paid, i.total) + kind("Still to pay", i.rows.filter(x => !x.done).map(x => row(x.name, [x.day ? `day ${x.day}` : "", x.paid ? `${egp(x.paid)} paid so far` : ""].filter(Boolean).join(" · "), egp(x.left))))
         + kind("Paid", i.rows.filter(x => x.done).map(x => row(`✓ ${x.name}`, "", egp(x.amount), "wl-done"))) + total("Still to pay", egp(i.left)) : none("No bills in this cycle.")),

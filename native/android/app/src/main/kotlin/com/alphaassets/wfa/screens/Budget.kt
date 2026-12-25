@@ -270,7 +270,7 @@ private fun AddsUp(d: Equation, onClose: () -> Unit) = Sheet(onClose, stringReso
         Fact(stringResource(R.string.sum_installments_name), off(d.installments), stringResource(R.string.sum_installments))
         if (d.loans.signum() != 0) Fact(stringResource(R.string.loan_payments), off(d.loans), stringResource(R.string.sum_loans))
         Fact(stringResource(R.string.donation_left), off(d.donation))
-        Fact(stringResource(R.string.free_to_spend), Money.amount(d.discretionary), strong = true)
+        Fact(stringResource(R.string.free_to_spend), Money.amount(d.discretionary), strong = true, color = shades.left(d.discretionary))
     }
     Gap(4)
 }

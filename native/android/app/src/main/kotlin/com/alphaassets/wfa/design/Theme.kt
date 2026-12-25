@@ -40,6 +40,7 @@ import com.alphaassets.core.Tone
 import com.alphaassets.core.Tongue
 import com.alphaassets.wfa.R
 import java.io.File
+import java.math.BigDecimal
 
 val Tone.color: Color get() = Color(0xFF000000L or rgb.toLong())
 
@@ -50,8 +51,12 @@ class Shades(val palette: Palette) {
     val bg = palette.bg.color; val panel = palette.panel.color; val up = palette.up.color; val line = palette.line.color; val rest = palette.rest.color; val edge = palette.edge.color
     val quiet = palette.quiet.color; val ink = palette.ink.color; val sub = palette.sub.color; val word = palette.word.color; val accent = palette.accent.color; val onAccent = palette.onAccent.color
     val mark = palette.mark.color; val needs = palette.needs.color; val wants = palette.wants.color
+    val plus = palette.plus.color; val short = palette.short.color
     val front = CardShades(palette.front)
     fun back(fromFront: Int, count: Int) = CardShades(palette.back(fromFront, count))
+
+    /** The color of what is left over: green, red when it is missing, and none of them at zero. */
+    fun left(amount: BigDecimal): Color = when (amount.signum()) { 1 -> plus; -1 -> short; else -> ink }
 }
 
 @Immutable

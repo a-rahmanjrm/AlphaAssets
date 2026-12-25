@@ -576,7 +576,7 @@ class Browser:
 
 
 @pytest.fixture
-def server(tmp_path):
+def server(wfa, tmp_path):   # wfa: the last test here opens the database with the app's own vault
     llama = FakeLlama()
     root = tmp_path / "AlphaAssets"
     shutil.copytree(_source(), root / "WFA", ignore=shutil.ignore_patterns(".git", "android", "tests", "__pycache__", "*.db"))

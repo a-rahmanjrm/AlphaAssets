@@ -102,7 +102,7 @@
 .rp-exports .btn { flex: 1 1 auto; min-height: 44px; }
 
 @media print {
-  :root { --t1: Canvas !important; color-scheme: light; }
+  :root { --t1: Canvas !important; --free-plus: #0A7038; --free-short: #C81E1E; color-scheme: light; }
   body { padding: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .bottom-nav, .rp-pick, #kindTabs, .rp-exports, .rp-actions, .rp-tip, .rp-table > summary, .modal-overlay, #toast { display: none !important; }
   .rp-print { display: block; text-align: center; }

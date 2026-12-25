@@ -60,6 +60,12 @@ def wfa(tmp_path_factory):
         ".git", "android", "docs", "tests", "__pycache__", "*.db", "*.db.bak*", ".venv", "venv"))
     os.environ.update(WFA_SECRET_KEY="test-only-key", WFA_FX="0", WFA_ADMIN_USER=ADMIN[0],
                       WFA_ADMIN_PASSWORD=ADMIN[1])
+    # A test file may have loaded a module from the real folder already. The app must get its own copy, or the fake clock misses it.
+    real, tests = _source(), Path(__file__).resolve().parent
+    for name, loaded in list(sys.modules.items()):
+        file = getattr(loaded, "__file__", None)
+        if file and Path(file).resolve().is_relative_to(real) and not Path(file).resolve().is_relative_to(tests):
+            del sys.modules[name]
     sys.path.insert(0, str(code))
 
     # Tests don't need durable writes; skipping fsync makes the suite several times faster.

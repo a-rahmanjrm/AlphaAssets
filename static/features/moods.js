@@ -217,7 +217,7 @@ const moods = (() => {
       ${w.bills > 0 ? row(["budget", "Promised to bills", w.bills, "Bills, cards, loans and donation this month", "/budget"], "−") : ""}
       ${w.bills < 0 ? row(["credit", "Credit on your cards", -w.bills, "More than this month's bills", "/credit-card"]) : ""}
       ${w.you_owe > 0 ? row(["owe", "You owe people", w.you_owe, "", "/debts"], "−") : ""}
-      <div class="md-line"><span>Free to spend</span><strong class="${w.free < 0 ? "tone-bad" : ""}">${amt(w.free)}</strong></div>`;
+      <div class="md-line"><span>Free to spend</span><strong class="${freeTone(w.free)}">${amt(w.free)}</strong></div>`;
   }
 
   // ── wording of the free block ──

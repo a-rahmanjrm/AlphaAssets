@@ -39,6 +39,9 @@
   --on-semantic: #0a0a0a;
   --dashboard-negative: #FF9A90;
   --dashboard-positive: #6EE7B7;
+  /* Free to spend, the one figure whose color says something: what is left over, what is missing. */
+  --free-plus: #3DD27F;
+  --free-short: #FF6B61;
   --dashboard-savings: #F5C451;
   --dashboard-credit: color-mix(in srgb, var(--t3) 60%, var(--dashboard-text));
   --dashboard-negative-bg: color-mix(in srgb, var(--dashboard-negative) 16%, var(--t1));
@@ -64,6 +67,8 @@
   --on-semantic: #ffffff;
   --dashboard-negative: #A52A1C;
   --dashboard-positive: #0A6143;
+  --free-plus: #0A7038;
+  --free-short: #C81E1E;
   --dashboard-savings: #7A4E0A;
   --dashboard-negative-bg: color-mix(in srgb, var(--dashboard-negative) 10%, var(--t1));
   --dashboard-positive-bg: color-mix(in srgb, var(--dashboard-positive) 10%, var(--t1));
@@ -173,8 +178,9 @@ body {
   font-size: 2.2rem; font-weight: 800; color: var(--text);
   font-variant-numeric: tabular-nums;
 }
-.disc-value.green { color: var(--text); }
-.disc-value.red   { color: var(--red); }
+/* The classes come from freeTone() in app.js. */
+.free-plus, .disc-value.free-plus   { color: var(--free-plus); }
+.free-short, .disc-value.free-short { color: var(--free-short); }
 .disc-subtitle {
   font-size: .75rem; color: var(--muted); margin-top: 6px;
 }
@@ -678,8 +684,8 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
   font-variant-numeric: tabular-nums;
   text-shadow: none;
 }
-.dashboard-body .disc-value.green { color: var(--dashboard-text); }
-.dashboard-body .disc-value.red { color: var(--dashboard-negative); }
+.dashboard-body .disc-value.free-plus { color: var(--free-plus); }
+.dashboard-body .disc-value.free-short { color: var(--free-short); }
 .dashboard-body .disc-subtitle {
   margin-top: 4px;
   color: var(--dashboard-secondary);
@@ -709,8 +715,7 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
 .disc-explain li span:last-child { color: var(--text); white-space: nowrap; }
 .disc-explain small { font-size: 11px; }
 .disc-explain-lead { color: var(--text); }
-.disc-explain-total { font-size: 14px; color: var(--green); }
-.disc-explain-total.short { color: var(--red); }
+.disc-explain-total { font-size: 14px; color: var(--text); }
 .disc-explain-held, .disc-explain ul.disc-explain-held li span:last-child { color: var(--muted); }
 .card-warning {
   display: block; margin-top: 10px; font-size: 13px; text-decoration: none;

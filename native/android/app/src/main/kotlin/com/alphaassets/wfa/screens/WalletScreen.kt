@@ -209,11 +209,11 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = how, role = Role.Button, onClick = onHow).padding(horizontal = 4.dp)) {
         // Below zero the label says so, and the amount is what is missing (never a bare minus under "Free to spend").
         Words(stringResource(if (short) R.string.short_by_label else R.string.free_to_spend), 15, 600, shades.sub, line = 20)
-        Figure(if (short) d.disc.abs() else d.disc, fit(46, 54), fit(23, 26))
+        Figure(d.disc.abs(), fit(46, 54), fit(23, 26), color = shades.left(d.disc))
         Gap(fit(4, 6))
         Row(Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(3.dp)) {
-            if (d.disc.signum() > 0) Box(Modifier.weight(d.disc.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(shades.mark))
-            if (d.disc.signum() <= 0 || aside.signum() > 0) Box(Modifier.weight(if (d.disc.signum() > 0) aside.toFloat().coerceAtLeast(d.disc.toFloat() * .01f) else 1f).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(shades.rest))
+            if (d.disc.signum() > 0) Box(Modifier.weight(d.disc.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(shades.plus))
+            if (d.disc.signum() <= 0 || aside.signum() > 0) Box(Modifier.weight(if (d.disc.signum() > 0) aside.toFloat().coerceAtLeast(d.disc.toFloat() * .01f) else 1f).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(if (short) shades.short else shades.rest))
         }
         Gap(fit(5, 7))
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -377,7 +377,7 @@ private fun HowItAddsUp(free: BigDecimal, b: Breakdown, onClose: () -> Unit) = S
     Gap(14)
     Panel(Modifier.fillMaxWidth()) {
         Words(stringResource(if (free.signum() >= 0) R.string.enjoy_the_rest else R.string.short_by), 15, 600, shades.sub)
-        Figure(free.abs(), 34, 18, tight = -3f)
+        Figure(free.abs(), 34, 18, color = shades.left(free), tight = -3f)
         if (free.signum() >= 0) Words(stringResource(R.string.taken_care_of), 14, 500, shades.sub, line = 20)
     }
     Gap(8)

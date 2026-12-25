@@ -44,7 +44,7 @@
 @media (max-width: 420px) { .fr-two { grid-template-columns: 1fr; } }
 @media print {
   @page { size: A4; margin: 10mm; }
-  :root, :root[data-mode] { --text: #111; --muted: #555; --surface: #fff; --surface2: #f1f1f1; --border: #ddd; --accent-text: #333; --accent: #555; --red: #a11; --green: #161; }
+  :root, :root[data-mode] { --free-plus: #0A7038; --free-short: #C81E1E; --text: #111; --muted: #555; --surface: #fff; --surface2: #f1f1f1; --border: #ddd; --accent-text: #333; --accent: #555; --red: #a11; --green: #161; }
   html, body { background: #fff !important; color-scheme: light !important; }
   .top-bar, .bottom-nav, .fr-noprint, #toast { display: none !important; }
   .page { max-width: none !important; padding: 0 !important; }

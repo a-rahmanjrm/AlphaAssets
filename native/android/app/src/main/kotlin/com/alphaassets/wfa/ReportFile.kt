@@ -13,11 +13,13 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.withScale
 import androidx.core.graphics.withTranslation
+import com.alphaassets.core.Look
 import com.alphaassets.core.Money
 import com.alphaassets.wfa.design.arabicFaces
 import com.alphaassets.wfa.screens.Chapter
 import com.alphaassets.wfa.screens.Piece
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
 
 /** Older phones round the width of each word, which shows in small writing. So everything is laid out this many times larger, and drawn back at its size. */
 private const val FINE = 8f
@@ -48,6 +50,9 @@ abstract class Paper(context: Context) {
         Laid(StaticLayout.Builder.obtain(it, 0, it.length, pen.paint, (wide * FINE).toInt().coerceAtLeast(1)).setAlignment(if (right == way.isRtl(it, 0, it.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE).setLineSpacing(0f, 1.12f).setIncludePad(false).setTextDirection(way).build())
     }
 
+    /** What is left over is green on paper too, and what is missing red. */
+    protected fun ink(left: BigDecimal?): Int = when (left?.signum()) { 1 -> PLUS; -1 -> SHORT; else -> INK }
+
     companion object {
         const val WIDTH = 595                               // A4, in points
         const val HEIGHT = 842
@@ -55,6 +60,8 @@ abstract class Paper(context: Context) {
         const val SUB = 0xFF5A5E68.toInt()
         const val LINE = 0xFFDADCE2.toInt()
         const val REST = 0xFFE6E8ED.toInt()
+        val PLUS = Look().day.plus.rgb or (0xFF shl 24)
+        val SHORT = Look().day.short.rgb or (0xFF shl 24)
     }
 }
 
@@ -91,7 +98,7 @@ class ReportFile(context: Context, private val title: String, private val under:
             is Piece.Big -> { words(p.figure, pen(19f, 800, INK), 2f); if (p.under.isNotEmpty()) words(p.under, pen(10f, 500, SUB), 6f) }
             is Piece.Say -> { if (p.strong && !first) y += 5f; words(p.text, pen(10.5f, if (p.strong) 700 else 500, if (p.strong) INK else SUB), 4f) }
             is Piece.Head -> if (p.text != c.title) { room(50f); if (!first) y += 8f; words(p.text, pen(11.5f, 800, INK), 4f) }
-            is Piece.Line -> line(p.name, p.figure, p.small, p.strong)
+            is Piece.Line -> line(p.name, p.figure, p.small, p.strong, ink(p.left))
             is Piece.Meter -> { room(38f); line(p.name, p.figure, ""); bar(p.share); if (p.small.isNotEmpty()) words(p.small, pen(9f, 500, SUB), 7f) else y += 6f }
             is Piece.Columns -> p.lines.forEach { line(it.name, it.figure, it.small) }
             Piece.Pace, is Piece.Way -> { }
@@ -108,8 +115,8 @@ class ReportFile(context: Context, private val title: String, private val under:
     }
 
     /** A name, and its figure at the end of the line. */
-    private fun line(name: String, figure: String, small: String, strong: Boolean = false) {
-        val pen = pen(10.5f, if (strong) 800 else 600, INK)
+    private fun line(name: String, figure: String, small: String, strong: Boolean = false, ink: Int = INK) {
+        val pen = pen(10.5f, if (strong) 800 else 600, ink)
         val wide = if (figure.isEmpty()) 0f else pen.measureText(figure) + 14f
         val (words, value) = lay(name, pen(10.5f, if (strong) 800 else 500, INK), WIDE - wide) to figure.takeIf { it.isNotEmpty() }?.let { lay(it, pen, wide, end = true) }
         val note = small.takeIf { it.isNotEmpty() }?.let { lay(it, pen(9f, 500, SUB), WIDE - wide) }
@@ -223,13 +230,13 @@ class OnePage(context: Context, private val title: String, private val under: St
     private fun piece(p: Piece, x: Float, y: Float, wide: Float): Float = when (p) {
         is Piece.Head -> y + 3f * scale + words(p.text, pen(7.5f * scale, 700, SUB), x, y + 3f * scale, wide) + 1.5f * scale
         is Piece.Say -> y + words(p.text, pen(8.5f * scale, 500, SUB), x, y, wide) + 2f * scale
-        is Piece.Line -> line(p.name, p.figure, p.small, p.strong, x, y, wide)
+        is Piece.Line -> line(p.name, p.figure, p.small, p.strong, x, y, wide, ink(p.left))
         is Piece.Meter -> bar(p.share, x, line(p.name, p.figure, p.small, false, x, y, wide), wide)
         else -> y
     }
 
-    private fun line(name: String, figure: String, small: String, strong: Boolean, x: Float, y: Float, wide: Float): Float {
-        val value = pen(8.5f * scale, if (strong) 800 else 600, INK)
+    private fun line(name: String, figure: String, small: String, strong: Boolean, x: Float, y: Float, wide: Float, ink: Int = INK): Float {
+        val value = pen(8.5f * scale, if (strong) 800 else 600, ink)
         val room = (value.measureText(figure) + 6f).coerceAtMost(wide * .6f)
         val names = if (rtl) x + room else x
         val high = maxOf(words(name, pen(8.5f * scale, if (strong) 800 else 500, INK), names, y, wide - room), words(figure, value, if (rtl) x else x + wide - room, y, room, end = true))

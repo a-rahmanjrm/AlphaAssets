@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -98,7 +99,7 @@ private fun ColumnScope.Show(piece: Piece, first: Boolean, report: Report, parts
     when (piece) {
         is Piece.Big -> { OneLine(piece.figure, 34, 18, 800, shades.ink, align = TextAlign.Start, tight = -3f); if (piece.under.isNotEmpty()) Words(piece.under, 14, 600, shades.sub, Modifier.padding(bottom = 8.dp), line = 20) }
         is Piece.Say -> Words(piece.text, 15, if (piece.strong) 700 else 500, if (piece.strong) shades.ink else shades.sub, Modifier.padding(top = if (first) 0.dp else if (piece.strong) 12.dp else 6.dp), line = 21)
-        is Piece.Line -> Fact(piece.name, piece.figure, piece.small, piece.strong)
+        is Piece.Line -> Fact(piece.name, piece.figure, piece.small, piece.strong, piece.left?.let(shades::left) ?: Color.Unspecified)
         is Piece.Meter -> Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { }) {
             Fact(piece.name, piece.figure)
             Progress(piece.share.coerceIn(0f, 1f))

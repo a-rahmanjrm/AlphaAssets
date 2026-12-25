@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -88,7 +89,7 @@ fun NextMonthPage(onBack: () -> Unit) {
         item("story") {
             Panel(Modifier.fillMaxWidth()) {
                 Words(story(n), 15, 500, line = 22)
-                if (n.expected.signum() > 0) Words(if (n.newDisc.signum() >= 0) stringResource(R.string.to_enjoy, Money.egp(n.newDisc)) else stringResource(R.string.short_next, Money.egp(n.newDisc.negate())), 15, 800, modifier = Modifier.padding(top = 6.dp), line = 22)
+                if (n.expected.signum() > 0) Words(if (n.newDisc.signum() >= 0) stringResource(R.string.to_enjoy, Money.egp(n.newDisc)) else stringResource(R.string.short_next, Money.egp(n.newDisc.negate())), 15, 800, shades.left(n.newDisc), modifier = Modifier.padding(top = 6.dp), line = 22)
             }
         }
         item("expected") {
@@ -96,7 +97,7 @@ fun NextMonthPage(onBack: () -> Unit) {
                 small = if (n.expectedSource == "last_paycheck" && n.expected.signum() > 0) stringResource(R.string.your_last_paycheck) else "")
         }
         item("then") {
-            Panel(Modifier.fillMaxWidth()) { Fact(stringResource(R.string.free_then), if (n.expected.signum() > 0) Money.amount(n.newDisc) else "–", stringResource(if (n.expected.signum() > 0) R.string.after_everything else R.string.set_paycheck_first), strong = true) }
+            Panel(Modifier.fillMaxWidth()) { Fact(stringResource(R.string.free_then), if (n.expected.signum() > 0) Money.amount(n.newDisc) else "–", stringResource(if (n.expected.signum() > 0) R.string.after_everything else R.string.set_paycheck_first), strong = true, color = if (n.expected.signum() > 0) shades.left(n.newDisc) else Color.Unspecified) }
         }
         n.split?.let { s ->
             item("split title") { Title(stringResource(R.string.where_it_goes)) }

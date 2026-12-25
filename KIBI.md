@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Cards glide without asking first" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Short by in red, a surplus in green" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -14,7 +14,7 @@ Core flows:
 - **Life plan is opt-in per user** (Account page switch, `users.life_plan`, off by default). Off: the split is donation → expenses, the backup fund is hidden, and the Life page shows as "Savings" (savings, paychecks, assets, paycheck settings).
 - Budget checklist, next-month plan, debts by person, installments, donations, goals (URL still `/bucket-list`), marriage planner (opt-in), logs, CSV exports.
 - **Added 2026-12-22, one module each (read `docs/modules/<name>.md` before touching one):** spending ledger and goals, loans with a payoff plan and riba education, bank picker with sourced fees, local LLM bank message reader, alerts with the israf guard and "Can I buy this?", reports with success data, five dashboard moods.
-- Users see DISC as **"Free to spend"** ("Short by" when it is below zero); code keeps `disc`.
+- Users see DISC as **"Free to spend"** in green ("Short by" in red when it is below zero, no color at zero); code keeps `disc`. Web: `freeTone()` in `app.js`; native app: `shades.left()`.
 - **Added 2026-12-25 (read `docs/modules/money.md`):** main currency and accounts in others, savings accounts, cash received in banknotes, budget prices in another currency, certificates, My banks, the full report, riba wording as each person's choice, sender names for any bank, Budget as cards, collapsed or a list. Arabic and Spanish on the web and in the native app (`docs/modules/languages.md`).
 - Several workspaces (separate SQLite files) per user, with sharing, custom themes and a pinnable bottom nav.
 
@@ -333,6 +333,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-25: "Short by" in red, a surplus in green (web and app 2.4)
+- **Request:** "if the amount is short by, highlight it with red, if it is a surplus green".
+- **Changed:** web: `freeTone()` in `static/app.js` gives the class, `--free-plus` and `--free-short` in `style.css` the color; used by the dashboard, budget, next month, month report and full report (also printed). Native app: `plus` and `short` in `Palette` (`Look.kt`), `shades.left(amount)` in `Theme.kt`; used by the Wallet's figure and its bar, "How it adds up", budget, next month, the reports and their PDF. Both prompts.
+- **Why / decisions:** the design said "no red for bad, green for good"; the owner wants it for this one figure, so it is the exception. The words stay ("Short by", "Free to spend"), and zero has no color. The month report on the web showed a "Short" amount in green; fixed.
+- **Tested:** the web pages with a surplus, a shortfall and zero on a dark and a light theme; the app's colors are readable (4.5) and really green and red in all ready sets and 3,000 picked ones (`LookTest`). The whole suite: only the known Windows failures.
+- **Learned:** `tests/test_languages.py` loads `features` from the real folder, and when it ran before `test_money.py` in one go, the app under test kept those modules and the fake clock missed them (two failures). `conftest.py` now forgets them first.
 
 ### 2026-12-25: Smoother card changes on the Wallet (app 2.2 and 2.3)
 - **Request:** after trying 2.1 on the phone: everything passed except "Transitions between the cards need to be smoother".

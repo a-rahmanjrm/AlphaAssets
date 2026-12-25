@@ -16,7 +16,7 @@ class LookTest {
         val names = expected.trim().split(Regex("\\s+")).chunked(2).associate { it[0] to it[1] }
         for ((name, hex) in names) same(name, hex, when (name) {
             "bg" -> p.bg; "panel" -> p.panel; "up" -> p.up; "line" -> p.line; "rest" -> p.rest; "edge" -> p.edge; "quiet" -> p.quiet; "ink" -> p.ink; "sub" -> p.sub; "word" -> p.word
-            "accent" -> p.accent; "on" -> p.onAccent; "mark" -> p.mark; "needs" -> p.needs; "wants" -> p.wants; else -> p.cards[name.removePrefix("card").toInt()]
+            "accent" -> p.accent; "on" -> p.onAccent; "mark" -> p.mark; "needs" -> p.needs; "wants" -> p.wants; "plus" -> p.plus; "short" -> p.short; else -> p.cards[name.removePrefix("card").toInt()]
         })
     }
 
@@ -29,7 +29,8 @@ class LookTest {
             "card0 #002F1E card1 #003B26 card2 #02462F card3 #015338 card4 #035F41 card5 #0B7552")
         check(Look("green").day, "bg #F1F4F2 up #E1E8E4 line #D6DDD9 rest #B5C1BB edge #75847C ink #0E1C15 sub #4E5C55 word #0E5B3F mark #207B58 needs #1B8263 wants #B97A0A " +
             "card0 #D2EADD card1 #BFE1D0 card2 #ADD8C2 card3 #9ACFB5 card4 #87C6A7 card5 #005C3E")
-        check(Look("mono").night, "bg #0B0B0C accent #FF6B3D card5 #F4F3EF")
+        check(Look("mono").night, "bg #0B0B0C accent #FF6B3D card5 #F4F3EF plus #42D77B short #FC4F4E")
+        check(Look("mono").day, "plus #05773B short #BE1219")
         assertEquals(Look("blue").night.bg, Look().night.bg)
         assertEquals("an unknown set from a newer server", Look("blue").night.bg, Look("sunset").night.bg)
     }
@@ -53,6 +54,8 @@ class LookTest {
             fun rule(name: String, holds: Boolean, found: String) { if (!holds) broken.getOrPut(name) { mutableListOf() }.add("$about: $found") }
             fun reads(what: String, a: Tone, b: Tone, least: Double) = rule(what, a.contrast(b) >= least, "${a.hex} on ${b.hex} is %.2f".format(a.contrast(b)))
             for ((name, ground) in listOf("page" to p.bg, "panel" to p.panel, "raised" to p.up)) { reads("ink on $name", p.ink, ground, 7.0); reads("sub on $name", p.sub, ground, 4.5); reads("word on $name", p.word, ground, 4.5) }
+            for ((name, ground) in listOf("page" to p.bg, "panel" to p.panel)) { reads("left over on $name", p.plus, ground, 4.5); reads("missing on $name", p.short, ground, 4.5) }
+            rule("left over is green and missing is red", hueGap(p.plus.lch.hue, 152.0) < 12 && hueGap(p.short.lch.hue, 27.0) < 12 && p.plus.lch.strength > .08 && p.short.lch.strength > .10, "${p.plus.hex} and ${p.short.hex}")
             reads("words on a button", p.onAccent, p.accent, 4.5)
             reads("needs", p.needs, p.panel, 3.0); reads("wants", p.wants, p.panel, 3.0); reads("mark", p.mark, p.panel, 3.0); reads("quiet", p.quiet, p.panel, 2.9)
             for (skin in List(8) { p.back(it + 1, 8) } + List(3) { p.back(it + 1, 3) } + p.front) {

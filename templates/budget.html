@@ -243,7 +243,7 @@ function renderDiscEquation() {
   const d = discParts;
   $("discEqLabel").textContent = d.discretionary >= 0 ? "Free to spend" : "Short by";
   $("discEqTotal").textContent = egp(Math.abs(d.discretionary));
-  $("discEqTotal").className = d.discretionary >= 0 ? "tone-good" : "tone-bad";
+  $("discEqTotal").className = freeTone(d.discretionary);
   const row = (sign, label, amount, note = "") => `
     <div class="ps-line"><span>${sign} ${label}${note ? `<small>${note}</small>` : ""}</span><span>${fmtAmount(amount)}</span></div>`;
   $("discEq").innerHTML = [
@@ -257,7 +257,7 @@ function renderDiscEquation() {
     row("−", "Installments not on a card", d.installments, "Until you mark the month paid."),
     d.loans ? row("−", "Loan payments", d.loans, `Until you record it on <a href="/loans">Loans</a>.`) : "",
     row("−", "Donation left", d.donation),
-    `<div class="ps-line ps-strong"><span>= Free to spend</span><span>${fmtAmount(d.discretionary)}</span></div>`,
+    `<div class="ps-line ps-strong"><span>= Free to spend</span><b class="${freeTone(d.discretionary)}">${fmtAmount(d.discretionary)}</b></div>`,
   ].join("");
 }
 

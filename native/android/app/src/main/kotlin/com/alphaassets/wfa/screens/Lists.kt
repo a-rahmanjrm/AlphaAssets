@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -138,8 +139,8 @@ fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifie
 
 /** A name and its figure, in a box of several. [strong]: what the others add up to. */
 @Composable
-fun Fact(name: String, value: String, small: String = "", strong: Boolean = false) = Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) { }) {
-    Beside({ Words(value, 15, if (strong) 800 else 600, line = 20, align = TextAlign.End) }) { Words(name, 15, if (strong) 800 else 500, line = 20) }
+fun Fact(name: String, value: String, small: String = "", strong: Boolean = false, color: Color = Color.Unspecified) = Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).semantics(mergeDescendants = true) { }) {
+    Beside({ Words(value, 15, if (strong) 800 else 600, color, line = 20, align = TextAlign.End) }) { Words(name, 15, if (strong) 800 else 500, line = 20) }
     if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18)
 }
 

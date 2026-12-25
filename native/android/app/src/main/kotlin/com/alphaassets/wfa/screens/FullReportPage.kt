@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -94,7 +95,7 @@ class Whole(private val r: FullReport, private val from: Resources, private val 
         Chapter("cash", Icons.cash, say(R.string.cash_and_accounts), Money.egp(m.cash + m.accountsTotal + m.savings), listOf(Piece.Line(say(R.string.cash_in_hand), Money.egp(m.cash))) +
             m.accounts.map { Piece.Line(it.name, Money.of(it.currency, it.balance), sentences(some(it.bank, it.inMain?.takeIf { _ -> it.currency != r.main }?.let { worth -> say(R.string.about_amount, Money.egp(worth)) }), if (it.countsInFree) null else say(R.string.not_in_free))) } +
             (if (m.savings.signum() == 0) emptyList() else listOf(Piece.Line(say(R.string.savings), Money.egp(m.savings), if (m.forGoals.signum() > 0) say(R.string.for_goals, Money.egp(m.forGoals)) else ""))) +
-            Piece.Head(say(R.string.after_it_all)) + Piece.Line(say(if (r.free.signum() >= 0) R.string.free_to_spend else R.string.short_by_label), Money.egp(r.free.abs()), strong = true))
+            Piece.Head(say(R.string.after_it_all)) + Piece.Line(say(if (r.free.signum() >= 0) R.string.free_to_spend else R.string.short_by_label), Money.egp(r.free.abs()), strong = true, left = r.free))
     }
 
     private fun bills(): Chapter = r.bills.let { i ->
@@ -159,7 +160,7 @@ fun ColumnScope.Simple(piece: Piece) {
         is Piece.Big -> { OneLine(piece.figure, 30, 16, 800, shades.ink, align = TextAlign.Start, tight = -3f); if (piece.under.isNotEmpty()) Words(piece.under, 14, 600, shades.sub, line = 20) }
         is Piece.Head -> Words(piece.text, 13, 700, shades.sub, Modifier.padding(top = 10.dp, bottom = 2.dp).semantics { heading() }, line = 18)
         is Piece.Say -> Words(piece.text, 15, 500, shades.sub, line = 21)
-        is Piece.Line -> Fact(piece.name, piece.figure, piece.small, piece.strong)
+        is Piece.Line -> Fact(piece.name, piece.figure, piece.small, piece.strong, piece.left?.let(shades::left) ?: Color.Unspecified)
         is Piece.Meter -> Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { }) {
             Fact(piece.name, piece.figure, piece.small)
             Gap(4)

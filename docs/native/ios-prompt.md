@@ -300,8 +300,10 @@ a channel. What they make sure of:
 - The open card is the strongest one, and those behind it step back towards the page.
 - A picked color keeps its hue and strength. Its lightness gives way until every text has a contrast of at least 4.5
   and every button can be seen.
-- No color carries a meaning alone, so there is no red for bad and green for good. A minus sign, a word or a mark says
-  it.
+- No color carries a meaning alone: a minus sign, a word or a mark says it. So there is no red for bad and green for good,
+  with one exception that the owner asked for: **what is left over is green and what is missing is red** (Free to spend
+  with its bar, "Short by", next month's figure, Left over and Short in the reports), and at zero neither. The words stay.
+  Dark: `#42D77B` and `#FC4F4E`; light: `#05773B` and `#BE1219`; lighter or darker where a picked background needs it.
 - Charts use `needs` and `wants`, which also differ in lightness, and a quiet gray for the rest. Name and amount stand
   next to every color.
 
@@ -403,7 +405,7 @@ After signing in: choose the database if there is more than one, offer the app l
 How it looks is in section 8. What it holds:
 
 - **Top:** weekday and date, the database's name when there is more than one, alerts with their number, the menu.
-- **Free to spend:** the figure, a sentence on whether the month is covered, and what is set aside
+- **Free to spend:** the figure (green, or red as "Short by"), a sentence on whether the month is covered, and what is set aside
   (`disc_breakdown.to_pay.total`). A tap opens "How it adds up": what you have, what is still to pay by category, what
   comes with the next paycheck and isn't counted yet, and the last line "Enjoy the rest" or "You're short by". Take the
   wording from `renderDiscExplain()`.

@@ -261,7 +261,7 @@ function moneyHtml() {
     ${m.installments_paid ? line("Installments", `−${fmtAmount(m.installments_paid)}`) : ""}${m.donations ? line("Donations", `−${fmtAmount(m.donations)}`) : ""}
     ${m.loan_principal_paid ? line("Loans paid back", `−${fmtAmount(m.loan_principal_paid)}`, "interest is in spending") : ""}
     ${m.saved !== null ? line("Added to savings", m.saved >= 0 ? `−${fmtAmount(m.saved)}` : `+${fmtAmount(-m.saved)}`) : ""}
-    ${m.left_over !== null ? line(m.left_over < 0 ? "Short" : "Left over", fmtAmount(m.left_over), r.open ? "so far" : "", "ps-total") : ""}</div>
+    ${m.left_over !== null ? line(m.left_over < 0 ? "Short" : "Left over", `<b class="${freeTone(m.left_over)}">${fmtAmount(m.left_over)}</b>`, r.open ? "so far" : "", "ps-total") : ""}</div>
     <p class="rp-note">This is what was recorded, not a bank balance.</p>`;
   const some = h.filter(x => x.income !== null || x.out !== null);
   if (some.length > 1) body += columns("Money in and money out by period", some.map(x => x.label), [

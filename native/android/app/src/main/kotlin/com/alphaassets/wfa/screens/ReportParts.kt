@@ -24,7 +24,8 @@ sealed interface Piece {
     class Big(val figure: String, val under: String = "") : Piece
     class Say(val text: String, val strong: Boolean = false) : Piece
     class Head(val text: String) : Piece
-    class Line(val name: String, val figure: String = "", val small: String = "", val strong: Boolean = false) : Piece
+    /** [left]: what the figure is when it says what is left over or missing, so that it gets its color. */
+    class Line(val name: String, val figure: String = "", val small: String = "", val strong: Boolean = false, val left: BigDecimal? = null) : Piece
     /** [share]: how full its bar is, from 0 to 1. */
     class Meter(val name: String, val figure: String, val share: Float, val small: String = "") : Piece
     /** One figure for each period, or two, drawn as columns. Null isn't known. */
@@ -179,7 +180,7 @@ class Chapters(private val r: Report, private val from: Resources, private val t
             m.donations?.takeIf { it.signum() != 0 }?.let { Piece.Line(say(R.string.donations), gone(it)) },
             m.loanPrincipalPaid?.takeIf { it.signum() != 0 }?.let { Piece.Line(say(R.string.loans_paid_back), gone(it), say(R.string.interest_in_spending)) },
             m.saved?.let { Piece.Line(say(R.string.added_to_savings), if (it.signum() >= 0) gone(it) else more(it.negate())) },
-            left?.let { Piece.Line(say(if (it.signum() < 0) R.string.short_name else R.string.left_over_name), Money.amount(it), if (r.open) say(R.string.so_far) else "", strong = true) },
+            left?.let { Piece.Line(say(if (it.signum() < 0) R.string.short_name else R.string.left_over_name), Money.amount(it), if (r.open) say(R.string.so_far) else "", strong = true, left = it) },
             Piece.Say(say(R.string.only_recorded)))
         return Chapter(MONEY, Icons.cash, say(R.string.money_in_out), brief, lines +
             history(say(R.string.money_in_out), some.map { it.label }, listOf(Series(say(R.string.money_in), some.map { it.income }), Series(say(R.string.money_out), some.map { it.out })), value = Money::amount) +

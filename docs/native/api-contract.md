@@ -1215,7 +1215,7 @@ Cards are in the main currency only.
 **A budget price in another currency:** `{currency, foreign_amount, fx_rate}` in place of `amount`, `fx_rate` 0 = the published
 one. `amount` stays in the main currency and follows the rate until it is paid. To go back send `{currency: "", amount}`.
 
-**Free to spend below zero** (`disc`, `free`): say what is missing ("Short by"), never "Free to spend" over a minus. **A card over
+**Free to spend below zero** (`disc`, `free`): say what is missing ("Short by", in red), never "Free to spend" over a minus. **A card over
 its limit** has an available credit below zero and `over_limit: true` in the overview: show the minus.
 
 **`GET /api/certificates`**
