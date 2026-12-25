@@ -70,7 +70,7 @@ private fun Purchase(dashboard: Dashboard?, from: String, onClose: () -> Unit) {
     val spending = known<Spending>(Paths.SPENDING).value
     val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
     val cards = remember(dashboard, cash) {
-        dashboard?.held(cash, saved)?.filter { it.place != Held.Place.SAVINGS }?.asReversed() ?: listOf(Held(Held.Place.CASH, null, cash, BigDecimal.ZERO))
+        dashboard?.held(cash, saved)?.filter { it.place != Held.Place.SAVINGS && it.currency.isEmpty() }?.asReversed() ?: listOf(Held(Held.Place.CASH, null, cash, BigDecimal.ZERO))
     }
     /** Kept by its name, not by its place in the row: after the app was closed in between, the row may have changed. */
     var chosen by rememberSaveable { mutableStateOf(from.ifEmpty { wallet.settings.value.lastPaidFrom }) }

@@ -31,6 +31,7 @@ import com.alphaassets.core.Account
 import com.alphaassets.core.AccountForm
 import com.alphaassets.core.Accounts
 import com.alphaassets.core.Bank
+import com.alphaassets.core.BankAccount
 import com.alphaassets.core.BankFees
 import com.alphaassets.core.Banks
 import com.alphaassets.core.CreditCard
@@ -82,7 +83,7 @@ fun AccountsPage(onBack: () -> Unit) {
     ListPage(stringResource(R.string.accounts), shown, listOf(Paths.ACCOUNTS, Paths.BANK_FEES), onBack) {
         item("banks") { Title(stringResource(R.string.bank_accounts)) }
         if (banks.isEmpty()) item("no bank") { Words(stringResource(R.string.no_bank_account), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
-        items(banks, key = { it.id }) { One(it, it.balance, about(it), it.belowMin?.text.orEmpty(), Modifier.animateItem()) { go(Place.Bank(it.id)) } }
+        items(banks, key = { it.id }) { One(it, it.balance, listOf(about(it), worth(it.currency, it.inMain), if (it.countsInDisc) "" else stringResource(R.string.not_in_free)).filter { line -> line.isNotEmpty() }.joinToString("\n"), it.belowMin?.text.orEmpty(), Modifier.animateItem()) { go(Place.Bank(it.id)) } }
         item("add bank") { QuietButton(stringResource(R.string.add_bank_account), { go(Place.Account(card = false)) }, Modifier.fillMaxWidth(), Icons.plus, enabled = online) }
         item("cards") { Title(stringResource(R.string.credit_cards)) }
         if (cards.isEmpty()) item("no card") { Words(stringResource(R.string.no_credit_card), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
@@ -114,7 +115,7 @@ private fun about(account: Account): String = listOfNotNull(account.bank?.nameEn
 private fun One(account: Account, amount: BigDecimal, sub: String, warning: String, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onOpen) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Mark(account.bank, account is CreditCard)
-        Beside({ Words(Money.amount(amount), 16, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
+        Beside({ Words(if (account is BankAccount && account.foreign) Money.of(account.currency, amount) else Money.amount(amount), 16, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
             Column {
                 Words(account.name, 16, 700, line = 22, lines = 2)
                 if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18)
@@ -183,12 +184,16 @@ fun BankPage(id: Int, onBack: () -> Unit) {
     ListPage(account?.name.orEmpty(), shown, listOf(Paths.ACCOUNTS, Paths.DASHBOARD), onBack, { if (account != null) AccountMore(account, listOf(Option(paycheck, Icons.paycheck) { go(Place.Paycheck(id)) })) { sheet = "remove" } }) {
         if (account == null) return@ListPage
         item("card") {
-            BigCard(stringResource(R.string.balance), Icons.bank, account.balance, account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked), listOfNotNull(
-                Act(stringResource(R.string.new_balance)) { sheet = "balance" }, Act(stringResource(R.string.spend)) { go(Place.Add(account.held().key)) },
-                Act(stringResource(R.string.pay_a_card)) { sheet = "pay" }.takeIf { dashboard?.cards?.any { !it.unused } == true }))
+            val daily = !account.foreign && !account.isSavings
+            BigCard(if (account.foreign) stringResource(R.string.balance_in, account.currency) else stringResource(R.string.balance), if (account.isSavings) Icons.category("Savings") else Icons.bank, account.balance,
+                listOfNotNull(if (!account.foreign) null else if (account.inMain == null) stringResource(R.string.no_rate_yet) else worth(account.currency, account.inMain), if (account.countsInDisc) null else stringResource(R.string.not_in_free),
+                    account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked)).joinToString("\n"), listOfNotNull(
+                Act(stringResource(R.string.new_balance)) { sheet = "balance" }, Act(stringResource(R.string.spend)) { go(Place.Add(account.held().key)) }.takeIf { daily },
+                Act(stringResource(R.string.pay_a_card)) { sheet = "pay" }.takeIf { !account.foreign && dashboard?.cards?.any { !it.unused } == true }))
         }
         account.belowMin?.let { low -> item("low") { Problem(low.text, Modifier.padding(top = 4.dp)) } }
         aboutAccount(account, banks) { go(Place.Account(false, id, pick = true)) }
+        if (account.hotline.isNotEmpty()) item("call") { Hotline(account.hotline) }
         account.savingsNote?.let { note -> item("savings") { Interest(note) } }
     }
     val close = { sheet = "" }
@@ -234,6 +239,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.aboutAccount(account: Account
             if (!account.bankCode.isNullOrEmpty()) Fact(stringResource(R.string.the_bank_name), account.bank?.nameEn ?: stringResource(R.string.other_bank), if (account.bank?.islamic == true) stringResource(R.string.islamic_bank) else "")
             if (account.productLabel.isNotEmpty()) Fact(stringResource(R.string.account_kind), account.productLabel)
             if (account.tier.isNotEmpty()) Fact(stringResource(R.string.account_level), account.tier)
+            if (account.accountNumber.isNotEmpty()) Fact(stringResource(R.string.account_number), account.accountNumber)
+            if (account is BankAccount && account.foreign) account.fxRate?.let { Fact(stringResource(R.string.one_is, account.currency), "${Money.main} ${it.stripTrailingZeros().toPlainString()}", stringResource(if (account.fxOwn) R.string.your_own_rate else R.string.published_rate)) }
             Fact(stringResource(R.string.numbers_in_sms), account.numbers.joinToString("  ") { "•$it" }.ifEmpty { stringResource(R.string.none) })
             for (one in account.holders.filter { it.digits in account.numbers }) {
                 val name = one.fullName.ifEmpty { one.uid }.let { if (one.isArchived) stringResource(R.string.archived_in_debts, it) else it }
@@ -262,10 +269,10 @@ fun source(field: String, figure: Figure): String {
 
 /** What the web page says next to a savings account that pays interest, with its links. */
 @Composable
-private fun Interest(note: SavingsNote) {
+fun Interest(note: SavingsNote) {
     val open = rememberBrowser()
     Panel(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        Words("ربا: ${note.text}", 14, 500, line = 21)
+        Words(if (seesRiba) "ربا: ${note.text}" else note.text, 14, 500, line = 21)
         note.links.forEach { QuietButton(it.label, { open(it.url) }, Modifier.fillMaxWidth().padding(top = 8.dp), fill = shades.up) }
     }
 }

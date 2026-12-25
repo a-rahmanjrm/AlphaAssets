@@ -43,6 +43,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.BankOverview
+import com.alphaassets.core.Certificates
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
@@ -89,10 +91,16 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val news by LocalWallet.current.unread.collectAsStateWithLifecycle()
     val spent = known<Spending>(Paths.SPENDING).value?.total
     val loans = known<Loans>(Paths.LOANS).value
+    val certificates = known<Certificates>(Paths.CERTIFICATES).value
+    val banks = known<BankOverview>(Paths.OVERVIEW_BANKS).value
+    val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
+    val bar = settings.tabs()
     return listOf(
         R.string.money to listOfNotNull(
+            Tile(Icons.bank, R.string.my_banks, banks?.let { it.totals.owe.some()?.let { owe -> stringResource(R.string.amount_you_owe, owe) } ?: stringResource(R.string.nothing_due) }.orEmpty(), Place.Banks),
             Tile(Icons.bank, R.string.accounts, if (d != null && d.banks.all { it.unused }) none else d?.moods?.where?.let { stringResource(R.string.in_banks, Money.amount(it.banks)) }.orEmpty(), Place.Accounts),
             Tile(Icons.wallet, R.string.cards, if (d == null) "" else if (d.cards.all { it.unused }) none else when (owed.signum()) { 1 -> stringResource(R.string.amount_to_pay, Money.amount(owed)); -1 -> stringResource(R.string.amount_credit, Money.amount(owed.negate())); else -> stringResource(R.string.nothing_due) }, Place.Card()),
+            Tile(Icons.certificate, R.string.certificates, certificates?.let { it.totals.principal.some()?.let { sum -> stringResource(R.string.amount_in_them, sum) } ?: none }.orEmpty(), Place.Certificates),
             Tile(Icons.debts, R.string.debts, people.orEmpty(), Place.Debts),
             Tile(Icons.installment, R.string.installments, o?.installments?.let { i -> i.monthly.some()?.let { stringResource(R.string.a_month, it) } ?: stringResource(R.string.none_running) }.orEmpty(), Place.Installments),
             Tile(Icons.loan, R.string.loans, loans?.let { if (it.open.isNotEmpty()) stringResource(R.string.brief_left, Money.amount(it.summary.totalOwed)) else if (it.closed.isEmpty()) none else stringResource(R.string.nothing_open) }.orEmpty(), Place.Loans)),
@@ -103,7 +111,11 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.goal, R.string.goals, o?.bucket?.let { if (it.total == 0) none else stringResource(R.string.n_of_done, it.done, it.total) }.orEmpty(), Place.Goals),
             Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations),
             o?.marriage?.let { Tile(Icons.marriage, R.string.marriage, if (it.items > 0) stringResource(R.string.n_of_bought, it.bought, it.items) else "", Place.Marriage) }),
-        R.string.insights to listOf(
+        R.string.insights to listOfNotNull(
+            Tile(Icons.page, R.string.full_report, stringResource(R.string.all_on_one_page), Place.FullReport),
+            // What the person took out of the bar is still a tap away.
+            Tile(Icons.messages, R.string.messages, "", Place.Main(Tab.MESSAGES)).takeIf { Tab.MESSAGES !in bar },
+            Tile(Icons.reports, R.string.reports, "", Place.Main(Tab.REPORTS)).takeIf { Tab.REPORTS !in bar },
             Tile(Icons.spending, R.string.spending, spent?.let { stringResource(R.string.amount_this_month, Money.amount(it)) }.orEmpty(), Place.Spending()),
             Tile(Icons.bell, R.string.alerts, news?.let { if (it > 0) stringResource(R.string.n_new, it) else stringResource(R.string.nothing_new) }.orEmpty(), Place.Alerts()),
             Tile(Icons.log, R.string.log, o?.let { if (it.logToday > 0) stringResource(R.string.n_today, it.logToday) else stringResource(R.string.nothing_today) }.orEmpty(), Place.Log)))
@@ -143,6 +155,8 @@ fun Menu(session: Session, onBack: () -> Unit) {
             MenuRow(Icons.base, stringResource(R.string.database), session.database?.name.orEmpty(), { go(Place.Databases) })
             PhoneMessagesRow()
             RemindersRow()
+            MenuRow(Icons.globe, stringResource(R.string.main_currency), d?.mainCurrency ?: Money.main, { go(Place.Currency) })
+            MenuRow(Icons.edit, stringResource(R.string.bottom_buttons), settings.tabs().map { stringResource(it.title) }.joinToString(", "), { go(Place.Bar) })
             MenuRow(Icons.drop, stringResource(R.string.colors), stringResource(lookName(settings.look?.set)), { go(Place.Colors) })
         }
         Gap(10)

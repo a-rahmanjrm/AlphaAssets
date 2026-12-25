@@ -2,6 +2,8 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +30,49 @@ class WealthTest {
         assertEquals(emptyList<Map<String, Int>>(), cashWays(d("0.10"), notes))          // no note makes ten piasters
         assertEquals(emptyList<Map<String, Int>>(), cashWays(BigDecimal.ZERO, notes))
         assertTrue(cashWays(d("100000"), notes).isEmpty())                               // nobody counts five hundred notes this way
+    }
+
+    @Test fun `an exchange rate is typed with four places, money with two`() {
+        val rate = "49.8755".fold(Sum(accepts = Accepts(places = 4))) { sum, key -> sum.press(key)!! }
+        rate.ready()!!.eq("49.8755")
+        assertNull(rate.press('1'))
+        assertEquals("49.8755", Sum.of(d("49.87550"), Accepts(places = 4)).typed)
+        assertEquals("49.88", Sum.of(d("49.8755")).typed)
+        assertEquals("49.8755", rate.press('+')!!.press('=')!!.typed)
+    }
+
+    @Test fun `an account's form sends its currency and where it counts`() {
+        val all = sample<Accounts>("nour-accounts-more")
+        val dollars = all.banks.single { it.foreign }
+        val form = AccountForm.of(dollars)
+        assertEquals("USD", form.currency)
+        val sent = form.body(dollars.name, "", emptyList(), "100200", "19666")
+        assertEquals(listOf("USD", "100200", "19666", "false"), listOf("currency", "account_number", "hotline", "is_savings").map { sent[it]!!.jsonPrimitive.content })
+        val apart = AccountForm.of(all.banks.single { it.isSavings })
+        assertTrue(apart.savings); assertFalse(apart.counts)
+        val plain = AccountForm.of(all.banks.first { !it.foreign && !it.isSavings }).body("x", "", emptyList())
+        assertEquals("EGP", plain["currency"]!!.jsonPrimitive.content)
+        assertEquals("false", plain["counts_in_disc"]!!.jsonPrimitive.content)          // only a savings account has that choice
+        assertFalse("currency" in AccountForm.of(all.cards.first()).body("x", "", emptyList()))
+    }
+
+    @Test fun `a certificate goes back to its form and out again as it was`() {
+        val all = sample<Certificates>("nour-certificates")
+        for (c in all.certificates) {
+            val terms = CertificateTerms.of(c)
+            val kept = Answers.decodeFromString<CertificateTerms>(Answers.encodeToString(terms))
+            assertEquals(terms, kept)
+            assertTrue(kept.complete)
+            val out = kept.body(" ${c.bank} ", c.name, c.number, c.note)
+            assertEquals(c.bank, out["bank"]!!.jsonPrimitive.content)
+            assertEquals(c.rates.map { it.toPlainString() }, out["rates"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(c.startedOn.toString(), out["started_on"]!!.jsonPrimitive.content)
+        }
+        val new = CertificateTerms(d("1000"), months = 30, falling = true)
+        assertEquals(3, new.years)
+        assertFalse(new.rate(0, d("27")).rate(1, d("22")).complete)
+        assertTrue(new.rate(0, d("27")).rate(1, d("22")).rate(2, d("17")).complete)
+        assertEquals(1, new.copy(falling = false).years)
     }
 
     @Test fun `a price in dollars is worked out at the rate it costs`() {

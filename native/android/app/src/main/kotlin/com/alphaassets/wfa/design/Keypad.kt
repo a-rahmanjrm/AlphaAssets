@@ -120,7 +120,7 @@ fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: C
     }
     @Composable fun asTyped(modifier: Modifier = Modifier) = Text(line, modifier, color = sub, style = type(15, 600, 20), maxLines = 1, softWrap = false, overflow = TextOverflow.StartEllipsis)
     val color = if (sum.typed.isEmpty() || sum.fresh) sub else ink
-    val number = Money.plain(sum.value ?: BigDecimal.ZERO)
+    val number = Money.plain(sum.value ?: BigDecimal.ZERO, sum.accepts.places)
     @Composable fun result(modifier: Modifier = Modifier) = if (unit.isEmpty()) Figure(sum.value ?: BigDecimal.ZERO, size, cents, modifier, color)
         else Text(buildAnnotatedString { append(number); withStyle(SpanStyle(fontSize = cents.sp)) { append("\u00A0$unit") } }, modifier, color = color, style = type(size, 800, size + 8, -3f), maxLines = 1)
     if (!beside) asTyped()

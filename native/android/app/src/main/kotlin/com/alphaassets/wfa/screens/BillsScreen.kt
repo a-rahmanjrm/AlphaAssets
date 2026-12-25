@@ -60,7 +60,7 @@ import com.alphaassets.wfa.design.Toggle
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 
-/** How the bills are laid out: the cards, a smaller card with only the name and amount, or one vertical list. The person picks; the choice is kept while the app runs. */
+/** How the bills are laid out: the cards, a smaller card with only the name and amount, or one vertical list. The phone keeps what the person picked. */
 enum class BillView { CARDS, COLLAPSED, LIST }
 
 private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
@@ -74,7 +74,11 @@ fun BillsScreen() {
     val go = LocalGo.current
     var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
-    var view by rememberSaveable { mutableStateOf(BillView.CARDS) }
+    val wallet = LocalWallet.current
+    val settings by wallet.settings.collectAsStateWithLifecycle()
+    val laying = rememberDoing()
+    val view = BillView.entries.find { it.name == settings.bills } ?: BillView.CARDS
+    fun lay(as_: BillView) = laying.go({ wallet.set { it.copy(bills = as_.name) } })
     fun tick(bill: Due, to: Boolean) = ticks.set(bill.id!!, bill.name, to)
     val door = LocalDoor.current
     LaunchedEffect(door.bill) { if (door.bill.isNotEmpty()) { kind = ""; asked = door.bill; door.bill = "" } }
@@ -107,9 +111,9 @@ fun BillsScreen() {
                         present.forEach { (k, name) -> Chip(stringResource(name), kind == k, { kind = k }) }
                     }
                     Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        Chip(stringResource(R.string.view_cards), view == BillView.CARDS, { view = BillView.CARDS })
-                        Chip(stringResource(R.string.view_collapsed), view == BillView.COLLAPSED, { view = BillView.COLLAPSED })
-                        Chip(stringResource(R.string.view_list), view == BillView.LIST, { view = BillView.LIST })
+                        Chip(stringResource(R.string.view_cards), view == BillView.CARDS, { lay(BillView.CARDS) })
+                        Chip(stringResource(R.string.view_collapsed), view == BillView.COLLAPSED, { lay(BillView.COLLAPSED) })
+                        Chip(stringResource(R.string.view_list), view == BillView.LIST, { lay(BillView.LIST) })
                     }
                     if (moods != null && all.isEmpty()) {
                         Gap(20)

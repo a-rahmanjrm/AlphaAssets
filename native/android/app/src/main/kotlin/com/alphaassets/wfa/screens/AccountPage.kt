@@ -41,6 +41,7 @@ import com.alphaassets.core.Accounts
 import com.alphaassets.core.Answers
 import com.alphaassets.core.BankField
 import com.alphaassets.core.Banks
+import com.alphaassets.core.Currencies
 import com.alphaassets.core.Earlier
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
@@ -114,6 +115,9 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
     var clean by rememberSaveable(stateSaver = formSaver) { mutableStateOf(form) }
     val name = rememberTextFieldState(account?.name.orEmpty())
     val sender = rememberTextFieldState(account?.smsSender.orEmpty())
+    val number = rememberTextFieldState(account?.accountNumber.orEmpty())
+    val hotline = rememberTextFieldState(account?.hotline.orEmpty())
+    val currencies = if (card) null else known<Currencies>(Paths.CURRENCY).value
     var step by rememberSaveable { mutableStateOf(if (account == null || pick) BANK else FORM) }
     /** The form was on screen already, so going back from the banks leads there. */
     var reached by rememberSaveable { mutableStateOf(account != null) }
@@ -153,12 +157,13 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
         account != null && form.bank != null -> step(FORM)
         else -> fill("", null, null)
     }
-    val changed = step == FORM && (form != clean || name.text.toString() != (account?.name ?: suggested) || sender.text.toString() != account?.smsSender.orEmpty())
+    val changed = step == FORM && (form != clean || name.text.toString() != (account?.name ?: suggested) || sender.text.toString() != account?.smsSender.orEmpty()
+        || number.text.toString() != account?.accountNumber.orEmpty() || hotline.text.toString() != account?.hotline.orEmpty())
     val leave = leaving(changed, onBack)
     fun back() = when { step == KIND -> step(BANK); step == BANK && reached -> step(FORM); else -> leave() }
     BackHandler(step == KIND || step == BANK && reached) { back() }
     fun save() = doing.go({
-        val sent = form.body(name.text.toString(), sender.text.toString(), fields)
+        val sent = form.body(name.text.toString(), sender.text.toString(), fields, number.text.toString(), hotline.text.toString())
         val balance = form.balance ?: BigDecimal.ZERO
         val there = target ?: (if (card) all.cards else all.banks).find { it.unused }?.id.also { target = it }
         val answer = if (there == null) wallet.change("POST", "/api/accounts", JsonObject(sent + body("kind" to kind, "balance" to balance))) else wallet.change("PUT", "/api/accounts/$there", sent)
@@ -193,7 +198,22 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
             Gap(8)
             if (card) Two({ Pick(stringResource(R.string.credit_limit), form.limit?.takeIf { it.signum() > 0 }?.let(Money::amount).orEmpty(), { asked = "limit" }, it, "0.00") },
                 { Pick(stringResource(R.string.statement_day), dayText(form.cutoff), { asked = "day" }, it) })
-            else if (account == null) Pick(stringResource(R.string.balance_today), form.balance?.let(Money::amount).orEmpty(), { asked = "balance" }, hint = "0.00")
+            else {
+                val unit = form.currency.ifEmpty { Money.main }
+                Two(if (account == null) ({ Pick(stringResource(R.string.balance_today), form.balance?.let(Money::amount).orEmpty(), { asked = "balance" }, it, "0.00") }) else null, { Pick(stringResource(R.string.currency), unit, { asked = "currency" }, it) })
+                if (form.currency.isNotEmpty()) {
+                    val rate = currencies?.find(unit)
+                    Pick(stringResource(R.string.what_one_is, unit, Money.main), form.rate?.stripTrailingZeros()?.toPlainString().orEmpty(), { asked = "rate" }, Modifier.fillMaxWidth(), rate?.rate?.let { stringResource(R.string.automatic_rate, it.toPlainString()) } ?: stringResource(R.string.type_the_rate),
+                        small = rate?.rate?.let { stringResource(R.string.rate_follows, it.toPlainString(), rate.rateDay?.let { day -> days.short(day) }.orEmpty(), rate.rateFrom) } ?: stringResource(R.string.no_published_rate))
+                    Gap(8)
+                }
+                ToggleRow(stringResource(R.string.is_savings_account), form.savings, { form = form.copy(savings = it) }, sub = stringResource(R.string.is_savings_text))
+                if (form.savings) ToggleRow(stringResource(R.string.count_it_in_free), form.counts, { form = form.copy(counts = it) })
+            }
+            Gap(8)
+            Field(number, stringResource(R.string.account_number_optional), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next), limit = 40)
+            Gap(8)
+            Field(hotline, stringResource(R.string.hotline_optional), keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done), limit = 120)
             Title(stringResource(R.string.numbers_in_sms))
             Words(stringResource(if (card) R.string.numbers_text_card else R.string.numbers_text_bank), 13, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 8.dp), line = 18)
             for (number in form.numbers) {
@@ -225,7 +245,9 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
     val what = asked.substringAfter(' ')
     when (asked.substringBefore(' ')) {
         "limit" -> AskNumber(stringResource(R.string.credit_limit), form.limit?.takeIf { it.signum() > 0 }, close) { form = form.copy(limit = it) }
-        "balance" -> AskNumber(stringResource(R.string.balance_today), form.balance, close, Accepts(negative = true)) { form = form.copy(balance = it) }
+        "balance" -> AskNumber(stringResource(R.string.balance_today), form.balance, close, Accepts(negative = true), form.currency) { form = form.copy(balance = it) }
+        "currency" -> OneCurrency(stringResource(R.string.currency), currencies, form.currency.ifEmpty { Money.main }, close) { form = form.copy(currency = if (it == Money.main) "" else it, rate = null) }
+        "rate" -> RateSheet(form.currency, form.rate, currencies?.find(form.currency)?.rate, close) { form = form.copy(rate = it) }
         "day" -> OneOf(stringResource(R.string.statement_day), stringResource(R.string.statement_day_text), listOf(0 to stringResource(R.string.usual_day)) + (1..31).map { it to "$it" }, form.cutoff, close) { form = form.copy(cutoff = it) }
         "month" -> OneOf(stringResource(R.string.month_charged), "", listOf(0 to stringResource(R.string.not_sure)) + (1..12).map { it to monthName(it) }, form.feeMonth, close) { form = form.copy(feeMonth = it) }
         "level" -> OneOf(stringResource(if (card) R.string.which_card_level else R.string.which_account_level), "", listOf("" to stringResource(R.string.not_sure)) + form.tiers.map { it to it }, form.tier, close) { tier ->
@@ -235,6 +257,15 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
         "figure" -> meta.fields[what]?.let { field -> FigureSheet(what, field, meta, form, close) { value, unit -> form = form.set(what, value, unit) } }
         "number" -> NumberSheet(what, card, form, account, all.persons, close, { form = form.without(what) }) { digits, user -> form = form.use(digits, user) }
     }
+}
+
+/** What one of another currency is in the main one. Left empty, the published rate counts, every day anew. */
+@Composable
+fun RateSheet(currency: String, rate: BigDecimal?, published: BigDecimal?, onClose: () -> Unit, onDone: (BigDecimal?) -> Unit) {
+    val sum = rememberSum(rate ?: published, Accepts(min = BigDecimal("0.0001"), places = 4))
+    AmountSheet(stringResource(R.string.what_one_is, currency, Money.main), "", sum, stringResource(R.string.done), rememberDoing(), onClose, needsServer = false, unit = Money.main, extras = {
+        if (published != null) { QuietButton(stringResource(R.string.follow_published, published.toPlainString()), { onDone(null); onClose() }, Modifier.fillMaxWidth()); Gap(12) }
+    }) { onDone(it); onClose() }
 }
 
 @Composable

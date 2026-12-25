@@ -3,6 +3,7 @@ package com.alphaassets.core
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 // The answers about currencies, certificates, the banks together and the full report. docs/modules/money.md describes them.
 
@@ -61,6 +62,22 @@ fun cashOf(way: Map<String, Int>): BigDecimal = way.entries.sumOf { it.key.toBig
 /** What a certificate would pay, before it is saved. */
 @Serializable data class CertificatePreview(val preview: CertificatePlan)
 @Serializable data class CertificatePlan(val payments: List<CertificatePayment> = emptyList(), val totalInterest: Amount, val maturity: Day = null)
+
+/** A certificate while it is added or changed, by the web form's rules. [falling]: each year has its own rate. */
+@Serializable data class CertificateTerms(
+    val principal: Amount? = null, val currency: String = "EGP", val start: Day = null, val months: Int? = null, val falling: Boolean = false, /** By year, from the first one. */ val rates: Map<Int, Amount> = emptyMap(),
+    val payout: String = "monthly", val account: Int? = null, val ending: String = Certificate.ASK) {
+    /** How many rates there are to ask for. */
+    val years: Int get() = if (falling) ((months ?: 12) + 11) / 12 else 1
+    val complete: Boolean get() = (principal?.signum() ?: 0) > 0 && (months ?: 0) > 0 && (0 until years).all { it in rates }
+    fun rate(year: Int, value: BigDecimal): CertificateTerms = copy(rates = rates + (year to value))
+    fun body(bank: String, name: String, number: String, note: String): JsonObject = body(
+        "bank" to bank.trim(), "name" to name.trim(), "principal" to principal, "currency" to currency, "started_on" to start, "term_months" to months, "rates" to (0 until years).map { rates[it] }, "payout" to payout,
+        "account_id" to account, "at_maturity" to ending, "number" to number.trim(), "note" to note.trim())
+    companion object {
+        fun of(c: Certificate): CertificateTerms = CertificateTerms(c.principal, c.currency, c.startedOn, c.termMonths, c.rates.size > 1, c.rates.withIndex().associate { it.index to it.value }, c.payout, c.accountId, c.atMaturity)
+    }
+}
 
 /** Everything there is with each bank. */
 @Serializable data class BankOverview(val main: String = "EGP", val banks: List<BankGroup> = emptyList(), val totals: OverviewTotals = OverviewTotals())

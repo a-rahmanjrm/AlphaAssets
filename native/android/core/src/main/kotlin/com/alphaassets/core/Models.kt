@@ -48,6 +48,8 @@ sealed interface Account {
     val askBank: Boolean
     val bank: Bank?; val bankCode: String?; val productType: String?; val productLabel: String; val tier: String; val smsSender: String
     val figures: Map<String, Figure>; val annualFeeMonth: Int?
+    /** The person's own notes: the account's full number, and where to call the bank. */
+    val accountNumber: String; val hotline: String
     /** Numbers that someone else uses. */
     val holders: List<Holder>
     /** Charges recorded before a number had a [Holder], by number. */
@@ -61,7 +63,7 @@ sealed interface Account {
     val belowMin: BelowMinimum? = null, val savingsNote: SavingsNote? = null,
     /** A savings account counts in Free to spend only when this is on. */ val countsInDisc: Flag = true, val isSavings: Flag = false,
     /** The account's own currency, which [balance] is in. [fxRate]: what one of it is worth in the main currency, 0 when nobody knows; [fxOwn]: the person typed that. [inMain]: the balance in the main currency, null without a rate. */
-    val currency: String = "", val fxRate: Amount? = null, val fxOwn: Flag = false, val inMain: Amount? = null, val accountNumber: String = "", val hotline: String = "") : Account {
+    val currency: String = "", val fxRate: Amount? = null, val fxOwn: Flag = false, val inMain: Amount? = null, override val accountNumber: String = "", override val hotline: String = "") : Account {
     val foreign get() = currency.isNotEmpty() && currency != Money.main
 }
 @Serializable data class CreditCard(
@@ -70,7 +72,7 @@ sealed interface Account {
     /** Months that the next statement bills. */ val statementInstallments: List<CardMonth> = emptyList(), val statementPeriod: Month = null,
     /** 0: the bank's usual day, 20, or 21 in months of 31 days. */ val cutoffDay: Int = 0, val nextCutoff: Day = null, val daysToCutoff: Int = 0,
     /** Used and already bought or billed; below zero it is [credit]. */ val outstanding: Amount, val credit: Amount, /** Blocked for months that aren't billed yet. */ val amountOnHold: Amount, val holdMonthsCount: Int = 0, /** Both together. */ val rawOutstanding: Amount,
-    val warning: String = "",
+    val warning: String = "", override val accountNumber: String = "", override val hotline: String = "",
     override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
     override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap()) : Account {
     /** The bank let more through than the limit: what is left is below zero. */

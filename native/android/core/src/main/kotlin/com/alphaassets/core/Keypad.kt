@@ -4,8 +4,8 @@ import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
 
-/** What a field takes. Whole numbers only, a lowest and highest value, and whether it may be below zero. */
-data class Accepts(val min: BigDecimal? = null, val max: BigDecimal? = null, val negative: Boolean = false, val whole: Boolean = false)
+/** What a field takes. Whole numbers only, a lowest and highest value, and whether it may be below zero. [places] behind the point: two for money, more for an exchange rate. */
+data class Accepts(val min: BigDecimal? = null, val max: BigDecimal? = null, val negative: Boolean = false, val whole: Boolean = false, val places: Int = 2)
 
 enum class SumProblem { DIVIDE_BY_ZERO, TOO_BIG, CHECK_THE_SUM }
 
@@ -20,7 +20,7 @@ sealed interface Total {
  * and [press] answers null, so the screen can say no. [fresh] is an amount to start from: the next digit replaces it.
  */
 data class Sum(val typed: String = "", val fresh: Boolean = false, val accepts: Accepts = Accepts()) {
-    val total: Total by lazy(LazyThreadSafetyMode.NONE) { evaluate(typed) }
+    val total: Total by lazy(LazyThreadSafetyMode.NONE) { evaluate(typed, accepts.places) }
     val value: BigDecimal? get() = (total as? Total.Is)?.value
 
     /** Is there more than one number, so that showing the sum says something? */
@@ -51,7 +51,7 @@ data class Sum(val typed: String = "", val fresh: Boolean = false, val accepts: 
         when (key) {
             in '0'..'9' -> {
                 if (last == ')') e += '*'
-                if ('.' in tail) { if (tail.substringAfter('.').length >= 2) return null } else if (tail.length >= 9) return null
+                if ('.' in tail) { if (tail.substringAfter('.').length >= accepts.places) return null } else if (tail.length >= 9) return null
                 if (tail == "0") e = e.dropLast(1)
                 e += key
             }
@@ -81,17 +81,17 @@ data class Sum(val typed: String = "", val fresh: Boolean = false, val accepts: 
             }
             BACK -> e = e.dropLast(1)
             CLEAR -> e = ""
-            '=' -> e = Money.plain((evaluate(e) as? Total.Is)?.value ?: return null)
+            '=' -> e = Money.plain((evaluate(e, accepts.places) as? Total.Is)?.value ?: return null, accepts.places)
             else -> return null
         }
         return copy(typed = e, fresh = false)
     }
 
     /** Turns the sign, for the fields that may be below zero. */
-    fun turned(): Sum? = value?.let { copy(typed = Money.plain(it.negate()), fresh = false) }
+    fun turned(): Sum? = value?.let { copy(typed = Money.plain(it.negate(), accepts.places), fresh = false) }
 
     /** Pasted text: one amount, or nothing happens. */
-    fun paste(text: String): Sum? = Money.read(text)?.takeIf { accepts.negative || it.signum() >= 0 }?.let { copy(typed = Money.plain(it), fresh = true) }
+    fun paste(text: String): Sum? = Money.read(text)?.takeIf { accepts.negative || it.signum() >= 0 }?.let { copy(typed = Money.plain(it, accepts.places), fresh = true) }
 
     /** The value when it may be saved. */
     fun ready(): BigDecimal? = value?.takeIf { v ->
@@ -106,7 +106,7 @@ data class Sum(val typed: String = "", val fresh: Boolean = false, val accepts: 
         private val SIGNS = mapOf("+" to "+", "-" to "${Money.MINUS}", "*" to "×", "/" to "÷")
         private val TOO_BIG = BigDecimal("1000000000000")
 
-        fun of(value: BigDecimal?, accepts: Accepts = Accepts()) = if (value == null) Sum(accepts = accepts) else Sum(Money.plain(value), true, accepts)
+        fun of(value: BigDecimal?, accepts: Accepts = Accepts()) = if (value == null) Sum(accepts = accepts) else Sum(Money.plain(value, accepts.places), true, accepts)
 
         private fun grouped(number: String): String {
             val whole = number.substringBefore('.')
@@ -120,14 +120,14 @@ data class Sum(val typed: String = "", val fresh: Boolean = false, val accepts: 
         }
 
         /** Works the sum out: × and ÷ first. An unfinished end is left out ("850 +" is 850) and open brackets are closed. */
-        fun evaluate(typed: String): Total {
+        fun evaluate(typed: String, places: Int = 2): Total {
             val tokens = tokens(typed).toMutableList()
             while (tokens.isNotEmpty() && (tokens.last() in SIGNS || tokens.last() == "(")) tokens.removeAt(tokens.lastIndex)
             if (tokens.isEmpty()) return Total.Empty
             repeat(tokens.count { it == "(" } - tokens.count { it == ")" }) { tokens += ")" }
             return try {
                 val value = Reader(tokens).all()
-                if (value.abs() >= TOO_BIG) Total.Wrong(SumProblem.TOO_BIG) else Total.Is(value.setScale(2, RoundingMode.HALF_UP))
+                if (value.abs() >= TOO_BIG) Total.Wrong(SumProblem.TOO_BIG) else Total.Is(value.setScale(places, RoundingMode.HALF_UP))
             } catch (_: DivideByZero) { Total.Wrong(SumProblem.DIVIDE_BY_ZERO) } catch (_: RuntimeException) { Total.Wrong(SumProblem.CHECK_THE_SUM) }
         }
     }

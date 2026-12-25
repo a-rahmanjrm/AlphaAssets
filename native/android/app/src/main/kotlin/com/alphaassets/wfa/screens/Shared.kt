@@ -82,6 +82,9 @@ val LocalBack = staticCompositionLocalOf<() -> Unit> { {} }
 
 val days = Days()
 
+/** Does this person see bank interest as riba? People differ on it, so only the wording and which debt goes first follow it. Whoever was never asked is taken to. */
+val seesRiba: Boolean @Composable get() { val session by LocalWallet.current.session.collectAsStateWithLifecycle(); return session?.riba != false }
+
 /** One answer of the server, as this screen shows it: what the phone knows at once, then the fresh one, and again whenever the figures may have changed. */
 @Composable
 inline fun <reified T> known(path: String): Shown<T> {

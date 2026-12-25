@@ -45,6 +45,7 @@ object Paths {
     fun charges(entry: Int) = "$SPENDING/$entry/charges"
     fun log(kind: LogKind) = "/api/log/${kind.key}"
     fun loan(id: Int) = "$LOANS/$id"
+    fun certificate(id: Int) = "$CERTIFICATES/$id"
     fun person(uid: String) = "/api/persons/$uid/transactions"
     fun costs(card: Int) = "/api/accounts/$card/costs"
     fun entries(card: Int) = "/api/cc/transactions?card_id=$card"

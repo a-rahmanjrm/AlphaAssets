@@ -46,7 +46,7 @@ object Money {
     }
 
     /** 6 for 6.00, 6.25 for 6.250: for a figure that goes back into the keypad. */
-    fun plain(value: BigDecimal): String = value.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
+    fun plain(value: BigDecimal, places: Int = 2): String = value.setScale(places, RoundingMode.HALF_UP).stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
 
     /** 24%, 26.8%: one place is enough to compare two offers. */
     fun percent(value: BigDecimal): String = plain(value.setScale(1, RoundingMode.HALF_UP)) + "%"

@@ -266,21 +266,22 @@ fun NewBalance(bank: Held, onClose: () -> Unit) {
     val voice = LocalVoice.current
     val doing = rememberDoing()
     val sum = rememberSum(bank.amount, Accepts(negative = true))
+    val unit = bank.currency.ifEmpty { Money.main }
     var note by rememberSaveable { mutableStateOf("") }
     var noting by remember { mutableStateOf(false) }
     val change = sum.value.value?.subtract(bank.amount)
     val line = when {
         change == null -> ""
         change.signum() == 0 -> if (sum.value.fresh) "" else stringResource(R.string.no_change)
-        change.signum() < 0 -> stringResource(R.string.less_than_now, Money.egp(change.abs()))
-        else -> stringResource(R.string.more_than_now, Money.egp(change))
+        change.signum() < 0 -> stringResource(R.string.less_than_now, Money.of(unit, change.abs()))
+        else -> stringResource(R.string.more_than_now, Money.of(unit, change))
     }
     val saved = stringResource(R.string.balance_saved, bank.name)
     val go = LocalGo.current
-    AmountSheet(stringResource(R.string.new_balance_of, bank.name), "", sum, stringResource(R.string.save), doing, onClose, line, extras = {
+    AmountSheet(stringResource(R.string.new_balance_of, bank.name), "", sum, stringResource(R.string.save), doing, onClose, line, unit = bank.currency, extras = {
         Abreast {
             QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { noting = true }, icon = Icons.edit, high = 46.dp)
-            QuietButton(stringResource(R.string.its_my_paycheck), { onClose(); go(Place.Paycheck(bank.id)) }, icon = Icons.paycheck, high = 46.dp)
+            if (bank.place == Held.Place.BANK && bank.currency.isEmpty()) QuietButton(stringResource(R.string.its_my_paycheck), { onClose(); go(Place.Paycheck(bank.id)) }, icon = Icons.paycheck, high = 46.dp)
         }
         Gap(12)
     }) { amount -> doing.go({ wallet.change("POST", "/api/dashboard/payroll", body("account_id" to bank.id, "amount" to amount, "description" to note)) }) { voice.say(saved); onClose() } }
@@ -325,7 +326,7 @@ fun PayCard(d: Dashboard, first: Int?, onClose: () -> Unit, bank: Int? = null) {
     val from = LocalResources.current
     val doing = rememberDoing()
     val cards = d.cards.filterNot { it.unused }
-    val banks = d.banks.filterNot { it.unused }
+    val banks = d.banks.filterNot { it.unused || it.foreign }
     var id by rememberSaveable { mutableStateOf(first ?: cards.singleOrNull()?.id ?: cards.maxByOrNull { it.statementDue.total }?.id) }
     var bankId by rememberSaveable { mutableStateOf(bank ?: banks.singleOrNull()?.id) }          // from a card and with several banks nothing is picked: whose money moves is not for the app to guess
     var myself by rememberSaveable { mutableStateOf(false) }
@@ -391,8 +392,6 @@ fun AddBank(id: Int?, onClose: () -> Unit) {
     }
 }
 
-private val NOTES = listOf("200", "100", "50", "20", "10", "5", "1", "0.5", "0.25")
-
 /** The whole wallet of cash, note by note. */
 @Composable
 fun CountCash(onBack: () -> Unit) {
@@ -401,23 +400,24 @@ fun CountCash(onBack: () -> Unit) {
     val online by wallet.online.collectAsStateWithLifecycle()
     val doing = rememberDoing()
     val before = known<JsonObject>("/api/dashboard/cash")
-    val counts = NOTES.map { note -> key(note) { rememberTextFieldState() } }
+    val notes = notes().map(Money::plain)
+    val counts = notes.map { note -> key(note) { rememberTextFieldState() } }
     var filled by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(before.at) {
+    LaunchedEffect(before.at, notes) {
         val last = before.value
-        if (!filled && last != null) { filled = true; NOTES.forEachIndexed { i, note -> last.amount(note)?.toInt()?.takeIf { it > 0 }?.let { counts[i].put(it) } } }
+        if (!filled && last != null) { filled = true; notes.forEachIndexed { i, note -> last.amount(note)?.toInt()?.takeIf { it > 0 }?.let { counts[i].put(it) } } }
     }
-    val total = NOTES.indices.sumOf { NOTES[it].toBigDecimal() * counts[it].number().toBigDecimal() }
+    val total = notes.indices.sumOf { notes[it].toBigDecimal() * counts[it].number().toBigDecimal() }
     val saved = stringResource(R.string.cash_saved)
     Page(stringResource(R.string.count_cash), onBack, Modifier.imePadding(), end = { Words(Money.egp(total), 18, 800, modifier = Modifier.padding(end = 10.dp), tight = -1f) }) {
         Words(stringResource(R.string.count_cash_text), 15, 500, shades.sub, Modifier.padding(bottom = 10.dp), line = 21)
-        NOTES.forEachIndexed { i, note -> NoteRow(note, counts[i]); Gap(8) }
+        notes.forEachIndexed { i, note -> NoteRow(note, counts[i]); Gap(8) }
         Gap(6)
         Refusal(doing)
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(vertical = 6.dp))
         Gap(6)
         MainButton(stringResource(R.string.save_amount, Money.egp(total)), {
-            doing.go({ wallet.change("POST", "/api/dashboard/cash", body("denominations" to NOTES.indices.associate { NOTES[it] to counts[it].number() })) }) { voice.say(saved); onBack() }
+            doing.go({ wallet.change("POST", "/api/dashboard/cash", body("denominations" to notes.indices.associate { notes[it] to counts[it].number() })) }) { voice.say(saved); onBack() }
         }, enabled = online, busy = doing.busy)
         Gap(24)
     }
@@ -428,7 +428,7 @@ private fun TextFieldState.put(count: Int) = edit { replace(0, length, if (count
 
 @Composable
 private fun NoteRow(note: String, count: TextFieldState) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).heightIn(56.dp).padding(start = 16.dp, end = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-    val name = if (note.startsWith("0")) stringResource(R.string.piasters, if (note == "0.5") 50 else 25) else Money.egp(note.toBigDecimal()).removeSuffix(".00")
+    val name = noteName(note.toBigDecimal())
     Column(Modifier.weight(1f)) {
         Words(name, 16, 700, line = 22)
         val worth = note.toBigDecimal() * count.number().toBigDecimal()

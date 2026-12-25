@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
 private const val SPEND = "spend"
 private const val BALANCE = "balance"
 private const val COUNT = "count"
+private const val RECEIVED = "received"
 private const val PAY = "pay"
 private const val UPDATE = "update"
 private const val MOVES = "moves"
@@ -143,7 +144,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
             else if (cards.none { it.place == Held.Place.BANK } && (steps.value != null || steps.failure != null)) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
             val counted = steps.value?.steps?.any { it.key == "cash" && !it.done } != true
-            Stack(cards, open.key, onFront, counted) { held -> acts(held, d) { what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); else -> sheet = "$what ${held.key}" } } }
+            Stack(cards, open.key, onFront, counted) { held -> acts(held, d) { what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } }
             /** Entries of this database that the server doesn't have yet, by the card they were paid from. */
             fun unsent(card: Held) = entries.filter { it.detail == card.name }
             Movement(unsent(open).firstOrNull(), spending.value?.of(open)?.firstOrNull()) { sheet = "$MOVES ${open.key}" }
@@ -155,7 +156,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
                 HOW -> HowItAddsUp(d.disc, d.discBreakdown, close)
                 ATTENTION -> Notes(notes, close)
                 MOVES -> about?.let { Movements(it.name, spending.value?.of(it).orEmpty(), close, unsent = unsent(it)) }
-                BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS) SavingsBalance(it.amount, close) else NewBalance(it, close) }
+                BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS && it.id == null) SavingsBalance(it.amount, close) else NewBalance(it, close) }
                 UPDATE -> about?.let { UpdateCard(it, close) }
                 PAY -> PayCard(d, about?.takeIf { it.place == Held.Place.CARD }?.id, close, bank = about?.takeIf { it.place == Held.Place.BANK }?.id)
                 FIRST_BANK -> AddBank(d.banks.firstOrNull()?.id, close)
@@ -277,7 +278,7 @@ private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, onCl
             OneLine(card.name, 16, 12, 700, look.ink, Modifier.weight(1f, fill = false), TextAlign.Start)
             if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(R.string.left_to_use), 13, 600, look.sub, lines = 1)
         }
-        Words(card.figure(counted)?.let { Money.amount(it) } ?: "–", 16, 700, look.ink, lines = 1)
+        Words(card.figure(counted)?.let { if (card.currency.isEmpty()) Money.amount(it) else Money.of(card.currency, it) } ?: "–", 16, 700, look.ink, lines = 1)
     }
 }
 
@@ -286,6 +287,7 @@ private fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { counted
 
 @Composable
 private fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.figure(counted), about(card, counted), acts, least, more = itsPage(card)) {
+    if (card.currency.isNotEmpty()) Words(card.currency, 14, 800, shades.front.sub, lines = 1)
     if (card.digits.isNotEmpty()) { val ends = stringResource(R.string.ends_in, card.digits); Words("•• ${card.digits}", 14, 700, shades.front.sub, Modifier.semantics { contentDescription = ends }, lines = 1, tight = 4f) }
 }
 
@@ -293,7 +295,7 @@ private fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = Car
 @Composable
 private fun itsPage(card: Held): Act? {
     val go = LocalGo.current
-    val place = when (card.place) { Held.Place.BANK -> card.id?.let { Place.Bank(it) }; Held.Place.CARD -> card.id?.let { Place.Card(it) }; Held.Place.SAVINGS -> Place.Life; Held.Place.CASH -> null } ?: return null
+    val place = when (card.place) { Held.Place.BANK -> card.id?.let { Place.Bank(it) }; Held.Place.CARD -> card.id?.let { Place.Card(it) }; Held.Place.SAVINGS -> card.id?.let { Place.Bank(it) } ?: Place.Life; Held.Place.CASH -> null } ?: return null
     return Act(stringResource(R.string.open_it, card.name)) { go(place) }
 }
 
@@ -301,11 +303,13 @@ private fun itsPage(card: Held): Act? {
 @Composable
 private fun about(card: Held, counted: Boolean): String {
     val checked = card.checked?.let { stringResource(R.string.checked, near(it)) }
+    val worth = if (card.currency.isEmpty()) null else if (card.inMain == null) stringResource(R.string.no_rate_yet) else worth(card.currency, card.inMain)
+    val apart = if (card.counts) null else stringResource(R.string.not_in_free)
     return when (card.place) {
-        Held.Place.CARD -> listOfNotNull(card.limit?.let { stringResource(R.string.left_of, Money.amount(it, 0)) }, card.due?.let { stringResource(R.string.due_on_card, Money.amount(it)) } ?: checked).joinToString(". ")
-        Held.Place.BANK -> checked ?: stringResource(R.string.not_checked)
+        Held.Place.CARD -> listOfNotNull(card.limit?.let { if (card.amount.signum() < 0) stringResource(R.string.over_limit_of, Money.amount(it, 0)) else stringResource(R.string.left_of, Money.amount(it, 0)) }, card.due?.let { stringResource(R.string.due_on_card, Money.amount(it)) } ?: checked).joinToString(". ")
+        Held.Place.BANK -> listOfNotNull(worth, apart, checked ?: stringResource(R.string.not_checked)).joinToString(". ")
         Held.Place.CASH -> stringResource(if (counted) R.string.by_last_count else R.string.cash_not_counted)
-        Held.Place.SAVINGS -> stringResource(R.string.kept_apart)
+        Held.Place.SAVINGS -> if (card.id == null) stringResource(R.string.kept_apart) else listOfNotNull(worth, apart ?: checked).joinToString(". ")
     }
 }
 
@@ -314,9 +318,9 @@ private fun about(card: Held, counted: Boolean): String {
 private fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
     val spend = R.string.spend to SPEND
     return when (card.place) {
-        Held.Place.BANK -> listOfNotNull(spend, R.string.new_balance to BALANCE, (R.string.pay_a_card to PAY).takeIf { d.cards.any { !it.unused } })
+        Held.Place.BANK -> listOfNotNull(spend, R.string.new_balance to BALANCE, (R.string.pay_a_card to PAY).takeIf { card.currency.isEmpty() && d.cards.any { !it.unused } }).let { if (card.currency.isEmpty()) it else it - spend }
         Held.Place.CARD -> listOf(spend, R.string.pay_the_card to PAY, R.string.update to UPDATE)
-        Held.Place.CASH -> listOf(spend, R.string.count_cash to COUNT)
+        Held.Place.CASH -> listOf(spend, R.string.received to RECEIVED, R.string.count_cash to COUNT)
         Held.Place.SAVINGS -> listOf(R.string.new_balance to BALANCE)
     }.map { (name, what) -> Act(stringResource(name)) { onAsk(what) } }
 }

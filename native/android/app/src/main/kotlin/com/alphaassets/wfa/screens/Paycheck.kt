@@ -78,7 +78,7 @@ fun PaycheckPage(first: Int?, onBack: () -> Unit) {
     val go = LocalGo.current
     val shown = known<Dashboard>(Paths.DASHBOARD)
     val d = shown.value
-    val banks = d?.banks.orEmpty().filterNot { it.unused }
+    val banks = d?.banks.orEmpty().filterNot { it.unused || it.foreign }
     if (d != null && banks.isNotEmpty()) Arrived(d, banks, first, onBack)
     else Page(stringResource(R.string.add_paycheck), onBack) { if (d == null) Nothing(shown) else Empty(stringResource(R.string.paycheck_needs_bank), stringResource(R.string.add_bank_account), { go(Place.Account(false)) }) }
 }

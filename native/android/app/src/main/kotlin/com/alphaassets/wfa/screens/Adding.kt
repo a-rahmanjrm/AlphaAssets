@@ -174,7 +174,7 @@ private fun SomethingElse(now: Place, extra: Option?, onClose: () -> Unit) {
     val go = LocalGo.current
     val back = LocalBack.current
     val all = listOf(Triple(Icons.spending, R.string.spending, Place.Add()), Triple(Icons.debts, R.string.money_with_someone, Place.AddDebt()), Triple(Icons.donation, R.string.donation, Place.AddDonation),
-        Triple(Icons.paycheck, R.string.one_paycheck, Place.Paycheck()), Triple(Icons.cash, R.string.count_cash, Place.Count))
+        Triple(Icons.paycheck, R.string.one_paycheck, Place.Paycheck()), Triple(Icons.cash, R.string.cash_received, Place.CashIn), Triple(Icons.cash, R.string.count_cash, Place.Count))
     Sheet(onClose, stringResource(R.string.add_something_else)) {
         if (extra != null) { Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(extra.icon, extra.name, onClick = { onClose(); extra.go() }) }; Gap(10) }
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {

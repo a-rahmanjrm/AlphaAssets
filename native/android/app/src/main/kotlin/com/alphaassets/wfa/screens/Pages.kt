@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +37,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,12 +66,16 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Failure
+import com.alphaassets.core.Money
+import com.alphaassets.core.Paths
 import com.alphaassets.core.Session
 import com.alphaassets.core.WebLink
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Badge
 import com.alphaassets.wfa.design.Icons
+import com.alphaassets.wfa.design.LocalAsTab
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.UpTo
@@ -137,6 +143,21 @@ sealed interface Place : NavKey {
     @Serializable data class Card(val id: Int? = null) : Place
     /** Adds a bank account or a card, or changes the one with [id]. [pick]: it starts with the question which bank that is. */
     @Serializable data class Account(val card: Boolean, val id: Int? = null, val pick: Boolean = false) : Place
+    /** The bank's certificates. The next three are about one of them. */
+    @Serializable data object Certificates : Place
+    @Serializable data class Certificate(val id: Int) : Place
+    /** Adds a certificate, or changes the one with [id]. */
+    @Serializable data class CertificateForm(val id: Int? = null) : Place
+    @Serializable data class EndCertificate(val id: Int) : Place
+    /** Everything there is with each bank. */
+    @Serializable data object Banks : Place
+    @Serializable data object FullReport : Place
+    /** Cash that was received, in banknotes. */
+    @Serializable data object CashIn : Place
+    /** The currency everything is counted in. */
+    @Serializable data object Currency : Place
+    /** What stands in the bar at the bottom. */
+    @Serializable data object Bar : Place
     @Serializable data object Databases : Place
     @Serializable data class Database(val id: Int) : Place
     /** The person's own account on the server. The next four belong to it. */
@@ -181,6 +202,9 @@ fun lead(href: String): Place? {
         "disc-log" -> Place.Log
         "loans" -> Place.Loans
         "marriage" -> Place.Marriage
+        "certificates" -> Place.Certificates
+        "banks" -> Place.Banks
+        "full-report" -> Place.FullReport
         "credit-card" -> Place.Card(link.number("card"))
         "account" -> Place.MyAccount
         "account/people" -> Place.People
@@ -205,71 +229,87 @@ fun Pages(session: Session) {
     val over = stack.size > 1
     DisposableEffect(over) { voice.low = over; onDispose { voice.low = false } }
     NewMonth(now)
-    CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
+    // Another main currency writes every amount on the screen anew.
+    key(known<Dashboard>(Paths.DASHBOARD).value?.mainCurrency ?: Money.main) { CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
         NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
             NavEntry(place) {
-                when (place) {
-                    Place.Home, is Place.Main -> Home()
-                    is Place.Add -> AddSpending(place.from, back)
-                    is Place.AddDebt -> AddDebt(place.uid, back)
-                    Place.AddDonation -> AddDonation(back)
-                    Place.Debts -> Debts(back)
-                    is Place.Person -> PersonPage(place.uid, back)
-                    Place.Installments -> Installments(back)
-                    is Place.Plan -> PlanPage(place.id, back)
-                    Place.AddPlan -> AddPlan(back)
-                    Place.Donations -> DonationsPage(back)
-                    Place.Budget -> BudgetPage(back)
-                    is Place.Item -> ItemPage(place.id, place.next, back)
-                    Place.NextMonth -> NextMonthPage(back)
-                    is Place.Paycheck -> PaycheckPage(place.bank, back)
-                    is Place.Split -> SplitPage(place.run, place.amount.toBigDecimal(), place.into, back)
-                    Place.Life -> LifePage(back)
-                    Place.LifeSettings -> LifeSettingsPage(back)
-                    Place.AddAsset -> AddAsset(back)
-                    Place.Goals -> GoalsPage(back)
-                    is Place.GoalForm -> GoalForm(place.id, place.emergency, back)
-                    is Place.BuyGoal -> BuyGoal(place.id, back)
-                    is Place.Spending -> SpendingPage(place.month, place.need, back)
-                    is Place.Alerts -> AlertsPage(place.tab, back)
-                    is Place.LimitForm -> LimitForm(place.id, place.kind, place.idea, back)
-                    Place.Log -> LogPage(back)
-                    Place.Loans -> LoansPage(back)
-                    is Place.Loan -> LoanPage(place.id, back)
-                    is Place.LoanMonths -> LoanMonthsPage(place.id, back)
-                    is Place.LoanForm -> LoanForm(place.id, back)
-                    is Place.SettleLoan -> SettleLoan(place.id, back)
-                    Place.Payoff -> PayoffPage(back)
-                    Place.AboutInterest -> AboutInterest(back)
-                    Place.Marriage -> MarriagePage(back)
-                    is Place.ToBuy -> ToBuyForm(place.id, back)
-                    is Place.Gift -> GiftForm(place.id, back)
-                    Place.Accounts -> AccountsPage(back)
-                    is Place.Bank -> BankPage(place.id, back)
-                    is Place.Card -> CardPage(place.id, back)
-                    is Place.Account -> AccountPage(place.card, place.id, place.pick, back)
-                    Place.Count -> CountCash(back)
-                    Place.Menu -> Menu(now, back)
-                    Place.Databases -> ChooseDatabase(now, back)
-                    is Place.Database -> DatabasePage(place.id, now, back)
-                    Place.MyAccount -> MyAccount(now, back)
-                    Place.Password -> PasswordPage(now, back)
-                    Place.Codes -> CodesPage(now, back)
-                    Place.Devices -> DevicesPage(back)
-                    Place.People -> PeoplePage(now, back)
-                    Place.Unsent -> Unsent(back)
-                    Place.Phone -> PhoneMessages(now, back)
-                    Place.Reminders -> RemindersPage(back)
-                    Place.Colors -> Colors(back)
-                    Place.AppLock -> AppLock(back)
-                    Place.TwoStep -> TwoStep(now, back)
-                    Place.MyCopy -> MyCopy(back)
-                    is Place.Text -> Reading(now.server, place.privacy, back)
-                    Place.About -> About(now, back)
-                    is Place.ReportPart -> ChapterPage(place.kind, place.period, place.part, back)
-                }
+                Open(place, now, back)
             }
         }
+    } }
+}
+
+/** The page behind a place. */
+@Composable
+private fun Open(place: Place, now: Session, back: () -> Unit) {
+    when (place) {
+        Place.Home, is Place.Main -> Home(now)
+        is Place.Add -> AddSpending(place.from, back)
+        is Place.AddDebt -> AddDebt(place.uid, back)
+        Place.AddDonation -> AddDonation(back)
+        Place.Debts -> Debts(back)
+        is Place.Person -> PersonPage(place.uid, back)
+        Place.Installments -> Installments(back)
+        is Place.Plan -> PlanPage(place.id, back)
+        Place.AddPlan -> AddPlan(back)
+        Place.Donations -> DonationsPage(back)
+        Place.Budget -> BudgetPage(back)
+        is Place.Item -> ItemPage(place.id, place.next, back)
+        Place.NextMonth -> NextMonthPage(back)
+        is Place.Paycheck -> PaycheckPage(place.bank, back)
+        is Place.Split -> SplitPage(place.run, place.amount.toBigDecimal(), place.into, back)
+        Place.Life -> LifePage(back)
+        Place.LifeSettings -> LifeSettingsPage(back)
+        Place.AddAsset -> AddAsset(back)
+        Place.Goals -> GoalsPage(back)
+        is Place.GoalForm -> GoalForm(place.id, place.emergency, back)
+        is Place.BuyGoal -> BuyGoal(place.id, back)
+        is Place.Spending -> SpendingPage(place.month, place.need, back)
+        is Place.Alerts -> AlertsPage(place.tab, back)
+        is Place.LimitForm -> LimitForm(place.id, place.kind, place.idea, back)
+        Place.Log -> LogPage(back)
+        Place.Loans -> LoansPage(back)
+        is Place.Loan -> LoanPage(place.id, back)
+        is Place.LoanMonths -> LoanMonthsPage(place.id, back)
+        is Place.LoanForm -> LoanForm(place.id, back)
+        is Place.SettleLoan -> SettleLoan(place.id, back)
+        Place.Payoff -> PayoffPage(back)
+        Place.AboutInterest -> AboutInterest(back)
+        Place.Marriage -> MarriagePage(back)
+        is Place.ToBuy -> ToBuyForm(place.id, back)
+        is Place.Gift -> GiftForm(place.id, back)
+        Place.Accounts -> AccountsPage(back)
+        is Place.Bank -> BankPage(place.id, back)
+        is Place.Card -> CardPage(place.id, back)
+        is Place.Account -> AccountPage(place.card, place.id, place.pick, back)
+        Place.Certificates -> CertificatesPage(back)
+        is Place.Certificate -> CertificatePage(place.id, back)
+        is Place.CertificateForm -> CertificateForm(place.id, back)
+        is Place.EndCertificate -> EndCertificate(place.id, back)
+        Place.Count -> CountCash(back)
+        Place.Menu -> Menu(now, back)
+        Place.Banks -> BanksPage(back)
+        Place.FullReport -> FullReportPage(back)
+        Place.CashIn -> CashIn(back)
+        Place.Currency -> CurrencyPage(back)
+        Place.Bar -> BarPage(back)
+        Place.Databases -> ChooseDatabase(now, back)
+        is Place.Database -> DatabasePage(place.id, now, back)
+        Place.MyAccount -> MyAccount(now, back)
+        Place.Password -> PasswordPage(now, back)
+        Place.Codes -> CodesPage(now, back)
+        Place.Devices -> DevicesPage(back)
+        Place.People -> PeoplePage(now, back)
+        Place.Unsent -> Unsent(back)
+        Place.Phone -> PhoneMessages(now, back)
+        Place.Reminders -> RemindersPage(back)
+        Place.Colors -> Colors(back)
+        Place.AppLock -> AppLock(back)
+        Place.TwoStep -> TwoStep(now, back)
+        Place.MyCopy -> MyCopy(back)
+        is Place.Text -> Reading(now.server, place.privacy, back)
+        Place.About -> About(now, back)
+        is Place.ReportPart -> ChapterPage(place.kind, place.period, place.part, back)
     }
 }
 
@@ -289,13 +329,17 @@ private fun NewMonth(session: Session) {
 private fun <T> AnimatedContentTransitionScope<T>.forward(): ContentTransform = (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
 private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform = fadeIn(tween(200)) togetherWith (fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 12 })
 
-enum class Tab(val icon: ImageVector, val title: Int) {
-    WALLET(Icons.wallet, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports)
+/** What can stand in the bar at the bottom. The wallet and the bills always do, the person picks the other two. [page]: what it shows, when that isn't a main screen. */
+enum class Tab(val icon: ImageVector, val title: Int, val page: Place? = null) {
+    WALLET(Icons.wallet, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports),
+    FULL_REPORT(Icons.page, R.string.full_report, Place.FullReport), BANKS(Icons.bank, R.string.my_banks, Place.Banks), CERTIFICATES(Icons.certificate, R.string.certificates, Place.Certificates), SAVINGS(Icons.category("Savings"), R.string.savings, Place.Life),
+    SPENDING(Icons.spending, R.string.spending, Place.Spending()), BUDGET(Icons.bills, R.string.budget, Place.Budget), NEXT_MONTH(Icons.nextMonth, R.string.next_month, Place.NextMonth), DEBTS(Icons.debts, R.string.debts, Place.Debts),
+    INSTALLMENTS(Icons.installment, R.string.installments, Place.Installments), LOANS(Icons.loan, R.string.loans, Place.Loans), GOALS(Icons.goal, R.string.goals, Place.Goals), DONATIONS(Icons.donation, R.string.donations, Place.Donations), ALERTS(Icons.bell, R.string.alerts, Place.Alerts())
 }
 
 /** The four main screens and the + between them. */
 @Composable
-private fun Home() {
+private fun Home(session: Session) {
     val go = LocalGo.current
     val voice = LocalVoice.current
     var tab by rememberSaveable { mutableStateOf(Tab.WALLET) }
@@ -312,6 +356,8 @@ private fun Home() {
                     Tab.BILLS -> BillsScreen()
                     Tab.MESSAGES -> MessagesScreen()
                     Tab.REPORTS -> ReportScreen()
+                    // Any other page ends above the bar, with its own buttons still in sight.
+                    else -> Box(Modifier.fillMaxSize().padding(bottom = barRoom() - 30.dp).consumeWindowInsets(WindowInsets.navigationBars)) { CompositionLocalProvider(LocalAsTab provides true) { Open(tab.page!!, session) { tab = Tab.WALLET } } }
                 }
             }
         }
@@ -326,6 +372,8 @@ fun barRoom(): Dp = 96.dp + WindowInsets.navigationBars.asPaddingValues().calcul
 @Composable
 private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
     val waiting = messagesWaiting()
+    val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
+    val own = settings.tabs()
     // Five places share one row, and each has its icon.
     UpTo(1.3f) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), Alignment.TopCenter) {
@@ -333,7 +381,7 @@ private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
                 Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
                     One(Tab.WALLET, tab, onTab); One(Tab.BILLS, tab, onTab)
                     Box(Modifier.weight(1f))
-                    One(Tab.MESSAGES, tab, onTab, waiting); One(Tab.REPORTS, tab, onTab)
+                    own.forEach { One(it, tab, onTab, if (it == Tab.MESSAGES) waiting else 0) }
                 }
             }
             val says = stringResource(R.string.add_spending)

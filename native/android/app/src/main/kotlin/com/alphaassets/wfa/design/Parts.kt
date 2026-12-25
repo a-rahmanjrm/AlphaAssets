@@ -447,14 +447,18 @@ fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Com
     }
 }
 
+/** The page stands in the bar at the bottom: it is where the person is, so nothing leads back from it. */
+val LocalAsTab = staticCompositionLocalOf { false }
+
 /** A page of its own: an arrow back, a title, and what it holds. [foot] stays in sight under it. */
 @Composable
 fun Page(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, scroll: Boolean = true, end: @Composable RowScope.() -> Unit = {}, foot: @Composable ColumnScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) = Box(
     modifier.fillMaxSize().background(shades.bg), Alignment.TopCenter) {
+    val back = onBack.takeUnless { LocalAsTab.current }
     Column(Modifier.widthIn(max = 640.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Row(Modifier.fillMaxWidth().heightIn(56.dp).padding(start = if (onBack == null) 20.dp else 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) IconButton(Icons.back, stringResource(R.string.back), onBack)
-            Heading(title, 24, Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp), tight = -3f)
+        Row(Modifier.fillMaxWidth().heightIn(56.dp).padding(start = if (back == null) 20.dp else 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (back != null) IconButton(Icons.back, stringResource(R.string.back), back)
+            Heading(title, 24, Modifier.weight(1f).padding(start = if (back == null) 0.dp else 6.dp), tight = -3f)
             end()
         }
         Column(Modifier.fillMaxWidth().weight(1f).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp), content = content)

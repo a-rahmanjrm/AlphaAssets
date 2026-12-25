@@ -17,7 +17,9 @@ import kotlinx.serialization.json.JsonObject
     val card: Boolean, /** Null: never asked. Empty: skipped. */ val bank: String? = null, val product: String? = null, val tier: String = "",
     val figures: Map<String, Figure> = emptyMap(), val published: Map<String, Figure> = emptyMap(), val tiers: List<String> = emptyList(), val byTier: List<String> = emptyList(),
     /** 1 to 12; 0 when it isn't known. */ val feeMonth: Int = 0, val balance: Amount? = null, val limit: Amount? = null, val cutoff: Int = 0,
-    val numbers: List<String> = emptyList(), val users: Map<String, User> = emptyMap()) {
+    val numbers: List<String> = emptyList(), val users: Map<String, User> = emptyMap(),
+    /** Its own currency, empty for the main one, and the person's own rate for it; without one the published rate counts. */ val currency: String = "", val rate: Amount? = null,
+    val savings: Boolean = false, /** A savings account counts in Free to spend only when the person wants that. */ val counts: Boolean = false) {
 
     /** Which bank, before its kinds are known. */
     fun with(bank: String): AccountForm = copy(bank = bank, product = product.takeIf { bank.isNotEmpty() }, tier = "")
@@ -37,11 +39,13 @@ import kotlinx.serialization.json.JsonObject
     fun without(digits: String): AccountForm = copy(numbers = numbers - digits, users = users - digits)
 
     /** What the server gets. [fields] are the figures the form shows: one of them without a value is taken away there too. */
-    fun body(name: String, sender: String, fields: List<String>): JsonObject {
+    fun body(name: String, sender: String, fields: List<String>, number: String = "", hotline: String = ""): JsonObject {
         val all = mutableListOf<Pair<String, Any?>>("name" to name.trim(), "sms_digits" to numbers.joinToString(","), "product_type" to product, "tier" to tier, "sms_sender" to sender.trim(),
+            "account_number" to number.trim(), "hotline" to hotline.trim(),
             "holders" to numbers.mapNotNull { n -> users[n]?.takeIf { it.uid.isNotEmpty() }?.let { mapOf("digits" to n, "uid" to it.uid, "label" to it.label.trim(), "backfill" to it.earlier) } },
             "terms" to fields.associateWith { figures[it]?.let { f -> mapOf("value" to f.value, "unit" to f.unit) } })
         if (card) all += listOf("credit_limit" to (limit ?: BigDecimal.ZERO), "cutoff_day" to cutoff, "annual_fee_month" to feeMonth)
+        else all += listOf("currency" to currency.ifEmpty { Money.main }, "fx_rate" to (rate.takeIf { currency.isNotEmpty() } ?: BigDecimal.ZERO), "is_savings" to savings, "counts_in_disc" to (savings && counts))
         if (bank != null) all += "bank_code" to bank
         return body(*all.toTypedArray())
     }
@@ -52,7 +56,9 @@ import kotlinx.serialization.json.JsonObject
         const val YEARLY_FEE = "credit_card_annual_fee"
 
         fun of(account: Account) = AccountForm(account is CreditCard, account.bankCode.takeUnless { account.askBank }, account.productType, account.tier, account.figures, feeMonth = account.annualFeeMonth ?: 0,
-            limit = (account as? CreditCard)?.creditLimit, cutoff = (account as? CreditCard)?.cutoffDay ?: 0, numbers = account.numbers, users = account.holders.associate { it.digits to User(it.uid, it.label) })
+            limit = (account as? CreditCard)?.creditLimit, cutoff = (account as? CreditCard)?.cutoffDay ?: 0, numbers = account.numbers, users = account.holders.associate { it.digits to User(it.uid, it.label) }).let {
+            if (account !is BankAccount) it else it.copy(currency = if (account.foreign) account.currency else "", rate = account.fxRate.takeIf { account.fxOwn }, savings = account.isSavings, counts = account.isSavings && account.countsInDisc)
+        }
     }
 }
 

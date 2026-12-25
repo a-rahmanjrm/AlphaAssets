@@ -57,6 +57,7 @@ import com.alphaassets.wfa.design.Progress
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -116,6 +117,10 @@ fun LifePage(onBack: () -> Unit) {
             }
         } else item("card") {
             BigCard(stringResource(R.string.savings), Icons.category("Savings"), p.savings, stringResource(R.string.kept_apart), listOf(Act(stringResource(R.string.new_balance)) { asked = "savings" }, Act(stringResource(R.string.history)) { asked = "savings history" }))
+        }
+        if (l.savingsAccounts.isNotEmpty()) item("savings accounts") { Title(stringResource(R.string.savings_accounts)) }
+        items(l.savingsAccounts, key = { "account ${it.id}" }) { a ->
+            Item(a.name, listOf(worth(a.currency, a.inMain), stringResource(if (a.countsInDisc) R.string.in_free else R.string.not_in_free)).filter { it.isNotEmpty() }.joinToString(". "), Money.of(a.currency.ifEmpty { Money.main }, a.balance), Modifier.animateItem(), { go(Place.Bank(a.id)) }) { Sign(Icons.bank, 22, shades.word) }
         }
         item("goals") { QuietButton(stringResource(R.string.for_your_goals), { go(Place.Goals) }, Modifier.fillMaxWidth(), Icons.goal) }
         item("paychecks") { Headed(stringResource(R.string.paychecks_title), addPaycheck) { go(Place.Paycheck()) } }
