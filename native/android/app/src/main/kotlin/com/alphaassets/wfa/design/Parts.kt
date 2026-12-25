@@ -132,8 +132,8 @@ private fun pick(color: Color): Color = if (color != Color.Unspecified) color el
 
 /** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. */
 @Composable
-fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center) =
-    BasicText(Money.inOrder(text), modifier, style = type(size, weight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center, tight: Float = 0f) =
+    BasicText(Money.inOrder(text), modifier, style = type(size, weight, tight = tight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
 
 /** A big figure: the cents smaller, and everything smaller when it wouldn't fit. */
 @Composable

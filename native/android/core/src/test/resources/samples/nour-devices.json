@@ -1,0 +1,23 @@
+[
+ {
+  "created_at": 1798171066,
+  "current": true,
+  "device": "AlphaAssets app on samples",
+  "id": 8,
+  "last_seen": 1798171066
+ },
+ {
+  "created_at": 1798171067,
+  "current": false,
+  "device": "AlphaAssets app on Tablet",
+  "id": 9,
+  "last_seen": 1798171067
+ },
+ {
+  "created_at": 1798170731,
+  "current": false,
+  "device": "Unknown device",
+  "id": 6,
+  "last_seen": 1798170731
+ }
+]

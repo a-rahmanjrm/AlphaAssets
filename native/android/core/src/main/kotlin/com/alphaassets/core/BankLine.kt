@@ -107,6 +107,21 @@ class BankLine internal constructor(
         end(link)
     }
 
+    /**
+     * [newPassword] takes back every key that this person's phones have. This is the phone it is chosen on, so it gets a new one for the same database.
+     * Nothing goes out meanwhile: a message mustn't meet a key that is just gone.
+     */
+    internal suspend fun keptThrough(newPassword: suspend () -> Unit): Unit = sending.withLock {
+        val link = working()
+        newPassword()
+        val s = wallet.session.value
+        if (link == null || s == null || link.who != s.who) return
+        try {
+            val key: NewKey = client.send(Caller(s.server, s.token, link.database), "POST", TOKEN, DEVICE, null).read()
+            change(link) { it.copy(key = key.token, ended = false) }
+        } catch (_: Failure) { ended(link) }                 // the person hears of it and can connect it again
+    }
+
     /** Ends the key on the server, when it is still this phone's: a person has one per database, and another phone may have taken over. */
     private suspend fun end(link: Link) {
         val s = wallet.session.value ?: return

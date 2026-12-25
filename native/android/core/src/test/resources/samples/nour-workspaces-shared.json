@@ -1,0 +1,53 @@
+[
+ {
+  "active": false,
+  "created_at": "2026-12-25 05:49:06",
+  "id": 1,
+  "invites": [],
+  "is_owner": true,
+  "member_count": 1,
+  "members": [
+   {
+    "added_at": "2026-12-25 05:49:06",
+    "id": 1,
+    "role": "owner",
+    "username": "nour"
+   }
+  ],
+  "name": "Main",
+  "owner_id": 1,
+  "owner_name": "nour",
+  "role": "owner"
+ },
+ {
+  "active": true,
+  "created_at": "2026-12-25 05:57:47",
+  "id": 4,
+  "invites": [
+   {
+    "id": 2,
+    "invitee_name": "lina"
+   }
+  ],
+  "is_owner": true,
+  "member_count": 2,
+  "members": [
+   {
+    "added_at": "2026-12-25 05:57:47",
+    "id": 1,
+    "role": "owner",
+    "username": "nour"
+   },
+   {
+    "added_at": "2026-12-25 05:57:47",
+    "id": 2,
+    "role": "member",
+    "username": "sami"
+   }
+  ],
+  "name": "Shop",
+  "owner_id": 1,
+  "owner_name": "nour",
+  "role": "owner"
+ }
+]

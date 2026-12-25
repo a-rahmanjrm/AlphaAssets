@@ -56,6 +56,7 @@ class BankLineTest {
     @Volatile private var newest = ""
     @Volatile private var there = "[]"
     @Volatile private var slow = 0L
+    @Volatile private var noKeys = false
     @Volatile private var clock = 1_798_100_000_000L
     private var made = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -84,7 +85,8 @@ class BankLineTest {
                         "GET" to "/api/mobile/start" -> token!!.removePrefix("tok-").let { json("""{"today": "2026-12-24", "user": {"id": ${it.length}, "username": "$it"}, "workspaces": [{"id": 1, "name": "Home"}, {"id": 2, "name": "Shop"}], "look": null}""") }
                         "GET" to "/api/bank-sms/senders" -> json("""{"senders": $senders, "phone_linked": ${database in keys}}""")
                         "GET" to "/api/bank-sms" -> json("""{"pending": [], "applied": $there, "ignored": [], "newest_event_at": "$newest"}""")
-                        "POST" to "/api/bank-sms/token" -> { keys[database!!] = "key-${++made}"; json("""{"ok": true, "token": "key-$made", "device": "android"}""") }
+                        "POST" to "/api/account/password" -> { keys.clear(); json("""{"ok": true}""") }
+                        "POST" to "/api/bank-sms/token" -> if (noKeys) json("""{"ok": false, "error": "Busy"}""", 503) else { keys[database!!] = "key-${++made}"; json("""{"ok": true, "token": "key-$made", "device": "android"}""") }
                         "DELETE" to "/api/bank-sms/token" -> { keys.remove(database!!); json("""{"ok": true}""") }
                         else -> json("""{"ok": true}""")
                     }
@@ -300,6 +302,22 @@ class BankLineTest {
         told.clear(); got.clear()
         w.comes("Not theirs EGP 3.00"); w.bank.wake()
         assertTrue(got.isEmpty() && told.isEmpty())
+    }
+
+    @Test fun `a new password chosen on this phone keeps its messages coming`() = runBlocking {
+        val w = linked()
+        w.changePassword("secret-pass", "another-pass")
+        w.idle()
+        assertEquals("the server took the old key back", mapOf(1 to "key-2"), keys)
+        w.comes("After it EGP 1.00")
+        assertTrue(texts() == listOf("After it EGP 1.00") && told.none { it is News.Ended } && !w.bank.link.value!!.ended)
+        noKeys = true
+        w.changePassword("another-pass", "a-third-pass")
+        w.comes("Waits EGP 2.00")
+        assertTrue("no new key: the person hears of it, and the message waits", told.any { it is News.Ended } && w.bank.link.value!!.ended && w.bank.texts.value.isEmpty() && "Waits EGP 2.00" !in texts())
+        noKeys = false
+        w.bank.connect(); w.idle()
+        assertEquals(listOf("After it EGP 1.00", "Waits EGP 2.00"), texts())
     }
 
     @Test fun `turning it off here never ends another phone's`() = runBlocking {

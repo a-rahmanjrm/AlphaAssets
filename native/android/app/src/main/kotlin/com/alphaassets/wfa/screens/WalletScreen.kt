@@ -347,10 +347,10 @@ private fun Notes(notes: List<Attention>, onClose: () -> Unit) = Sheet(onClose, 
 
 /** What was spent from one card, or in one category, this month. A tap on one shows what it counts as, where that can be changed. */
 @Composable
-fun Movements(title: String, moves: List<Spent>, onClose: () -> Unit, sub: String = stringResource(R.string.this_month), unsent: List<Waiting> = emptyList()) = Sheet(onClose, title, sub) {
+fun Movements(title: String, moves: List<Spent>, onClose: () -> Unit, sub: String = stringResource(R.string.this_month), unsent: List<Waiting> = emptyList(), none: String = stringResource(R.string.no_moves)) = Sheet(onClose, title, sub) {
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     for (change in unsent) Item(change.title, stringResource(R.string.not_sent), modifier = Modifier.padding(bottom = 6.dp)) { Sign(Icons.clock, 22, shades.word) }
-    if (moves.isEmpty() && unsent.isEmpty()) Words(stringResource(R.string.no_moves), 16, 500, shades.sub, line = 23)
+    if (moves.isEmpty() && unsent.isEmpty()) Words(none, 16, 500, shades.sub, line = 23)
     var day: LocalDate? = null
     for (move in moves) {
         if (move.day != day) { day = move.day; Words(near(day).replaceFirstChar(Char::uppercase), 14, 700, shades.sub, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 6.dp)) }

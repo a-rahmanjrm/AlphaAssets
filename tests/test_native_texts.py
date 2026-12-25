@@ -15,7 +15,7 @@ OURS = re.compile(r"riba_\w+|ayah_\d+_\d+|ruling_\w+|carries_riba\w*|about_inter
 
 def plain(text: str) -> str:
     """The words alone: without tags, with straight quotes and single spaces."""
-    text = re.sub(r"</?(span|strong|em|p|br|a|small)\b[^>]*>", "", text).replace("\\n", " ").replace("’", "'")
+    text = re.sub(r"</?(span|strong|em|p|br|b|a|small)\b[^>]*>", "", text).replace("\\n", " ").replace("’", "'")
     return " ".join(text.split())
 
 
@@ -47,8 +47,18 @@ def test_every_source_has_its_own_text_and_link():
     assert f'OTHER_VIEW = "{TEXTS["DIFFERING_VIEW"][1]}"' in code
 
 
+def all_texts() -> dict:
+    return {w.get("name"): plain("".join(w.itertext())) for w in ET.parse(APP / "res/values/strings.xml").getroot().iter("string")}
+
+
+def test_the_report_speaks_of_it_as_the_web_report_does():
+    words, web = all_texts(), plain((ROOT / "static" / "features" / "reports.js").read_text(encoding="utf-8"))
+    assert words["paid_as_riba"].replace("%s", "${egp(m.riba_paid)}") + " " + words["end_riba"] in web
+    assert words["no_riba_paid"] in web
+
+
 def test_the_verse_about_balance_is_the_web_pages_own():
-    words = {w.get("name"): plain("".join(w.itertext())) for w in ET.parse(APP / "res/values/strings.xml").getroot().iter("string")}
+    words = all_texts()
     web = (ROOT / "templates" / "alerts.html").read_text(encoding="utf-8")
     line = re.search(r'<p class="al-ayah">(.+?)<a href="([^"]+)"[^>]*>(.+?)</a>', web)
     assert (words["praised_way"], words["ayah_source"]) == (plain(line.group(1)), plain(line.group(3)))

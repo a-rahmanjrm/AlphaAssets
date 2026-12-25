@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans and the wedding planner. To come: account and people, the rest of the report, first steps, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner and the whole report (also as a PDF, a table or all data). To come: account and people, first steps, bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -43,7 +43,8 @@ cd native/android
 - **Practice server** with invented people and money: `python docs/native/server/sandbox.py`. In the emulator its
   address is `http://10.0.2.2:5099`. For a real phone start it with `--lan`. With `--rates` it also has (invented)
   exchange rates, for the currency converter on the card page. With `--payday` it stands just before the month's
-  paycheck, with figures that nobody checked for a while: that is when the app has the most to ask.
+  paycheck, with figures that nobody checked for a while: that is when the app has the most to ask. With `--months`
+  four months were already used, so the reports have something to compare.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
   ten tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
@@ -51,7 +52,8 @@ cd native/android
   answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
   with `payday` a whole pay day (the server must run with `--payday`, and goes through it), with `used` goals,
   spending and alerts after someone worked with them, and with `debts` loans and the wedding planner after that (the
-  server must run with `--payday`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
+  server must run with `--payday`). With `months` it records two reports and with `people` the accounts, invitations and
+  devices (the server must run with `--months`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
 - What the app says about interest is the Loans page's own text, word for word. `tests/test_native_texts.py` in the
   web app's tests compares them, so a change there has to be made here too.
 - **Language:** English only so far. On a phone in another language the app keeps English digits, plurals and direction
@@ -74,6 +76,8 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Paths     every page's address on the server, and what the full copy fetches
           Links     where the server's web addresses lead       Plans     small previews while something is typed
           Log       the server's seven logs as one kind of line
+          Report    a month or a paycheck cycle looked back on, and where a chart draws its lines
+          People    who is on the server, who shares what, and where this person is signed in
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
           PhoneKeep one SQLite file whose rows are sealed, their names too, and the full copy next to it
@@ -83,6 +87,8 @@ app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per pag
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
           screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)
           screens/Adding  the page every addition is made on (spending, money with someone, a donation)
+          screens/ReportParts  what each chapter of a report says, once, for its page and for the PDF
+          ReportFile      the report as a PDF, made on the phone     Outbox  files on their way to another app; they go after half an hour
 ```
 
 **A new page** needs: its answer in `Models.kt` with a test on a recorded sample, its address in `Paths.kt` (then it is in

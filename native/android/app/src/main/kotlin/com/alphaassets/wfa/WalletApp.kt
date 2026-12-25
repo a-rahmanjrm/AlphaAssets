@@ -35,6 +35,7 @@ class WalletApp : Application(), HasWallet {
     override val wallet by lazy { Wallet(PhoneKeep(this), Client(), scope, Dispatchers.IO, device(), PhoneInbox(this), notes::tell) }
     val notes by lazy { Notes(this) }
     val lock by lazy { Lock(wallet) }
+    val outbox by lazy { Outbox(this, scope) }
 
     override fun attachBaseContext(base: Context) = super.attachBaseContext(base.createConfigurationContext(english(base)))
 
@@ -44,6 +45,7 @@ class WalletApp : Application(), HasWallet {
             wallet.load()
             launch { combine(wallet.waiting, wallet.bank.texts, wallet.bank.link) { changes, texts, link -> (if (link?.ended == false) changes + texts else changes).any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
             launch { wallet.session.map { it?.database != null }.distinctUntilChanged().collect { if (it) CopyWork.plan(this@WalletApp) else CopyWork.stop(this@WalletApp) } }
+            launch(Dispatchers.IO) { wallet.session.map { it?.user == null }.distinctUntilChanged().collect { outbox.tidy(all = it) } }
         }
         val network = getSystemService(ConnectivityManager::class.java)
         wallet.online(network.activeNetwork != null)

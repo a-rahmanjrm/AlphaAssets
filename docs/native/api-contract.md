@@ -989,7 +989,7 @@ also counts what is left of the month's donation and leaves out the ones that wa
 
 ```
 {
-  bills: [{name, due: date, paid: date|"", from}],
+  bills: [{name, due: date, paid: date|"", on_time: b, from}],
   budget: {paid: n, planned: n, rows: [{category, name, paid: n, planned: n}], taken_on: date}|null,
   by_category: [{amount: n, avg: n|null, count: i, name, prev: n|null}],
   by_need: [{amount: n, avg: n|null, count: i, name, prev: n|null}],
@@ -1019,7 +1019,7 @@ also counts what is left of the month's donation and leaves out the ones that wa
   },
   period: month, periods: [{label, open: b, period: month}],
   score: {
-    before: i|null, best: i|null, history: [{label, period: month, score: i|null}],
+    before: i|null, before_label, best: i|null, history: [{label, period: month, score: i|null}],
     parts: [{counted: b, how, key, label, value: n|null, weight: i, why}], period, same_parts: b,
     score: i|null
   }|null,
@@ -1033,10 +1033,13 @@ also counts what is left of the month's donation and leaves out the ones that wa
 ```
 
 - `open` = the period isn't over: compare `pace.days` with `pace.prev` up to the same day, never a part with a whole.
-- `score.score` is null until two parts can be worked out. `parts[].key`: `bills` `plan` `savings` `debt` `emergency`;
+- Someone without a paycheck yet has no cycles: asking for `cycle` then answers with months (`kind`, `kinds`).
+- `score` is null until a period is over; `before_label` is only there with an earlier score. It is about the last period
+  that is over (`score.period`). `score.score` is null until two parts can be worked out. `parts[].key`: `bills` `plan` `savings` `debt` `emergency`;
   `counted: false` = not enough data; say `why`.
-- `coach` is null for old periods. `items[].status`: `shown` `accepted` `dismissed`; `past[].outcome`: `better` `same`
-  `worse`.
+- `coach` is null for old periods; the last one that is over still has it. `items[].status`: `shown` `accepted`
+  `dismissed`; `items[].worked` = the month in which advice like it last helped, or `""`; `past[].outcome`: `better`
+  `same` `worse`.
 - `subscriptions.rows[].every`: `monthly` `yearly`. `was` = the price before, when it changed. `bills[].from`: `loan`
   `installment` `budget`.
 

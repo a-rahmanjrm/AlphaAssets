@@ -1,0 +1,495 @@
+{
+ "bills": [],
+ "budget": {
+  "paid": 0.0,
+  "planned": 21800.0,
+  "rows": [
+   {
+    "category": "Housing & Rent",
+    "name": "Rent",
+    "paid": 0.0,
+    "planned": 9000.0
+   },
+   {
+    "category": "Groceries",
+    "name": "Groceries",
+    "paid": 0.0,
+    "planned": 5200.0
+   },
+   {
+    "category": "Family & Kids",
+    "name": "Help for Parents",
+    "paid": 0.0,
+    "planned": 2500.0
+   },
+   {
+    "category": "Transport & Fuel",
+    "name": "Fuel",
+    "paid": 0.0,
+    "planned": 1800.0
+   },
+   {
+    "category": "Eating Out & Fun",
+    "name": "Outings",
+    "paid": 0.0,
+    "planned": 1500.0
+   },
+   {
+    "category": "Utility Bills",
+    "name": "Electricity",
+    "paid": 0.0,
+    "planned": 850.0
+   },
+   {
+    "category": "Phone & Internet",
+    "name": "Home Internet",
+    "paid": 0.0,
+    "planned": 620.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Netflix",
+    "paid": 0.0,
+    "planned": 240.0
+   },
+   {
+    "category": "Subscriptions",
+    "name": "Spotify",
+    "paid": 0.0,
+    "planned": 90.0
+   }
+  ],
+  "taken_on": "2026-12-25"
+ },
+ "by_category": [
+  {
+   "amount": 125.0,
+   "avg": 0.0,
+   "count": 1,
+   "name": "Eating Out & Fun",
+   "prev": 0.0
+  },
+  {
+   "amount": 0.0,
+   "avg": 290.0,
+   "count": 0,
+   "name": "Clothing",
+   "prev": 0.0
+  },
+  {
+   "amount": 0.0,
+   "avg": 27.48,
+   "count": 0,
+   "name": "Transport & Fuel",
+   "prev": 0.0
+  }
+ ],
+ "by_need": [
+  {
+   "amount": 125.0,
+   "avg": 290.0,
+   "count": 1,
+   "name": "want",
+   "prev": 0.0
+  },
+  {
+   "amount": 0.0,
+   "avg": 27.48,
+   "count": 0,
+   "name": "need",
+   "prev": 0.0
+  }
+ ],
+ "coach": {
+  "hidden": [
+   5
+  ],
+  "items": [
+   {
+    "action": "Record it",
+    "figures": [
+     {
+      "label": "Monthly payment",
+      "value": "EGP 1,000.00"
+     },
+     {
+      "label": "Not recorded",
+      "value": "1"
+     }
+    ],
+    "href": "/loans",
+    "id": 6,
+    "rule": "loan_late",
+    "status": "accepted",
+    "text": "One payment isn’t recorded. If you paid, record it. If not, call the lender before a late charge is added.",
+    "title": "From uncle is late",
+    "worked": ""
+   },
+   {
+    "action": "See the entries",
+    "figures": [
+     {
+      "label": "December 2026 cycle",
+      "value": "EGP 5,469.25"
+     },
+     {
+      "label": "Your average of 3",
+      "value": "EGP 1,762.95"
+     },
+     {
+      "label": "Above it",
+      "value": "EGP 3,706.30"
+     }
+    ],
+    "href": "/spending?month=2026-11",
+    "id": 7,
+    "rule": "category_over",
+    "status": "shown",
+    "text": "EGP 5,469.25 in December 2026 cycle, EGP 3,706.30 above your average. Seoudi was EGP 1,842.68 of it. Aim for EGP 1,762.95 this time.",
+    "title": "Groceries went above your usual",
+    "worked": "2026-10"
+   },
+   {
+    "action": "See the entries",
+    "figures": [
+     {
+      "label": "December 2026 cycle",
+      "value": "EGP 757.21"
+     },
+     {
+      "label": "Your average of 3",
+      "value": "EGP 128.48"
+     },
+     {
+      "label": "Above it",
+      "value": "EGP 628.73"
+     }
+    ],
+    "href": "/spending?month=2026-11",
+    "id": 25,
+    "rule": "category_over",
+    "status": "shown",
+    "text": "EGP 757.21 in December 2026 cycle, EGP 628.73 above your average. SHELL ZAMALEK was EGP 640.50 of it. Aim for EGP 128.48 this time.",
+    "title": "Transport & Fuel went above your usual",
+    "worked": "2026-10"
+   }
+  ],
+  "past": [
+   {
+    "outcome": "worse",
+    "period": "2026-10",
+    "text": "Put EGP 3,000.00 into savings on the day the paycheck arrives."
+   },
+   {
+    "outcome": "better",
+    "period": "2026-10",
+    "text": "Eating Out & Fun was EGP 1,900.00 above your average. Aim for EGP 3,300.00 this time."
+   }
+  ]
+ },
+ "compared": {
+  "average_of": 4,
+  "days": 1,
+  "prev": "December 2026 cycle"
+ },
+ "end": "2027-01-31",
+ "end_is_guess": true,
+ "full_period": true,
+ "good": {
+  "figures": [
+   {
+    "label": "Before",
+    "value": "EGP 16,000.00"
+   },
+   {
+    "label": "After",
+    "value": "EGP 23,500.00"
+   }
+  ],
+  "text": "Your savings grew by EGP 7,500.00. That is 20% of what came in."
+ },
+ "good_period": "December 2026 cycle",
+ "has_spending": true,
+ "history": [
+  {
+   "debt": 100191.02,
+   "income": 34000.0,
+   "label": "September 2026 cycle",
+   "open": false,
+   "out": 21604.14,
+   "period": "2026-09",
+   "riba": 2056.84,
+   "savings_rate": null
+  },
+  {
+   "debt": 97486.9,
+   "income": 34000.0,
+   "label": "October 2026 cycle",
+   "open": false,
+   "out": 22301.93,
+   "period": "2026-10",
+   "riba": 2003.82,
+   "savings_rate": 0.1029
+  },
+  {
+   "debt": 94728.7,
+   "income": 36500.0,
+   "label": "November 2026 cycle",
+   "open": false,
+   "out": 23823.92,
+   "period": "2026-11",
+   "riba": 1949.74,
+   "savings_rate": -0.0411
+  },
+  {
+   "debt": 94728.7,
+   "income": 38000.0,
+   "label": "December 2026 cycle",
+   "open": false,
+   "out": 23570.66,
+   "period": "2026-12",
+   "riba": 0.0,
+   "savings_rate": 0.1974
+  },
+  {
+   "debt": 106728.7,
+   "income": 38000.0,
+   "label": "January 2027 cycle",
+   "open": true,
+   "out": 8525.0,
+   "period": "2027-01",
+   "riba": 0.0,
+   "savings_rate": 0.0658
+  }
+ ],
+ "kind": "cycle",
+ "kinds": [
+  "month",
+  "cycle"
+ ],
+ "label": "January 2027 cycle",
+ "merchants": {
+  "more": 0,
+  "rows": [
+   {
+    "amount": 125.0,
+    "category": "Eating Out & Fun",
+    "count": 1,
+    "name": "SAMPLE BAKERY"
+   }
+  ]
+ },
+ "money": {
+  "bank_fees": 0,
+  "bills_due": 0,
+  "bills_on_time": 0,
+  "debt_end": 106728.7,
+  "debt_new": 12000.0,
+  "debt_start": 94728.7,
+  "donations": 400.0,
+  "emergency_months": 1.51,
+  "free_low": 0.0,
+  "free_low_day": "2026-12-25",
+  "income": 38000.0,
+  "installments_paid": 8000.0,
+  "left_over": 26975.0,
+  "loan_principal_paid": 0.0,
+  "monthly_needs": 17228.12,
+  "paychecks": 1,
+  "people_owed_end": 2700.0,
+  "riba_paid": 0.0,
+  "saved": 2500.0,
+  "savings_end": 26000.0,
+  "savings_rate": 0.0658,
+  "savings_start": 23500.0,
+  "spent": 125.0
+ },
+ "open": true,
+ "pace": {
+  "days": [
+   125.0
+  ],
+  "gone": 1,
+  "left_days": 37,
+  "left_per_day": 585.81,
+  "length": 38,
+  "per_day": 125.0,
+  "planned": 21800.0,
+  "prev": [
+   0.0,
+   640.5,
+   1243.7,
+   1243.7,
+   1243.7,
+   2090.56,
+   2090.56,
+   2090.56,
+   2351.99,
+   4550.99,
+   4550.99,
+   6228.85,
+   6228.85,
+   6228.85,
+   6530.56,
+   6530.56,
+   6530.56,
+   6647.27,
+   7036.27,
+   7036.27,
+   7178.27,
+   7178.27,
+   7178.27,
+   7386.27,
+   8361.52,
+   8361.52,
+   8860.95,
+   8860.95,
+   9080.95,
+   23570.66
+  ],
+  "prev_label": "December 2026 cycle",
+  "start": "2026-12-25"
+ },
+ "period": "2027-01",
+ "periods": [
+  {
+   "label": "January 2027 cycle",
+   "open": true,
+   "period": "2027-01"
+  },
+  {
+   "label": "December 2026 cycle",
+   "open": false,
+   "period": "2026-12"
+  },
+  {
+   "label": "November 2026 cycle",
+   "open": false,
+   "period": "2026-11"
+  },
+  {
+   "label": "October 2026 cycle",
+   "open": false,
+   "period": "2026-10"
+  },
+  {
+   "label": "September 2026 cycle",
+   "open": false,
+   "period": "2026-09"
+  }
+ ],
+ "score": {
+  "before": 63,
+  "before_label": "November 2026 cycle",
+  "best": 89,
+  "history": [
+   {
+    "label": "September 2026 cycle",
+    "period": "2026-09",
+    "score": 89
+   },
+   {
+    "label": "October 2026 cycle",
+    "period": "2026-10",
+    "score": 77
+   },
+   {
+    "label": "November 2026 cycle",
+    "period": "2026-11",
+    "score": 63
+   },
+   {
+    "label": "December 2026 cycle",
+    "period": "2026-12",
+    "score": 57
+   }
+  ],
+  "parts": [
+   {
+    "counted": true,
+    "how": "The share of bills paid by their due day.",
+    "key": "bills",
+    "label": "Bills on time",
+    "value": 14,
+    "weight": 25,
+    "why": "1 of 7 paid on time"
+   },
+   {
+    "counted": true,
+    "how": "Full when spending is within the budget, zero at one and a half times it.",
+    "key": "plan",
+    "label": "Spending within plan",
+    "value": 79,
+    "weight": 25,
+    "why": "110% of the plan spent"
+   },
+   {
+    "counted": true,
+    "how": "Full when savings grew by 20% of income or more.",
+    "key": "savings",
+    "label": "Savings",
+    "value": 99,
+    "weight": 20,
+    "why": "Savings changed by 20% of income"
+   },
+   {
+    "counted": true,
+    "how": "Full when loans went down, half when they stayed the same, zero when they grew.",
+    "key": "debt",
+    "label": "Debt going down",
+    "value": 50,
+    "weight": 15,
+    "why": "Loans stayed the same"
+   },
+   {
+    "counted": true,
+    "how": "Full when savings cover 3 months of your needs.",
+    "key": "emergency",
+    "label": "Emergency fund",
+    "value": 45,
+    "weight": 15,
+    "why": "Savings cover 1.4 months of needs"
+   }
+  ],
+  "period": "December 2026 cycle",
+  "same_parts": true,
+  "score": 57
+ },
+ "spending_link": "/spending?month=2026-12",
+ "spent": {
+  "amount": 125.0,
+  "avg": 317.48,
+  "prev": 0
+ },
+ "start": "2026-12-25",
+ "subscriptions": {
+  "rows": [
+   {
+    "amount": 235.2,
+    "every": "monthly",
+    "guessed": false,
+    "last": "2026-11-27",
+    "name": "Netflix",
+    "planned": false,
+    "was": 230.4,
+    "yearly": 2822.4
+   },
+   {
+    "amount": 90.0,
+    "every": "monthly",
+    "guessed": false,
+    "last": "2026-12-25",
+    "name": "Spotify",
+    "planned": false,
+    "was": 88.2,
+    "yearly": 1080.0
+   }
+  ],
+  "yearly": 3902.4
+ },
+ "today": "2026-12-25",
+ "unsorted": {
+  "amount": 0,
+  "count": 0
+ }
+}

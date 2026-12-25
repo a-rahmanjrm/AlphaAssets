@@ -910,6 +910,222 @@
     <string name="not_sorted">Not sorted</string>
     <string name="name_percent">%1$s, %2$s%%</string>
 
+    <!-- The report: which month or cycle -->
+    <string name="report">Report</string>
+    <string name="by_month">Month</string>
+    <string name="by_cycle">Paycheck cycle</string>
+    <string name="cycle_title">%s cycle</string>
+    <string name="cycle_name">the %s cycle</string>
+    <string name="cycle_before">The cycle before</string>
+    <string name="cycle_after">The cycle after</string>
+    <string name="pick_a_month">Which month?</string>
+    <string name="pick_a_cycle">Which cycle?</string>
+    <string name="period_now">%s (now)</string>
+    <string name="from_to">%1$s to %2$s</string>
+    <string name="from_to_guess">%1$s to %2$s (next pay day)</string>
+    <string name="not_from_start">Spending wasn’t recorded from the start, so it isn’t compared with others.</string>
+
+    <!-- The report: what was spent -->
+    <string name="same_by_day">The same as by this day in %s</string>
+    <string name="same_as_in">The same as in %s</string>
+    <string name="more_than_average">%1$s more than %2$s</string>
+    <string name="less_than_average">%1$s less than %2$s</string>
+    <string name="same_as_average">The same as %s</string>
+    <string name="up_to_this_day">%s by this day</string>
+    <plurals name="average_of_months">
+        <item quantity="one">your average of %d month</item>
+        <item quantity="other">your average of %d months</item>
+    </plurals>
+    <plurals name="average_of_cycles">
+        <item quantity="one">your average of %d cycle</item>
+        <item quantity="other">your average of %d cycles</item>
+    </plurals>
+    <string name="to_compare">To compare: not enough history yet.</string>
+    <string name="no_spending_here">No spending is recorded for this period.</string>
+    <string name="no_spending_text">Add spending or turn on bank messages, and this page fills up by itself.</string>
+    <plurals name="entries_not_sorted">
+        <item quantity="one">%d entry not sorted. Sort it</item>
+        <item quantity="other">%d entries not sorted. Sort them</item>
+    </plurals>
+    <string name="plan_line">Plan %s</string>
+    <string name="chart_says_plan">Planned: %s.</string>
+    <string name="where_it_went">Where the money went</string>
+    <string name="average_of_this">average %s</string>
+    <string name="before_this">before %s</string>
+    <plurals name="entries_count">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <string name="more_in_report">More in this report</string>
+
+    <!-- The report: what to do next -->
+    <string name="what_next">What to do next</string>
+    <string name="for_this">For %s</string>
+    <string name="on_it">On it</string>
+    <string name="will_do_it">I’ll do it</string>
+    <string name="not_for_me">Not for me</string>
+    <string name="advice_taken">Good. We’ll check how it went</string>
+    <string name="advice_hidden">Hidden until next time</string>
+    <string name="advice_helped">Advice like this helped you before.</string>
+    <plurals name="show_hidden">
+        <item quantity="one">Show %d hidden suggestion again</item>
+        <item quantity="other">Show %d hidden suggestions again</item>
+    </plurals>
+    <string name="nothing_stands_out">Nothing stands out. Carry on.</string>
+    <string name="advice_needs_history">Not enough history yet. Advice starts when there are two whole periods to compare.</string>
+    <string name="taken_before">What you took on before</string>
+    <plurals name="suggestions_count">
+        <item quantity="one">%d suggestion</item>
+        <item quantity="other">%d suggestions</item>
+    </plurals>
+    <string name="it_helped">It helped</string>
+    <string name="it_changed_nothing">No change</string>
+    <string name="it_went_other_way">It went the other way</string>
+    <string name="went_well">What went well</string>
+
+    <!-- The report: the score -->
+    <string name="score">Progress score</string>
+    <string name="history_short">Not enough history yet</string>
+    <string name="score_needs_month">Not enough history yet. The score needs one closed month and at least two of its five parts.</string>
+    <string name="score_needs_cycle">Not enough history yet. The score needs one closed cycle and at least two of its five parts.</string>
+    <string name="of_hundred">%d of 100</string>
+    <string name="points_up">%1$d up from %2$s.</string>
+    <string name="points_down">%1$d down from %2$s.</string>
+    <string name="points_same">Same as %s.</string>
+    <string name="best_so_far">Your best so far.</string>
+    <string name="own_past">It is only compared with your own past.</string>
+    <string name="other_parts">Different parts were counted last time, so compare with care.</string>
+    <string name="counts_so_much">Counts %1$d. %2$s</string>
+    <string name="left_out">Left out: %s. The other parts share the weight.</string>
+    <string name="left_out_why">%1$s (%2$s)</string>
+    <string name="how_worked_out">How it is worked out</string>
+    <string name="part_of_hundred">%1$s, %2$d of 100</string>
+    <string name="by_months">Month by month</string>
+    <string name="by_cycles">Cycle by cycle</string>
+
+    <!-- The report: shops and pace -->
+    <string name="shops">Biggest shops</string>
+    <string name="shop_and_amount">%1$s, %2$s</string>
+    <plurals name="times_count">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <string name="no_shops">No shop names in this period. Ticked bills and entries without a name aren’t listed here.</string>
+    <string name="pace">Daily pace</string>
+    <string name="pace_early">Too early for a daily figure.</string>
+    <string name="pace_a_day">About %s a day.</string>
+    <plurals name="pace_left">
+        <item quantity="one">%1$s a day for the %2$d day left keeps you inside the plan.</item>
+        <item quantity="other">%1$s a day for the %2$d days left keeps you inside the plan.</item>
+    </plurals>
+    <plurals name="pace_used">
+        <item quantity="one">The plan is used up, with %d day left.</item>
+        <item quantity="other">The plan is used up, with %d days left.</item>
+    </plurals>
+    <string name="added_up">Added up day by day</string>
+    <string name="day_count">Day %1$d, %2$s</string>
+    <string name="name_and_amount">%1$s: %2$s</string>
+
+    <!-- The report: the plan and the money -->
+    <string name="planned_paid">Budget: planned and paid</string>
+    <string name="paid_of_planned">%1$s paid of %2$s</string>
+    <string name="planned">Planned</string>
+    <string name="no_budget_now">There is no budget yet.</string>
+    <string name="make_budget">Make a budget</string>
+    <string name="no_budget_then">No budget was kept for this period. The app keeps each period’s plan from now on.</string>
+    <string name="of_and_over">of %1$s, %2$s over</string>
+    <string name="of_and_to_go">of %1$s, %2$s to go</string>
+    <string name="of_and_paid">of %s, paid</string>
+    <string name="of_and_not_paid">of %s, not paid</string>
+    <string name="savings_left_out">Savings items are left out here.</string>
+    <string name="money_in_out">Money in and out</string>
+    <string name="paychecks_name">Paychecks</string>
+    <plurals name="paychecks_count">
+        <item quantity="one">%d paycheck</item>
+        <item quantity="other">%d paychecks</item>
+    </plurals>
+    <string name="none_in_period">None in this period</string>
+    <string name="loans_paid_back">Loans paid back</string>
+    <string name="interest_in_spending">Interest is in spending</string>
+    <string name="added_to_savings">Added to savings</string>
+    <string name="left_over_name">Left over</string>
+    <string name="short_name">Short</string>
+    <string name="so_far">So far</string>
+    <string name="left_over_brief">%s left over</string>
+    <string name="short_brief">%s short</string>
+    <string name="amount_so_far">%s so far</string>
+    <string name="only_recorded">This is what was recorded, not a bank balance.</string>
+    <string name="no_paycheck_yet">No paycheck is recorded yet</string>
+    <string name="no_paycheck_text">No paycheck is recorded yet, so income can’t be compared.</string>
+    <string name="money_in">In</string>
+    <string name="money_out">Out</string>
+    <string name="also_recorded">Also recorded</string>
+    <string name="donations_given">Donations given</string>
+    <string name="bank_fees">Bank fees</string>
+    <string name="not_recorded">Not recorded</string>
+    <string name="savings_rate">Savings rate</string>
+    <string name="rate_brief">%s of income</string>
+    <string name="rate_of_income">of income went to savings: %s.</string>
+    <string name="saved_brief">%s added</string>
+    <string name="saved_text">added to savings. There was no paycheck in this period, so there is no rate.</string>
+    <string name="savings_went">The balance went from %1$s to %2$s.</string>
+    <string name="savings_cover">It covers %s months of your needs.</string>
+    <string name="savings_unknown">Not enough history yet. Type your savings balance on the Savings page; the change shows here next time.</string>
+    <string name="open_savings">Open Savings</string>
+
+    <!-- The report: loans, bills, subscriptions -->
+    <string name="loans_riba">Loans and riba</string>
+    <string name="at_the_start">At the start</string>
+    <string name="added_name">Added</string>
+    <string name="paid_down">Paid down</string>
+    <string name="grew_by">Grew by</string>
+    <string name="still_owed_name">Still owed</string>
+    <string name="still_owed_brief">%s still owed</string>
+    <string name="paid_as_riba">%s of what you paid was riba (ربا).</string>
+    <string name="end_riba">See how to end it</string>
+    <string name="no_riba_paid">No riba was paid in this period.</string>
+    <string name="owe_people">You also owe people %s.</string>
+    <string name="no_loans_brief">No loans here</string>
+    <string name="no_loans_text">No loans here. If you have one, add it to see its real cost and the way out.</string>
+    <string name="owed_on_loans">Owed on loans</string>
+    <string name="bills_on_time">Bills on time</string>
+    <string name="count_of">%1$d of %2$d</string>
+    <string name="bill_due_day">Due %s</string>
+    <string name="bill_due_paid">Due %1$s, paid %2$s</string>
+    <string name="on_time">On time</string>
+    <string name="late">Late</string>
+    <string name="no_bill_brief">No bill with a due day</string>
+    <string name="no_bill_now">No bill has come due yet in this period. Budget items with a due day show here.</string>
+    <string name="no_bill_then">No bill with a due day in this period. Give budget items a due day to follow them here.</string>
+    <string name="cards_not_followed">Credit card statements aren’t followed here.</string>
+    <string name="subscriptions">Subscriptions</string>
+    <string name="a_year_brief">%s a year</string>
+    <string name="a_year_text">a year, if nothing changes, as of today</string>
+    <string name="amount_and_every">%1$s %2$s</string>
+    <string name="from_your_budget">%s, from your budget</string>
+    <string name="after_one_charge">%s, taken as monthly after one charge</string>
+    <string name="no_subscriptions_brief">None found</string>
+    <string name="no_subscriptions">No active subscription found.</string>
+    <string name="not_in_these">What isn’t in these numbers?</string>
+    <string name="not_in_spent">Not in “Spent”</string>
+    <string name="not_in_spent_text">Installment months and donations. They have their own lines under Money in and out. Paying the card’s bill, moving your own money and loans to people aren’t spending.</string>
+    <string name="not_known_here">Not known to the app</string>
+    <string name="not_known_here_text">Cash you didn’t add, bank balances you corrected by hand, and spending added in the desktop app.</string>
+    <string name="may_count_twice">May count twice</string>
+    <string name="may_count_twice_text">A budget item such as Food that you tick as a whole and also pay in several card charges. On the Spending page, open it and choose “Same as a card charge”.</string>
+    <string name="stays_in_it">Everything here is worked out from this database alone and stays in it.</string>
+
+    <!-- The report as a file -->
+    <string name="share_report">Share this report</string>
+    <string name="share_text">The file goes to the app you pick next. From then on that app has it.</string>
+    <string name="share_pdf">To read or print (PDF)</string>
+    <string name="share_csv">As a table (CSV)</string>
+    <string name="share_all">All your data (JSON)</string>
+    <string name="share_all_needs">The table and all your data come from your server, so they need a connection.</string>
+    <string name="file_report">AlphaAssets report %s</string>
+    <string name="file_data">AlphaAssets data %s</string>
+    <string name="file_made">Made on %s</string>
+
     <!-- Adding something -->
     <string name="add_something_else">Add something else</string>
 

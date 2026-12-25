@@ -58,6 +58,7 @@ class Wallet(
     private val _offerColors = MutableStateFlow(false)
     private val _changes = MutableStateFlow(0)
     private val _online = MutableStateFlow(true)
+    private val _visitors = MutableStateFlow(Visitors())
 
     /** False until what the phone keeps has been read. */
     val ready = _ready.asStateFlow()
@@ -74,6 +75,8 @@ class Wallet(
     /** Goes up when the figures may have changed: what is on screen loads again. */
     val changes = _changes.asStateFlow()
     val online = _online.asStateFlow()
+    /** Who wants something from this person. Looked up on every opening. */
+    val visitors = _visitors.asStateFlow()
 
     private val pages = HashMap<String, Page<*>>()
     private val keys = HashMap<String, Pair<String, Long>>()
@@ -144,7 +147,7 @@ class Wallet(
         val same = before?.server == server && before.user?.username.equals(username.trim(), ignoreCase = true)
         if (before != null && !same) forget()
         set { it.copy(server = server, username = username.trim(), emptied = false) }
-        save(if (same) before!!.copy(token = answer.token) else Session(server, answer.token))
+        save(if (same) before.copy(token = answer.token) else Session(server, answer.token))
         _gate.value = null
         start()
     }
@@ -166,7 +169,18 @@ class Wallet(
         listWaiting()
         if (_waiting.value.isNotEmpty()) scope.launch { send(atOnce = true) }
         _changes.update { it + 1 }
+        scope.launch { lookForVisitors() }
         return true
+    }
+
+    suspend fun lookForVisitors() {
+        val s = _session.value ?: return
+        val here = Caller(s.server, s.token)
+        try {
+            val invites: List<Invite> = client.get(here, Paths.INVITES).read()
+            val people = if (s.user?.runs == true) client.get(here, Paths.USERS).read<List<ServerUser>>().count { it.waits } else 0
+            if (_session.value?.token == s.token) _visitors.value = Visitors(invites, people)
+        } catch (_: Failure) { /* the next opening asks again */ }
     }
 
     suspend fun choose(database: Database) {
@@ -182,15 +196,43 @@ class Wallet(
         _session.value?.databases?.find { it.id.toString() == id }?.let { choose(it) }
     }
 
+    /** One of this person's databases gets another name, is left or is deleted, or an invitation to one is answered. Which there are now, and which is open, comes fresh after it. */
+    suspend fun changeDatabases(method: String, path: String, body: JsonObject = body()) {
+        call(method, path, body, plain = true)
+        try { start() } catch (_: Failure) { _changes.update { it + 1 } }          // it is done, and the next opening brings the list
+    }
+
     /** Ends the sign-in on the server when it can be reached, and clears this phone. [keepWaiting]: changes not sent stay for this person. */
     suspend fun signOut(keepWaiting: Boolean) {
         val s = _session.value ?: return
         bank.disconnect()
         try { client.send(Caller(s.server, s.token), "POST", "/api/mobile/logout", body(), null) } catch (_: Failure) { /* the phone forgets the token either way */ }
         // Whoever leaves changes here comes back for them, so their name stays in the form; otherwise nobody's does.
-        if (!keepWaiting) { withContext(io) { _waiting.value.forEach { keep.remove(it.key) } }; set { it.copy(username = "") } }
+        if (!keepWaiting) dropWaiting()
         forget()
     }
+
+    private suspend fun dropWaiting() { withContext(io) { _waiting.value.forEach { keep.remove(it.key) } }; set { it.copy(username = "") } }
+
+    /** The other devices go first: when the connection breaks off on the way, this phone is still signed in and can go on with it. */
+    suspend fun signOutEverywhere(keepWaiting: Boolean) {
+        val devices: List<Device> = client.get(Caller(_session.value?.server ?: return, _session.value?.token), Paths.DEVICES).read()
+        for (device in devices) if (!device.current) call("DELETE", "${Paths.DEVICES}/${device.id}", body(), plain = true)
+        signOut(keepWaiting)
+    }
+
+    /** The account and the databases it owns are gone on the server, so nothing of them stays here either. */
+    suspend fun deleteAccount(password: String) {
+        call("POST", "/api/account/delete", body("password" to password), plain = true)
+        dropWaiting()
+        forget()
+    }
+
+    /** Signs out every other device. The server also takes back the keys that send bank messages; this phone gets a new one by itself. */
+    suspend fun changePassword(current: String, new: String) = bank.keptThrough { call("POST", "/api/account/password", body("current" to current, "new" to new), plain = true) }
+
+    /** They take the place of the old ones and are shown once. */
+    suspend fun newCodes(password: String): List<String> = words(call("POST", "/api/account/recovery-codes", body("password" to password), plain = true), "codes")
 
     private suspend fun forget() {
         bank.disconnect()
@@ -199,7 +241,7 @@ class Wallet(
         withContext(io) { keep.forgetAnswers(); keep.saveCopy(null) }
         save(null as Session?)
         set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "", smsAsked = false) }
-        _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null
+        _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null; _visitors.value = Visitors()
     }
 
     suspend fun signUp(server: String, username: String, password: String, terms: String): List<String> =
@@ -248,12 +290,20 @@ class Wallet(
         try { return client.get(Caller(s.server, s.token, s.database?.id), path) } catch (e: Failure) { notice(e, s.token); throw e }
     }
 
+    /** A file from the server, for sharing: a report or a list of the open database. */
+    suspend fun file(path: String): ByteArray {
+        val s = _session.value ?: throw Failure.SignedOut("")
+        try { return client.download(Caller(s.server, s.token, s.database?.id), path) } catch (e: Failure) { notice(e, s.token); throw e }
+    }
+
     /** The same for a question with more to it, such as "can I buy this?". The server records nothing, so no screen has to load again. */
     suspend fun question(path: String, body: JsonObject): Reply = call("POST", path, body)
 
     inner class Page<T>(val path: String, private val read: (Reply) -> T) {
         private val session = checkNotNull(_session.value)
-        private val database = checkNotNull(session.database).id
+        private val database = session.database?.id
+        /** Where the phone keeps this answer. Null when it is about people or devices: those are asked for each time. */
+        private val place = database?.takeIf { PRIVATE.none(path::startsWith) }
         private val state = MutableStateFlow(Shown<T>(loading = true))
         private val one = Mutex()
         private var etag: String? = null
@@ -267,9 +317,9 @@ class Wallet(
             try {
                 val reply = client.get(Caller(session.server, token, database), path, etag)
                 val value = if (reply.same) state.value.value else withContext(io) { read(reply) }
-                withContext(io) {
+                if (place != null) withContext(io) {
                     if (_session.value?.who != session.who) return@withContext          // someone else signed in meanwhile
-                    keep.save(session.who, database, path, if (reply.same) Kept(keep.answer(session.who, database, path)?.text ?: return@withContext, etag, now()) else Kept(reply.text, reply.etag, now()))
+                    keep.save(session.who, place, path, if (reply.same) Kept(keep.answer(session.who, place, path)?.text ?: return@withContext, etag, now()) else Kept(reply.text, reply.etag, now()))
                 }
                 if (!reply.same) etag = reply.etag
                 state.value = Shown(value, now())
@@ -282,7 +332,7 @@ class Wallet(
         }
 
         private suspend fun known() {
-            val kept = withContext(io) { keep.answer(session.who, database, path) } ?: return
+            val kept = withContext(io) { keep.answer(session.who, place ?: return@withContext null, path) } ?: return
             val value = try { withContext(io) { read(Reply(kept.text, kept.etag, null)) } } catch (_: Failure.Unreadable) { return }      // kept by an older version of the app
             etag = kept.etag
             state.value = Shown(value, kept.at, loading = true)
@@ -488,6 +538,7 @@ class Wallet(
         private const val KNOWN = "known "
         /** Passwords and codes go through these calls. The server keeps nothing about them, so there is nothing a key could bring back. */
         private val NOT_KEPT = listOf("/api/account/", "/api/users", "/api/invites", "/api/mobile/", "/api/bank-sms/token")
+        private val PRIVATE = NOT_KEPT + "/api/workspaces"
         /** The server hasn't said anything about this change yet. */
         private val NOTHING = Reply("{}", null, null)
         fun newKey(): String = UUID.randomUUID().toString()

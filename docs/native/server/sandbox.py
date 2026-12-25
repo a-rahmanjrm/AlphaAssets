@@ -5,6 +5,7 @@
     python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
     python docs/native/server/sandbox.py --rates       # with invented exchange rates; without them a foreign charge asks for its amount
     python docs/native/server/sandbox.py --payday      # just before nour's paycheck, with figures nobody checked for a while
+    python docs/native/server/sandbox.py --months      # as if nour had used it for four months, so the reports have something to compare
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
 database there, and deletes the folder when it stops. Sign in with:
@@ -59,7 +60,48 @@ def start_app(root: Path):
     return wfa
 
 
-def fill(wfa, payday: bool = False) -> None:
+def months(book, today, bank: int, call, get) -> None:
+    """The four months before this one: paychecks, savings, the budget and what was ticked of it, a loan that goes down, and advice that was followed."""
+    def back(n, day=1):
+        year, month = divmod(today.year * 12 + today.month - 1 - n, 12)
+        return dt.date(year, month + 1, min(day, 28)).isoformat()
+
+    def later(period, n):
+        year, month = divmod(int(period[:4]) * 12 + int(period[5:7]) - 1 + n, 12)
+        return f"{year}-{month + 1:02d}"
+
+    def put(table, **row):
+        book._execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+
+    cycle, need = get(f"/api/paycheck/readiness?account_id={bank}")["cycle"]["period"], {"Eating Out & Fun": "want", "Subscriptions": "want", "Savings": "save"}
+    items = get("/api/budget")["items"]
+    for n, pay, saved, given in ((4, 34000, 14000, 300), (3, 34000, 17500, 450), (2, 36500, 16000, 200), (1, 38000, 23500, 500)):
+        day = back(n, today.day)
+        split = {**get(f"/api/paycheck/split?amount={pay}"), "cycle": {"period": later(cycle, -n), "reset_count": 7}}
+        put("paycheck_runs", created_at=f"{day} 10:00:00", applied_at=f"{day} 10:01:00", account_id=bank, paycheck_amount=pay, status="applied", cycle_period=later(cycle, -n),
+            applied_seq=5 - n, disc_before=2100 + 350 * n, disc_after=pay - 19000, split_json=json.dumps(split))
+        put("balances", record_date=back(n, 26), balance_type="Savings_Account", amount=saved)
+        put("donations", donation_date=back(n, 14), amount=given, description="Food bank")
+        plan = [{"id": i["id"], "name": i["description"], "category": i["category"], "amount": round(i["amount"] * (1 - n / 50), 2), "billing_day": i["billing_day"], "need": need.get(i["category"], "need")} for i in items]
+        for kind, period in (("month", back(n)[:7]), ("cycle", later(cycle, -n))):
+            put("month_plans", kind=kind, period=period, taken_on=back(n), planned=round(sum(i["amount"] for i in plan if i["need"] != "save"), 2), items_json=json.dumps(plan))
+        for k, item in enumerate(i for i in plan if i["billing_day"] and not (n == 2 and i["name"] == "Electricity")):          # one bill nobody recorded
+            ref, paid = 9000 + 100 * n + k, back(n, item["billing_day"] + (6 if (n + k) % 5 == 0 else 0))                          # and a few that were late
+            put("budget_history", id=ref, logged_at=f"{paid} 09:00:00", item_id=item["id"], item_description=item["name"], category=item["category"], amount=item["amount"], action="checked")
+            put("spending", day=paid, amount=item["amount"], category=item["category"], merchant=item["name"], merchant_key=item["name"].lower(), source="budget", ref_kind="budget", ref_id=f"h{ref}",
+                need=item["need"], is_subscription=int(item["category"] == "Subscriptions"))
+    loan = next(row for row in get("/api/loans")["summary"]["loans"] if row["name"] == "Car loan")["id"]
+    book._execute("UPDATE loans SET created_at = ?, start_date = ?, opening_month = ? WHERE id = ?", (f"{back(4)} 09:00:00", back(11, 5), back(5)[:7], loan))
+    for n, day in ((4, 5), (3, 9), (2, 5), (1, 4)):
+        call("POST", f"/api/loans/{loan}/pay", {"kind": "due", "period": back(n)[:7], "day": back(n, day)})
+    for n, rule, metric, better, was, text in ((3, "category_over", "category:Eating Out & Fun", "lower", 5200, "Eating Out & Fun was EGP 1,900.00 above your average. Aim for EGP 3,300.00 this time."),
+                                               (3, "savings_low", "saved", "higher", 9000, "Put EGP 3,000.00 into savings on the day the paycheck arrives.")):
+        for kind in ("month", "cycle"):
+            put("coach_actions", rule=rule, subject="practice", kind=kind, period=back(n)[:7], text=text, metric=metric, better=better, baseline=was, status="accepted",
+                shown_at=f"{back(n)} 08:00:00", decided_at=f"{back(n)} 08:05:00")
+
+
+def fill(wfa, payday: bool = False, history: bool = False) -> None:
     today = dt.date.today()
     http, problems = wfa.app.test_client(), []
 
@@ -154,6 +196,10 @@ def fill(wfa, payday: bool = False) -> None:
         post("/api/alerts/limits", limit)
     post("/api/alerts/waits", {"what": "Headphones", "amount": 2600, "category": "Other"})
 
+    book = wfa._manager_for(wfa.auth.get_workspace(wfa.auth.get_user(nour)["active_workspace_id"])["db_file"])
+    if history:
+        months(book, today, bank, call, get)
+
     ready = get(f"/api/paycheck/readiness?account_id={bank}")
     paid = post("/api/dashboard/payroll", {
         "mode": "paycheck", "account_id": bank, "paycheck_amount": 38000, "balance_after": 99125.4,
@@ -180,7 +226,6 @@ def fill(wfa, payday: bool = False) -> None:
         for name in ("Rent", "Help for Parents", "Spotify"):
             post(f"/api/budget/{items[name]}/check", {"to": True})
         post(f"/api/budget/{items['Groceries']}/pay", {"amount": 2100})
-        book = wfa._manager_for(wfa.auth.get_workspace(wfa.auth.get_user(nour)["active_workspace_id"])["db_file"])
         ids = {a["name"]: a["id"] for kind in ("banks", "cards") for a in get("/api/accounts")[kind]}
         book.mark_account_verified(ids["Second Bank"], ago(9))
         book.mark_account_verified(ids["Gold Card"], ago(20))
@@ -204,6 +249,7 @@ def main() -> None:
     ask.add_argument("--code", action="store_true", help="print lina's sign-in code for now, and stop")
     ask.add_argument("--rates", action="store_true", help="with invented exchange rates")
     ask.add_argument("--payday", action="store_true", help="just before the month's paycheck")
+    ask.add_argument("--months", action="store_true", help="with four months of history")
     args = ask.parse_args()
     if args.code:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -214,7 +260,7 @@ def main() -> None:
     root.mkdir()
     try:
         wfa = start_app(root)
-        fill(wfa, args.payday)
+        fill(wfa, args.payday, args.months)
         if args.rates:
             from features import fx
             fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})

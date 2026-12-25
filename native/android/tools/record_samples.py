@@ -9,6 +9,8 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py payday   only the ones around a paycheck; needs the server with --payday
     python native/android/tools/record_samples.py used     only goals, spending and alerts after someone used them
     python native/android/tools/record_samples.py debts    only loans and the wedding plan after someone used them; needs the server with --payday
+    python native/android/tools/record_samples.py months   only reports with months behind them; needs the server with --months
+    python native/android/tools/record_samples.py people   only devices, shared databases and the people on the server
 
 PRACTICE=http://127.0.0.1:5098 asks a practice server on another port.
 """
@@ -217,6 +219,45 @@ def debts():
     call("/api/mobile/logout", token, {})
 
 
+def months():
+    """A month that is over and a pay cycle that isn't, with a score, bills, loans that go down and advice: some taken on, some sent away. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    closed = next(p["period"] for p in call("/api/reports?kind=month", token)["periods"] if not p["open"])
+    keep("nour-report-closed", call(f"/api/reports?kind=month&period={closed}", token))
+    first, second, *_ = call("/api/reports?kind=cycle", token)["coach"]["items"]
+    call(f"/api/insights/coach/{first['id']}", token, {"status": "dismissed"})
+    call(f"/api/insights/coach/{second['id']}", token, {"status": "accepted"})
+    keep("nour-report-advice", call("/api/reports?kind=cycle", token))
+    for advice, status in ((first, "shown"), (second, "shown")):
+        call(f"/api/insights/coach/{advice['id']}", token, {"status": status})
+    call("/api/mobile/logout", token, {})
+
+
+def people():
+    """Someone who waits for approval, someone who is paused, an admin, and a database that is shared with one and offered to another. This changes the practice server."""
+    sign_in = lambda who, device: call("/api/mobile/login", body={"username": who, "password": PASSWORD, "device_name": device})["token"]
+    token, tablet, sami = sign_in("nour", "samples"), sign_in("nour", "Tablet"), sign_in("sami", "samples")
+    call("/api/mobile/signup", body={"username": "omar", "password": PASSWORD, "terms": call("/api/mobile/welcome")["terms_version"]})
+    shop = call("/api/workspaces", token, {"name": "Shop"})["id"]
+    for name in ("sami", "lina"):
+        call(f"/api/workspaces/{shop}/members", token, {"username": name})
+    invites = call("/api/invites", sami)
+    keep("sami-invites-new", invites)
+    call(f"/api/invites/{invites[0]['id']}/accept", sami, {})
+    keep("sami-workspaces-shared", call("/api/workspaces", sami))
+    keep("nour-workspaces-shared", call("/api/workspaces", token))
+    ids = {user["username"]: user["id"] for user in call("/api/users", token)}
+    call(f"/api/users/{ids['sami']}/limit", token, {"max_workspaces": 5}, "PUT")
+    call(f"/api/users/{ids['lina']}/role", token, {"role": "admin", "password": PASSWORD})
+    call(f"/api/users/{ids['sami']}/suspend", token, {})
+    keep("nour-users-busy", call("/api/users", token))
+    keep("nour-user-log", call("/api/users/log", token))
+    keep("nour-devices", call("/api/account/sessions", token)[:3])
+    call(f"/api/users/{ids['sami']}/restore", token, {})
+    for left in (tablet, token):
+        call("/api/mobile/logout", left, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -234,6 +275,12 @@ if __name__ == "__main__":
         sys.exit()
     if "debts" in sys.argv:
         debts()
+        sys.exit()
+    if "months" in sys.argv:
+        months()
+        sys.exit()
+    if "people" in sys.argv:
+        people()
         sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:

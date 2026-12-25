@@ -147,6 +147,8 @@ sealed interface Place : NavKey {
     @Serializable data object MyCopy : Place
     @Serializable data class Text(val privacy: Boolean) : Place
     @Serializable data object About : Place
+    /** One chapter of a report. [period]: as 2026-11, empty for the one that runs now. */
+    @Serializable data class ReportPart(val kind: String, val period: String, val part: String) : Place
     /** One of the main screens. It is never on top of another page: the ones over it are closed. */
     @Serializable data class Main(val tab: Tab) : Place
 }
@@ -245,6 +247,7 @@ fun Pages(session: Session) {
                     Place.MyCopy -> MyCopy(back)
                     is Place.Text -> Reading(now.server, place.privacy, back)
                     Place.About -> About(now, back)
+                    is Place.ReportPart -> ChapterPage(place.kind, place.period, place.part, back)
                 }
             }
         }

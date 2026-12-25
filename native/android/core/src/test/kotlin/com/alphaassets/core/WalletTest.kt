@@ -100,6 +100,11 @@ class WalletTest {
                 }
                 if (path == "/api/account/export") return MockResponse.Builder().body("PK-everything").setHeader("Content-Type", "application/zip").build()
                 sent += change
+                if (request.method == "GET") when (path) {
+                    Paths.DEVICES -> return json("""[{"id": 3, "device": "This phone", "current": true, "last_seen": 9}, {"id": 4, "device": "Tablet", "current": false, "last_seen": 8}, {"id": 5, "device": "Chrome", "current": false, "last_seen": 7}]""")
+                    Paths.INVITES -> return json("""[{"id": 1, "from_name": "mona", "workspace_name": "Trip"}]""")
+                    Paths.DATABASES -> return json("""[{"id": 1, "name": "Home", "is_owner": true, "members": [{"id": 4, "username": "nour", "role": "owner"}]}]""")
+                }
                 if (path == "/api/persons/OLD/transactions") return json("""{"ok": false, "error": "not found"}""", 404)
                 if (path == Paths.PEOPLE) return json("""[{"uid": "MON", "full_name": "Mona Example", "balance": 650}, {"uid": "OLD", "full_name": "Old Example", "balance": 0}]""")
                 if (request.method == "GET") return if (request.headers["If-None-Match"] == "\"v1\"") MockResponse.Builder().code(304).setHeader("ETag", "\"v1\"").build()
@@ -272,6 +277,50 @@ class WalletTest {
         w.signOut(keepWaiting = false)
         assertEquals("", w.settings.value.username)
         assertTrue(keep.waiting().size <= 1)          // the first one may have gone out at sign-in
+    }
+
+    @Test fun `signing out everywhere ends the other devices first`() = runBlocking {
+        val w = signedIn()
+        line = Line.CUT_BEFORE
+        w.spend(1)
+        assertTrue(runCatching { w.signOutEverywhere(keepWaiting = false) }.exceptionOrNull() is Failure.Unreachable)
+        assertEquals("still signed in, and nothing is lost", 1, w.waiting.value.size)
+        assertEquals("nour", w.session.value!!.user!!.username)
+        line = Line.GOOD
+        w.signOutEverywhere(keepWaiting = true)
+        assertNull(w.session.value)
+        assertEquals(listOf("/api/account/sessions/4", "/api/account/sessions/5", "/api/mobile/logout"), recorded.map { it.path }.filter { "sessions" in it || "logout" in it })
+    }
+
+    @Test fun `an account that is deleted leaves nothing on the phone`() = runBlocking {
+        val w = signedIn()
+        w.page<Unread>(Paths.UNREAD).refresh()
+        line = Line.CUT_BEFORE; w.spend(1)
+        line = Line.REFUSES
+        assertTrue(runCatching { w.deleteAccount("wrong") }.exceptionOrNull() is Failure.Refused)
+        assertTrue("a wrong password changes nothing", w.session.value != null && keep.answer("$address#4", 1, Paths.UNREAD) != null && keep.waiting().size == 1)
+        line = Line.GOOD
+        w.deleteAccount("secret-pass")
+        assertTrue(w.session.value == null && keep.answer("$address#4", 1, Paths.UNREAD) == null && keep.waiting().isEmpty())
+        assertEquals("" to null, w.settings.value.username to w.settings.value.look)
+    }
+
+    @Test fun `what is about people and devices is shown and never kept`() = runBlocking {
+        val w = signedIn()
+        assertTrue(w.page<List<SharedDatabase>>(Paths.DATABASES).refresh() && w.page<List<Device>>(Paths.DEVICES).refresh())
+        assertEquals("nour", w.page<List<SharedDatabase>>(Paths.DATABASES).shown.value.value!!.single().members.single().username)
+        for (path in listOf(Paths.DATABASES, Paths.DEVICES, Paths.INVITES)) assertNull(path, keep.answer("$address#4", 1, path))
+        w.lookForVisitors()
+        assertEquals(listOf("mona" to "Trip"), w.visitors.value.invites.map { it.fromName to it.workspaceName })
+        w.signOut(keepWaiting = false)
+        assertEquals(Visitors(), w.visitors.value)
+    }
+
+    @Test fun `a database that is left closes when another one can be open`() = runBlocking {
+        val w = signedIn()
+        w.changeDatabases("DELETE", "/api/workspaces/2/members/4")
+        assertEquals("Home", w.session.value!!.database!!.name)
+        assertTrue("no database in the call: it may be the one that goes", sent.last { "/api/workspaces/2" in it.path }.database == null)
     }
 
     @Test fun `a screen shows what the phone has, then what the server says`() = runBlocking {

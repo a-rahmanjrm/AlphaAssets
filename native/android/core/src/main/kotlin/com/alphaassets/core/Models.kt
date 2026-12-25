@@ -21,9 +21,13 @@ import kotlinx.serialization.json.intOrNull
 @Serializable data class Start(
     val today: Day = null, val user: Me, val workspace: Database? = null, val workspaces: List<Database> = emptyList(), val look: SavedLook? = null,
     val recoveryCodesLeft: Int = 0, val twoStep: TwoStep = TwoStep())
-@Serializable data class Me(val id: Int, val username: String, val role: String = "user")
+@Serializable data class Me(val id: Int, val username: String, val role: String = "user") {
+    val owner: Boolean get() = role == "owner"
+    /** They approve new people and help the others. */
+    val runs: Boolean get() = owner || role == "admin"
+}
 @Serializable data class Database(val id: Int, val name: String, val sharedBy: String = "")
-@Serializable data class TwoStep(val on: Boolean = false, val must: Boolean = false)
+@Serializable data class TwoStep(val on: Boolean = false, val must: Boolean = false, /** The owner asks everyone on this server for it. */ val everyone: Boolean = false)
 @Serializable data class SavedLook(val set: String, val colors: List<String> = emptyList()) {
     fun read(): Look = runCatching { Look(set, colors.map(Tone::of)) }.getOrDefault(Look())
     companion object { fun of(look: Look) = SavedLook(look.set, look.colors.map { it.hex.lowercase() }) }
@@ -359,13 +363,3 @@ const val GOT = "Got"
     /** The latest month was ticked or billed by mistake. A card month that its statement already paid stays, and so does a plan that was closed early. */
     val canUndo get() = lastPaidMonth != null && (active || remainingMonths == 0) && (!onCard || billingStage == "billed")
 }
-
-@Serializable data class Report(
-    val period: String, val label: String = "", val open: Boolean = false, val today: Day = null, val spent: SpentTotals = SpentTotals(), val pace: Pace? = null,
-    val byNeed: List<Share> = emptyList(), val byCategory: List<Share> = emptyList(), val periods: List<Period> = emptyList(), val hasSpending: Boolean = false,
-    val unsorted: Unsorted = Unsorted())
-@Serializable data class SpentTotals(val amount: Amount? = null, val prev: Amount? = null)
-@Serializable data class Pace(val days: List<Amount> = emptyList(), val prev: List<Amount>? = null, val prevLabel: String = "", val length: Int = 0, val start: Day = null)
-@Serializable data class Share(val name: String, val amount: Amount, val count: Int = 0, val prev: Amount? = null)
-@Serializable data class Period(val period: String, val label: String = "", val open: Boolean = false)
-@Serializable data class Unsorted(val amount: Amount? = null, val count: Int = 0)
