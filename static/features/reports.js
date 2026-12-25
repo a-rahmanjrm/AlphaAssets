@@ -216,7 +216,7 @@ function categoriesHtml() {
   const top = Math.max(...r.by_category.flatMap(c => [c.amount, c.avg || 0]), 1), avg = r.compared.average_of > 0;
   const note = (c) => [c.avg !== null ? `average ${whole(c.avg)}` : "", c.prev !== null ? `before ${whole(c.prev)}` : ""].filter(Boolean).join(" · ") || times(c.count, "entry", "entries");
   const row = (c) => `<div class="rp-cat"><div class="rp-row"><span dir="auto">${esc(catName(c.name))}</span><b>${fmtAmount(c.amount)}</b></div>
-      <div class="rp-track"><span style="width:${Math.max(c.amount, 0) / top * 100}%"></span>${c.avg ? `<i style="left:${Math.max(c.avg, 0) / top * 100}%"></i>` : ""}</div><small>${note(c)}</small></div>`;
+      <div class="rp-track"><span style="width:${Math.max(c.amount, 0) / top * 100}%"></span>${c.avg ? `<i style="inset-inline-start:${Math.max(c.avg, 0) / top * 100}%"></i>` : ""}</div><small>${note(c)}</small></div>`;
   // The first six, and always what has no category.
   const first = r.by_category.filter((c, i) => i < 6 || c.name === "Uncategorised"), rest = r.by_category.filter(c => !first.includes(c));
   return section("Where the money went", "", card(`${first.map(row).join("")}

@@ -6,9 +6,9 @@ a.btn { text-decoration: none; }
 .auth-links a, .legal a, .agree-row a, .planner-note a { color: var(--accent-text); font-size: .88rem; font-weight: 600; }
 .auth-done { color: var(--green); font-size: .88rem; margin-bottom: 12px; }
 .pw-field { position: relative; }
-.pw-field input { padding-right: 68px; }
+.pw-field input { padding-inline-end: 68px; }
 .pw-show {
-  position: absolute; right: 2px; top: 0; bottom: 0; min-width: 60px;
+  position: absolute; inset-inline-end: 2px; top: 0; bottom: 0; min-width: 60px;
   background: none; border: 0; color: var(--accent-text); font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer;
 }
 .pw-rules { font-size: .8rem; color: var(--muted); margin: -4px 0 12px; line-height: 1.45; }

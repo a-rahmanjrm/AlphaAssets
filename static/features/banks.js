@@ -202,7 +202,7 @@ const BankForm = (() => {
 
   function notes(a) {
     const low = a.below_min ? `<div class="bk-low">⚠ ${esc(a.below_min.text)}</div>` : "";
-    const save = a.savings_note ? `<div class="bk-note"><span lang="ar" dir="rtl">ربا</span>: ${esc(a.savings_note.text)}
+    const save = a.savings_note ? `<div class="bk-note" translate="no" lang="en" dir="ltr"><span lang="ar" dir="rtl">ربا</span>: ${esc(a.savings_note.text)}
       ${a.savings_note.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ")}</div>` : "";
     const ask = a.ask_bank ? `<div class="bk-ask"><span>Which bank is this with?</span>
       <button class="btn btn-secondary btn-sm" onclick="openAccountModal('${a.kind}', ${Number(a.id)}, true)">Tell us the bank</button></div>` : "";

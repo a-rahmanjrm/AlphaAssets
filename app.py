@@ -52,6 +52,7 @@ from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
+from features import languages  # noqa: E402
 from features.spending import InputError as _FeatureInputError, in_main  # noqa: E402
 from money_words import CUR  # noqa: E402
 
@@ -1161,9 +1162,9 @@ def _marriage_text(value, label) -> str:
 def _marriage_purchase_fields(data: dict) -> dict:
     """Validated purchase fields, for the keys present in *data*."""
     parsers = {
-        "category": lambda v: _marriage_text(v, "Category"),
-        "room": lambda v: str(v or "").strip()[:TEXT_NAME],
-        "name": lambda v: _marriage_text(v, "Name"),
+        "category": lambda v: languages.wedding_name(_marriage_text(v, "Category")),
+        "room": lambda v: languages.wedding_name(str(v or "").strip()[:TEXT_NAME]),
+        "name": lambda v: languages.wedding_name(_marriage_text(v, "Name")),
         "estimate": lambda v: _marriage_amount(v or 0),
         "actual": lambda v: None if v in (None, "") else _marriage_amount(v),
         "planned_month": _marriage_month,

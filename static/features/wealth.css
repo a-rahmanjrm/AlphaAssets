@@ -3,7 +3,7 @@
 .wl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .wl-name { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .wl-sub { font-size: .78rem; color: var(--muted); margin-top: 2px; line-height: 1.45; }
-.wl-amount { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.wl-amount { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
 .wl-amount small { display: block; font-weight: 400; font-size: .72rem; color: var(--muted); }
 .wl-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 12px; }
 .wl-facts small { display: block; color: var(--muted); font-size: .72rem; }
@@ -15,7 +15,7 @@
 .wl-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: .84rem; color: var(--text); text-decoration: none; }
 .wl-row + .wl-row { border-top: 1px solid var(--border); }
 .wl-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.wl-row > span:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.wl-row > span:last-child { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
 .wl-row small { display: block; color: var(--muted); font-weight: 400; font-size: .74rem; white-space: normal; }
 .wl-row.wl-done { color: var(--muted); }
 .wl-total { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; font-weight: 800; }

@@ -72,12 +72,11 @@ fun OneCurrency(title: String, all: Currencies?, picked: String, onClose: () -> 
 fun Languages(onClose: () -> Unit) {
     val context = LocalContext.current
     val wallet = LocalWallet.current
-    val work = LocalWork.current
     OneOf(stringResource(R.string.language), stringResource(R.string.language_text), listOf(null to stringResource(R.string.like_the_phone)) + Tongue.entries.map { it to it.own }, Speech.picked(context), onClose) { tongue ->
         val before = Tongue.now
         Speech.pick(context, tongue)
         onClose()
-        if (Tongue.now != before) { work.launch { wallet.speaks(Tongue.now) }; context.page()?.recreate() }
+        if (Tongue.now != before) { wallet.speaksAnew(); context.page()?.recreate() }
     }
 }
 

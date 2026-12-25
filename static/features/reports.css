@@ -24,7 +24,7 @@
 .rp-top { align-items: flex-start; }
 .rp-top .pill { flex: none; }
 #report small { font-size: .76rem; color: var(--muted); }
-.rp-clip { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-clip { text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Series. Needs, wants and not sorted look the same as on the Spending page. */
 .rp-need { background: var(--green); }
@@ -39,7 +39,7 @@
 .rp-bar span:last-child { border-radius: 3px 7px 7px 3px; }
 .rp-bar span:only-child { border-radius: 7px; }
 .rp-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
-.rp-parts i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
+.rp-parts i { display: inline-block; width: 8px; height: 8px; margin-inline-end: 6px; border-radius: 2px; }
 .rp-parts b { display: block; font-size: .88rem; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .rp-cat, .rp-part { padding: 9px 0; }
@@ -47,8 +47,8 @@
 .rp-cat .progress-wrap, .rp-part .progress-wrap { margin: 6px 0 4px; }
 .rp-cat .progress-bar.over { background: var(--red); }
 .rp-track { position: relative; height: 8px; margin: 7px 0 4px; }
-.rp-track span { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent-text); }
-.rp-track i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+.rp-track span { display: block; height: 100%; border-start-end-radius: 4px; border-end-end-radius: 4px; background: var(--accent-text); }
+.rp-track i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-inline-start: -1px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
 .mm-legend .rp-mark { width: 2px; height: 12px; border-radius: 0; background: var(--text); }
 .mm-legend .rp-key-now, .mm-legend .rp-key-before { width: 14px; height: 3px; }
 .rp-key-now { background: var(--accent-text); }
@@ -83,8 +83,8 @@
 .card > .rp-table:last-child summary { padding-bottom: 2px; }
 .rp-scroll { overflow-x: auto; }
 .rp-table table { width: 100%; border-collapse: collapse; font-size: .8rem; }
-.rp-table th, .rp-table td { padding: 7px 6px; text-align: right; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--border); text-transform: none; letter-spacing: 0; }
-.rp-table th:first-child { text-align: left; padding-left: 0; }
+.rp-table th, .rp-table td { padding: 7px 6px; text-align: end; font-variant-numeric: tabular-nums; border-bottom: 1px solid var(--border); text-transform: none; letter-spacing: 0; }
+.rp-table th:first-child { text-align: start; padding-inline-start: 0; }
 
 .rp-tipcard p { margin: 6px 0 0; font-size: .9rem; }
 .rp-figs { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; font-size: .76rem; color: var(--muted); }

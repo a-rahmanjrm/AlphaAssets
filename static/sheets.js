@@ -449,8 +449,8 @@
       text = copy.textContent;
     }
     const ph = inp.placeholder || "";
-    if (!text.trim()) text = inp.getAttribute("aria-label") || (/[a-z]{3}/i.test(ph) && !/^e\.g\./i.test(ph) ? ph : "");
-    return text.replace(/\(([A-Z]{3}|optional)\)/g, " ").replace(/\s+/g, " ").trim() || "Enter a number";
+    if (!text.trim()) text = inp.getAttribute("aria-label") || (/\p{L}{3}/u.test(ph) && !/^(e\.g\.|p\. ej\.|مثل)/i.test(ph) ? ph : "");
+    return text.replace(/\(([\u2066\u2069A-Z]{3,5}|optional|opcional|اختياري)\)/g, " ").replace(/\s+/g, " ").trim() || "Enter a number";
   }
 
   function fieldContext(inp) {

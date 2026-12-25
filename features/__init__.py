@@ -10,7 +10,7 @@ Modules never import app.py: it runs as __main__, so importing it would load it 
 import importlib
 
 # Order matters: a later module may use tables of an earlier one.
-MODULE_NAMES: list[str] = ["sms_reader", "spending", "goals", "loans", "banks", "fx", "accounts_auth", "setup", "insights", "reports", "alerts", "moods", "currency", "certificates", "bank_overview", "full_report", "mobile"]
+MODULE_NAMES: list[str] = ["sms_reader", "spending", "goals", "loans", "banks", "fx", "accounts_auth", "setup", "insights", "reports", "alerts", "moods", "currency", "certificates", "bank_overview", "full_report", "mobile", "languages"]
 
 _modules = None
 

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Certificates — AlphaAssets{% endblock %}
 {% block page_title %}Certificates{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-b">{% endblock %}
 {% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
 
 {% block content %}
@@ -89,8 +89,8 @@ async function load() {
   $("cdList").innerHTML = data.certificates.map(card).join("");
   $("cdEmpty").hidden = !!data.certificates.length;
   $("cdAbout").hidden = !data.about || !data.certificates.length;
-  if (data.about) $("cdAbout").innerHTML = `{% if riba_view %}<span lang="ar" dir="rtl">ربا</span>: {% endif %}${esc(data.about.text)} ${data.about.links.map(l =>
-    `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ")}`;
+  if (data.about) $("cdAbout").innerHTML = `<div translate="no" lang="en" dir="ltr">{% if riba_view %}<span lang="ar" dir="rtl">ربا</span>: {% endif %}${esc(data.about.text)} ${data.about.links.map(l =>
+    `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ")}</div>`;
 }
 
 function card(c) {

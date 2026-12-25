@@ -160,7 +160,7 @@ function renderGuard() {
   else lines.push(`<p class="muted">After 2 full months, your own usual shows here too.</p>`);
   if (g.unsorted > 0) lines.push(`<p class="muted">${short(g.unsorted)} isn't sorted yet, so it isn't counted. <a href="/spending">Sort it</a></p>`);
   if (!g.limit) lines.push(`<div class="al-actions"><button class="btn btn-primary btn-sm" id="setWants">Set my own limit</button></div>`);
-  if (g.ayah) lines.push(`<p class="al-ayah">The praised way to spend is neither wasteful nor stingy, but in between. <a href="https://quran.com/25/67" target="_blank" rel="noopener">Quran 25:67 (meaning)</a></p>`);
+  if (g.ayah) lines.push(`<p class="al-ayah" translate="no" lang="en" dir="ltr">The praised way to spend is neither wasteful nor stingy, but in between. <a href="https://quran.com/25/67" target="_blank" rel="noopener">Quran 25:67 (meaning)</a></p>`);
   $("guard").innerHTML = lines.join("");
 }
 

@@ -200,7 +200,7 @@ def register(app, ctx) -> None:
                        "top": {k: top[0][k] for k in ("id", "level", "title")} if top else None},
             "theme": themes.resolve(g.user["theme"], auth.list_user_themes(g.user["id"])),
         }
-        tag = f'"{_sha(json.dumps(data, sort_keys=True, default=str))[:20]}"'
+        tag = f'"{_sha(json.dumps([data, request.headers.get("X-Language")], sort_keys=True, default=str))[:20]}"'
         if request.headers.get("If-None-Match") == tag:
             return Response(status=304, headers={"ETag": tag})
         response = jsonify({"as_of": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **data})

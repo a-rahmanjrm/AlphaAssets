@@ -69,6 +69,12 @@ function cutoffDue(card) {
   return `${when} (${days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`})`;
 }
 
+// The language of the pages: kept with the account, and in this browser for the pages before signing in.
+async function setLanguage(code, signedIn) {
+  document.cookie = `language=${code};path=/;max-age=31536000;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`;
+  if (!signedIn || await call("/api/account/language", "POST", { language: code })) location.reload();
+}
+
 function openModal(id)  { document.getElementById(id).classList.add("open"); }
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
 

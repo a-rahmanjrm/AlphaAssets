@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-a">
-<link rel="stylesheet" href="/static/features/moods.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-b">
+<link rel="stylesheet" href="/static/features/moods.css?v=20261225-b">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -71,6 +71,13 @@
   {% with picker_style = "list" %}{% include "_mood_picker.html" %}{% endwith %}
 </div>
 
+<!-- Language: this person's, on the web pages -->
+<h2 class="section-title" id="language">Language</h2>
+<div class="card" style="margin-bottom:16px">
+  {% include "_language_pick.html" %}
+  <p class="small muted" style="margin-top:8px">Names and notes you typed stay as you wrote them. The phone app has its own choice, in its Account page.</p>
+</div>
+
 <!-- Bottom bar -->
 <div class="section-title" id="bottom-bar">Bottom bar (phone)</div>
 <div class="card" style="margin-bottom:16px">
@@ -108,7 +115,7 @@
 <div class="card" style="margin-bottom:16px">
   <div class="form-group" style="margin:0"><label for="mainCurrency">Free to spend and every total are counted in</label>
     <select id="mainCurrency" {% if not current_workspace %}disabled{% endif %}></select></div>
-  <p class="small muted" style="margin-top:8px">A bank account can be in another currency: choose it on the <a href="/accounts">Accounts</a> page and it counts at the day's rate.</p>
+  <p class="small muted" style="margin-top:8px">A bank account can be in another currency, and it counts at the day's rate. <a href="/accounts">Choose it on the Accounts page</a>.</p>
 </div>
 
 <!-- The word riba: each person's own view -->
@@ -211,8 +218,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261225-a"></script>
-<script src="/static/features/moods.js?v=20261225-a"></script>
+<script src="/static/features/accounts.js?v=20261225-b"></script>
+<script src="/static/features/moods.js?v=20261225-b"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};

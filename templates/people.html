@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}People — AlphaAssets{% endblock %}
 {% block page_title %}People{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-b">{% endblock %}
 {% block top_right %}<a class="btn btn-secondary btn-sm" href="/account">Account</a>{% endblock %}
 
 {% block content %}
@@ -27,14 +27,14 @@
     <button type="button" class="modal-close" aria-label="Close" onclick="closeModal('linkSheet')">✕</button>
     <div class="modal-title">Reset link for <span id="linkName"></span></div>
     <p class="account-note">Send this link to them privately. It works once, for one day, and lets whoever opens it set a new password. It is shown only now.</p>
-    <div class="reset-url" id="linkUrl"></div>
+    <div class="reset-url" id="linkUrl" translate="no" dir="ltr"></div>
     <button type="button" class="btn btn-primary btn-full" onclick="copyText(document.getElementById('linkUrl').textContent)">Copy link</button>
   </div>
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261225-a"></script>
+<script src="/static/features/accounts.js?v=20261225-b"></script>
 <script>
 const IS_OWNER = {{ (current_user.role == "owner")|tojson }};
 const ME = {{ current_user.id }};

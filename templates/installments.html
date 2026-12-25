@@ -151,7 +151,7 @@ async function loadInstallments() {
     // "Mark Settled" still has months left and can't be undone.
     const canUndo = !!item.last_paid_month && !(settled && item.remaining_months > 0)
       && (!isCC || item.billing_stage === "billed");
-    const ccTag = isCC ? `<span class="pill pill-blue" style="font-size:10px;margin-left:4px">${escapeHtml(item.card_name)}</span>` : "";
+    const ccTag = isCC ? `<span class="pill pill-blue" style="font-size:10px;margin-inline-start:4px">${escapeHtml(item.card_name)}</span>` : "";
     let payAction = "";
     if (isCC) {
       payAction = (!settled || item.billing_stage === "billed") ? cardStatus(item, settled) : "";
@@ -174,7 +174,7 @@ async function loadInstallments() {
             ${item.last_paid_month ? `<div class="small muted" style="margin-top:4px">Last ${doneWord.toLowerCase()}: ${isCC ? monthLabel(item.last_paid_month) + " statement" : item.last_paid_month}${canUndo ? ` · <button class="btn btn-secondary btn-sm" data-unpay="${item.id}" style="font-size:10px;padding:1px 6px">Undo</button>` : ""}</div>` : ""}
             ${item.note ? `<div class="small" style="margin-top:6px;white-space:pre-wrap">${escapeHtml(item.note)}</div>` : ""}
           </div>
-          <div style="text-align:right;flex-shrink:0">
+          <div style="text-align:end;flex-shrink:0">
             <div style="font-weight:700;font-size:1.05rem">${egp(item.monthly_amount)}<span class="small muted">/mo</span></div>
           </div>
         </div>
@@ -182,7 +182,7 @@ async function loadInstallments() {
           <button class="btn btn-secondary btn-sm" data-note="${item.id}" style="font-size:11px">${item.note ? "Edit Note" : "Add Note"}</button>
           ${payAction}
           ${!settled ? `<button class="btn btn-secondary btn-sm" data-settle="${item.id}" style="font-size:11px">Mark Settled</button>` : ""}
-          <button class="btn btn-danger btn-sm" data-del-inst="${item.id}" style="font-size:11px;margin-left:auto">✕ Delete</button>
+          <button class="btn btn-danger btn-sm" data-del-inst="${item.id}" style="font-size:11px;margin-inline-start:auto">✕ Delete</button>
         </div>
       </div>`;
   }).join("");

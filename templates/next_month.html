@@ -166,7 +166,7 @@ function renderStory(planned) {
   const carry = plan.disc;
   const parts = [
     plan.expected
-      ? `In <strong>${monthLabel(plan.period)}</strong> you expect <strong>${egp(plan.expected)}</strong>.`
+      ? `You expect <strong>${egp(plan.expected)}</strong> in <strong>${monthLabel(plan.period)}</strong>.`
       : `Set the paycheck you expect in <strong>${monthLabel(plan.period)}</strong> to see your plan.`,
     `Bills you planned: <strong>${egp(bills)}</strong>.`,
     plan.installments_total ? `Installments: <strong>${egp(plan.installments_total)}</strong> (added for you).` : "",
@@ -176,7 +176,7 @@ function renderStory(planned) {
     plan.split
       ? `To cover it all you need a paycheck of <strong>${egp(plan.needed)}</strong>` +
         (plan.split.donation + plan.split.life > 0
-          ? `: ${[plan.split.donation > 0 ? "donation" : "", plan.split.life > 0 ? "Life" : ""].filter(Boolean).join(" and ")} comes first with <strong>${egp(plan.split.donation + plan.split.life)}</strong>.` : ".")
+          ? `. First comes ${[plan.split.donation > 0 ? "donation" : "", plan.split.life > 0 ? "Life" : ""].filter(Boolean).join(" and ")}: <strong>${egp(plan.split.donation + plan.split.life)}</strong>.` : ".")
       : "",
   ];
   const result = plan.new_disc >= 0
@@ -219,7 +219,7 @@ function renderAutoInstallments() {
             <div class="list-item-title">${esc(i.product)}</div>
             <div class="list-item-sub">${i.on_card ? `On your ${esc(i.card_name)} statement` : "Paid directly"}</div>
           </div>
-          <div class="list-item-right" style="text-align:right"><div style="font-weight:700;color:var(--red)">${egp(i.amount)}</div></div>
+          <div class="list-item-right" style="text-align:end"><div style="font-weight:700;color:var(--red)">${egp(i.amount)}</div></div>
         </div>`).join("")}
     </div>`;
 }
@@ -232,7 +232,7 @@ function renderDisc() {
         <div class="list-item-title">${surplus ? "Left over from this month" : "Short from this month"}</div>
         <div class="list-item-sub">Free to spend now · ${surplus ? "taken off" : "added to"} the paycheck you need</div>
       </div>
-      <div class="list-item-right" style="text-align:right">
+      <div class="list-item-right" style="text-align:end">
         <div style="font-weight:700;color:var(--${surplus ? "green" : "red"})">${signedEgp(plan.disc)}</div>
       </div>
     </div>`;

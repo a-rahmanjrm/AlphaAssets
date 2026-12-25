@@ -18,7 +18,7 @@
   </a>
 {% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261225-b">{% endblock %}
 
 {% block content %}
 
@@ -222,7 +222,7 @@
 {% block scripts %}
 {% include "_paycheck_split.html" %}
 {% include "_cash_in.html" %}
-<script src="/static/features/moods.js?v=20261225-a"></script>
+<script src="/static/features/moods.js?v=20261225-b"></script>
 <script>
 let DENOMS = [];             // the main currency's notes and coins, largest first
 let cashData   = {};
@@ -319,7 +319,7 @@ function renderDiscExplain(b) {
     const when = b.paycheck.date
       ? ` on ${new Date(`${b.paycheck.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : "";
     lines.push(b.paycheck.count > 1
-      ? `<p class="disc-explain-lead">You've received ${b.paycheck.count} paychecks this month: <strong>${money(b.paycheck.amount)}</strong> in all, the first${when}.</p>`
+      ? `<p class="disc-explain-lead">You've received ${b.paycheck.count} paychecks this month, the first${when}. In all: <strong>${money(b.paycheck.amount)}</strong>.</p>`
       : `<p class="disc-explain-lead">You've already received your paycheck of <strong>${money(b.paycheck.amount)}</strong>${when}.</p>`);
   }
   const have = [...b.have.banks.map(a => part(esc(a.name), a.amount))];
@@ -404,7 +404,7 @@ function renderCards(cards) {
     }
     const limit = c.credit_limit > 0 ? c.credit_limit : (c.amount_on_hold + owed + c.available);
     const third = c.credit > 0
-      ? `<span><i class="seg-credit"></i>Credit<b>${amt(c.credit)}</b></span>`
+      ? `<span><i class="seg-credit"></i>In credit<b>${amt(c.credit)}</b></span>`
       : `<span><i class="seg-card-owed"></i>Owed now<b>${amt(owed)}</b></span>`;
     return `<div class="mm-card">
       <button type="button" class="mm-card-main" data-card="${c.id}" aria-label="Update ${esc(c.name)} available balance">

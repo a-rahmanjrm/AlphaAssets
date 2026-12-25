@@ -3,7 +3,7 @@
 .loan-card.closed { opacity: .6; }
 .loan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .loan-name { font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
-.loan-owed { text-align: right; flex-shrink: 0; font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.loan-owed { text-align: end; flex-shrink: 0; font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
 .loan-owed small { display: block; font-size: .72rem; font-weight: 600; color: var(--muted); }
 .loan-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .loan-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; font-size: .86rem; }
@@ -43,7 +43,7 @@
 .riba-card { line-height: 1.6; font-size: .88rem; }
 .riba-card h3 { margin: 16px 0 6px; font-size: .92rem; }
 .riba-card p { margin: 0 0 8px; }
-.riba-card ul { margin: 0; padding-left: 20px; }
+.riba-card ul { margin: 0; padding-inline-start: 20px; }
 .riba-card li { margin-bottom: 6px; }
 .riba-card a { color: var(--accent-text); }
 .riba-card summary { cursor: pointer; font-weight: 700; color: var(--accent-text); padding: 10px 0; }

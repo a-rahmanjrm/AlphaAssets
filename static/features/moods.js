@@ -77,7 +77,7 @@ const moods = (() => {
   function strip() {
     const el = $("alertsStrip");
     if (!el || !data?.moods) return;
-    const said = data.moods.told.includes(el.querySelector("strong")?.textContent);
+    const said = data.moods.told.includes(window.Language ? Language.english(el.querySelector("strong")) : el.querySelector("strong")?.textContent);
     el.classList.toggle("md-off", said);
     const others = Number(el.dataset.unread || 0) - 1 - data.moods.told_unread;
     if (!said && el.querySelector("em")) el.querySelector("em").textContent = others > 0 ? `and ${others} more` : "";

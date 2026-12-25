@@ -1,0 +1,4 @@
+{# English, Arabic or Spanish, each by its own name (features/languages.py). #}
+<div class="lang-pick" role="group" aria-label="Language" translate="no">
+  {% for code, name in languages.items() %}<button type="button" lang="{{ code }}" aria-pressed="{{ 'true' if code == language else 'false' }}" onclick="setLanguage('{{ code }}', {{ 'true' if current_user else 'false' }})">{{ name }}</button>{% endfor %}
+</div>

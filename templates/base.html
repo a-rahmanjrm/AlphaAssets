@@ -1,17 +1,19 @@
 <!DOCTYPE html>
-<html lang="en" data-mode="{{ theme.mode }}" style="--t1:{{ theme.c1 }};--t2:{{ theme.c2 }};--t3:{{ theme.c3 }};--t3-ink:{{ theme.ink }}">
+<html lang="{{ language }}" dir="{{ language_dir }}" data-mode="{{ theme.mode }}" style="--t1:{{ theme.c1 }};--t2:{{ theme.c2 }};--t3:{{ theme.c3 }};--t3-ink:{{ theme.ink }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="{{ theme.c1 }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  {% if language_file %}<script src="{{ language_file }}"></script>
+  <script src="/static/i18n.js?v=20261225-b"></script>{% endif %}
   <title>{% block title %}AlphaAssets{% endblock %}</title>
   <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
-  <link rel="stylesheet" href="/static/style.css?v=20261225-a">
+  <link rel="stylesheet" href="/static/style.css?v=20261225-b">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -25,6 +27,7 @@
 
   <main class="page">
     {% block content %}{% endblock %}
+    {% block after_content %}{% endblock %}
   </main>
 
   <!-- Bottom navigation: on phones only pinned items + "More" are shown -->
@@ -67,8 +70,8 @@
 
   <script>window.MAIN_CURRENCY = {{ CUR|tojson }}; window.RIBA_VIEW = {{ riba_view|tojson }};
   const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20261225-a"></script>
-  <script src="/static/sheets.js?v=20261225-a"></script>
+  <script src="/static/app.js?v=20261225-b"></script>
+  <script src="/static/sheets.js?v=20261225-b"></script>
   {% include "_alerts_badge.html" %}
   {% block scripts %}{% endblock %}
 </body>

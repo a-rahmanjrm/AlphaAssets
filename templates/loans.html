@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Loans — AlphaAssets{% endblock %}
 {% block page_title %}Loans{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261225-b">{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add loan</button>
@@ -50,9 +50,9 @@
 <section>
   <h2 class="section-title">About interest (<span class="ar" lang="ar" dir="auto">ربا</span>)</h2>
   <div class="card riba-card">
-    <p><strong>Interest on a loan is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and riba is haram.</strong>
+    <p translate="no" lang="en" dir="ltr"><strong>Interest on a loan is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and riba is haram.</strong>
       The Quran permits trade and forbids riba (2:275), and tells believers to give up what remains of it (2:278).</p>
-    <p>If you are in such a debt, there is a way back: whoever stops keeps what is past (2:275), and whoever repents
+    <p translate="no" lang="en" dir="ltr">If you are in such a debt, there is a way back: whoever stops keeps what is past (2:275), and whoever repents
       keeps the principal, neither wronging nor wronged (2:279). A person in hardship is to be given time (2:280).</p>
     <h3>Why it harms</h3>
     <ul>
@@ -69,7 +69,7 @@
       <li>Sell what you don't use and send the money straight to the debt.</li>
       <li>Set your credit card to pay the <em>full</em> statement automatically before its due date, never the minimum.</li>
     </ul>
-    <details>
+    <details translate="no" lang="en" dir="ltr">
       <summary>The ayat, the rulings and their sources</summary>
       {% for ref, link, meaning in texts.AYAT %}
       <div class="ayah">
@@ -85,7 +85,7 @@
         <p lang="ar" dir="rtl">{{ texts.ARABIC_SUMMARY }}</p>
       </div>
     </details>
-    <p class="muted" style="margin:8px 0 0">To be honest with you: {{ texts.DIFFERING_VIEW[0] }}
+    <p class="muted" style="margin:8px 0 0" translate="no" lang="en" dir="ltr">To be honest with you: {{ texts.DIFFERING_VIEW[0] }}
       <a href="{{ texts.DIFFERING_VIEW[1] }}" target="_blank" rel="noopener">Read it</a>. This app does not give fatwas.</p>
   </div>
 </section>
@@ -137,7 +137,7 @@
       <div class="form-group"><label for="fNote">Note</label><textarea id="fNote" maxlength="500"></textarea></div>
     </details>
     {% if riba_view %}<div class="loan-alert red" id="ribaNotice" hidden>
-      <strong>This contract charges interest: that is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and it is haram.</strong><br>
+      <strong translate="no" lang="en" dir="ltr">This contract charges interest: that is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and it is haram.</strong><br>
       Haven't signed yet? Please stop here and look for another way: an interest-free loan, a real sale at an agreed price, or waiting.<br>
       Already in it? Add it, and let's finish it together.
     </div>

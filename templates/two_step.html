@@ -25,7 +25,7 @@
     <p><strong>1.</strong> In your authenticator app, add an account and scan this:</p>
     <div class="qr" id="qr"></div>
     <p class="account-note">On this phone? <a id="openApp" href="#">Open it in your app</a>, or copy this key into the app:</p>
-    <p class="setup-key" id="setupKey"></p>
+    <p class="setup-key" id="setupKey" translate="no" dir="ltr"></p>
     <button type="button" class="btn btn-secondary btn-sm" onclick="copyText(document.getElementById('setupKey').textContent.replace(/ /g, ''))">Copy key</button>
     <form onsubmit="event.preventDefault(); confirmCode()" style="margin-top:16px">
       <div class="form-group">

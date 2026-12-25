@@ -2,7 +2,7 @@
 {% block title %}Bank SMS — AlphaAssets{% endblock %}
 {% block page_title %}Bank SMS{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261225-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261225-b">{% endblock %}
 
 {% block content %}
 
@@ -84,7 +84,7 @@
     <button class="modal-close" onclick="closeModal('phoneModal')">✕</button>
     <div class="modal-title">Send bank SMS from this phone</div>
     <p class="small muted" id="phoneStatus" style="margin-bottom:12px"></p>
-    <ul class="sms-steps" style="padding-left:18px">
+    <ul class="sms-steps" style="padding-inline-start:18px">
       <li>The app reads only messages from your bank (<b id="phoneSenders">CIB</b>) and sends each one here as it arrives, with the time it came in.</li>
       <li>With no connection it keeps them and sends them later.{% if not request.is_secure %} Keep <b>Tailscale</b> on (Always-on VPN).{% endif %}</li>
       <li>On Realme and other phones that close apps in the background, set AlphaAssets' battery use to <b>Allow background activity</b>.</li>
@@ -118,7 +118,7 @@
   <div class="modal">
     <button class="modal-close" aria-label="Close" onclick="closeModal('readModal')">✕</button>
     <div class="modal-title">What does it say?</div>
-    <div class="rd-sms" id="readText" dir="auto"></div>
+    <div class="rd-sms" id="readText" dir="auto" translate="no"></div>
     <div class="form-group"><label for="readKind">What happened</label><select id="readKind" onchange="readKindChanged()"></select></div>
     <div id="readMoney">
       <div class="form-group"><label for="readAmount">Amount that moved</label><select id="readAmount"></select></div>
@@ -416,7 +416,7 @@ function messageCard(m) {
     ${sub ? `<div class="list-item-sub">${sub}</div>` : ""}
     ${tagPills(m)}
     ${body}
-    <details class="sms-raw" ${m.check_reading || (m.kind === "unknown" && m.status === "pending") ? "open" : ""}><summary>SMS</summary><div dir="auto">${esc(m.raw_text)}</div></details>
+    <details class="sms-raw" ${m.check_reading || (m.kind === "unknown" && m.status === "pending") ? "open" : ""}><summary>SMS</summary><div dir="auto" translate="no">${esc(m.raw_text)}</div></details>
     <div class="ws-actions">${actions}</div>
   </div>`;
 }

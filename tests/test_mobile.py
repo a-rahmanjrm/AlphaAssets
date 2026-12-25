@@ -170,8 +170,8 @@ def words(blocks):
 @pytest.mark.parametrize("page,title", [("privacy", "Privacy policy"), ("terms", "Terms of use")])
 def test_the_legal_pages_reach_the_app_word_for_word(wfa, phone, page, title):
     blocks = phone.http.get("/api/mobile/welcome").get_json()[page]
-    shown = phone.http.get(f"/{page}").get_data(as_text=True).partition('<div class="card legal">')[2]
-    shown = shown.partition("</main>")[0] if "</main>" in shown else shown.partition("<script")[0]
+    shown = re.split(r'<div class="card legal"[^>]*>', phone.http.get(f"/{page}").get_data(as_text=True))[1]
+    shown = re.split(r'<div class="lang-pick"|</main>|<script', shown)[0]
     links = re.findall(r"<p><a [^>]*>[^<]*</a> · <a [^>]*>[^<]*</a></p>", shown)
     assert len(links) == 1, "the last line only leads to other pages"
     assert words(blocks) == html.unescape(re.sub(r"<[^>]+>", "", shown.replace(links[0], ""))).split()

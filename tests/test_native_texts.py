@@ -77,6 +77,6 @@ def test_whoever_does_not_see_it_as_riba_reads_the_web_pages_other_words():
 def test_the_verse_about_balance_is_the_web_pages_own():
     words = all_texts()
     web = (ROOT / "templates" / "alerts.html").read_text(encoding="utf-8")
-    line = re.search(r'<p class="al-ayah">(.+?)<a href="([^"]+)"[^>]*>(.+?)</a>', web)
+    line = re.search(r'<p class="al-ayah"[^>]*>(.+?)<a href="([^"]+)"[^>]*>(.+?)</a>', web)
     assert (words["praised_way"], words["ayah_source"]) == (plain(line.group(1)), plain(line.group(3)))
     assert f'"{line.group(2)}"' in (APP / "kotlin/com/alphaassets/wfa/screens/AlertsPage.kt").read_text(encoding="utf-8")

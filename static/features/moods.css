@@ -27,7 +27,7 @@
 }
 .md-question { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
 .md-question summary { padding: 6px 0; font-size: 14px; font-weight: 700; cursor: pointer; }
-.md-question summary small { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.md-question summary small { margin-inline-start: 4px; color: var(--muted); font-weight: 600; }
 .md-question[open] summary { margin-bottom: 6px; }
 .md-question .btn { margin-top: 10px; }
 
@@ -132,5 +132,5 @@
 .md-order li.line { margin-inline: -8px; padding-inline: 8px; border-radius: 10px; background: var(--surface2); color: var(--muted); font-size: 12px; }
 .md-order button { width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 18px; cursor: pointer; }
 .md-order button:disabled { opacity: .3; cursor: default; }
-.md-order .toggle { margin: 0 6px 0 8px; }
+.md-order .toggle { margin-block: 0; margin-inline: 8px 6px; }
 .md-order .gap { width: 54px; }

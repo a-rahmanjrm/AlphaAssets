@@ -10,7 +10,7 @@
 .sp-bar span { display: block; height: 100%; }
 .sp-cat {
   display: block; width: 100%; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border);
-  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer;
 }
 .sp-cat:last-child { border-bottom: 0; }
 .sp-cat.active { background: var(--surface2); }
@@ -21,7 +21,7 @@
 .sp-day { padding: 12px 12px 4px; font-size: .74rem; font-weight: 700; color: var(--muted); }
 .sp-row {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0;
-  border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  border-bottom: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer;
 }
 .sp-row:last-child { border-bottom: 0; }
 .sp-row .list-item-title, .sp-clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
