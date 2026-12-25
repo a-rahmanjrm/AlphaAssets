@@ -58,6 +58,7 @@ import com.alphaassets.core.suggest
 import com.alphaassets.core.text
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -274,16 +275,15 @@ private fun WhichBank(meta: Banks, card: Boolean, onBack: () -> Unit, doing: Doi
 private fun ItsBank(form: AccountForm, meta: Banks, card: Boolean, onChange: () -> Unit) = Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onChange) {
     val bank = meta.find(form.bank)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (form.bank.isNullOrEmpty()) Words(stringResource(R.string.tell_bank_text), 15, 500, shades.sub, Modifier.weight(1f), line = 21)
-        else {
-            Mark(bank, card)
-            Column(Modifier.weight(1f)) {
+        if (!form.bank.isNullOrEmpty()) Mark(bank, card)
+        Beside({ Words(stringResource(if (form.bank.isNullOrEmpty()) R.string.choose_a_bank else R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
+            if (form.bank.isNullOrEmpty()) Words(stringResource(R.string.tell_bank_text), 15, 500, shades.sub, line = 21)
+            else Column {
                 Words(bank?.nameEn ?: stringResource(R.string.other_bank), 15, 700, line = 21)
                 val more = listOf(meta.product(card, form.product), if (bank?.islamic == true) stringResource(R.string.islamic_bank) else "").filter { it.isNotEmpty() }.joinToString(", ")
                 if (more.isNotEmpty()) Words(more, 13, 500, shades.sub, line = 18)
             }
         }
-        Words(stringResource(if (form.bank.isNullOrEmpty()) R.string.choose_a_bank else R.string.change), 15, 700, shades.word)
     }
 }
 

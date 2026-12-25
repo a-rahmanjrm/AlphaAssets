@@ -56,6 +56,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.maxLengthTrim
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -84,6 +85,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -103,6 +105,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +114,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -123,17 +127,35 @@ import kotlin.math.roundToInt
 /** The color words have when nothing else is said: the page's, or a card's own. */
 val LocalInk = compositionLocalOf { Color.Unspecified }
 
+/** [lines]: how many it may take at most. Large text needs twice as many for the same words, and gets smaller where a word wouldn't fit; what has to be on one line stays there. */
 @Composable
-fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
-    Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), style = type(size, weight, line, tight, facing(text)), maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspecified, modifier: Modifier = Modifier, line: Int = 0, tight: Float = 0f, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) {
+    val large = LocalDensity.current.fontScale > 1.3f
+    Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), autoSize = if (large) Whole(size, size * 3 / 5) else null, style = type(size, weight, line, tight, facing(text)), maxLines = if (large && lines in 2..99) lines * 2 else lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+}
 
 @Composable
 private fun pick(color: Color): Color = if (color != Color.Unspecified) color else LocalInk.current.let { if (it != Color.Unspecified) it else shades.ink }
 
-/** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. */
+/** Words that have to stay on one line: where they wouldn't fit they get a little smaller, down to [least]. What doesn't fit even then ends in "…", so that nobody takes it for the whole. */
 @Composable
 fun OneLine(text: String, size: Int, least: Int, weight: Int, color: Color, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Center, tight: Float = 0f) =
-    BasicText(Money.inOrder(text), modifier, style = type(size, weight, tight = tight, way = facing(text)).copy(color = pick(color), textAlign = align), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+    BasicText(Money.inOrder(text), modifier, style = type(size, weight, tight = tight, way = facing(text)).copy(color = pick(color), textAlign = align), overflow = TextOverflow.Ellipsis, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .5.sp))
+
+/** What a page, a sheet or a part of them is called. It takes the lines it needs, but none of its words is torn: where the longest one wouldn't fit, all of them get a little smaller. */
+@Composable
+fun Heading(text: String, size: Int, modifier: Modifier = Modifier, line: Int = size + 8, tight: Float = -1f, align: TextAlign = TextAlign.Unspecified) =
+    BasicText(Money.inOrder(Money.tied(text)), modifier.semantics { heading() }, style = type(size, 800, tight = tight, way = facing(text)).copy(color = pick(Color.Unspecified), lineHeight = (line.toFloat() / size).em, textAlign = align), autoSize = Whole(size, size * 3 / 5))
+
+/** The biggest size at which every line ends between two words. Where not even [least] is small enough, as with a long web address, nothing gets smaller. */
+private data class Whole(val size: Int, val least: Int) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit = ((size downTo least).firstOrNull { !torn(performLayout(constraints, text, it.sp)) } ?: size).sp
+
+    private fun torn(all: TextLayoutResult) = (0 until all.lineCount - 1).any { line ->
+        val (text, end) = all.layoutInput.text to all.getLineEnd(line)
+        end in 1 until text.length && !text[end - 1].isWhitespace() && text[end - 1] !in "-–—/" && !text[end].isWhitespace()
+    }
+}
 
 /** A big figure: the cents smaller, and everything smaller when it wouldn't fit. */
 @Composable
@@ -159,9 +181,8 @@ fun IconButton(icon: ImageVector, says: String, onClick: () -> Unit, modifier: M
 /** A count on the corner of a picture. [says]: how it is read out, when nothing around it does. */
 @Composable
 fun Badge(count: Int, modifier: Modifier = Modifier, says: String = "") = Box(modifier.clearAndSetSemantics { if (says.isNotEmpty()) contentDescription = says }.defaultMinSize(20.dp, 20.dp).clip(RoundedCornerShape(7.dp)).background(shades.accent).padding(horizontal = 5.dp), Alignment.Center) {
-    // It grows by a third at most: it has to leave the picture it sits on in sight.
-    val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) { Words(if (count > 99) "99+" else "$count", 12, 800, shades.onAccent, line = 20) }
+    // It has to leave the picture it sits on in sight.
+    UpTo(1.3f) { Words(if (count > 99) "99+" else "$count", 12, 800, shades.onAccent, line = 20) }
 }
 
 /** Words, and a figure at the end of their line. Where big text would leave the words too little room, the figure goes under them. [middle]: each in the middle of the other's height. */
@@ -222,6 +243,16 @@ val low: Boolean @Composable get() = room() < 700.dp
 /** So low that a page can't show everything at once whatever the sizes: small old phones, big display sizes, a phone on its side. */
 val tiny: Boolean @Composable get() = room() < 650.dp
 
+/** A small phone with large text: what has to stay in sight there can't grow with it. */
+val crowded: Boolean @Composable get() = tiny && LocalDensity.current.fontScale > 1.3f
+
+/** What is in here grows with the phone's text size, but only up to [most]. */
+@Composable
+fun UpTo(most: Float, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(most)), content)
+}
+
 /** So narrow that words need every bit of it: a small old phone, or the screen zoom turned up. */
 val narrow: Boolean @Composable get() = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 350.dp
 
@@ -263,9 +294,9 @@ fun Toggle(on: Boolean, onChange: (Boolean) -> Unit, says: String, modifier: Mod
 @Composable
 fun ToggleRow(text: String, on: Boolean, onChange: (Boolean) -> Unit, size: Int = 15, weight: Int = 600, sub: String = "", enabled: Boolean = true) = Row(
     Modifier.fillMaxWidth().heightIn(48.dp).toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
+    Column(Modifier.weight(1f).padding(vertical = if (LocalDensity.current.fontScale > 1.3f) 8.dp else 4.dp)) {      // rows of several lines stay apart
         Words(text, size, weight, line = size + 6)
-        if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, Modifier.padding(bottom = 4.dp), line = 18)
+        if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18)
     }
     Box(Modifier.size(60.dp, 48.dp).alpha(if (enabled) 1f else .45f), Alignment.Center) { Knob(on) }
 }
@@ -383,8 +414,11 @@ fun Problem(text: String?, modifier: Modifier = Modifier) {
 }
 
 /** For each window of the app: its own color behind the phone's buttons, and only real helpers such as TalkBack may read it. */
+@Suppress("DEPRECATION")
 fun Window.settle() {
     if (Build.VERSION.SDK_INT >= 29) isNavigationBarContrastEnforced = false
+    // An older phone colors it light or dark as it is itself, and the app may be the other way.
+    else navigationBarColor = Color.Transparent.toArgb()
     if (Build.VERSION.SDK_INT >= 34) decorView.setAccessibilityDataSensitive(View.ACCESSIBILITY_DATA_SENSITIVE_YES)
 }
 
@@ -403,7 +437,7 @@ fun Sheet(onClose: () -> Unit, title: String = "", sub: String = "", foot: (@Com
     val pinned = foot != null && stays
     Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-            if (title.isNotEmpty()) Words(title, 22, 800, modifier = Modifier.semantics { heading() }, tight = -2f, line = 30)
+            if (title.isNotEmpty()) Heading(title, 22, tight = -2f)
             if (sub.isNotEmpty()) Words(sub, 15, 500, shades.sub, line = 21, modifier = Modifier.padding(top = 2.dp))
             if (title.isNotEmpty()) Spacer(Modifier.height(14.dp))
             content()
@@ -420,7 +454,7 @@ fun Page(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, sc
     Column(Modifier.widthIn(max = 640.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().heightIn(56.dp).padding(start = if (onBack == null) 20.dp else 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) IconButton(Icons.back, stringResource(R.string.back), onBack)
-            Words(title, 24, 800, modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp).semantics { heading() }, tight = -3f, line = 32)
+            Heading(title, 24, Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp), tight = -3f)
             end()
         }
         Column(Modifier.fillMaxWidth().weight(1f).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(horizontal = 20.dp), content = content)

@@ -51,6 +51,7 @@ import com.alphaassets.core.bySize
 import com.alphaassets.core.initials
 import com.alphaassets.core.sameName
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Field
@@ -86,7 +87,7 @@ fun Debts(onBack: () -> Unit) {
         if (all.isEmpty() && unsent.isEmpty()) { item("empty") { Empty(stringResource(R.string.debts_empty), stringResource(R.string.add_first), add) }; return@ListPage }
         item("both") {
             val (owed, owe) = all.between()
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(8.dp)) { Side(stringResource(R.string.owed_to_you), owed, Modifier.weight(1f)); Side(stringResource(R.string.you_owe), owe, Modifier.weight(1f)) }
+            Abreast(Modifier.padding(bottom = 4.dp)) { Side(stringResource(R.string.owed_to_you), owed); Side(stringResource(R.string.you_owe), owe) }
         }
         items(unsent, key = { it.key }) { Unsaved(it, Modifier.animateItem()) }
         items(people, key = { it.uid }) { OnePerson(it, Modifier.animateItem()) }
@@ -98,7 +99,7 @@ fun Debts(onBack: () -> Unit) {
 }
 
 @Composable
-private fun Side(name: String, amount: BigDecimal, modifier: Modifier) = Panel(modifier, PaddingValues(14.dp, 12.dp)) {
+private fun Side(name: String, amount: BigDecimal) = Panel(Modifier, PaddingValues(14.dp, 12.dp)) {
     Words(name, 14, 600, shades.sub, line = 19)
     OneLine(Money.amount(amount), 20, 12, 800, shades.ink, align = TextAlign.Start)
 }

@@ -82,9 +82,12 @@ import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Typed
+import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.Words
+import com.alphaassets.wfa.design.crowded
 import com.alphaassets.wfa.design.fit
 import com.alphaassets.wfa.design.rememberSum
+import com.alphaassets.wfa.design.room
 import com.alphaassets.wfa.design.shades
 import com.alphaassets.wfa.design.tiny
 import com.alphaassets.wfa.design.type
@@ -106,21 +109,27 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
     val ready = sum.value.ready()
     val can = ready != null && enabled && (online || !needsServer)
     fun save() { if (can && !doing.busy) onSave(ready) }
+    val tight = far
+    val typed = @Composable { UpTo(if (tight) 1.2f else 9f) { Typed(sum.value, if (tiny) 36 else fit(42, 48), if (tiny) 20 else fit(22, 24), Modifier.fillMaxWidth(), unit = unit, beside = tiny) } }
     Sheet(onClose, title, sub, foot = {
         Refusal(doing)
         if (doing.problem != null) Gap(10)
+        if (tight) typed()
         Keys(sum, high = if (tiny) 44.dp else if (small) 48.dp else fit(48, 54).dp, onEnter = ::save)
         Gap(if (tiny) 8 else 10)
         if (needsServer && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
         MainButton(button, ::save, enabled = can, busy = doing.busy)
     }) {
         head()
-        Typed(sum.value, if (tiny) 36 else fit(42, 48), if (tiny) 20 else fit(22, 24), Modifier.fillMaxWidth(), unit = unit, beside = tiny)
+        if (!tight) typed()
         Words(if (sum.value.fresh && line.isEmpty()) stringResource(R.string.type_to_replace) else line, 14, 600, shades.sub, Modifier.heightIn(20.dp), line = 20)
         Gap(if (tiny) 8 else 12)
         extras()
     }
 }
+
+/** The sheet is longer than the screen. So the amount stands right above the keys, where it stays in sight while it is typed. */
+val far: Boolean @Composable get() = crowded || room() < 450.dp
 
 /** One number of a form. [unit]: what it counts, when it isn't money. With [doing] it is saved right away: the server may say no, so the sheet stays until [onDone] closes it. */
 @Composable

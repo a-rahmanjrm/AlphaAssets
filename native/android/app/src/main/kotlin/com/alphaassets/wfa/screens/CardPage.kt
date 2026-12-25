@@ -1,9 +1,7 @@
 package com.alphaassets.wfa.screens
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
@@ -16,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -40,6 +37,7 @@ import com.alphaassets.core.held
 import com.alphaassets.core.years
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
@@ -139,12 +137,11 @@ private fun Statement(card: CreditCard, onDay: () -> Unit) = Panel(Modifier.fill
     Gap(8)
     Words(stringResource(R.string.pay_any_day), 13, 500, shades.sub, line = 18)
     Gap(10)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+    Beside({ QuietButton(stringResource(R.string.change), onDay, fill = shades.up) }, Modifier.fillMaxWidth(), middle = true) {
+        Column {
             Words(stringResource(R.string.statement_day), 13, 600, shades.sub, line = 18)
             Words(dayText(card.cutoffDay), 15, 600, line = 21)
         }
-        QuietButton(stringResource(R.string.change), onDay, fill = shades.up)
     }
     Words(stringResource(R.string.purchases_today_go, monthOf(card.statementPeriod)), 13, 500, shades.sub, Modifier.padding(top = 6.dp), line = 18)
     if (card.cutoffDay == 0) Words(stringResource(R.string.default_day_text), 13, 600, modifier = Modifier.padding(top = 6.dp), line = 18)

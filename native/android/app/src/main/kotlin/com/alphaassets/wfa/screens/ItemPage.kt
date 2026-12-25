@@ -45,6 +45,7 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.body
 import com.alphaassets.core.nth
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -127,11 +128,12 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
         Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), { step = PICK }) {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 CategoryMark(category)
-                Column(Modifier.weight(1f)) {
-                    Words(category, 15, 700, line = 21)
-                    Words(needName(now.need), 13, 500, shades.sub, line = 18)
+                Beside({ Words(stringResource(R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
+                    Column {
+                        Words(category, 15, 700, line = 21)
+                        Words(needName(now.need), 13, 500, shades.sub, line = 18)
+                    }
                 }
-                Words(stringResource(R.string.change), 15, 700, shades.word)
             }
         }
         if (item == null && now.presets.isNotEmpty()) {

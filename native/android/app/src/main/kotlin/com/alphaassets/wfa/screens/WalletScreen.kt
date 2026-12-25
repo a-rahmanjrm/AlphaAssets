@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,6 +74,7 @@ import com.alphaassets.core.held
 import com.alphaassets.core.of
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.CardFace
 import com.alphaassets.wfa.design.CardShades
 import com.alphaassets.wfa.design.Figure
@@ -80,6 +83,7 @@ import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Notice
+import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.Sheet
@@ -164,11 +168,12 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
 private fun Header(shown: Shown<*>, alerts: Int, onAlerts: () -> Unit, onMenu: () -> Unit) {
     val wallet = LocalWallet.current
     val session by wallet.session.collectAsStateWithLifecycle()
-    val second = asOf(shown) ?: session?.takeIf { it.databases.size > 1 }?.database?.name.orEmpty()
+    val old = asOf(shown)
+    val second = old ?: session?.takeIf { it.databases.size > 1 }?.database?.name.orEmpty()
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = fit(2, 6).dp).heightIn(fit(48, 52).dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Words(days.full(wallet.today()), 16, 700, line = 22)
-            if (second.isNotEmpty()) Words(second, 13, 600, shades.sub, line = 18, lines = 1)
+            if (second.isNotEmpty()) Words(second, 13, 600, shades.sub, line = 18, lines = if (old != null) 2 else 1)
         }
         IconButton(Icons.bell, if (alerts > 0) pluralStringResource(R.plurals.alerts_unread, alerts, alerts) else stringResource(R.string.alerts), onAlerts, badge = alerts)
         IconButton(Icons.person, stringResource(R.string.menu), onMenu)
@@ -221,7 +226,7 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
         Gap(fit(5, 7))
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Words(stringResource(if (short) R.string.month_short else R.string.month_covered), 14, 600, shades.sub, Modifier.padding(end = 12.dp), line = 19)
-            if (aside.signum() > 0) Words(stringResource(R.string.set_aside, Money.amount(aside)), 14, 600, shades.sub, line = 19, lines = 1)
+            if (aside.signum() > 0) Words(stringResource(R.string.set_aside, Money.amount(aside)), 14, 600, shades.sub, line = 19)
         }
         Gap(fit(8, 12))
     }
@@ -265,7 +270,7 @@ private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, onCl
     val label = stringResource(R.string.bring_to_front)
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Words(card.name, 16, 700, look.ink, Modifier.weight(1f, fill = false), lines = 1)
+            OneLine(card.name, 16, 12, 700, look.ink, Modifier.weight(1f, fill = false), TextAlign.Start)
             if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(R.string.left_to_use), 13, 600, look.sub, lines = 1)
         }
         Words(card.figure(counted)?.let { Money.amount(it) } ?: "–", 16, 700, look.ink, lines = 1)
@@ -320,11 +325,11 @@ private fun Movement(unsent: Waiting?, spent: Spent?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).heightIn(48.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (unsent != null) {
             Sign(Icons.clock, 18, shades.word)
-            Words(unsent.title, 15, 600, modifier = Modifier.weight(1f), lines = 1)
+            OneLine(unsent.title, 15, 12, 600, Color.Unspecified, Modifier.weight(1f), TextAlign.Start)
             Words(stringResource(R.string.not_sent), 15, 600, shades.sub, lines = 1)
         } else if (spent != null) {
             Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Words(spent.label, 15, 600, modifier = Modifier.weight(1f, fill = false), lines = 1)
+                OneLine(spent.label, 15, 12, 600, Color.Unspecified, Modifier.weight(1f, fill = false), TextAlign.Start)
                 Words(near(spent.day), 15, 600, shades.sub, lines = 1)
             }
             Words(signed(spent), 15, 600, lines = 1)
@@ -419,7 +424,7 @@ private fun HowItAddsUp(free: BigDecimal, b: Breakdown, onClose: () -> Unit) = S
 
 @Composable
 private fun Part(title: String, total: String, lines: @Composable ColumnScope.() -> Unit) = Panel(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(10.dp)) { Words(title, 16, 800, modifier = Modifier.weight(1f).semantics { heading() }, line = 22); if (total.isNotEmpty()) Words(total, 16, 800, line = 22) }
+    Beside({ if (total.isNotEmpty()) Words(total, 16, 800, line = 22, lines = 1) }, Modifier.fillMaxWidth().padding(bottom = 4.dp)) { Words(title, 16, 800, modifier = Modifier.semantics { heading() }, line = 22) }
     lines()
 }
 

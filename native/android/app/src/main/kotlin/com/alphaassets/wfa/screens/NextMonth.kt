@@ -40,6 +40,7 @@ import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Typed
+import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.fit
 import com.alphaassets.wfa.design.rememberSum
@@ -214,13 +215,14 @@ private fun TrySalary(onClose: () -> Unit) {
         delay(250)                                               // the person is still typing
         try { split = wallet.ask(Paths.split(salary)).read(); failure = null } catch (e: Failure) { failure = e.sentence(res) }
     }
+    val typed = @Composable { Typed(sum.value, fit(42, 48), fit(22, 24), Modifier.fillMaxWidth()) }
     Sheet(onClose, stringResource(R.string.try_salary), stringResource(R.string.nothing_saved), foot = {
+        if (far) UpTo(1.2f, typed)
         Keys(sum, high = 48.dp, onEnter = onClose)
         Gap(10)
         MainButton(stringResource(R.string.done), onClose)
     }) {
-        Typed(sum.value, fit(42, 48), fit(22, 24), Modifier.fillMaxWidth())
-        Gap(10)
+        if (!far) { typed(); Gap(10) }
         val s = split?.takeIf { salary != null && it.paycheck.compareTo(salary) == 0 }
         if (s == null) Problem(failure) else Panel(Modifier.fillMaxWidth()) {
             if (s.donationPercent.signum() > 0) Fact(stringResource(R.string.donation), Money.amount(s.donation.negate()), stringResource(R.string.of_the_salary, Money.plain(s.donationPercent)))

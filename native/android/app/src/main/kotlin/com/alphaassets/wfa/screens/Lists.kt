@@ -51,6 +51,7 @@ import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Heading
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -114,7 +115,7 @@ fun Pager(month: String, before: Boolean, after: Boolean, onBefore: () -> Unit, 
 
 /** The name of a part of a page. */
 @Composable
-fun Title(text: String) = Words(text, 18, 800, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp).semantics { heading() }, tight = -1f, line = 25)
+fun Title(text: String) = Heading(text, 18, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp), 25)
 
 /** One line of a list: what it is, what there is to know about it in up to so many [lines], and its figure. [small]: a few words under the figure. */
 @Composable
@@ -124,8 +125,8 @@ fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifie
     start?.invoke()
     Beside({
         if (amount.isNotEmpty() || small.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
-            if (amount.isNotEmpty()) Words(amount, 15, 700, line = 20, lines = 1)
-            if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, lines = 1)
+            if (amount.isNotEmpty()) Words(amount, 15, 700, line = 20, align = TextAlign.End)
+            if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, align = TextAlign.End)
         }
     }, Modifier.weight(1f), middle = true) {
         Column {

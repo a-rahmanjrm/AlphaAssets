@@ -20,8 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,6 +45,7 @@ import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Heading
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -148,7 +147,7 @@ fun LifePage(onBack: () -> Unit) {
 /** The name of a part of a page, with its own +. */
 @Composable
 private fun Headed(title: String, says: String, onAdd: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-    Words(title, 18, 800, modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, tight = -1f, line = 25)
+    Heading(title, 18, Modifier.weight(1f).padding(start = 4.dp), 25)
     IconButton(Icons.plus, says, onAdd, color = shades.word)
 }
 

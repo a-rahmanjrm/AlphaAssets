@@ -66,6 +66,7 @@ import com.alphaassets.core.Session
 import com.alphaassets.core.Welcome
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Busy
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
@@ -107,10 +108,7 @@ fun SignedOut(session: Session?) {
     when (step) {
         Step.ADDRESS -> AskAddress(server, settings.emptied) { server = it; step = Step.SIGN_IN }
         Step.SIGN_IN -> Page(stringResource(R.string.sign_in), null) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Words(server.substringAfter("://"), 15, 600, shades.sub, Modifier.weight(1f), lines = 2)
-                QuietButton(stringResource(R.string.change), { step = Step.ADDRESS }, fill = shades.up)
-            }
+            Beside({ QuietButton(stringResource(R.string.change), { step = Step.ADDRESS }, fill = shades.up) }, Modifier.fillMaxWidth(), middle = true) { Words(server.substringAfter("://"), 15, 600, shades.sub, lines = 2) }
             Gap(14)
             if (done.isNotEmpty()) { Problem(done); Gap(14) } else if (settings.emptied) { Problem(stringResource(R.string.started_over)); Gap(14) }
             SignInForm(server, name) {

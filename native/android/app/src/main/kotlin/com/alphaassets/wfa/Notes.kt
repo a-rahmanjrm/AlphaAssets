@@ -1,12 +1,16 @@
 package com.alphaassets.wfa
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -17,6 +21,7 @@ import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
 import com.alphaassets.core.News
 import com.alphaassets.core.Wallet
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -124,18 +129,39 @@ class PaidIt : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val name = intent.getStringExtra(NAME) ?: return
         during(context) { wallet ->
+            if (ASKS && !opened(context)) return@during
             // When it can't be written down, the reminder stays where it is.
             try { wallet.reminders.paid(intent.getIntExtra(DATABASE, 0), intent.getIntExtra(ID, 0), name, context.getString(R.string.marked_paid))?.join() } catch (_: Failure.NoRoom) { }
         }
     }
 
+    /** The phone was asked to open just before this, and may take a moment. */
+    private suspend fun opened(context: Context): Boolean {
+        val lock = context.getSystemService(KeyguardManager::class.java)
+        return withTimeoutOrNull(3000) { while (lock.isDeviceLocked) delay(50); true } == true
+    }
+
     companion object {
+        /** Before Android 12 a button does its work on a locked phone too, whatever it says of itself. Only what opens a page has the phone unlocked first. */
+        private val ASKS = Build.VERSION.SDK_INT < Build.VERSION_CODES.S
         private const val NAME = "name"
         private const val DATABASE = "database"
         private const val ID = "id"
 
-        fun of(context: Context, database: Int, bill: Due): PendingIntent = PendingIntent.getBroadcast(context, 0,
-            Intent(context, PaidIt::class.java).setData(Uri.fromParts(ABOUT, "$database ${bill.key}", null)).putExtra(NAME, bill.name).putExtra(DATABASE, database).putExtra(ID, bill.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun of(context: Context, database: Int, bill: Due): PendingIntent {
+            val says = Intent(context, if (ASKS) Unlocks::class.java else PaidIt::class.java).setData(Uri.fromParts(ABOUT, "$database ${bill.key}", null)).putExtra(NAME, bill.name).putExtra(DATABASE, database).putExtra(ID, bill.id)
+            val once = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            return if (ASKS) PendingIntent.getActivity(context, 0, says.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), once) else PendingIntent.getBroadcast(context, 0, says, once)
+        }
+    }
+}
+
+/** A page that nobody sees. It is there so that an older phone asks for its code before "I paid it", and passes the word on. */
+class Unlocks : Activity() {
+    override fun onCreate(before: Bundle?) {
+        super.onCreate(before)
+        sendBroadcast(Intent(intent).setClass(this, PaidIt::class.java).setFlags(0))
+        finish()
     }
 }
 

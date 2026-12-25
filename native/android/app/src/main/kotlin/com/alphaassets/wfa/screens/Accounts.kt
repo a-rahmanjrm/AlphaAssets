@@ -58,6 +58,7 @@ import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -129,7 +130,9 @@ private fun One(account: Account, amount: BigDecimal, sub: String, warning: Stri
 /** The square with a bank's short name. */
 @Composable
 fun Mark(bank: Bank?, card: Boolean) = Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.up).clearAndSetSemantics { }, Alignment.Center) {
-    if (bank != null) OneLine(bank.short, 13, 8, 800, shades.word, Modifier.padding(horizontal = 3.dp)) else Sign(if (card) Icons.wallet else Icons.bank, 21, shades.word)
+    // A picture made of letters: it doesn't grow with the text. The bank's name next to it does.
+    if (bank != null) UpTo(1f) { OneLine(bank.short, 13, 8, 800, shades.word, Modifier.padding(horizontal = 3.dp)) }
+    else Sign(if (card) Icons.wallet else Icons.bank, 21, shades.word)
 }
 
 /** When the bank closes the card's month: 21 Jan, in 28 days */

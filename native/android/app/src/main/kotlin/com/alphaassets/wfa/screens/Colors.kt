@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -114,10 +116,15 @@ private fun Choice(look: Look, name: String, on: Boolean, onPick: () -> Unit) {
     val night = shades.night
     val s = remember(look, night) { Shades(if (night) look.night else look.day) }
     val shape = RoundedCornerShape(20.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(s.bg).border(if (on) 3.dp else 1.5.dp, if (on) shades.accent else shades.line, shape).selectable(on, role = Role.RadioButton, onClick = onPick).padding(14.dp).heightIn(96.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Mini(s, Modifier.size(132.dp, 92.dp))
-        Words(name, 16, 700, s.ink, Modifier.weight(1f), line = 22)
-        if (on) Box(Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(s.accent), Alignment.Center) { Sign(Icons.check, 18, s.onAccent) }
+    // Large text needs the whole width for the name.
+    val under = LocalDensity.current.fontScale > 1.4f
+    Column(Modifier.fillMaxWidth().clip(shape).background(s.bg).border(if (on) 3.dp else 1.5.dp, if (on) shades.accent else shades.line, shape).selectable(on, role = Role.RadioButton, onClick = onPick).padding(14.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(96.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Mini(s, Modifier.size(132.dp, 92.dp))
+            if (under) Spacer(Modifier.weight(1f)) else Words(name, 16, 700, s.ink, Modifier.weight(1f), line = 22)
+            if (on) Box(Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(s.accent), Alignment.Center) { Sign(Icons.check, 18, s.onAccent) }
+        }
+        if (under) Words(name, 16, 700, s.ink, Modifier.padding(top = 8.dp), line = 22)
     }
 }
 

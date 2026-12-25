@@ -23,6 +23,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
@@ -135,7 +136,7 @@ private fun OneGoal(goal: Goal, today: LocalDate, modifier: Modifier, onOpen: ()
     val state = state(goal)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Sign(picture(goal.type), 24, shades.word)
-        Beside({ if (state.isNotEmpty()) Words(state, 13, 700, shades.word, line = 18, lines = 1) }, Modifier.weight(1f), middle = true) {
+        Beside({ if (state.isNotEmpty()) Words(state, 13, 700, shades.word, line = 18, align = TextAlign.End) }, Modifier.weight(1f), middle = true) {
             Column { Words(goal.name, 16, 700, line = 22, lines = 3); about(goal).let { if (it.isNotEmpty()) Words(it, 13, 500, shades.sub, line = 18) } }
         }
     }

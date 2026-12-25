@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
@@ -182,7 +183,7 @@ fun Fold(open: Boolean, onTurn: () -> Unit, modifier: Modifier = Modifier, start
         Beside({
             if (figure.isNotEmpty()) Column(horizontalAlignment = Alignment.End) {
                 Words(figure, 15, 800, line = 20, lines = 1)
-                if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, lines = 1)
+                if (small.isNotEmpty()) Words(small, 13, 500, shades.sub, line = 18, align = TextAlign.End)
             }
         }, Modifier.weight(1f), middle = true) {
             Column {

@@ -112,6 +112,9 @@ the menu, and what would lead to it can't be tapped.
 - **Reminders** are the phone's own; the server pushes nothing. At nine in the morning it tells the bills of the day,
   also without a connection, and about every six hours it asks what the server noticed. Both are off until the person
   turns them on. Nothing is told twice, and what was paid or read elsewhere is taken back. "The day" is the server's.
+- **Large text** tears no word and cuts no amount: a figure moves under its words, buttons stand under each other, and a
+  text gets a little smaller before one of its words would break. `Words`, `Heading`, `Beside` and `Abreast` in `Parts.kt`
+  do this by themselves. On a small phone the amount that is typed stays right above the keys.
 - **When the phone can't save** (its storage is full), nothing is shown as saved and the page says so. When its key or
   its database is lost, the app starts over and says that too.
 
@@ -139,6 +142,8 @@ the menu, and what would lead to it can't be tapped.
   these steps when it is refused. Installing with `adb` or Android Studio avoids it.
 - **Some makers stop apps in the background** (Realme, Xiaomi, Oppo and others). Then messages arrive only when the
   app is opened; it notices that, and shows which settings to change. Reminders come late there too, or not at all.
+- **Before Android 12** a button on a notification works on a locked phone too. So there "I paid it" opens a page that
+  nobody sees (`Unlocks`), because then the phone asks for its code first.
 - **Nine o'clock is about nine:** Android lets a phone that lies still finish its sleep first. Mornings on which it was
   off are caught up, a week at most.
 - The design showed "Money in" and "Move" on a bank's card. The server has no such calls, so the buttons are Spend, New

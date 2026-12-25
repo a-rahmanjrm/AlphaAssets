@@ -52,6 +52,8 @@ import com.alphaassets.core.Spending
 import com.alphaassets.core.Waiting
 import com.alphaassets.wfa.BuildConfig
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -175,10 +177,7 @@ fun Unsent(onBack: () -> Unit) {
         Refusal(doing, Modifier.padding(bottom = 10.dp))
         for (change in waiting) key(change.key) {
             Panel(Modifier.fillMaxWidth()) {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                    Words(change.title, 16, 700, modifier = Modifier.weight(1f), line = 22)
-                    Words(moment(change.made), 14, 500, shades.sub, line = 22)
-                }
+                Beside({ Words(moment(change.made), 14, 500, shades.sub, line = 22) }, Modifier.fillMaxWidth()) { Words(change.title, 16, 700, line = 22) }
                 if (change.detail.isNotEmpty()) Words(change.detail, 14, 500, shades.sub, line = 20, lines = 8)
                 val says = when {
                     change.same != null -> already(change.same!!)
@@ -188,11 +187,11 @@ fun Unsent(onBack: () -> Unit) {
                 }
                 if (says.isNotEmpty()) { Gap(8); Problem(says) }
                 Gap(10)
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                Abreast {
                     if (change.state != Waiting.State.WAITING) QuietButton(stringResource(when { change.same != null -> R.string.add_it_too; change.unsure -> R.string.add_it_again; change.state == Waiting.State.TOO_OLD -> R.string.send_it_now; else -> R.string.try_again }),
-                        { doing.go({ if (change.kind == Waiting.SMS) wallet.bank.retry(change) else wallet.retry(change, anyway = change.same != null) }) }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, enabled = !doing.busy)
+                        { doing.go({ if (change.kind == Waiting.SMS) wallet.bank.retry(change) else wallet.retry(change, anyway = change.same != null) }) }, fill = shades.accent, ink = shades.onAccent, enabled = !doing.busy)
                     QuietButton(stringResource(if (change.same != null || change.unsure) R.string.it_is_the_same else R.string.remove),
-                        { if (change.same != null || change.unsure) doing.go({ remove(change) }) else going = change }, Modifier.weight(1f), fill = shades.up, enabled = !doing.busy)
+                        { if (change.same != null || change.unsure) doing.go({ remove(change) }) else going = change }, fill = shades.up, enabled = !doing.busy)
                 }
             }
             Gap(8)

@@ -1,7 +1,5 @@
 package com.alphaassets.wfa.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -13,13 +11,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
@@ -33,6 +31,7 @@ import com.alphaassets.core.body
 import com.alphaassets.core.perMonth
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Figure
@@ -44,6 +43,7 @@ import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
 import com.alphaassets.wfa.design.Progress
 import com.alphaassets.wfa.design.ToggleRow
+import com.alphaassets.wfa.design.Two
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
@@ -74,10 +74,8 @@ private fun name(month: YearMonth): String = days.month(month, LocalWallet.curre
 
 @Composable
 private fun One(plan: Installment, period: YearMonth, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), onClick = onOpen) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Words(plan.product, 16, 700, if (plan.active) shades.ink else shades.sub, Modifier.weight(1f), line = 22, lines = 2)
-        Words(stringResource(R.string.a_month, Money.amount(plan.monthlyAmount)), 15, 700, if (plan.active) shades.ink else shades.sub, lines = 1)
-    }
+    val ink = if (plan.active) shades.ink else shades.sub
+    Beside({ Words(stringResource(R.string.a_month, Money.amount(plan.monthlyAmount)), 15, 700, ink, line = 21, align = TextAlign.End) }, Modifier.fillMaxWidth(), middle = true) { Words(plan.product, 16, 700, ink, line = 22, lines = 2) }
     Words(listOf(plan.cardName, if (plan.active) left(plan) else "").filter { it.isNotEmpty() }.joinToString(", "), 13, 500, shades.sub, line = 18)
     if (!plan.active) return@Panel
     Gap(8)
@@ -213,20 +211,13 @@ fun AddPlan(onBack: () -> Unit) {
     }) {
         Field(product, stringResource(R.string.what_is_it), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), limit = 80, hint = stringResource(R.string.product_hint))
         Gap(8)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(R.string.total_amount), total?.let(Money::amount).orEmpty(), { asked = "total" }, Modifier.weight(1f), "0.00")
-            Pick(stringResource(R.string.months), months?.let(Money::plain).orEmpty(), { asked = "months" }, Modifier.weight(1f), "12")
-        }
-        Gap(4)
+        Two({ Pick(stringResource(R.string.total_amount), total?.let(Money::amount).orEmpty(), { asked = "total" }, it, "0.00") }, { Pick(stringResource(R.string.months), months?.let(Money::plain).orEmpty(), { asked = "months" }, it, "12") })
         ToggleRow(stringResource(R.string.with_interest), withFees, { withFees = it })
         if (withFees) { Pick(stringResource(R.string.total_fees), fees?.let(Money::amount).orEmpty(), { asked = "fees" }, hint = "0.00"); Gap(12) }
         if (cards.isNotEmpty()) Choices(stringResource(R.string.charged_to), listOf<Pair<Int?, String>>(null to stringResource(R.string.no_card)) + cards.map { it.id to it.name }, card) { card = it }
         if (card != null) Words(stringResource(R.string.on_card_text), 14, 500, shades.sub, Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp), line = 20)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Pick(stringResource(if (card == null) R.string.start_date else R.string.purchase_date), days.short(start, wallet.today()), { asked = "start" }, Modifier.weight(1f))
-            if (card == null) Pick(stringResource(R.string.payment_day), Money.plain(payDay), { asked = "day" }, Modifier.weight(1f))
-        }
-        Gap(8)
+        Two({ Pick(stringResource(if (card == null) R.string.start_date else R.string.purchase_date), days.short(start, wallet.today()), { asked = "start" }, it) },
+            if (card == null) { size -> Pick(stringResource(R.string.payment_day), Money.plain(payDay), { asked = "day" }, size) } else null)
         Pick(stringResource(if (card == null) R.string.months_ahead else R.string.months_billed), Money.plain(ahead ?: BigDecimal.ZERO), { asked = "ahead" })
         Gap(8)
         Panel(Modifier.fillMaxWidth()) {

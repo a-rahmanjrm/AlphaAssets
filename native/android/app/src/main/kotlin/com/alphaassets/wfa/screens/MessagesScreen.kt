@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -71,12 +72,14 @@ import com.alphaassets.core.effects
 import com.alphaassets.core.held
 import com.alphaassets.core.oldestFirst
 import com.alphaassets.wfa.R
-import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.WalletApp
+import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.CardShades
 import com.alphaassets.wfa.design.Chip
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Heading
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -154,7 +157,7 @@ fun MessagesScreen() {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 6.dp).heightIn(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            Words(stringResource(R.string.bank_messages), 26, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -3f, line = 34)
+            Heading(stringResource(R.string.bank_messages), 26, Modifier.weight(1f), tight = -3f)
             if (phoneLine() != PhoneLine.NONE) IconButton(Icons.phone, stringResource(R.string.phone_messages), { go(Place.Phone) })
             IconButton(Icons.paste, stringResource(R.string.paste_messages), { pasting = true })
         }
@@ -276,7 +279,7 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
         }
         Words(title, 16, 800, line = 22, tight = -1f, modifier = Modifier.semantics { heading() })
         if (sub.isNotEmpty()) Words(sub, 14, 500, shades.sub, line = 19)
-        if (ask != Ask.WHICH_ACCOUNT && ask != Ask.WHAT_IS_IT && m.title.isNotEmpty() && (ask != Ask.IS_IT_RIGHT || m.name.isNotEmpty())) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(10.dp)) { Words(m.title, 15, 700, modifier = Modifier.weight(1f), line = 21); Words(m.signed(), 15, 700, line = 21) }
+        if (ask != Ask.WHICH_ACCOUNT && ask != Ask.WHAT_IS_IT && m.title.isNotEmpty() && (ask != Ask.IS_IT_RIGHT || m.name.isNotEmpty())) Beside({ Words(m.signed(), 15, 700, line = 21, lines = 1) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Words(m.title, 15, 700, line = 21) }
         Gap(10)
         when (ask) {
             Ask.WHICH_ACCOUNT -> Options(all.accounts.filter { it.kind == m.accountKind }.map { it.name to { answer(given.copy(account = it.id)) } }, stringResource(if (card) R.string.no_card_yet else R.string.no_account_yet), doing.busy)
@@ -315,19 +318,20 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
     }
 }
 
-/** The answers, two in a row. */
+/** The answers, two in a row, or one where the text is large. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Options(all: List<kotlin.Pair<String, () -> Unit>>, none: String, busy: Boolean) {
     if (all.isEmpty()) { Words(none, 14, 500, shades.sub, line = 20); return }
-    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
+    val two = LocalDensity.current.fontScale < 1.4f
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (two) 2 else 1) {
         all.forEachIndexed { i, (name, pick) -> val look = shades.back((i % 5) + 1, 5); QuietButton(name, pick, Modifier.weight(1f), fill = look.bg, ink = look.ink, high = 46.dp, enabled = !busy) }
-        if (all.size % 2 == 1 && all.size > 1) Box(Modifier.weight(1f))
+        if (two && all.size % 2 == 1 && all.size > 1) Box(Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Fact(name: String, value: String) = Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }, Arrangement.spacedBy(10.dp)) { Words(name, 14, 500, shades.sub, Modifier.weight(1f), line = 19); Words(value, 14, 700, line = 19, align = TextAlign.End, modifier = Modifier.weight(1.4f)) }
+private fun Fact(name: String, value: String) = Beside({ Words(value, 14, 700, line = 19, align = TextAlign.End) }, Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }) { Words(name, 14, 500, shades.sub, line = 19) }
 
 private fun kindName(m: Message): Int = if ("cash" in m.tags && m.kind == "debit_card") R.string.kind_cash else kind(m.kind)
 private fun kind(name: String): Int = when (name) {
@@ -368,7 +372,7 @@ private fun stamp(text: String): String = listOfNotNull(Days.read(text)?.let(day
 private fun Done(m: Message, look: CardShades, all: BankMessages, onOpen: () -> Unit) {
     val lines = remember(m, all.accounts) { m.effects(all.accounts) }
     Reply(look.bg, asks = false, onClick = onOpen) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Words(m.title.ifEmpty { m.kindLabel }, 15, 800, look.ink, Modifier.weight(1f), line = 21); Words(m.signed(), 15, 800, look.ink, line = 21) }
+        Beside({ Words(m.signed(), 15, 800, look.ink, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(m.title.ifEmpty { m.kindLabel }, 15, 800, look.ink, line = 21) }
         val r = m.result
         Words(when {
             r.after != null -> stringResource(R.string.recorded_is, m.accountName, Money.amount(r.after!!))

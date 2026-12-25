@@ -25,7 +25,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +37,7 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Heading
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Panel
@@ -64,7 +64,7 @@ fun FirstStepsCard(setup: FirstSteps, onBank: () -> Unit) {
     val close = { asked = ""; doing.problem = null }
     Panel(Modifier.fillMaxWidth(), PaddingValues(top = 6.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Words(stringResource(R.string.first_steps, setup.steps.count { it.done }, setup.steps.size), 18, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -1f, line = 25)
+            Heading(stringResource(R.string.first_steps, setup.steps.count { it.done }, setup.steps.size), 18, Modifier.weight(1f), 25)
             QuietButton(stringResource(R.string.hide_it), { asked = HIDE }, ink = shades.word)
         }
         setup.steps.forEachIndexed { i, step ->

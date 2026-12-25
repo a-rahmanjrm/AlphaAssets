@@ -67,7 +67,9 @@ import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Typed
+import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.Words
+import com.alphaassets.wfa.design.crowded
 import com.alphaassets.wfa.design.fit
 import com.alphaassets.wfa.design.low
 import com.alphaassets.wfa.design.narrow
@@ -149,7 +151,8 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
             IconButton(Icons.close, stringResource(R.string.close), onClose)
             val other = stringResource(R.string.add_something_else)
             Row(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = other, role = Role.Button) { asked = "what" }.heightIn(48.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Words(title, 19, 800, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, tight = -1f, lines = 2)
+                val name = Modifier.weight(1f, fill = false).semantics { heading() }
+                if (crowded) OneLine(title, 19, 9, 800, Color.Unspecified, name, TextAlign.Start, -1f) else Words(title, 19, 800, modifier = name, tight = -1f, lines = 2)
                 Sign(Icons.down, 16, shades.sub)
             }
             if (hint.isNotEmpty() && !narrow && LocalDensity.current.fontScale < 1.2f) OneLine(hint, 14, 11, 600, shades.sub, Modifier.weight(1f), TextAlign.End)
@@ -212,14 +215,17 @@ fun already(same: Same): String = stringResource(R.string.already_here, same.lab
 @Composable
 fun AddCard(name: String, icon: ImageVector, sum: Sum, modifier: Modifier = Modifier, fill: Color = shades.front.bg, ink: Color = shades.front.ink, sub: Color = shades.front.sub, known: Boolean = true, full: Boolean = false, bottom: @Composable ColumnScope.() -> Unit) = Column(
     modifier.fillMaxWidth().heightIn(if (tiny) 0.dp else fit(150, 176).dp).clip(RoundedCornerShape(20.dp)).background(fill).padding(start = 20.dp, end = 12.dp, top = fit(9, 12).dp, bottom = 2.dp)) {
-    Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Words(name, 18, 800, if (known) ink else sub, Modifier.weight(1f).semantics { heading() }, lines = 1, tight = -1f)
-        Sign(icon, 26, sub)
+    val tight = crowded
+    UpTo(if (tight) 1.2f else 9f) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            OneLine(name, 18, 13, 800, if (known) ink else sub, Modifier.weight(1f).semantics { heading() }, TextAlign.Start, -1f)
+            Sign(icon, 26, sub)
+        }
+        Spacer(Modifier.weight(1f))
+        // On a low phone a smaller amount leaves room for the day and the note above the keypad; on a tiny one at least their tops stay in sight, so that they are found.
+        val size = if (full) (if (tiny) 28 else if (low) 34 else fit(40, 48)) else if (room() < 665.dp) 34 else fit(46, 66)
+        Typed(sum, size, size / 2, ink = ink, sub = sub, beside = full || tight)
     }
-    Spacer(Modifier.weight(1f))
-    // On a low phone a smaller amount leaves room for the day and the note above the keypad; on a tiny one at least their tops stay in sight, so that they are found.
-    val size = if (full) (if (tiny) 28 else if (low) 34 else fit(40, 48)) else if (room() < 665.dp) 34 else fit(46, 66)
-    Typed(sum, size, size / 2, ink = ink, sub = sub, beside = full)
     Spacer(Modifier.weight(1f))
     bottom()
 }

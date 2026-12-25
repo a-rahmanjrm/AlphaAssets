@@ -1369,7 +1369,7 @@
     <!-- Installments -->
     <string name="add_installment">Add an installment</string>
     <string name="no_installments">No installments yet. Add something you pay for monthly, and the app follows it.</string>
-    <string name="a_month">%s a month</string>
+    <string name="a_month">%s a&#160;month</string>
     <string name="each_month">Each month</string>
     <plurals name="months_left">
         <item quantity="one">%1$d of %2$d months left</item>

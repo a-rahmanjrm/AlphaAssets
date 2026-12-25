@@ -44,6 +44,15 @@
             android:name=".PaidIt"
             android:exported="false" />
 
+        <!-- It is never seen: before Android 12 a phone asks for its code only when a button opens a page. -->
+        <activity
+            android:name=".Unlocks"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- A report or a list on its way to another app. Only the app the person picks may open it, and only that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"

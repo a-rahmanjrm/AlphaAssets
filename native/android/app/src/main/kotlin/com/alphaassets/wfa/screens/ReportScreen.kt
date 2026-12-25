@@ -75,6 +75,7 @@ import com.alphaassets.core.body
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.Heading
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -125,9 +126,9 @@ fun ReportScreen() {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(52.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(all.size > 1, stringResource(if (cycle) R.string.pick_a_cycle else R.string.pick_a_month), Role.Button) { sheet = PERIODS }.heightIn(48.dp).padding(start = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 val name = periodName(here, cycle, today, from)
-                val title = Modifier.weight(1f, fill = false).semantics { heading() }
+                val title = Modifier.weight(1f, fill = false)
                 // Text that big needs a second line for it.
-                if (LocalDensity.current.fontScale > 1.3f) Words(name, 22, 800, modifier = title, tight = -3f, line = 28) else OneLine(name, 30, 17, 800, shades.ink, title, TextAlign.Start, tight = -3f)
+                if (LocalDensity.current.fontScale > 1.3f) Heading(name, 22, title, 28, -3f) else OneLine(name, 30, 17, 800, shades.ink, title.semantics { heading() }, TextAlign.Start, tight = -3f)
                 if (all.size > 1) Sign(Icons.down, 18, shades.sub)
             }
             IconButton(Icons.left, stringResource(if (cycle) R.string.cycle_before else R.string.month_before), { turn(all.getOrNull(at + 1)) }, enabled = at >= 0 && at < all.lastIndex)

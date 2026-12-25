@@ -50,13 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -74,6 +72,7 @@ import com.alphaassets.wfa.design.Badge
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.shades
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -327,9 +326,8 @@ fun barRoom(): Dp = 96.dp + WindowInsets.navigationBars.asPaddingValues().calcul
 @Composable
 private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
     val waiting = messagesWaiting()
-    // The words here stop growing at a third more: five places share one row, and each has its icon.
-    val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
+    // Five places share one row, and each has its icon.
+    UpTo(1.3f) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), Alignment.TopCenter) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp).background(shades.panel).navigationBarsPadding().heightIn(66.dp), Arrangement.Center, Alignment.CenterVertically) {
                 Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
