@@ -1260,6 +1260,17 @@ label { font-weight: 600; }
   font-size: 12px; font-weight: 700; color: var(--dashboard-secondary);
 }
 .mm-hand-tile strong { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }
+.mm-hand-tile small { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.bg-views { display: flex; gap: 8px; margin: 2px 0 10px; }
+.mm-sub-title { font-size: 12px; font-weight: 600; color: var(--muted); margin: 12px 0 8px; }
+.mm-head-links { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: flex-end; }
+/* Cash received (_cash_in.html): a tap for each banknote */
+.cash-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.cash-note { display: flex; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface2); }
+.cash-note.on { border-color: var(--accent); }
+.cash-note button { flex: 1; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cash-note b { margin-inline-start: 4px; font-size: .8rem; color: var(--accent-text); }
+.cash-note .cash-less { flex: 0 0 34px; border-inline-start: 1px solid var(--border); font-size: 1.1rem; }
 
 .mm-stack { display: flex; flex-direction: column; gap: 10px; }
 .mm-card { border-radius: 20px; overflow: hidden; background: var(--dashboard-nav); }

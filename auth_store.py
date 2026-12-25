@@ -154,6 +154,12 @@ class AuthStore:
         # Life plan (backup and savings waterfall): opt-in per person, off by default.
         if "life_plan" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN life_plan INTEGER NOT NULL DEFAULT 0")
+        # Whether the person sees bank interest as riba (1), doesn't (0) or was never asked
+        # (NULL, treated as 1: what the app said before the question), and their language.
+        if "riba_view" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN riba_view INTEGER")
+        if "language" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN language TEXT")
         # Bank SMS tokens: the iPhone Shortcut or the Android app sends each CIB SMS
         # with one of these. One per person, database and device; only a hash is stored.
         conn.execute(
@@ -630,6 +636,12 @@ class AuthStore:
 
     def set_life_plan(self, user_id: int, enabled: bool) -> None:
         self._execute("UPDATE users SET life_plan = ? WHERE id = ?", (int(enabled), user_id))
+
+    def set_riba_view(self, user_id: int, on: bool) -> None:
+        self._execute("UPDATE users SET riba_view = ? WHERE id = ?", (int(on), user_id))
+
+    def set_language(self, user_id: int, language: str) -> None:
+        self._execute("UPDATE users SET language = ? WHERE id = ?", (language, user_id))
 
     def list_user_themes(self, user_id: int) -> list[sqlite3.Row]:
         return self._execute(

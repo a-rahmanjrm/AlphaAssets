@@ -39,3 +39,8 @@
 .bk-costs .ps-table { margin-top: 8px; }
 .bk-costs .form-group { margin: 12px 0 0; }
 .bk-costs .ps-line.bk-riba > span, .bk-costs .ps-line.bk-riba a { color: var(--red); }
+/* A switch in the account form: savings account, counted or not. */
+.acc-switch { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; font-size: .88rem; }
+.acc-switch > span:first-child { flex: 1; line-height: 1.4; }
+.acc-switch .toggle { display: block; }
+.acc-switch[hidden] { display: none; }

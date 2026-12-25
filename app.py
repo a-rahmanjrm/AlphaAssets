@@ -50,6 +50,10 @@ import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
+from features import currency as feature_currency  # noqa: E402
+from features import certificates as feature_certificates  # noqa: E402
+from features.spending import InputError as _FeatureInputError, in_main  # noqa: E402
+from money_words import CUR  # noqa: E402
 
 MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
@@ -146,6 +150,17 @@ def get_db() -> DatabaseManager:
 db = LocalProxy(get_db)
 
 
+def _main_code() -> str:
+    """The open database's main currency; before one is open, the usual one."""
+    try:
+        return db.main_currency()
+    except Exception:       # no request, or no database chosen yet
+        return "EGP"
+
+
+CUR.current = _main_code
+
+
 # ── auth hooks ───────────────────────────────────────────────────────────────
 PUBLIC_ENDPOINTS = {"static", "api_bank_sms_ingest",   # the SMS Shortcut sends a token
                     *accounts_auth.PUBLIC_ENDPOINTS}
@@ -209,6 +224,7 @@ def load_user_and_workspace():
             return jsonify({"ok": False, "error": "Another change is still being saved. Try again."}), 503
         try:
             _auto_bill_cards()   # opens the workspace database
+            _renew_rates()
         except Exception:
             # A database that won't open must not lock the user out of the account
             # page, where they can switch to another database or start a new one.
@@ -272,6 +288,19 @@ def handle_unexpected_error(error):
 _autobill_lock = threading.RLock()
 AUTOBILL_SETTING = "cc_autobill_ran_on"
 AUTOBILL_VERSION = "4"   # bump to rerun billing today after a logic change
+
+
+_rates_seen: dict[int, str] = {}      # database id → the day its foreign accounts took that day's rates
+
+
+def _renew_rates() -> None:
+    """Foreign accounts and budget items follow the published rate, once a day per database."""
+    day, key = date.today().isoformat(), g.workspace["id"]
+    if _rates_seen.get(key) == day:
+        return
+    with _money_change():
+        feature_currency.renew_rates(db)
+    _rates_seen[key] = day
 
 
 def _auto_bill_cards(log_disc: bool = True) -> None:
@@ -392,10 +421,10 @@ def _log_card_hold(flips: list[tuple[dict, float]], cards: list[dict]) -> None:
         for card, effect in flips:
             if effect > 0:
                 until = date.fromisoformat(card["held_until"])
-                note = (f"{card['name']}: next bill's installments EGP {effect:,.2f} wait for "
+                note = (f"{card['name']}: next bill's installments {CUR} {effect:,.2f} wait for "
                         f"your paycheck (or {until.day} {until:%b})")
             else:
-                note = f"{card['name']}: next bill's installments EGP {-effect:,.2f} now counted (pay day)"
+                note = f"{card['name']}: next bill's installments {CUR} {-effect:,.2f} now counted (pay day)"
             db.log_disc_event("Card Bill Hold", running, running + effect, note)
             running += effect
     _save_card_hold_state(cards)
@@ -419,6 +448,7 @@ def inject_account():
     return {
         "current_user": user,
         "current_workspace": workspace,
+        "CUR": str(CUR) if workspace else "EGP",
         "shared_by": _shared_by(user, workspace),
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
@@ -428,6 +458,8 @@ def inject_account():
         "nav_pins": _nav_pins_for(user),
         "life_plan": _life_plan_on(),
         "marriage_plan": _marriage_plan_on(),
+        "riba_view": feature_loans.riba_view(),
+        "riba_asked": bool(user) and user["riba_view"] is not None,
     }
 
 
@@ -579,6 +611,14 @@ def day_in(value, label: str = "date") -> str:
         raise InputError(f"Enter a valid {label}") from None
 
 
+def _from_feature(check, *args):
+    """A feature module's check, with its refusal answered like the ones here."""
+    try:
+        return check(*args)
+    except _FeatureInputError as exc:
+        raise InputError(str(exc)) from None
+
+
 def not_found(what: str = "This item"):
     return jsonify({"ok": False, "error": f"{what} no longer exists"}), 404
 
@@ -654,8 +694,21 @@ def installments_to_list(rows):
 
 
 def bank_summaries() -> list[dict]:
-    return [{**a, "balance": (balance := db.get_account_balance(a)), "unused": _bank_unused(a, balance)}
-            for a in db.get_accounts("bank")]
+    """Every bank account. *balance* is in the account's own currency; *in_main* is what that
+    comes to in the main one (None without a rate), *counted* its part of Free to spend."""
+    out = []
+    for a in db.get_accounts("bank"):
+        balance, rate = db.get_account_balance(a), db.account_rate(a)
+        out.append({**a, "balance": balance, "unused": _bank_unused(a, balance), "is_savings": bool(a["is_savings"]),
+                    "counts_in_disc": bool(a["counts_in_disc"]), "fx_own": bool(a["fx_own"]), "fx_rate": rate,
+                    "in_main": None if rate is None else round(balance * rate, 2),
+                    "counted": db.counted_bank_amount(a)})
+    return out
+
+
+def _savings_apart(banks: list[dict]) -> float:
+    """Money in savings accounts that Free to spend leaves out: it goes with the savings."""
+    return round(sum(b["in_main"] or 0 for b in banks if not b["counts_in_disc"]), 2)
 
 
 def _bank_unused(bank: dict, balance: float) -> bool:
@@ -686,7 +739,7 @@ def _card_unused(card: dict) -> bool:
 
 
 def fmt(amount) -> str:
-    return f"EGP {amount:,.2f}"
+    return f"{CUR} {amount:,.2f}"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -784,12 +837,18 @@ def api_dashboard():
     savings      = db.get_latest_savings_balance()
     assets_total = db.get_total_asset_value()
     breakdown = db.get_disc_breakdown()
+    banks = bank_summaries()
+    apart = _savings_apart(banks)
+    certificates = feature_certificates.money_in(db)
 
     return jsonify({
-        "banks":               bank_summaries(),
+        "banks":               banks,
+        "main_currency":       db.main_currency(),
         "cards":               card_summaries(),
         "cash":                disc["cash_balance"],
-        "assets":              round(savings + assets_total, 2),
+        "assets":              round(savings + apart + certificates + assets_total, 2),
+        "savings_accounts":    apart,
+        "certificates":        certificates,
         "cc_spent":            disc["card_statements"],
         "recv":                disc["total_receivables"],
         "pay":                 disc["total_payables"],
@@ -824,7 +883,7 @@ def _dashboard_overview(disc: dict) -> dict:
 
     # The DISC formula as two bars: what you have and are owed, and what goes out.
     # in − out == DISC (people are netted per person, which nets to the same total).
-    flow_in = [{"name": b["name"], "amount": round(b["balance"], 2), "kind": "bank"} for b in banks]
+    flow_in = [{"name": b["name"], "amount": b["counted"], "kind": "bank"} for b in banks]
     flow_in.append({"name": "Cash", "amount": disc["cash_balance"], "kind": "cash"})
     flow_in.append({"name": "Owed to you", "amount": round(sum(owed_to_me), 2), "kind": "owed"})
     flow_in += [{"name": f"{c['name']} credit", "amount": round(-c["statement_owed"], 2), "kind": "credit"}
@@ -921,7 +980,7 @@ def _set_card_available(card: dict, new_balance: float, description: str,
         db.log_disc_event("CC Balance Update", old_disc, new_disc, description)
         db.log_event("CreditCard", "balance_updated",
                      entity_name=card["name"],
-                     description=description or f"{txn_type} EGP {amount:,.2f}",
+                     description=description or f"{txn_type} {CUR} {amount:,.2f}",
                      amount=amount)
     if verify:
         db.mark_account_verified(card["id"])
@@ -947,7 +1006,7 @@ def _set_bank_balance(account: dict, amount: float, description: str = "") -> No
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event(account["name"], old_disc, new_disc, description)
     db.log_event("Payroll", "updated", entity_name=account["name"],
-                 description=description or f"Set to EGP {amount:,.2f}", amount=amount)
+                 description=description or f"Set to {CUR} {amount:,.2f}", amount=amount)
     db.mark_account_verified(account["id"])
 
 
@@ -978,6 +1037,7 @@ def api_update_payroll():
             raise ValueError
     except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Enter the paycheck amount and the balance after it"}), 400
+    _from_feature(in_main, db, account)
     if db.has_paycheck_recorded_on(account["id"], today()) and not data.get("confirm_same_day"):
         return jsonify({"error": "A paycheck was already added today.", "same_day": True}), 422
 
@@ -1005,9 +1065,9 @@ def api_update_payroll():
     # Recording the paycheck also releases a card bill that was waiting for it.
     disc_after = db.get_discretionary_balance()
     released = round(disc_before["card_installments_held"] - disc_after["card_installments_held"], 2)
-    note = f"Paycheck EGP {paycheck_amount:,.2f} added · balance EGP {balance_after:,.2f}"
+    note = f"Paycheck {CUR} {paycheck_amount:,.2f} added · balance {CUR} {balance_after:,.2f}"
     if released > 0:
-        note += f" · next card bill EGP {released:,.2f} now counted"
+        note += f" · next card bill {CUR} {released:,.2f} now counted"
     if description:
         note = f"{description} · {note}"
     db.log_disc_event(account["name"], disc_before["discretionary"], disc_after["discretionary"], note)
@@ -1030,24 +1090,17 @@ def api_update_cash():
     sent = body().get("denominations")
     if not isinstance(sent, dict):
         raise InputError("Enter how many of each banknote you have")
-    counts = {}
-    for note, count in sent.items():
-        if note not in CASH_NOTES:
-            raise InputError("One of the banknotes isn't one we know")
-        counts[note] = whole_in(count or 0, f"number of {note} notes", 0, 1_000_000)
+    counts = _from_feature(feature_currency.parse_notes, db, sent)
     before = db.get_discretionary_balance()
     db.set_setting("cash_denominations", json.dumps(counts))
     db.set_setting("cash_verified_at", today())
     after = db.get_discretionary_balance()
     old_cash, new_cash = before["cash_balance"], after["cash_balance"]
-    note = f"Counted: EGP {old_cash:,.2f} → EGP {new_cash:,.2f}"
+    note = f"Counted: {CUR} {old_cash:,.2f} → {CUR} {new_cash:,.2f}"
     db.log_disc_event("Cash", before["discretionary"], after["discretionary"], note)
     if old_cash != new_cash:
         db.log_event("Cash", "counted", entity_name="Cash", description=note, amount=new_cash)
     return jsonify({"ok": True, "cash": new_cash})
-
-
-CASH_NOTES = {"200", "100", "50", "20", "10", "5", "1", "0.5", "0.25"}
 
 
 @app.route("/api/dashboard/cash")
@@ -1305,6 +1358,8 @@ def api_cc_pay_statement():
     card = get_account_or_404(data.get("card_id"), "card")
     amount = amount_in(data.get("amount"), "amount you paid")
     bank = get_account_or_404(data["bank_id"], "bank") if data.get("bank_id") else None
+    if bank:
+        _from_feature(in_main, db, bank)
     paid = _pay_card_statement(card, amount, bank, day_in(data.get("date")))
     state = db.get_card_state(card)
     return jsonify({
@@ -1339,7 +1394,7 @@ def _pay_card_statement(card: dict, amount: float, bank: dict | None, paid_on: s
                      description=f"Paid {card['name']} statement", amount=amount)
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("CC Statement Payment", old_disc, new_disc,
-                      f"{card['name']} EGP {amount:,.2f}" + (f" from {bank['name']}" if bank else "")
+                      f"{card['name']} {CUR} {amount:,.2f}" + (f" from {bank['name']}" if bank else "")
                       + note)
     db.log_event("CreditCard", "statement_paid", entity_name=card["name"],
                  description=", ".join(f"{m['product']} ({m['period']})" for m in covered["installments"]),
@@ -1489,7 +1544,7 @@ def _holder_backfill(account: dict, digits: str) -> dict:
     if count and holder:
         db.log_disc_event("Debts", old_disc, _sms_disc(),
                           f"{holder['full_name']}: {count} earlier charges on "
-                          f"{holder['label'] or '•' + digits} (EGP {total:,.2f}) added to their debts")
+                          f"{holder['label'] or '•' + digits} ({CUR} {total:,.2f}) added to their debts")
     return {"count": count, "total": round(total, 2)}
 
 
@@ -1554,8 +1609,13 @@ def _accounts_add():
     holders, backfill, error = _parse_card_holders(data.get("holders"), sms_digits or "")
     if error:
         return jsonify({"ok": False, "error": error}), 400
+    try:
+        options = feature_currency.account_options(db, data, None)
+    except _FeatureInputError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     account_id = db.add_account(kind, **fields)
+    db.set_account_options(account_id, **options)
     bank_terms.save(db, account_id, bank_columns)
     if sms_digits:
         db.set_account_sms_digits(account_id, sms_digits)
@@ -1593,10 +1653,17 @@ def _accounts_update(account_id):
         holders, backfill, error = _parse_card_holders(data.get("holders"), digits_csv)
     if not error:
         bank_columns, error = bank_terms.parse_form(data, account["kind"], account)   # not sent = unchanged
+    options = None
+    if not error:
+        try:
+            options = feature_currency.account_options(db, data, account)
+        except _FeatureInputError as exc:
+            error = str(exc)
     if error:
         return jsonify({"ok": False, "error": error}), 400
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.update_account(account, **fields)
+    db.set_account_options(account_id, **options)
     bank_terms.save(db, account_id, bank_columns)
     if account["kind"] == "card":
         _rerun_auto_billing(log_disc=False)   # a new statement day can bring a billing forward
@@ -1731,22 +1798,37 @@ FX_SETTLES = 10       # days a bank may take to add its foreign fee and final ra
 FX_DRIFT = 0.03       # how far the bank's own rate may be from the published one
 
 
+def _sms_unit(msg: dict) -> str:
+    """The currency its account is kept in: a dollar account's messages move dollars."""
+    account = _sms_account(msg)
+    return ((account.get("currency") if account and account["kind"] == "bank" else "") or db.main_currency()).upper()
+
+
+def _sms_foreign(msg: dict) -> bool:
+    return (msg["parsed"].get("currency") or "EGP") != _sms_unit(msg)
+
+
+def _sms_in_main(account: dict, amount: float) -> float:
+    """An account's own money in the main currency, for debts and budget items."""
+    return round(amount * (db.account_rate(account) or 0), 2)
+
+
 def _sms_fx(msg: dict) -> dict | None:
-    """A foreign charge in EGP, at its own day's rate and with the card's fee (features/fx.py).
+    """A foreign charge in its account's currency, at its own day's rate and with the card's fee (features/fx.py).
     None: not foreign, or no rate for it."""
     p, kind = msg["parsed"], msg["kind"]
-    if p.get("currency", "EGP") == "EGP" or kind not in SMS_FX_KINDS:
+    if not _sms_foreign(msg) or kind not in SMS_FX_KINDS:
         return None
     account = _sms_account(msg)
     fee = bank_terms.foreign_fee(account) if account and account["kind"] == "card" else None
     return fx.convert(p.get("amount") or 0.0, p["currency"], bank_sms.event_date(msg["event_at"]), fee,
-                      incoming=bank_sms.KINDS[kind] == "credit")
+                      incoming=bank_sms.KINDS[kind] == "credit", into=_sms_unit(msg))
 
 
 def _sms_egp(msg: dict) -> float:
-    """The message's amount in EGP: what was recorded, else its own figure or the estimate."""
+    """The message's amount in its account's currency: what was recorded, else its own figure or the estimate."""
     p = msg["parsed"]
-    if p.get("currency", "EGP") == "EGP":
+    if not _sms_foreign(msg):
         return p.get("amount") or 0.0
     if msg.get("egp") is not None:
         return msg["egp"]
@@ -1802,13 +1884,13 @@ def _sms_waiting_reason(msg: dict) -> str:
             return "This one has more than one amount, or talks about a later payment. Check it before you record it."
         return (f"The first message like this{' from ' + p['bank'] if p.get('bank') else ''}. "
                 "Check it once; the next ones record themselves.")
-    if p.get("currency", "EGP") != "EGP":
-        rate = _sms_fx(msg)
+    if _sms_foreign(msg):
+        rate, unit = _sms_fx(msg), _sms_unit(msg)
         if rate is None:
-            return f"In {p['currency']}, and there is no exchange rate for it yet. Enter the amount in EGP."
+            return f"In {p['currency']}, and there is no exchange rate for it yet. Enter the amount in {unit}."
         if not rate["near"]:
             return (f"In {p['currency']}. The nearest exchange rate is from {rate['rate_day']}, so check the "
-                    "amount in EGP.")
+                    f"amount in {unit}.")
     if kind == "account_credit":
         if "salary" in p.get("tags", []):
             return "This looks like your salary. Use Add paycheck on the dashboard, then ignore this."
@@ -1914,7 +1996,7 @@ def _name_keys(name: str) -> list[str]:
     InstaPay SMS can be matched with a person in Debts."""
     keys = []
     for word in re.findall(r"[a-z]+", (name or "").translate(_AR_LATIN).lower()):
-        word = word.replace("ph", "f").replace("q", "k").replace("j", "g")
+        word = word.replace("ph", "f").replace("q", "k").replace("j", "g").replace("x", "ks")
         key = word[0] + re.sub(r"[aeiouwy]", "", word[1:])
         keys.append(re.sub(r"(.)\1+", r"\1", key))
     return keys
@@ -2071,15 +2153,16 @@ def _sms_bank_preview(msg: dict, account: dict, bank_already: bool | None = None
             "included": False, "auto_included": covered, "figure": False}
 
 
-def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict:
-    """Find the subscription budget item this charge pays (NETFLIX.COM → Netflix)
-    and mark it paid, so DISC doesn't count it twice. A charge from before the
-    budget's last reset belongs to an earlier cycle and is left alone."""
+def _sms_match_subscription(merchant: str, amount: float, event_at: str, currency: str = "", charged: float = 0.0) -> dict:
+    """Find the budget item this charge pays (NETFLIX.COM → Netflix) and mark it paid, so
+    DISC doesn't count it twice. *amount* is in the main currency; *charged* is what the
+    message says, in *currency*. A charge from before the budget's last reset belongs to an
+    earlier cycle and is left alone."""
     reset = db.get_setting("budget_last_reset_date", "")
     if reset and bank_sms.event_date(event_at) < reset:
         return {}
 
-    best = _sms_find_subscription(merchant)
+    best = _sms_find_subscription(merchant) or _sms_find_budget_item(merchant, amount, currency, charged)
     if best is None:
         return {}
     res = {"sub_item_id": best["id"], "sub_name": best["description"] or "Subscription"}
@@ -2091,29 +2174,61 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str) -> dict
                             category=best["category"], amount=best["amount"], action="checked")
         res["sub_checked"] = True
     day = int(bank_sms.event_date(event_at)[8:10])
-    if abs(float(best["amount"]) - amount) > 0.005 or (best["billing_day"] and best["billing_day"] != day):
-        res["sub_update"] = {"amount_old": float(best["amount"]), "amount_new": amount,
+    # An item priced in dollars is an estimate in the main currency: another total is only
+    # the rate and the bank's fee, so it isn't a new price.
+    same_price = (abs(float(best["amount"]) - amount) <= 0.005 or _sms_item_price(best, currency, charged)
+                  or (best["currency"] and best["currency"] != currency))
+    if not same_price or (best["billing_day"] and best["billing_day"] != day):
+        res["sub_update"] = {"amount_old": float(best["amount"]),
+                             "amount_new": float(best["amount"]) if same_price else amount,
                              "day_old": best["billing_day"], "day_new": day}
     return res
 
 
-def _sms_find_subscription(merchant: str):
-    """The Subscriptions budget item a shop's name belongs to, or None."""
+def _sms_item_price(item, currency: str, charged: float) -> bool:
+    return bool(item["currency"]) and item["currency"] == currency and abs(float(item["foreign_amount"]) - charged) <= 0.005
+
+
+def _sms_shop_fits(item_name: str, merchant: str, least: int = 3) -> int:
+    """How well a budget item's name fits a shop's name in a bank message, 0 = not at all.
+    "Netflix" fits NETFLIX.COM, and so does "نتفليكس" (by its sound)."""
     def norm(s: str) -> str:
         return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
-    key = norm(merchant)
+    name, key = norm(item_name), norm(merchant)
     words = [w for w in re.split(r"[^A-Za-z0-9]+", merchant or "") if w]
     first = norm(words[0]) if words else ""
-    best = None
+    if len(name) >= least:
+        return len(name) if key and (name in key or (len(first) >= 4 and first in name)) else 0
+    sounds = [k for k in _name_keys(item_name) if len(k) >= 3]
+    heard = _name_keys(merchant)
+    return len(sounds[0]) if sounds and sounds[0] in heard else 0
+
+
+def _sms_find_budget_item(merchant: str, amount: float, currency: str = "", charged: float = 0.0):
+    """An unpaid budget item (not a subscription) that this shop's charge pays: the names fit
+    and the charge is the item's full price. Anything less sure is left for the person."""
+    best, fit = None, 0
+    for item in db.get_all_budget_items():
+        if item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS or item["is_checked"]:
+            continue
+        left = float(item["amount"]) - float(item["paid_amount"] or 0)
+        if abs(left - amount) > 0.005 and not _sms_item_price(item, currency, charged):
+            continue
+        score = _sms_shop_fits(item["description"], merchant, least=4)
+        if score > fit:
+            best, fit = item, score
+    return best
+
+
+def _sms_find_subscription(merchant: str):
+    """The Subscriptions budget item a shop's name belongs to, or None."""
+    best, fit = None, 0
     for item in db.get_all_budget_items():
         if not (item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS):
             continue
-        name = norm(item["description"])
-        if len(name) < 3:
-            continue
-        if name in key or (len(first) >= 4 and first in name):
-            if best is None or len(name) > len(norm(best["description"])):
-                best = item
+        score = _sms_shop_fits(item["description"], merchant)
+        if score > fit:
+            best, fit = item, score
     return best
 
 
@@ -2161,7 +2276,7 @@ def _sms_apply_holder(msg: dict, account: dict, amount: float, when: str, log: b
         description=f"{description} (SMS)")
     if log:
         db.log_disc_event("Debts", old_disc, _sms_disc(),
-                          f"{holder['full_name']} {'owes' if charge else 'owes less'} EGP {amount:,.2f}: "
+                          f"{holder['full_name']} {'owes' if charge else 'owes less'} {CUR} {amount:,.2f}: "
                           f"{description} (SMS)")
     db.log_event("Debt", "gave" if charge else "got", entity_name=holder["full_name"],
                  description=f"{description} (SMS)", amount=amount)
@@ -2188,7 +2303,7 @@ def _sms_absorb(msg: dict, card: dict, delta: float) -> dict:
             _reverse_card_txn(card, match)
             db.log_disc_event("CC Transaction", old_disc, _sms_disc(),
                               f"{card['name']}: the bank's figure of {bank_sms.event_date(other['event_at'])} "
-                              f"already had EGP {abs(delta):,.2f}; its SMS came later and records it (SMS)")
+                              f"already had {CUR} {abs(delta):,.2f}; its SMS came later and records it (SMS)")
         db.update_bank_message(other["id"], result={**other["result"],
                                                     "check": {**c, "txn_id": None, "explained_by": msg["id"]}})
         return {"explains": other["id"]}
@@ -2240,7 +2355,7 @@ def _sms_card_check(msg: dict, card: dict) -> dict | None:
 @atomic
 def _apply_sms(msg: dict, opts: dict) -> dict:
     """Do what the message says. Raises SmsError when it can't.
-    opts: auto (no one is asked), amount (EGP, for a foreign charge), already
+    opts: auto (no one is asked), amount (in the account's currency, for a foreign charge), already
     (its account already includes it; default: a later bank figure or balance
     check says so), as + uid (money in from a person), bank_id + bank_already
     (a card payment applied by hand: the bank it came from), linked (how its
@@ -2259,7 +2374,8 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
     # Only an SMS with its own date can vouch for "the balance is right today".
     own_date = not (p.get("undated") or p.get("date_from_paste"))
     rate = None
-    if p.get("currency", "EGP") != "EGP":
+    unit, foreign = _sms_unit(msg), _sms_foreign(msg)
+    if foreign:
         rate = _sms_fx(msg)
         if opts.get("amount") not in (None, ""):
             try:
@@ -2267,17 +2383,19 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                 if not math.isfinite(amount) or not 0 < amount <= 1e9:
                     raise ValueError
             except (TypeError, ValueError, OverflowError):
-                raise SmsError("Enter the amount in EGP") from None
+                raise SmsError(f"Enter the amount in {unit}") from None
             if rate is None or abs(amount - rate["total"]) > 0.004:
                 rate = {"currency": p["currency"], "amount": p.get("amount"), "estimated": False}   # the real figure
         elif rate is None:
-            raise SmsError("Enter the amount in EGP")
+            raise SmsError(f"Enter the amount in {unit}")
         else:
             amount = rate["total"]
         msg = {**msg, "egp": amount}
     when = bank_sms.event_date(msg["event_at"])
     label = p.get("merchant") or SMS_KIND_LABELS[kind]
     result: dict = {"amount": amount}
+    if account["kind"] == "bank" and not db.in_main_currency(account):
+        result["main_amount"] = _sms_in_main(account, amount)     # what the spending record counts
     if rate:
         result["fx"] = rate
     if opts.get("linked"):
@@ -2287,7 +2405,7 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
     if kind in ("card_charge", "card_refund"):
         card = account
         included = _sms_older_than_check(msg, card) if already is None else bool(already)
-        description = label + (f" ({p['currency']} {p['amount']:,.2f})" if p.get("currency") != "EGP" else "")
+        description = label + (f" ({p['currency']} {p['amount']:,.2f})" if foreign else "")
         if included:
             result.update(included=True, verified=card.get("last_verified") or "")
         else:
@@ -2306,7 +2424,8 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                          description=f"{description} (SMS)", amount=amount)
         if kind == "card_charge":
             old_disc = _sms_disc()
-            result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"]))
+            result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"],
+                                                  p.get("currency") or unit, p.get("amount") or 0.0))
             db.log_disc_event("Budget", old_disc, _sms_disc(),
                               f"{result.get('sub_name', '')} paid (card SMS)")
 
@@ -2323,6 +2442,8 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
             bank = db.get_account(int(chosen)) if chosen else db.get_primary_account("bank")
             if bank is None or bank["kind"] != "bank":
                 raise SmsError("Choose the bank account the payment came from")
+            if not db.in_main_currency(bank):
+                raise SmsError(f"{bank['name']} is in {bank['currency']}. Choose an account in {CUR}.")
             bank_id = bank["id"]
             bank_already = opts.get("bank_already")
             if bank_already is None:
@@ -2373,19 +2494,21 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                 db.mark_account_verified(account["id"], _sms_today())
         notes = [label]
         if kind == "debit_card":
-            result.update(_sms_match_subscription(p.get("merchant", ""), amount, msg["event_at"]))
+            result.update(_sms_match_subscription(p.get("merchant", ""), _sms_in_main(account, amount), msg["event_at"],
+                                                  p.get("currency") or unit, p.get("amount") or 0.0))
         if plan.get("self"):
             result["self_transfer"] = True
             notes.append("transfer from your own account")
         if person:
             uid = person["uid"]
             owed = db.get_person_balance(uid)
-            typed = _sms_typed_debt(uid, "Got", amount, when)
+            theirs = _sms_in_main(account, amount)
+            typed = _sms_typed_debt(uid, "Got", theirs, when)
             if typed:
                 result["debt_existing"] = typed    # the user already recorded it in Debts
             else:
                 result["debt_txn_id"] = db.add_debt_transaction(
-                    uid=uid, txn_type="Got", amount=amount, txn_date=when,
+                    uid=uid, txn_type="Got", amount=theirs, txn_date=when,
                     description=f"InstaPay from {p.get('counterparty') or person['full_name']}")
             result["person"] = {"uid": uid, "name": person["full_name"], "auto": auto, "owed": owed}
             notes.append(f"from {person['full_name']}")
@@ -2403,13 +2526,14 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
         if preview["included"]:
             notes.append("already in the balance")
         elif preview["figure"]:
-            notes.append(f"bank's balance EGP {preview['after']:,.2f}")
+            notes.append(f"bank's balance {unit} {preview['after']:,.2f}")
         db.log_disc_event(account["name"], old_disc, _sms_disc(),
-                          f"{'+' if signed > 0 else '−'}EGP {abs(signed):,.2f} " + ", ".join(notes) + " (SMS)")
+                          f"{'+' if signed > 0 else '−'}{unit} {abs(signed):,.2f} " + ", ".join(notes) + " (SMS)")
         db.log_event("Payroll", "sms_" + kind, entity_name=account["name"],
                      description=", ".join(notes), amount=amount)
 
-    result.update(_sms_apply_holder(msg, account, amount, when))
+    result.update(_sms_apply_holder(msg, account, _sms_in_main(account, amount) if account["kind"] == "bank" else amount,
+                                    when))
     db.update_bank_message(msg["id"], status="applied", applied_at=_sms_now(), result=result,
                            balance_set=balance_set, note="")
     if (kind in ("card_charge", "card_refund") and p.get("card_available") is not None
@@ -2701,7 +2825,9 @@ def _sms_apply_clear_waiting() -> int:
 
 
 def _fx_arrived() -> None:
-    """New exchange rates: record the foreign charges that waited for one, in every database."""
+    """New exchange rates: record the foreign charges that waited for one, in every database.
+    Foreign accounts take their new rate when their database is opened (_renew_rates)."""
+    _rates_seen.clear()
     for ws in auth.list_all_workspaces():
         if not os.path.exists(ws["db_file"]) or not sms_reader.file_has_foreign(ws["db_file"]):
             continue
@@ -2709,7 +2835,7 @@ def _fx_arrived() -> None:
             g.user, g.workspace = None, auth.get_workspace(ws["id"])
             with _sms_lock:
                 for msg in sorted(db.list_bank_messages("pending", limit=500), key=lambda m: (m["event_at"], m["id"])):
-                    if msg["parsed"].get("currency", "EGP") != "EGP" and _sms_can_apply(msg):
+                    if _sms_foreign(msg) and _sms_can_apply(msg):
                         try:
                             _apply_sms(db.get_bank_message(msg["id"]), {"auto": True})
                         except SmsError:
@@ -2950,7 +3076,8 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
     pending = msg["status"] == "pending"
     view = {
         "id": msg["id"], "kind": kind, "kind_label": SMS_KIND_LABELS[kind], "title": title,
-        "amount": amount, "currency": p.get("currency", "EGP"), "direction": direction,
+        "amount": amount, "currency": p.get("currency") or "EGP", "foreign": _sms_foreign(msg), "unit": _sms_unit(msg),
+        "direction": direction,
         "account_id": msg["account_id"], "account_name": account["name"] if account else "",
         "account_kind": _sms_account_kind(kind) if kind in SMS_CARD_KINDS + SMS_BANK_KINDS else "",
         "digits": p.get("digits", ""), "event_at": msg["event_at"], "received_at": msg["received_at"],
@@ -3259,7 +3386,7 @@ def api_bank_sms_update_subscription(msg_id):
         old_disc = _sms_disc()
         db.update_budget_item(item["id"], amount=offer["amount_new"], billing_day=offer["day_new"])
         db.log_disc_event("Budget Update", old_disc, _sms_disc(),
-                          f"{item['description']}: EGP {offer['amount_new']:,.2f}, day {offer['day_new']} (SMS)")
+                          f"{item['description']}: {CUR} {offer['amount_new']:,.2f}, day {offer['day_new']} (SMS)")
         db.log_event("Budget", "subscription_updated", entity_name=item["description"] or "",
                      description=f"Day {offer['day_new']} (from the bank SMS)", amount=offer["amount_new"])
         db.update_bank_message(msg_id, result={**r, "sub_update": {**offer, "done": True}})
@@ -3361,16 +3488,20 @@ def api_bank_sms_subscriptions():
         except (TypeError, ValueError):
             amount = 0.0
         if not math.isfinite(amount) or not 0 < amount <= 1e9:
-            return jsonify({"ok": False, "error": "Enter the monthly amount in EGP"}), 400
+            return jsonify({"ok": False, "error": f"Enter the monthly amount in {CUR}"}), 400
         name = str(data.get("name") or sub["name"]).strip()[:80]
         # Already charged since the budget last started over: that money has left,
         # so it goes in as paid and "Free to spend" doesn't count it twice.
         reset = db.get_setting("budget_last_reset_date", "") or _sms_today()[:8] + "01"
         paid = sub["last_applied"] and sub["last_at"] >= reset
         old_disc = _sms_disc()
-        item_id = db.add_budget_item("Subscriptions", amount, name, paid, sub["day"])
+        # Charged in another currency: it stays priced in it, and follows the rate.
+        price = {}
+        if sub["currency"] != str(CUR) and feature_currency.valid_code(sub["currency"]):
+            price = {"currency": sub["currency"], "foreign_amount": sub["charged"], "fx_rate": round(amount / sub["charged"], 6)}
+        item_id = db.add_budget_item("Subscriptions", amount, name, paid, sub["day"], **price)
         db.log_disc_event("Budget", old_disc, _sms_disc(),
-                          f"Added {name}: EGP {amount:,.2f} a month, day {sub['day']}"
+                          f"Added {name}: {CUR} {amount:,.2f} a month, day {sub['day']}"
                           f"{', already paid' if paid else ''} (from bank SMS)")
         db.log_event("Budget", "added", entity_name=name, description="Subscriptions (from bank SMS)", amount=amount)
     return jsonify({"ok": True, "id": item_id, "paid": paid})
@@ -3461,7 +3592,7 @@ def api_bank_sms_ingest():
     msg = out["message"]
     p, r = msg["parsed"], msg["result"]
     what = p.get("merchant") or p.get("counterparty") or SMS_KIND_LABELS[msg["kind"]]
-    money = f" EGP {p['amount']:,.2f}" if p.get("amount") is not None else ""
+    money = f" {p.get('currency') or 'EGP'} {p['amount']:,.2f}" if p.get("amount") is not None else ""
     if out["duplicate"]:
         summary = "Already in WFA"
     elif msg["status"] == "applied":
@@ -3632,20 +3763,49 @@ def _log_budget_tick(item, action: str) -> None:
                         category=item["category"] or "", amount=item["amount"], action=action)
 
 
+def _foreign_price(data: dict, item=None) -> dict | None:
+    """An item priced in another currency: {currency, foreign_amount, fx_rate, fx_own, amount}.
+    Its amount is only an estimate, at the rate the person typed or else today's published
+    one, until it is paid. None: priced in the main currency."""
+    code = str(data.get("currency") or "").upper()
+    if not code or code == str(CUR):
+        return None
+    if not feature_currency.valid_code(code):
+        raise InputError("Choose a currency from the list")
+    foreign = amount_in(data.get("foreign_amount"), f"amount in {code}")
+    rate = _from_feature(feature_currency.parse_rate, data.get("fx_rate"))
+    own = rate > 0
+    if not own:
+        published = feature_currency.published(code, str(CUR), selling=True)
+        if not published:
+            raise InputError(f"There is no exchange rate for {code} yet. Type what one {code} is in {CUR}.")
+        rate = published["rate"]
+    amount = round(foreign * rate, 2)
+    if not 0 < amount <= MAX_AMOUNT:
+        raise InputError("Enter a valid amount")
+    return {"currency": code, "foreign_amount": foreign, "fx_rate": rate, "fx_own": own, "amount": amount}
+
+
+def _price_note(price: dict | None) -> str:
+    return f" ({price['currency']} {price['foreign_amount']:,.2f} at {price['fx_rate']:g})" if price else ""
+
+
 @app.route("/api/budget", methods=["POST"])
 @atomic
 def api_budget_add():
     data = body()
-    amount = amount_in(data.get("amount"))
     category = _category_in(data.get("category"))
     description = text_in(data.get("description"), "description")
     billing_day = whole_in(data.get("billing_day") or 0, "billing day", 0, 31)
+    price = _foreign_price(data)
+    amount = price["amount"] if price else amount_in(data.get("amount"))
     old_disc = disc_now()
     item_id = db.add_budget_item(category=category, description=description, amount=amount,
                                  billing_day=billing_day,
-                                 is_subscription=data.get("is_subscription") is True)
+                                 is_subscription=data.get("is_subscription") is True,
+                                 **{k: v for k, v in (price or {}).items() if k != "amount"})
     db.log_disc_event("Budget Add", old_disc, disc_now(),
-                      f"[{category}] {description} EGP {amount:,.2f}")
+                      f"[{category}] {description} {CUR} {amount:,.2f}" + _price_note(price))
     db.log_event("Budget", "item_added", entity_name=category,
                  description=description, amount=amount)
     # A bill added after its day was often paid before the app was: the page asks.
@@ -3672,7 +3832,7 @@ def api_budget_check(row_id):
     _log_budget_tick(item, "checked" if checked else "unchecked")
     name = item["description"] or item["category"]
     db.log_disc_event("Budget", old_disc, disc_now(),
-                      f"{name}: marked {'paid' if checked else 'unpaid'}, EGP {item['amount']:,.2f}")
+                      f"{name}: marked {'paid' if checked else 'unpaid'}, {CUR} {item['amount']:,.2f}")
     return jsonify({"ok": True, "is_checked": checked})
 
 
@@ -3684,7 +3844,7 @@ def api_budget_delete(row_id):
         return not_found()
     old_disc = disc_now()
     db.delete_budget_item(row_id)
-    note = f"[{item['category']}] {item['description'] or ''} EGP {item['amount']:,.2f}"
+    note = f"[{item['category']}] {item['description'] or ''} {CUR} {item['amount']:,.2f}"
     db.log_disc_event("Budget Delete", old_disc, disc_now(), note)
     db.log_event("Budget", "item_deleted", entity_name=item["category"] or "",
                  description=item["description"] or "", amount=item["amount"])
@@ -3700,7 +3860,8 @@ def api_budget_update(row_id):
     if not item:
         return not_found()
     fields = {}
-    if data.get("amount") is not None:
+    price = _foreign_price(data)
+    if data.get("amount") is not None and not price:
         fields["amount"] = amount_in(data["amount"])
     if data.get("category") is not None:
         fields["category"] = _category_in(data["category"], item["category"])
@@ -3714,9 +3875,13 @@ def api_budget_update(row_id):
         fields["is_subscription"] = data["is_subscription"]
     old_disc = disc_now()
     db.update_budget_item(row_id, **fields)
+    if price:
+        db.set_budget_item_currency(row_id, **price)
+    elif item["currency"] and ("currency" in data or "amount" in fields):    # now priced in the main currency
+        db.set_budget_item_currency(row_id, "", 0.0, 0.0, False, fields.get("amount", float(item["amount"])))
     _tick_if_fully_paid(row_id)
     db.log_disc_event("Budget Update", old_disc, disc_now(),
-                      f"{fields.get('description', item['description']) or item['category']} changed")
+                      f"{fields.get('description', item['description']) or item['category']} changed" + _price_note(price))
     return jsonify({"ok": True})
 
 
@@ -3733,7 +3898,7 @@ def api_budget_pay(row_id):
     db.update_budget_item(row_id, paid_amount=round(float(item["paid_amount"] or 0) + added, 2))
     done = _tick_if_fully_paid(row_id)
     db.log_disc_event("Budget Partial Pay", old_disc, disc_now(),
-                      f"{item['description'] or item['category']}: paid EGP {added:,.2f}")
+                      f"{item['description'] or item['category']}: paid {CUR} {added:,.2f}")
     db.log_event("Budget", "part_paid", entity_name=item["category"] or "",
                  description=item["description"] or "", amount=added)
     return jsonify({"ok": True, "completed": done})
@@ -4229,7 +4394,7 @@ def _record_person_payment(uid: str, amount: float, action: str):
     balance = db.get_person_balance(uid)
     outstanding = abs(balance)
     if amount > outstanding + 0.005:
-        raise InputError(f"Only EGP {outstanding:,.2f} is left between you")
+        raise InputError(f"Only {CUR} {outstanding:,.2f} is left between you")
 
     txn_type = "Got" if balance > 0 else "Gave"
     description = "Debt settled" if action == "settled" else "Partial debt payment"
@@ -4239,7 +4404,7 @@ def _record_person_payment(uid: str, amount: float, action: str):
         description=description,
     )
     new_disc = db.get_discretionary_balance()["discretionary"]
-    note = f"{description}: {txn_type} EGP {amount:,.2f}"
+    note = f"{description}: {txn_type} {CUR} {amount:,.2f}"
     db.log_disc_event(person["full_name"], old_disc, new_disc, note)
     db.log_event("Debt", action, entity_name=person["full_name"],
                  description=note, amount=amount)
@@ -4291,7 +4456,7 @@ def api_debt_transaction():
                             description=description)
     new_disc = db.get_discretionary_balance()["discretionary"]
     name = person["full_name"]
-    note = f"{txn_type} EGP {amount:,.2f}" + (f" — {description}" if description else "")
+    note = f"{txn_type} {CUR} {amount:,.2f}" + (f" — {description}" if description else "")
     db.log_disc_event(name, old_disc, new_disc, note)
     db.log_event("Debt", txn_type.lower(), entity_name=name,
                  description=description, amount=amount)
@@ -4311,7 +4476,7 @@ def api_debt_transaction_delete(row_id):
     new_disc = db.get_discretionary_balance()["discretionary"]
     if txn:
         name = txn.get("full_name") or txn.get("uid", "")
-        note = f"Deleted {txn['txn_type']} EGP {txn['amount']:,.2f} — {txn.get('description','')}"
+        note = f"Deleted {txn['txn_type']} {CUR} {txn['amount']:,.2f} — {txn.get('description','')}"
         db.log_disc_event(name, old_disc, new_disc, note)
         db.log_event("Debt", "deleted", entity_name=name,
                      description=txn.get("description", ""), amount=txn["amount"])
@@ -4363,9 +4528,9 @@ def api_installments_add():
         _rerun_auto_billing(log_disc=False)   # a purchase before a past statement day is already billed
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("Installment Add", old_disc, new_disc,
-                      f"{product} EGP {total_amount:,.2f} / {months}mo")
+                      f"{product} {CUR} {total_amount:,.2f} / {months}mo")
     db.log_event("Installment", "added", entity_name=product,
-                 description=f"{months} months, EGP {total_amount:,.2f}", amount=total_amount)
+                 description=f"{months} months, {CUR} {total_amount:,.2f}", amount=total_amount)
     return jsonify({"ok": True})
 
 
@@ -4569,7 +4734,7 @@ def api_donations_start_month():
     else:
         result = _start_donation_month(mode, new_target)
     db.log_disc_event("Donation", old_disc, disc_now(),
-                      f"New donation month: target EGP {result['compounded_target']:,.2f}")
+                      f"New donation month: target {CUR} {result['compounded_target']:,.2f}")
     return jsonify({"ok": True, **result})
 
 
@@ -4590,7 +4755,7 @@ def _start_donation_month(mode: str, new_target: float,
     db.set_setting("donation_start_date", str(date.today()))
     db.set_setting("donation_start_id", str(db.get_last_donation_id()))
 
-    basis = f"{percent:g}% of EGP {income:,.2f}" if mode == "percent" else "fixed"
+    basis = f"{percent:g}% of {CUR} {income:,.2f}" if mode == "percent" else "fixed"
     db.log_event("Donation", "started_new_month",
                  description=f"New target: {new_target} ({basis}), Rollover: {amount_left}",
                  amount=compounded_target)
@@ -4619,7 +4784,7 @@ def api_donations_set_target():
     target = amount_in(body().get("target"), "target", zero=True)
     old_disc = disc_now()
     db.set_setting("monthly_donation_target", str(target))
-    db.log_disc_event("Donation", old_disc, disc_now(), f"Monthly target set to EGP {target:,.2f}")
+    db.log_disc_event("Donation", old_disc, disc_now(), f"Monthly target set to {CUR} {target:,.2f}")
     return jsonify({"ok": True})
 
 
@@ -5020,7 +5185,7 @@ def api_paycheck_apply():
     }
     db.mark_paycheck_run_applied(run["id"], paycheck, after["disc"], after, record,
                                  cycle_period=cycle["period"])
-    note = (f"Paycheck EGP {paycheck:,.2f}: donation {split['donation']:,.2f}, "
+    note = (f"Paycheck {CUR} {paycheck:,.2f}: donation {split['donation']:,.2f}, "
             + (f"Life {split['life']:,.2f}, " if split["life_plan"] else "")
             + f"expenses {split['expenses']:,.2f}")
     if not cycle_so_far["first"]:
@@ -5041,7 +5206,7 @@ def api_paycheck_skip(run_id):
         return jsonify({"error": "Nothing to skip"}), 400
     db.set_paycheck_run_status(run_id, "skipped")
     db.log_event("Paycheck", "skipped",
-                 description=f"EGP {run['paycheck_amount']:,.2f} recorded without the split")
+                 description=f"{CUR} {run['paycheck_amount']:,.2f} recorded without the split")
     return jsonify({"ok": True})
 
 
@@ -5071,10 +5236,10 @@ def api_paycheck_undo(run_id):
 
     disc_after = db.get_discretionary_balance()
     new_disc = disc_after["discretionary"]
-    note = f"Undid paycheck EGP {latest['paycheck_amount']:,.2f}"
+    note = f"Undid paycheck {CUR} {latest['paycheck_amount']:,.2f}"
     held_again = round(disc_after["card_installments_held"] - disc_before["card_installments_held"], 2)
     if held_again > 0:
-        note += f" · next card bill EGP {held_again:,.2f} waits for payday again"
+        note += f" · next card bill {CUR} {held_again:,.2f} waits for payday again"
     db.log_disc_event("Paycheck", old_disc, new_disc, note)
     db.log_event("Paycheck", "undone", entity_name=account["name"] if account else "",
                  description=note, amount=latest["paycheck_amount"])
@@ -5094,6 +5259,8 @@ def api_life():
         "position": position,
         "backup_history": rows_to_list(db.get_backup_history()),
         "savings_history": rows_to_list(db.get_savings_history()),
+        "savings_accounts": [{k: b[k] for k in ("id", "name", "currency", "balance", "in_main", "counts_in_disc")}
+                             for b in bank_summaries() if b["is_savings"]],
         "runs": db.get_paycheck_runs(),
         "undo_run_id": latest["id"] if latest else None,
         "assets": rows_to_list(db.get_all_assets()),
@@ -5170,7 +5337,7 @@ def api_savings_update():
     db.update_savings_balance(amount)
     delta = round(amount - prev_amount, 2)
     db.log_event("Savings", "updated",
-                 description=f"EGP {prev_amount:,.2f} → EGP {amount:,.2f} (Δ {delta:+,.2f})",
+                 description=f"{CUR} {prev_amount:,.2f} → {CUR} {amount:,.2f} (Δ {delta:+,.2f})",
                  amount=amount)
     return jsonify({"ok": True})
 
@@ -5389,9 +5556,11 @@ def export_dashboard():
         ["Active Expenses", disc.get("amount_left_necessities", 0)],
         ["Loan Payments Due (in Active Expenses)", disc.get("monthly_loans", 0)],
         ["Loans Owed In Total", feature_loans.summary(db)["total_owed"]],
-        *[[a["name"], a["balance"]] for a in bank_summaries()],
+        *[[a["name"] + ("" if db.in_main_currency(a) else f" ({a['currency']})"), a["balance"]] for a in bank_summaries()],
         ["Cash", disc.get("cash_balance", 0)],
         ["Savings", savings],
+        ["Savings Accounts (not in Free to spend)", _savings_apart(bank_summaries())],
+        ["Certificates", feature_certificates.money_in(db)],
         ["Assets Total", assets_total],
         ["Card Statements (set aside)", disc.get("card_statements", 0)],
         ["CC Owed Now", disc.get("outstanding_cc", 0)],
@@ -5447,7 +5616,7 @@ def export_savings():
     record, so it is left out."""
     rows = [["Savings balance"], ["ID", "Date", "Amount"]]
     rows += [[r["id"], r["record_date"], r["amount"]] for r in db.get_savings_history()]
-    rows += [[], ["Assets"], ["ID", "Name", "Quantity", "Unit", "Value (EGP)", "Date Added"]]
+    rows += [[], ["Assets"], ["ID", "Name", "Quantity", "Unit", f"Value ({CUR})", "Date Added"]]
     rows += [[a["id"], a["asset_name"], a["quantity"], a["unit"], a["estimated_value_egp"],
               a["date_added"]] for a in db.get_all_assets()]
     return generate_csv_response(f"savings_assets_report_{today()}.csv", None, rows)
@@ -5582,7 +5751,7 @@ def api_account_nav():
     if pins is None:
         return jsonify({
             "ok": False,
-            "error": f"Pick {themes.NAV_PINS_MIN}–{themes.NAV_PINS_MAX} pages",
+            "error": f"Pick {themes.NAV_PINS_MIN}–{themes.NAV_PINS_MAX} pages. Dashboard and Budget always stay.",
         }), 400
     auth.set_nav_pins(g.user["id"], json.dumps(pins))
     return jsonify({"ok": True})
@@ -5597,6 +5766,17 @@ def api_account_life_plan():
     if not isinstance(enabled, bool):
         return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
     auth.set_life_plan(g.user["id"], enabled)
+    return jsonify({"ok": True, "enabled": enabled})
+
+
+@app.route("/api/account/riba-view", methods=["POST"])
+def api_account_riba_view():
+    """Whether this person sees bank interest as riba. Only the wording and which debt goes
+    first follow it: every figure stays the same."""
+    enabled = body().get("enabled")
+    if not isinstance(enabled, bool):
+        return jsonify({"ok": False, "error": "enabled must be true or false"}), 400
+    auth.set_riba_view(g.user["id"], enabled)
     return jsonify({"ok": True, "enabled": enabled})
 
 
@@ -5684,6 +5864,7 @@ features.register_all(app, SimpleNamespace(
     helpers=SimpleNamespace(
         today=today, row_to_dict=row_to_dict, rows_to_list=rows_to_list,
         bank_summaries=bank_summaries, card_summaries=card_summaries,
+        installments=lambda: installments_to_list(db.get_all_installments()),     # full_report
         generate_csv_response=generate_csv_response, csv_cell=csv_cell,
         # checking input: bad values raise InputError, answered as {"error": ...} 400
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,

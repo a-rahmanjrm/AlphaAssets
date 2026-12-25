@@ -12,6 +12,7 @@ from flask import jsonify
 from features import spending
 from features.spending import (InputError, all_or_nothing, bank_checked_since, bank_or_error, json_body, json_errors,
                                parse_amount, parse_category, parse_day, parse_text, take_from_bank)
+from money_words import CUR
 
 TYPES = ("goal", "treat", "emergency", "needed")
 TYPE_LABELS = {"goal": "Goal", "treat": "Treat", "emergency": "Emergency fund", "needed": "Needed purchase"}
@@ -173,7 +174,7 @@ def register(app, ctx) -> None:
             "free": round(savings - set_aside, 2), "emergency": emergency_suggestion(db),
             "categories": spending.choices(db), "today": date.today().isoformat(),
             "banks": [{"id": b["id"], "name": b["name"], "balance": round(db.get_account_balance(b), 2)}
-                      for b in db.get_accounts("bank")],
+                      for b in db.get_accounts("bank") if db.in_main_currency(b)],
         })
 
     @app.route("/api/goals", methods=["POST"])
@@ -218,11 +219,11 @@ def register(app, ctx) -> None:
         room = round(db.get_latest_savings_balance() - earmarked(db, exclude=goal_id), 2)
         # Lowering is always allowed: savings may have dropped below what was set aside.
         if amount > room + 0.005 and amount > (goal["saved_amount"] or 0):
-            raise InputError(f"Your savings have EGP {max(room, 0):,.2f} for this goal. "
+            raise InputError(f"Your savings have {CUR} {max(room, 0):,.2f} for this goal. "
                              "The rest is set aside for others or isn't saved yet.")
         update(goal_id, saved_amount=amount)
         db.log_event("BucketList", "set_aside", entity_name=goal["item_name"],
-                     description=f"EGP {goal['saved_amount'] or 0:,.2f} → EGP {amount:,.2f}", amount=amount)
+                     description=f"{CUR} {goal['saved_amount'] or 0:,.2f} → {CUR} {amount:,.2f}", amount=amount)
         return jsonify({"ok": True})
 
     @app.route("/api/goals/<int:goal_id>/buy", methods=["POST"])
@@ -244,7 +245,7 @@ def register(app, ctx) -> None:
         if paid_from == "savings":
             room = round(savings - earmarked(db, exclude=goal_id), 2)
             if amount > room + 0.005:
-                raise InputError(f"Only EGP {max(room, 0):,.2f} of your savings isn't set aside for another goal")
+                raise InputError(f"Only {CUR} {max(room, 0):,.2f} of your savings isn't set aside for another goal")
         spending.record(db, day=day, amount=amount, category=category, merchant=goal["item_name"],
                         note="Paid from savings" if paid_from == "savings" else "",
                         source={"cash": "cash", "card": "card"}.get(paid_from, "manual"),
@@ -253,7 +254,7 @@ def register(app, ctx) -> None:
         if paid_from == "savings":
             db.update_savings_balance(round(savings - amount, 2))
             db.log_event("Savings", "updated", amount=round(savings - amount, 2),
-                         description=f"EGP {amount:,.2f} spent on {goal['item_name']}")
+                         description=f"{CUR} {amount:,.2f} spent on {goal['item_name']}")
         take_off = paid_from == "bank" and data.get("take_off") is True
         if take_off:
             take_from_bank(db, account, amount, f"bought: {goal['item_name']}")
@@ -276,7 +277,7 @@ def register(app, ctx) -> None:
         if bought.get("paid_from") == "savings":
             db.update_savings_balance(round(db.get_latest_savings_balance() + bought["amount"], 2))
             db.log_event("Savings", "updated", amount=round(db.get_latest_savings_balance(), 2),
-                         description=f"EGP {bought['amount']:,.2f} back from {goal['item_name']}")
+                         description=f"{CUR} {bought['amount']:,.2f} back from {goal['item_name']}")
         account = db.get_account(bought["account_id"]) if bought.get("account_id") else None
         if account and bank_checked_since(db, account, bought["at"]):
             note = f"{account['name']} was checked since, so its balance stays as it is."

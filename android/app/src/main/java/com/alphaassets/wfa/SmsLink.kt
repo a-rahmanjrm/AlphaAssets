@@ -33,8 +33,8 @@ object SmsLink {
     /** Senders read until the server names the user's banks (see [setSenders]). */
     private val DEFAULT_SENDERS = setOf("CIB")
 
-    /** A sender name: 2 to 11 characters with a letter, so never a person's phone number. */
-    private val SENDER_NAME = Regex("(?=.*[A-Z])[A-Z0-9 ._&-]{2,11}")
+    /** A sender name (2 to 11 characters with a letter) or a short number: never a person's phone number, which is longer. */
+    private val SENDER_NAME = Regex("(?=.*[A-Z])[A-Z0-9 ._&+'/@!-]{2,11}|[0-9]{3,6}")
     private const val MAX_SENDERS = 20
 
     private const val PREFS = "sms_link"

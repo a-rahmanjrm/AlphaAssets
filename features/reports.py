@@ -15,6 +15,7 @@ from flask import Response, jsonify, render_template, request
 from features import insights, loan_math as lm, loans, spending
 from features.insights import _length, _money, _next_day, _num, _rows, group, ratio, within
 from features.spending import InputError, json_errors
+from money_words import CUR
 
 NAV = ("reports", "/reports", "Reports",
        '<path d="M4 20V4"/><path d="M4 20h16"/><rect x="8" y="12" width="3" height="5" rx="1"/>'
@@ -28,7 +29,7 @@ SUBSCRIPTION_ACTIVE = {"monthly": 45, "yearly": 400}
 
 
 def egp(value) -> str:
-    return f"EGP {value:,.2f}"
+    return f"{CUR} {value:,.2f}"
 
 
 def nice_day(day: str) -> str:
@@ -222,15 +223,15 @@ def advice(db, data, rows: list[dict]) -> list[dict]:
 
     if done:
         left = done["left_over"] or 0
-        costly = max((v for v in owed["loans"] if v["status"] == "active" and v["riba"] and v["annual_rate"] > 0
+        costly = max((v for v in owed["loans"] if v["status"] == "active" and v["interest"] and v["annual_rate"] > 0
                       and v["method"] in lm.ACCRUING and not v["payment_below_interest"]),
                      key=lambda v: v["annual_rate"], default=None)
         extra = min(round(left / 2, 2), costly["owed"]) if costly else 0
         if extra >= 1 and extra * costly["annual_rate"] / 1200 >= 0.01:
             saves = round(extra * costly["annual_rate"] / 1200, 2)
             add("loan_extra", f"{egp(left)} was left over last {'cycle' if done['kind'] == 'cycle' else 'month'}. "
-                f"Putting half of it on {costly['name']} would stop about {egp(saves)} of riba every month from then on.",
-                [_fig("Left over", left), _fig("Half of it", extra), _fig("Riba stopped a month", saves)],
+                f"Putting half of it on {costly['name']} would stop about {egp(saves)} of {'riba' if loans.riba_view() else 'interest'} every month from then on.",
+                [_fig("Left over", left), _fig("Half of it", extra), _fig("Riba stopped a month" if loans.riba_view() else "Interest stopped a month", saves)],
                 "/loans", "Plan the way out", "riba_paid", "lower", done["riba_paid"], saves * 12,
                 f"Use what was left on {costly['name']}", costly["name"])
 
@@ -471,7 +472,7 @@ def csv_rows(r: dict) -> list[list]:
         out += [["Budget", x["name"], x["paid"], "", "", f"planned {x['planned']:.2f}"] for x in r["budget"]["rows"]]
     for key, name in (("income", "Paychecks"), ("installments_paid", "Installments"), ("donations", "Donations"),
                       ("loan_principal_paid", "Loans paid back (without interest)"), ("saved", "Added to savings"),
-                      ("left_over", "Left over"), ("bank_fees", "Bank fees recorded"), ("riba_paid", "Riba paid on loans"),
+                      ("left_over", "Left over"), ("bank_fees", "Bank fees recorded"), ("riba_paid", "Riba paid on loans" if loans.riba_view() else "Interest paid on loans"),
                       ("debt_start", "Loans at the start"), ("debt_end", "Loans at the end")):
         out.append(["Money", name, m[key], "", "", ""])
     if m["savings_rate"] is not None:
@@ -510,7 +511,7 @@ def register(app, ctx) -> None:
     def api_export_reports():
         report, si = asked(), io.StringIO()
         writer = csv.writer(si)
-        writer.writerow(["Section", "Item", "Amount (EGP)", "Period before", "Your average", "Note"])
+        writer.writerow(["Section", "Item", f"Amount ({CUR})", "Period before", "Your average", "Note"])
         writer.writerows([[_safe(v) for v in row] for row in csv_rows(report)])
         # The byte order mark makes Excel read Arabic names correctly.
         return Response("\ufeff" + si.getvalue(), mimetype="text/csv", headers={

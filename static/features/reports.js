@@ -14,7 +14,7 @@ const times = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const section = (title, note, body) => `<section class="rp-section"><div class="mm-section-head"><h2 class="section-title">${title}</h2><span>${note || ""}</span></div>${body}</section>`;
 const card = (body, cls = "") => `<div class="card ${cls}">${body}</div>`;
 const quiet = (text) => card(`<p class="rp-note rp-flush">${text}</p>`);
-const said = (s) => esc(s).replace(/EGP /g, "EGP&nbsp;");   // keep the amount beside its currency
+const said = (s) => esc(s).replaceAll(`${CUR} `, `${CUR}&nbsp;`);   // keep the amount beside its currency
 const line = (name, value, note = "", cls = "") => `<div class="ps-line ${cls}"><span>${name}${note ? ` <small>${note}</small>` : ""}</span><span>${value}</span></div>`;
 const table = (head, rows) => `<details class="rp-table"><summary>Show as a table</summary><div class="rp-scroll"><table><thead><tr>${head.map(h => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map(c => `<tr>${c.map((v, i) => i ? `<td>${esc(v)}</td>` : `<th scope="row">${esc(v)}</th>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
 
@@ -182,7 +182,7 @@ function scoreHtml() {
       <div class="rp-note">${change} ${s.best !== null && s.score > s.best ? "Your best so far." : ""} It is only compared with your own past.${s.same_parts ? "" : " Different parts were counted last time, so compare with care."}</div></div>
     ${s.parts.filter(p => p.counted).map(p => `<div class="rp-part"><div class="rp-row"><span>${p.label} <small>counts ${p.weight}</small></span><b>${p.value}</b></div>
       <div class="progress-wrap"><div class="progress-bar" style="width:${p.value}%"></div></div><small>${esc(p.why)}</small></div>`).join("")}
-    ${out.length ? `<p class="rp-note">Left out: ${out.map(p => `${p.label.toLowerCase()} (${esc(p.why.toLowerCase().replace("egp", "EGP"))})`).join(", ")}. The other parts share the weight.</p>` : ""}
+    ${out.length ? `<p class="rp-note">Left out: ${out.map(p => `${p.label.toLowerCase()} (${esc(p.why.toLowerCase().replace(CUR.toLowerCase(), CUR))})`).join(", ")}. The other parts share the weight.</p>` : ""}
     ${past.length > 1 ? columns("Progress score by period", past.map(h => h.label), [{ name: "Score", cls: "rp-now-fill", values: past.map(h => h.score) }], { tick: whole, value: whole }) : ""}
     <details class="rp-table"><summary>How it is worked out</summary>${s.parts.map(p => `<p class="rp-note"><b>${p.label}, ${p.weight} of 100.</b> ${p.how}</p>`).join("")}</details>`));
 }
@@ -285,10 +285,10 @@ function debtHtml() {
     const change = Math.round((m.debt_start + m.debt_new - m.debt_end) * 100) / 100;
     body = card(`<div class="ps-table">${line("At the start", fmtAmount(m.debt_start))}${m.debt_new ? line("Added", `+${fmtAmount(m.debt_new)}`) : ""}
       ${line(change >= 0 ? "Paid down" : "Grew by", fmtAmount(Math.abs(change)))}${line("Still owed", fmtAmount(m.debt_end), "", "ps-total")}</div>
-      <p class="rp-note">${m.riba_paid > 0 ? `<b>${egp(m.riba_paid)}</b> of what you paid was riba <span lang="ar" dir="rtl">(ربا)</span>. <a href="/loans">See how to end it</a>.` : "No riba was paid in this period."}</p>
+      <p class="rp-note">${m.riba_paid > 0 ? `<b>${egp(m.riba_paid)}</b> of what you paid was ${window.RIBA_VIEW ? `riba <span lang="ar" dir="rtl">(ربا)</span>` : "interest"}. <a href="/loans">See how to end it</a>.` : window.RIBA_VIEW ? "No riba was paid in this period." : "No interest was paid in this period."}</p>
       ${h.length > 1 ? columns("Owed on loans by period", h.map(x => x.label), [{ name: "Owed on loans", cls: "rp-now-fill", values: h.map(x => x.debt) }], { tick: compact, value: egp }) : ""}`);
   }
-  return section("Loans and riba", "", body + (m.people_owed_end > 0 ? `<p class="rp-note">You also owe people ${egp(m.people_owed_end)}. <a href="/debts">Debts</a></p>` : ""))
+  return section(window.RIBA_VIEW ? "Loans and riba" : "Loans", "", body + (m.people_owed_end > 0 ? `<p class="rp-note">You also owe people ${egp(m.people_owed_end)}. <a href="/debts">Debts</a></p>` : ""))
     + `<div class="metric-grid rp-section"><div class="card"><div class="card-title">Donations given</div><div class="card-value">${fmtAmount(m.donations)}</div></div>
       <div class="card"><div class="card-title">Bank fees recorded</div><div class="card-value">${fmtAmount(m.bank_fees)}</div></div></div>`;
 }

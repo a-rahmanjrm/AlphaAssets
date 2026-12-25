@@ -169,6 +169,8 @@ def register(app, ctx) -> None:
             "workspaces": [{"id": w["id"], "name": w["name"]} for w in auth.list_workspaces_for(user["id"])],
             "theme": page["theme"], "look": json.loads(user["app_look"] or "null"),
             "life_plan": page["life_plan"], "marriage_plan": page["marriage_plan"],
+            "riba_view": page["riba_view"], "riba_asked": page["riba_asked"], "language": user["language"],
+            "main_currency": page["CUR"],
             "nav": {"pins": page["nav_pins"],
                     "groups": [{"name": name, "pages": [{"key": i[0], "path": i[1], "label": i[2]} for i in items]}
                                for name, items in page["nav_groups"]]},

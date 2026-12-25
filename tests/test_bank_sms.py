@@ -311,3 +311,45 @@ def test_late_payment_sms_is_not_counted_twice(ready):
     assert a.card()["available"] == 9900
     a.post(f"/api/bank-sms/{newest(a)['id']}/undo")
     assert a.card()["available"] == 9900            # back to the bank's figure
+
+
+# ── senders the user adds, for any bank ──
+
+def test_a_sender_can_be_added_for_any_bank(fresh):
+    assert fresh.get("/api/bank-sms/senders") == {"senders": ["CIB"], "own": [], "phone_linked": False}
+    r = fresh.post("/api/bank-sms/senders", {"name": " sample  bank "})
+    assert (r["senders"], r["own"]) == (["SAMPLE BANK", "CIB"], ["SAMPLE BANK"])
+    assert fresh.post("/api/bank-sms/senders", {"name": "19000"})["own"] == ["SAMPLE BANK", "19000"], "a short number is a bank's too"
+    for bad in ("", "x", "+201000000000", "01000000000", "1234567", "MORE THAN ELEVEN", "<b>x</b>", None, 5, "sample bank", "cib"):
+        fresh.post("/api/bank-sms/senders", {"name": bad}, status=400)
+    assert fresh.http.delete("/api/bank-sms/senders", json={"name": "CIB"}).status_code == 400
+    assert fresh.http.delete("/api/bank-sms/senders", json={"name": "sample bank"}).get_json()["own"] == ["19000"]
+    assert fresh.get("/api/bank-sms/senders")["senders"] == ["19000", "CIB"]
+
+
+@pytest.mark.parametrize("words, left", [
+    ("You have exceeded your credit card limit by EGP 341.20.", -341.2),
+    ("You exceeded your limit of EGP 50,000 by EGP 512.10.", -512.1),
+    ("Your card is over its limit by 512.10 and the available international limit to use is EGP 90,000", -512.1),
+    ("Available limit is -EGP 75.50", -75.5),
+    ("وقد تم تجاوز الحد الائتماني بمبلغ 118.45 جم", -118.45),
+    ("بطاقتك متجاوزة للحد المسموح به بمقدار 99.5 جنيه", -99.5),
+    ("Available limit is EGP 900.00", 900.0),
+    ("The available international limit is EGP 90,000", None),
+    ("You reached your limit of EGP 50,000.", None),
+])
+def test_over_the_limit_in_any_banks_words(wfa, words, left):
+    import llm_reader
+    text = f"Your credit card ending 6034 was charged for EGP 220.75 at SAMPLE GROCER on 04/12/26. {words}"
+    form = {"kind": "card_purchase", "amount": "220.75", "digits": "6034", "name": "SAMPLE GROCER", "balance": None, "category": "groceries"}
+    event = llm_reader.settle(form, text, llm_reader.date(2026, 12, 5))
+    assert (event["kind"], event["amount"], event["unsure"]) == ("card_charge", 220.75, False)
+    assert event["card_available"] == (left if "limit " in words and " by " in words or "حد" in words else None), \
+        "a figure the model left out is only added when the card is over"
+    assert llm_reader.stated_balance(text) == left
+    if left is not None:
+        event = llm_reader.settle({**form, "balance": str(abs(left))}, text, llm_reader.date(2026, 12, 5))
+        assert event["card_available"] == left
+        shape = llm_reader.make_shape(event, text)
+        again = llm_reader.match_shape(shape, text.replace("220.75", "18.00").replace("SAMPLE GROCER", "OTHER SHOP"), llm_reader.date(2026, 12, 5))
+        assert (again["amount"], again["card_available"], again["merchant"]) == (18, left, "OTHER SHOP")

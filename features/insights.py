@@ -24,6 +24,7 @@ from features import loan_math as lm
 from features import loans, spending
 from features.spending import InputError, json_body, json_errors
 from vault import sqlite3
+from money_words import CUR
 
 log = logging.getLogger(__name__)
 
@@ -619,7 +620,7 @@ def score_of(f: dict) -> dict:
         change = f["debt_end"] - f["debt_start"]
         values["debt"] = 50 if abs(change) < 0.01 else 100 if change < 0 else 0
         why["debt"] = ("Loans stayed the same" if abs(change) < 0.01 else
-                       f"Loans went {'down' if change < 0 else 'up'} by EGP {abs(change):,.2f}")
+                       f"Loans went {'down' if change < 0 else 'up'} by {CUR} {abs(change):,.2f}")
     else:
         why["debt"] = "No loans"
     if f["emergency_months"] is not None:
@@ -784,7 +785,7 @@ def export(db) -> dict:
     data = load(db)
     found = refresh(db, data)
     return {
-        "app": "AlphaAssets", "schema_version": SCHEMA_VERSION, "exported_on": data.today, "currency": "EGP",
+        "app": "AlphaAssets", "schema_version": SCHEMA_VERSION, "exported_on": data.today, "currency": str(CUR),
         "note": "Worked out from this database only. null means it can't be known. See docs/success-data.md.",
         "periods": [public(f) for rows in found.values() for f in rows if not f["open"]],
         "plans": [{**{k: v for k, v in r.items() if k != "items_json"}, "items": json.loads(r["items_json"])}

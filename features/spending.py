@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta
 from flask import jsonify, render_template, request
 
 from vault import sqlite3
+from money_words import CUR
 
 try:
     import categories
@@ -757,7 +758,8 @@ def _sync_sms(c, msg_id: int) -> None:
         return
     kind = msg["kind"]
     parsed, result = json.loads(msg["parsed_json"] or "{}"), json.loads(msg["result_json"] or "{}")
-    amount, day = result.get("amount") or parsed.get("amount") or 0.0, _day(msg["event_at"])
+    # main_amount: the account is kept in another currency, and this is what it comes to.
+    amount, day = result.get("main_amount") or result.get("amount") or parsed.get("amount") or 0.0, _day(msg["event_at"])
     if kind in MONEY_IN_KINDS:
         _sync_transfers(c, amount, day)
         return
@@ -1053,7 +1055,7 @@ def _link_subscription(c, msg, item_id: int) -> None:
     if not linked and (msg["applied_at"] or "") >= _setting(c, CYCLE_START_SETTING):
         _claim_item(c, item, cycle, charge)
     else:
-        _inherit(c, charge, item["category"], True)
+        _inherit(c, charge, item["category"], item["is_subscription"])
 
 
 # ── not spending / the same spend ────────────────────────────────────────────
@@ -1096,7 +1098,7 @@ def _backfill(c) -> None:
         amount, what = round(txn["amount"], 2), txn["description"] or ""
         if txn["id"] in from_sms or amount <= 0:
             continue
-        update = (amount, what or f"{txn['txn_type']} EGP {amount:,.2f}") in updates
+        update = (amount, what or f"{txn['txn_type']} {CUR} {amount:,.2f}") in updates
         _card_txn(c, txn["id"], update or (what in GAP_DESCRIPTIONS and what != ""))
     _backfill_budget(c)
 
@@ -1250,7 +1252,16 @@ def bank_or_error(db, account_id) -> dict:
     account = db.get_account(account_id) if isinstance(account_id, int) and not isinstance(account_id, bool) else None
     if account is None or account["kind"] != "bank" or account["is_archived"]:
         raise InputError("Choose one of your bank accounts")
+    in_main(db, account)
     return account
+
+
+def in_main(db, account: dict) -> None:
+    """Refuse to take main-currency money out of an account kept in another currency: only
+    the bank knows what it really took."""
+    if not db.in_main_currency(account):
+        raise InputError(f"{account['name']} is in {account['currency']}. Choose an account in {CUR}, "
+                         "or change its balance on the Accounts page.")
 
 
 def take_from_bank(db, account: dict, amount: float, what: str) -> None:
@@ -1259,7 +1270,7 @@ def take_from_bank(db, account: dict, amount: float, what: str) -> None:
     after = round(db.get_account_balance(account) - amount, 2)
     db.set_account_balance(account, after)
     db.log_disc_event(account["name"], old, db.get_discretionary_balance()["discretionary"],
-                      f"{'−' if amount > 0 else '+'}EGP {abs(amount):,.2f} {what}")
+                      f"{'−' if amount > 0 else '+'}{CUR} {abs(amount):,.2f} {what}")
     db.log_event("Payroll", "spending", entity_name=account["name"], description=what, amount=abs(amount))
 
 
@@ -1428,7 +1439,7 @@ def register(app, ctx) -> None:
         return jsonify({**view, "month": month, "prev_total": totals(db, before[:7] + "-01", before)["total"],
                         "categories": choices(db), "today": date.today().isoformat(),
                         "banks": [{"id": b["id"], "name": b["name"], "balance": round(db.get_account_balance(b), 2),
-                                   "sms": bool(b["sms_digits"])} for b in banks]})
+                                   "sms": bool(b["sms_digits"])} for b in banks if db.in_main_currency(b)]})
 
     @app.route("/api/spending", methods=["POST"])
     @json_errors

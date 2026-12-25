@@ -11,7 +11,7 @@
 <div class="card">
   <div class="card-title">Given this month</div>
   <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
-    <div class="card-value green" id="donMonthly">EGP 0.00</div>
+    <div class="card-value green" id="donMonthly">{{ CUR }} 0.00</div>
     <div class="small muted">Target: <span id="donTarget">—</span></div>
   </div>
   <div class="progress-wrap"><div class="progress-bar" id="donBar" style="width:0%"></div></div>
@@ -34,7 +34,7 @@
     <button class="modal-close" aria-label="Close" onclick="closeModal('targetModal')">✕</button>
     <div class="modal-title">Set Monthly Target</div>
     <div class="form-group">
-      <label for="targetInput">Monthly target (EGP)</label>
+      <label for="targetInput">Monthly target ({{ CUR }})</label>
       <input type="number" id="targetInput" placeholder="e.g. 2000" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" id="setTarget">Save</button>
@@ -47,7 +47,7 @@
     <button class="modal-close" aria-label="Close" onclick="closeModal('addDonModal')">✕</button>
     <div class="modal-title">Add a donation</div>
     <div class="form-group">
-      <label for="donAmt">Amount (EGP)</label>
+      <label for="donAmt">Amount ({{ CUR }})</label>
       <input type="number" id="donAmt" placeholder="0.00" step="0.01" min="0.01">
     </div>
     <div class="form-group">

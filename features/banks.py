@@ -57,7 +57,11 @@ UNIT_LABELS = {
 }
 FORM_KEYS = ("bank_code", "product_type", "tier", "terms", "annual_fee_month", "sms_sender")
 OTHER, SKIPPED = "other", ""            # accounts.bank_code; NULL = never asked
-SENDER = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9 ._&-]{2,11}")   # a name, so never a person's number
+# The name a bank's messages come from, or its short number (up to 6 digits). A person's phone
+# number is longer, so it never fits.
+SENDER = re.compile(r"(?=.*[A-Za-z])[A-Za-z0-9 ._&+'/@!-]{2,11}|\d{3,6}")
+SENDER_HELP = "Type the sender as your Messages app shows it: a name up to 11 letters, or a short number up to 6 digits"
+MAX_OWN_SENDERS = 12
 LEGACY_SENDER_BANK = "cib"              # what the app read before accounts had a bank
 SAVINGS_NOTE = {
     "text": "This account pays interest. Major fiqh bodies, including the International Islamic Fiqh Academy, "
@@ -253,7 +257,7 @@ def parse_form(data: dict, kind: str, account: dict | None = None) -> tuple[dict
     if "sms_sender" in data:
         sender = str(data["sms_sender"] or "").strip()
         if sender and not SENDER.fullmatch(sender):
-            return None, "The sender is the bank's name as your Messages app shows it, up to 11 letters"
+            return None, SENDER_HELP
     minimum = figures.get("minimum_balance", {}).get("value")
     terms = {k: v for k, v in {"figures": figures, "tier": tier, "annual_fee_month": month,
                                "sms_sender": sender}.items() if v}
@@ -278,7 +282,8 @@ def view(account: dict) -> dict:
     """The bank side of an account for the API."""
     terms, code, product = _stored(account), account.get("bank_code"), account.get("product_type")
     bank = get_bank(code)
-    pays_interest = bool(bank) and bank["type"] == "conventional" and product == "savings"
+    from features.loans import riba_view        # here, because that module comes after this one
+    pays_interest = riba_view() and bool(bank) and bank["type"] == "conventional" and product == "savings"
     return {
         "ask_bank": code is None,
         "bank": _bank_card(bank) if bank else None,
@@ -298,9 +303,10 @@ def below_minimum(account: dict, balance: float) -> dict | None:
         return None
     fee = (_stored(account).get("figures") or {}).get("below_minimum_fee")
     short_by = round(minimum - balance, 2)
-    text = f"EGP {short_by:,.2f} below the EGP {minimum:,.2f} minimum."
+    code = account.get("currency") or "EGP"       # the minimum is in the account's own money
+    text = f"{code} {short_by:,.2f} below the {code} {minimum:,.2f} minimum."
     if fee and fee["value"]:
-        text += f" The bank may take EGP {fee['value']:,.2f} a month until it is back above it."
+        text += f" The bank may take {code} {fee['value']:,.2f} a month until it is back above it."
     elif not fee:
         text += " The bank may take a fee. Check your contract for the amount."
     return {"minimum": minimum, "short_by": short_by, "fee": fee["value"] if fee else None, "text": text}
@@ -316,11 +322,20 @@ def low_balances(db) -> list[dict]:
     return out
 
 
+def own_senders(db) -> list[str]:
+    """Sender names the user added, whatever their accounts are (setting sms_senders)."""
+    try:
+        kept = json.loads(db.get_setting("sms_senders", "") or "[]")
+    except ValueError:
+        kept = []
+    return [n for n in kept if isinstance(n, str) and SENDER.fullmatch(n)] if isinstance(kept, list) else []
+
+
 def account_senders(db) -> list[str]:
-    """The SMS senders the phone may read: those of the banks in the user's accounts, plus
-    any the user typed. Accounts from before the bank question keep reading CIB."""
+    """The SMS senders the phone may read: the ones the user added, those of the banks in their
+    accounts, plus any typed on an account. Accounts from before the bank question keep reading CIB."""
     accounts = db.get_accounts("bank") + db.get_accounts("card")
-    names = []
+    names = own_senders(db)
     for a in accounts:
         names += senders_for(a.get("bank_code"))
         typed = _stored(a).get("sms_sender")
@@ -414,6 +429,8 @@ def expected_fees(db, day: date | None = None) -> list[dict]:
         charged.setdefault((r["account_id"], r["fee_key"]), set()).add(r["period"])
     out = []
     for a in db.get_accounts("bank") + db.get_accounts("card"):
+        if not db.in_main_currency(a):
+            continue            # its fees come in its own money: they can't join the budget as they are
         terms = _stored(a)
         figures = terms.get("figures") or {}
         for key in FEE_LABELS:
@@ -609,7 +626,31 @@ def register(app, ctx) -> None:
     def api_bank_sms_senders():
         """For the Android app: whose SMS it may read, when this database is the one it sends to."""
         linked = ctx.auth.get_sms_token_info(g.user["id"], g.workspace["id"], "android") is not None
-        return jsonify({"senders": account_senders(db), "phone_linked": linked})
+        return jsonify({"senders": account_senders(db), "own": own_senders(db), "phone_linked": linked})
+
+    @app.route("/api/bank-sms/senders", methods=["POST", "DELETE"])
+    @_one_at_a_time
+    def api_bank_sms_senders_change():
+        """Add a sender name to read, or stop reading one that was added: {"name": "MYBANK"}."""
+        data = request.get_json(silent=True)
+        name = data.get("name") if isinstance(data, dict) else None
+        name = " ".join(name.split()).upper() if isinstance(name, str) else ""
+        kept = own_senders(db)
+        if request.method == "DELETE":
+            if name not in kept:
+                return _fail("That sender isn't one you added")
+            kept.remove(name)
+        else:
+            if not SENDER.fullmatch(name):
+                return _fail(SENDER_HELP)
+            if name in account_senders(db):
+                return _fail(f"Messages from {name} are already read")
+            if len(kept) >= MAX_OWN_SENDERS:
+                return _fail(f"You can add up to {MAX_OWN_SENDERS} senders")
+            kept.append(name)
+        db.set_setting("sms_senders", json.dumps(kept))
+        db.log_event("Bank SMS", "sender_removed" if request.method == "DELETE" else "sender_added", entity_name=name)
+        return jsonify({"ok": True, "senders": account_senders(db), "own": kept})
 
     @app.route("/api/bank-fees")
     @_one_at_a_time

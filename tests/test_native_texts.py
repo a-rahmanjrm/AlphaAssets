@@ -25,8 +25,9 @@ def app_texts() -> dict:
 
 
 def test_every_sentence_is_the_web_pages_own():
-    page = (ROOT / "templates" / "loans.html").read_text(encoding="utf-8")
-    riba = re.search(r"const RIBA = [\"'`](.+?)[\"'`];", page).group(1)
+    # as a person who sees interest as riba reads the page: its {% if riba_view %} parts are all there
+    page = re.sub(r"\{%.*?%\}", "", (ROOT / "templates" / "loans.html").read_text(encoding="utf-8"))
+    riba = re.search(r"const RIBA = `(.+?)`", page).group(1)
     for ours, real in (("{{ texts.DIFFERING_VIEW[0] }}", TEXTS["DIFFERING_VIEW"][0]), ("${RIBA}", riba),
                        ("${egp(r.per_day)}", "%s"), ("Open a debt above to see", "Open a debt to see")):
         assert ours in page, ours        # the app's own page has nothing above it
@@ -52,7 +53,9 @@ def all_texts() -> dict:
 
 
 def test_the_report_speaks_of_it_as_the_web_report_does():
-    words, web = all_texts(), plain((ROOT / "static" / "features" / "reports.js").read_text(encoding="utf-8"))
+    page = (ROOT / "static" / "features" / "reports.js").read_text(encoding="utf-8")
+    web = plain(re.sub(r'\$\{window\.RIBA_VIEW \? `([^`]*)` : "[^"]*"\}', r"\1", page))
+    words = all_texts()
     assert words["paid_as_riba"].replace("%s", "${egp(m.riba_paid)}") + " " + words["end_riba"] in web
     assert words["no_riba_paid"] in web
 

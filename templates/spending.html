@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Spending — AlphaAssets{% endblock %}
 {% block page_title %}Spending{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261225-a">{% endblock %}
 
-{% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
+{% block top_right %}<button class="btn btn-secondary btn-sm" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
 
 {% block content %}
 <div class="sp-month">
@@ -51,7 +51,7 @@
 <div class="modal-overlay" id="addSheet"><div class="modal">
   <button class="modal-close" aria-label="Close" onclick="closeModal('addSheet')">✕</button>
   <div class="modal-title">Add spending</div>
-  <div class="form-group"><label for="addAmount">Amount (EGP)</label><input type="number" id="addAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group"><label for="addAmount">Amount ({{ CUR }})</label><input type="number" id="addAmount" step="0.01" min="0" placeholder="0.00"></div>
   <details class="sp-fx" id="fxBox"><summary>Paid in another currency?</summary>
     <div class="row-2">
       <div class="form-group"><label for="fxAmount">Amount in that currency</label><input type="number" id="fxAmount" step="0.01" min="0" placeholder="0.00" data-unit=""></div>
@@ -95,6 +95,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% include "_cash_in.html" %}
 <script>
 const $ = (id) => document.getElementById(id);
 const NEEDS = { need: "Needs", want: "Wants", unsorted: "Not sorted" };
@@ -196,7 +197,7 @@ async function fxFill() {
   const r = await call(`/api/fx/convert?amount=${encodeURIComponent(amount)}&currency=${encodeURIComponent($("fxCode").value)}`);
   if (!r) return;
   $("addAmount").value = r.total;
-  $("fxSays").textContent = `${r.currency} ${fmtAmount(amount)} is about ${egp(r.total)}, at the sell rate of ${dayName(r.rate_day)} from ${r.source_name}. Change the EGP amount if you paid differently.`;
+  $("fxSays").textContent = `${r.currency} ${fmtAmount(amount)} is about ${egp(r.total)}, at the sell rate of ${dayName(r.rate_day)} from ${r.source_name}. Change the {{ CUR }} amount if you paid differently.`;
 }
 $("fxAmount").addEventListener("change", fxFill);
 $("fxCode").addEventListener("change", fxFill);
@@ -205,7 +206,7 @@ $("fxBox").addEventListener("toggle", async () => {
   const r = await call("/api/fx");
   if (!r) return;
   $("fxCode").innerHTML = r.currencies.map(c => `<option>${esc(c)}</option>`).join("");
-  if (!r.currencies.length) $("fxSays").textContent = "There are no exchange rates yet. Enter the amount in EGP.";
+  if (!r.currencies.length) $("fxSays").textContent = `There are no exchange rates yet. Enter the amount in ${CUR}.`;
 });
 $("openAdd").onclick = () => {
   if (!data) return;

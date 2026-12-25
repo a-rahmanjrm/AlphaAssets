@@ -21,7 +21,7 @@
 <section class="al-panel" id="p-buy" hidden>
   <div class="card">
     <p class="al-help">See what it does to your month before you pay. Nothing is recorded.</p>
-    <div class="form-group"><label for="buyAmount">Price (EGP)</label><input type="number" id="buyAmount" step="0.01" min="0" placeholder="0.00"></div>
+    <div class="form-group"><label for="buyAmount">Price ({{ CUR }})</label><input type="number" id="buyAmount" step="0.01" min="0" placeholder="0.00"></div>
     <div class="form-group"><label for="buyCat">Category</label><select id="buyCat"></select></div>
     <div class="form-group"><label for="buyWhat">What is it? <span class="muted small">(optional)</span></label><input type="text" id="buyWhat" maxlength="80" placeholder="e.g. Headphones"></div>
     <button class="btn btn-primary btn-full" id="buyCheck">Check</button>
@@ -57,7 +57,7 @@
   <div class="form-group" id="kindBox"><label for="limKind">Watch</label><select id="limKind"></select></div>
   <div class="form-group" id="targetBox"><label for="limTarget">Which one</label><select id="limTarget"></select></div>
   <div class="form-group" id="periodBox"><label for="limPeriod">Starts again every</label><select id="limPeriod"></select></div>
-  <div class="form-group"><label for="limAmount" id="limAmountLabel">Amount (EGP)</label><input type="number" id="limAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group"><label for="limAmount" id="limAmountLabel">Amount ({{ CUR }})</label><input type="number" id="limAmount" step="0.01" min="0" placeholder="0.00"></div>
   <div class="form-group" id="warnBox"><label for="limWarn">Early warning</label><select id="limWarn"></select></div>
   <p class="al-help" id="limHelp"></p>
   <button class="btn btn-primary btn-full" id="saveLimit">Save</button>
@@ -81,9 +81,9 @@ const LEVELS = { info: ["Note", "blue"], warning: ["Heads-up", "yellow"], exceed
 const EVERY = { month: "Month", week: "Week (from Saturday)", cycle: "Pay cycle" };
 let data = null, editing = null, snoozing = null, asked = null;
 
-const short = (n) => `${n < -0.004 ? "−" : ""}EGP\u00a0${fmtAmount(Math.abs(n)).replace(/\.00$/, "")}`;
+const short = (n, code = CUR) => `${n < -0.004 ? "−" : ""}${code}\u00a0${fmtAmount(Math.abs(n)).replace(/\.00$/, "")}`;
 const day = (iso) => new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const figure = (l, n) => l.unit === "%" ? `${n}%` : short(n);
+const figure = (l, n) => l.unit === "%" ? `${n}%` : short(n, l.unit || CUR);
 
 function showTab(name) {
   if (!$(`p-${name}`)) name = "now";
@@ -279,16 +279,23 @@ function kindChanged(from = {}) {
   $("periodBox").hidden = !!editing || !k.periods.length;
   $("limPeriod").innerHTML = k.periods.map((p) => `<option value="${p}">${EVERY[p]}</option>`).join("");
   if (from.period) $("limPeriod").value = from.period;
-  $("limAmountLabel").textContent = k.unit === "%" ? "Percent of the card's limit" : "Amount (EGP)";
-  if (k.unit === "%") $("limAmount").dataset.unit = "%"; else delete $("limAmount").dataset.unit;
+  showUnit();
   $("warnBox").hidden = k.way === "event";
   help();
 }
+// A bank account's limit is in the money of that account.
+const unitOf = (k) => k.unit === "%" ? "%" : (k.target === "bank" && data.banks.find((b) => String(b.id) === String(editing ? editing.target : $("limTarget").value))?.currency) || CUR;
+function showUnit() {
+  const unit = unitOf(kindOf());
+  $("limAmountLabel").textContent = unit === "%" ? "Percent of the card's limit" : `Amount (${unit})`;
+  $("limAmount").dataset.unit = unit;
+}
+$("limTarget").addEventListener("change", () => { showUnit(); help(); });
 function help() {
   const k = kindOf(), amount = Number($("limAmount").value), warn = Number($("limWarn").value) / 100;
   const line = k.way === "floor" ? amount / warn : amount * warn;
   $("limHelp").textContent = k.way === "event" ? "Bills from your budget, loan payments and goals you bought don't count."
-    : amount > 0 && warn < 1 ? `You'll get an early warning ${k.way === "floor" ? "when it falls to" : "at"} ${figure(k, Math.round(line * 100) / 100)}.` : "";
+    : amount > 0 && warn < 1 ? `You'll get an early warning ${k.way === "floor" ? "when it falls to" : "at"} ${figure({ unit: unitOf(k) }, Math.round(line * 100) / 100)}.` : "";
 }
 $("limKind").onchange = () => kindChanged();
 $("limWarn").onchange = help;

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Loans — AlphaAssets{% endblock %}
 {% block page_title %}Loans{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20261225-a">{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add loan</button>
@@ -20,14 +20,14 @@
     <div class="card-title" id="extraLabel">Extra money each month</div>
     <div class="plan-extra">
       <input type="range" id="extraRange" min="0" max="5000" step="100" value="0" aria-labelledby="extraLabel">
-      <button type="button" class="btn btn-secondary" id="extraBtn">EGP 0</button>
+      <button type="button" class="btn btn-secondary" id="extraBtn">{{ CUR }} 0</button>
     </div>
     <div class="tab-bar" role="group" aria-label="Which debt first">
       <button type="button" class="tab-btn" data-strategy="avalanche">Highest interest first</button>
       <button type="button" class="tab-btn" data-strategy="snowball">Smallest debt first</button>
     </div>
     <div class="small muted" id="strategyNote" style="margin-bottom:8px;line-height:1.5"></div>
-    <label class="check-row"><input type="checkbox" id="ribaFirst"> <span>Debts with riba (<span lang="ar" dir="auto">ربا</span>) before all others</span></label>
+    <label class="check-row"{% if not riba_view %} hidden{% endif %}><input type="checkbox" id="ribaFirst"> <span>{% if riba_view %}Debts with riba (<span lang="ar" dir="auto">ربا</span>) before all others{% endif %}</span></label>
     <div class="ps-table" id="planResult"></div>
     <div class="card-title">Where the extra goes, in turn</div>
     <ol class="plan-order" id="planOrder"></ol>
@@ -36,6 +36,16 @@
   </div>
 </section>
 
+{% if not riba_asked %}
+<section class="card" id="ribaAsk">
+  <strong>Do you see bank interest as riba?</strong>
+  <p class="small muted" style="margin:6px 0 10px">People differ on this. If you do, the app says so, puts those debts first and helps you leave them.
+    If you don't, it only shows the figures. You can change this any time in <a href="/account#riba-view">Account</a>.</p>
+  <div class="row-2"><button class="btn btn-secondary" data-riba="1">Yes, help me leave it</button>
+    <button class="btn btn-secondary" data-riba="0">No, only the figures</button></div>
+</section>
+{% endif %}
+{% if riba_view %}
 <!-- Riba: said once, here, next to the way out -->
 <section>
   <h2 class="section-title">About interest (<span class="ar" lang="ar" dir="auto">ربا</span>)</h2>
@@ -79,6 +89,7 @@
       <a href="{{ texts.DIFFERING_VIEW[1] }}" target="_blank" rel="noopener">Read it</a>. This app does not give fatwas.</p>
   </div>
 </section>
+{% endif %}
 
 <!-- Add or edit a debt -->
 <div class="modal-overlay" id="formModal"><div class="modal">
@@ -95,13 +106,13 @@
     <div class="form-group" id="cardRow"><label for="fCard">Which card?</label><select id="fCard"></select></div>
     <div class="form-group" id="methodRow"><label for="fMethod">How is interest charged?</label><select id="fMethod"></select></div>
     <div class="row-2">
-      <div class="form-group"><label for="fPrincipal" id="principalLabel">Amount borrowed (EGP)</label><input type="number" id="fPrincipal" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group"><label for="fPrincipal" id="principalLabel">Amount borrowed ({{ CUR }})</label><input type="number" id="fPrincipal" step="0.01" min="0" placeholder="0.00"></div>
       <div class="form-group" id="rateRow"><label for="fRate">Yearly rate (%)</label><input type="number" id="fRate" data-unit="%" step="0.01" min="0" max="300" placeholder="From your contract"></div>
-      <div class="form-group" id="profitRow"><label for="fProfit">Agreed profit (EGP)</label><input type="number" id="fProfit" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group" id="profitRow"><label for="fProfit">Agreed profit ({{ CUR }})</label><input type="number" id="fProfit" step="0.01" min="0" placeholder="0.00"></div>
     </div>
     <div class="row-2">
       <div class="form-group" id="monthsRow"><label for="fMonths">Months in all</label><input type="number" id="fMonths" data-unit="months" min="0" max="600" placeholder="e.g. 24"></div>
-      <div class="form-group"><label for="fPayment" id="paymentLabel">Monthly payment (EGP)</label><input type="number" id="fPayment" step="0.01" min="0" placeholder="Worked out if empty"></div>
+      <div class="form-group"><label for="fPayment" id="paymentLabel">Monthly payment ({{ CUR }})</label><input type="number" id="fPayment" step="0.01" min="0" placeholder="Worked out if empty"></div>
     </div>
     <div class="row-2">
       <div class="form-group"><label for="fStart">Start date</label><input type="date" id="fStart"></div>
@@ -109,7 +120,7 @@
     </div>
     <div class="row-2">
       <div class="form-group" id="paidRow"><label for="fPaid">Payments already made</label><input type="number" id="fPaid" data-unit="months" min="0" max="600" placeholder="0"></div>
-      <div class="form-group"><label for="fOwed" id="owedLabel">Still owed now (EGP)</label><input type="number" id="fOwed" step="0.01" min="0" placeholder="Best: bank's figure"></div>
+      <div class="form-group"><label for="fOwed" id="owedLabel">Still owed now ({{ CUR }})</label><input type="number" id="fOwed" step="0.01" min="0" placeholder="Best: bank's figure"></div>
     </div>
     <div class="form-group" id="bankRow"><label for="fBank">Paid from</label><select id="fBank"></select></div>
     <label class="loan-switch" id="thisMonthRow"><span>This month's payment is already paid</span>
@@ -118,18 +129,19 @@
       <span class="toggle"><input type="checkbox" id="fCount"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
     <details class="form-more"><summary>Fees, late payment and note</summary>
       <div class="row-2">
-        <div class="form-group"><label for="fUpfront">Fee at the start (EGP)</label><input type="number" id="fUpfront" step="0.01" min="0" placeholder="0.00"></div>
-        <div class="form-group"><label for="fFee">Fee every month (EGP)</label><input type="number" id="fFee" step="0.01" min="0" placeholder="0.00"></div>
+        <div class="form-group"><label for="fUpfront">Fee at the start ({{ CUR }})</label><input type="number" id="fUpfront" step="0.01" min="0" placeholder="0.00"></div>
+        <div class="form-group"><label for="fFee">Fee every month ({{ CUR }})</label><input type="number" id="fFee" step="0.01" min="0" placeholder="0.00"></div>
       </div>
       <label class="loan-switch"><span>The contract charges interest for paying late</span>
         <span class="toggle"><input type="checkbox" id="fLate"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
       <div class="form-group"><label for="fNote">Note</label><textarea id="fNote" maxlength="500"></textarea></div>
     </details>
-    <div class="loan-alert red" id="ribaNotice" hidden>
+    {% if riba_view %}<div class="loan-alert red" id="ribaNotice" hidden>
       <strong>This contract charges interest: that is riba (<span class="ar" lang="ar" dir="auto">ربا</span>), and it is haram.</strong><br>
       Haven't signed yet? Please stop here and look for another way: an interest-free loan, a real sale at an agreed price, or waiting.<br>
       Already in it? Add it, and let's finish it together.
     </div>
+    {% else %}<div id="ribaNotice" hidden></div>{% endif %}
     <div class="loan-result" id="formResult" aria-live="polite"></div>
     <button type="submit" class="btn btn-primary btn-full" id="formSave" style="margin-top:12px">Save</button>
   </form>
@@ -140,9 +152,9 @@
   <button class="modal-close" aria-label="Close" onclick="closeModal('payModal')">✕</button>
   <div class="modal-title" id="payTitle"></div>
   <div class="small muted" id="payNote" style="margin-bottom:12px;line-height:1.5"></div>
-  <div class="form-group" id="settleFigureRow"><label for="pFigure">The lender's settlement figure (EGP)</label><input type="number" id="pFigure" step="0.01" min="0" placeholder="Ask the bank, in writing"></div>
-  <div class="form-group" id="settleFeeRow"><label for="pFee">Early settlement fee (EGP)</label><input type="number" id="pFee" step="0.01" min="0" placeholder="0.00"></div>
-  <div class="form-group" id="payAmountRow"><label for="pAmount">Amount (EGP)</label><input type="number" id="pAmount" step="0.01" min="0"></div>
+  <div class="form-group" id="settleFigureRow"><label for="pFigure">The lender's settlement figure ({{ CUR }})</label><input type="number" id="pFigure" step="0.01" min="0" placeholder="Ask the bank, in writing"></div>
+  <div class="form-group" id="settleFeeRow"><label for="pFee">Early settlement fee ({{ CUR }})</label><input type="number" id="pFee" step="0.01" min="0" placeholder="0.00"></div>
+  <div class="form-group" id="payAmountRow"><label for="pAmount">Amount ({{ CUR }})</label><input type="number" id="pAmount" step="0.01" min="0"></div>
   <div class="form-group"><label for="pDay">Date</label><input type="date" id="pDay"></div>
   <div id="payBank">
     <div class="form-group"><label for="pBank">Paid from</label><select id="pBank"></select></div>
@@ -174,7 +186,7 @@ const KIND_NOTES = {
   consumer: "Buying in instalments through a finance company.",
   card: "A balance you carry from one statement to the next. Your statement is already in Free to spend, so this is only to show its interest and plan the way out.",
   overdraft: "An account below zero. Its minus balance is already in Free to spend, so this is only to show its interest and plan the way out.",
-  murabaha: "The bank buys the item and sells it to you at an agreed price. It is described here as a sale, not labelled riba. Whether a contract is a real sale is a question for a scholar you trust.",
+  murabaha: "The bank buys the item and sells it to you at an agreed price. {% if riba_view %}It is described here as a sale, not labelled riba. Whether a contract is a real sale is a question for a scholar you trust.{% endif %}",
   qard: "From a person, paid back exactly as borrowed. If you already track it on the Debts page, keep it in one place only.",
   other: "Anything else you owe over time.",
 };
@@ -188,7 +200,10 @@ const line = (label, value, cls = "") => `<div class="ps-line ${cls}"><span>${la
 const pct = (n) => n == null ? "—" : `${Number(n).toFixed(1).replace(/\.0$/, "")}%`;
 const byId = (id) => loans.find(l => l.id === Number(id));
 const extraWord = (l) => l.method === "sale" ? "profit" : "interest";
-const RIBA = `riba (<span class="ar" lang="ar" dir="auto">ربا</span>)`;
+const RIBA = {% if riba_view %}`riba (<span class="ar" lang="ar" dir="auto">ربا</span>)`{% else %}"interest"{% endif %};
+document.querySelectorAll("[data-riba]").forEach(b => b.addEventListener("click", async () => {
+  if (await call("/api/account/riba-view", "POST", { enabled: b.dataset.riba === "1" })) location.reload();
+}));
 
 async function load() {
   data = await call("/api/loans");
@@ -209,7 +224,8 @@ async function load() {
 function pills(l) {
   const list = [`<span class="pill pill-blue">${esc(l.kind_label)}</span>`];
   if (l.method === "sale") list.push(`<span class="pill pill-green">Sale at an agreed price</span>`);
-  if (l.riba) list.push(`<span class="pill pill-red">${l.method === "sale" ? "Late interest: riba" : "Riba"} <span lang="ar" dir="auto">ربا</span></span>`);
+  {% if riba_view %}if (l.riba) list.push(`<span class="pill pill-red">${l.method === "sale" ? "Late interest: riba" : "Riba"} <span lang="ar" dir="auto">ربا</span></span>`);
+  {% else %}if (l.interest) list.push(`<span class="pill pill-yellow">${l.method === "sale" ? "Late interest" : "Interest"}</span>`);{% endif %}
   if (l.status !== "active") list.push(`<span class="pill pill-green">✓ Closed</span>`);
   else if (!l.in_disc) list.push(`<span class="pill pill-yellow">Information only</span>`);
   return `<div class="loan-pills">${list.join("")}</div>`;
@@ -234,7 +250,7 @@ function card(l) {
   <article class="card loan-card ${open ? "" : "closed"}">
     <div class="loan-head">
       <div><div class="loan-name">${esc(l.name)}</div>${l.lender ? `<div class="small muted">${esc(l.lender)}</div>` : ""}${pills(l)}</div>
-      <div class="loan-owed">${fmtAmount(l.owed)}<small>${open ? "EGP left" : "nothing left"}</small></div>
+      <div class="loan-owed">${fmtAmount(l.owed)}<small>${open ? `${CUR} left` : "nothing left"}</small></div>
     </div>
     <div class="progress-wrap" role="img" aria-label="${pct(l.progress)} paid off"><div class="progress-bar ${open ? "" : "complete"}" style="width:${l.progress}%"></div></div>
     ${open ? `<div class="loan-facts">
@@ -265,7 +281,7 @@ function renderPlan(p, first = false) {
   }
   range.dataset.exact = p.extra;
   range.setAttribute("aria-valuetext", egp(p.extra));
-  $("extraBtn").textContent = `EGP ${Number(p.extra).toLocaleString("en-EG")}`;
+  $("extraBtn").textContent = `${CUR} ${Number(p.extra).toLocaleString("en-EG")}`;
   document.querySelectorAll("[data-strategy]").forEach(b => {
     b.classList.toggle("active", b.dataset.strategy === p.strategy);
     b.setAttribute("aria-pressed", b.dataset.strategy === p.strategy);
@@ -307,7 +323,7 @@ function askPlan(change = {}) {
 }
 $("extraRange").addEventListener("input", (e) => {
   e.target.dataset.exact = e.target.value;
-  $("extraBtn").textContent = `EGP ${Number(e.target.value).toLocaleString("en-EG")}`;
+  $("extraBtn").textContent = `${CUR} ${Number(e.target.value).toLocaleString("en-EG")}`;
   askPlan({ extra: Number(e.target.value) });
 });
 $("extraBtn").addEventListener("click", async () => {
@@ -356,7 +372,7 @@ function openForm(loan = null) {
     $("fStart").value = data.today;
   }
   $("thisMonthRow").hidden = !!loan;
-  $("owedLabel").textContent = loan ? "Owed when added (EGP)" : "Still owed now (EGP)";
+  $("owedLabel").textContent = loan ? `Owed when added (${CUR})` : `Still owed now (${CUR})`;
   $("formResult").innerHTML = "";
   fitMethod();
   openModal("formModal");
@@ -386,8 +402,8 @@ function fitMethod() {
   $("rateRow").hidden = m === "sale" || m === "free";
   $("profitRow").hidden = m !== "sale";
   $("monthsRow").hidden = $("paidRow").hidden = revolving;
-  $("principalLabel").textContent = m === "sale" ? "Cash price (EGP)" : revolving ? "Balance (EGP)" : "Amount borrowed (EGP)";
-  $("paymentLabel").textContent = revolving ? "You pay a month (EGP)" : "Monthly payment (EGP)";
+  $("principalLabel").textContent = m === "sale" ? `Cash price (${CUR})` : revolving ? `Balance (${CUR})` : `Amount borrowed (${CUR})`;
+  $("paymentLabel").textContent = revolving ? `You pay a month (${CUR})` : `Monthly payment (${CUR})`;
   $("fPayment").placeholder = revolving ? "0.00" : "Worked out if empty";
   ribaNotice();
 }
@@ -449,7 +465,7 @@ $("loanForm").addEventListener("submit", async (e) => {
     clearTimeout(previewTimer);
     await preview();
     if (Number($("formResult").dataset.duplicates) && !await confirmAction("Is this the same debt?\nSomething very like it is already in the app. Saving both counts the money twice.", { confirmText: "Save anyway" })) return;
-    if (!editing && !$("ribaNotice").hidden && !await confirmAction("This debt carries riba (ربا)\nIf you haven't signed yet, please don't. If you already owe it, save it and we'll help you close it.", { confirmText: "I already owe it" })) return;
+    if (window.RIBA_VIEW && !editing && !$("ribaNotice").hidden && !await confirmAction("This debt carries {% if riba_view %}riba (ربا){% else %}interest{% endif %}\nIf you haven't signed yet, please don't. If you already owe it, save it and we'll help you close it.", { confirmText: "I already owe it" })) return;
     const r = editing ? await call(`/api/loans/${editing.id}`, "PUT", formBody()) : await call("/api/loans", "POST", formBody());
     if (!r) return;
     toast(editing ? "Terms saved" : "Added. One step closer to closing it.");

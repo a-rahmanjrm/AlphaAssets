@@ -858,6 +858,28 @@ class DatabaseManager:
                               ("debt_transactions", "uid"), ("bank_messages", "status, event_at, id"),
                               ("disc_log", "logged_at"), ("event_log", "entity_type, id")):
             conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{name}_lookup ON {name}({columns})")
+        # Savings accounts, currencies and account details (2026-12-25). Every account has
+        # an explicit currency (existing ones are EGP); a foreign one counts at its rate,
+        # the person's own when fx_own is 1, else the published one (features/currency.py).
+        account_cols = {r[1] for r in conn.execute("PRAGMA table_info(accounts)")}
+        for col, ddl in (("is_savings", "INTEGER NOT NULL DEFAULT 0"),
+                         ("counts_in_disc", "INTEGER NOT NULL DEFAULT 1"),
+                         ("currency", "TEXT NOT NULL DEFAULT 'EGP'"),
+                         ("fx_rate", "REAL NOT NULL DEFAULT 0"),
+                         ("fx_own", "INTEGER NOT NULL DEFAULT 0"),
+                         ("account_number", "TEXT NOT NULL DEFAULT ''"),
+                         ("hotline", "TEXT NOT NULL DEFAULT ''")):
+            if col not in account_cols:
+                conn.execute(f"ALTER TABLE accounts ADD COLUMN {col} {ddl}")
+        # Budget items may be priced in another currency: the amount is always the main
+        # currency's estimate, the foreign amount and the rate are kept beside it.
+        budget_cols = {r[1] for r in conn.execute("PRAGMA table_info(budget_items)")}
+        for col, ddl in (("currency", "TEXT NOT NULL DEFAULT ''"),
+                         ("foreign_amount", "REAL NOT NULL DEFAULT 0"),
+                         ("fx_rate", "REAL NOT NULL DEFAULT 0"),
+                         ("fx_own", "INTEGER NOT NULL DEFAULT 0")):
+            if col not in budget_cols:
+                conn.execute(f"ALTER TABLE budget_items ADD COLUMN {col} {ddl}")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bank_messages_account"
                      " ON bank_messages(account_id, status, event_at)")
         conn.commit()
@@ -1239,14 +1261,27 @@ class DatabaseManager:
         is_checked: bool = False,
         billing_day: int = 0,
         is_subscription: bool = False,
+        currency: str = "",
+        foreign_amount: float = 0.0,
+        fx_rate: float = 0.0,
+        fx_own: bool = False,
     ) -> int:
         return self._execute(
             "INSERT INTO budget_items"
-            " (category, description, amount, is_checked, billing_day, is_subscription)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
+            " (category, description, amount, is_checked, billing_day, is_subscription,"
+            "  currency, foreign_amount, fx_rate, fx_own)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (category, description, amount, int(is_checked), billing_day,
-             int(is_subscription or category == categories.SUBSCRIPTIONS)),
+             int(is_subscription or category == categories.SUBSCRIPTIONS),
+             currency, foreign_amount, fx_rate, int(fx_own)),
         )
+
+    def set_budget_item_currency(self, row_id: int, currency: str, foreign_amount: float, fx_rate: float,
+                                 fx_own: bool, amount: float) -> None:
+        """What an item costs in another currency ('' = the main one), and what that comes to."""
+        self._execute("UPDATE budget_items SET currency = ?, foreign_amount = ?, fx_rate = ?, fx_own = ?, amount = ?"
+                      " WHERE id = ?", (currency, foreign_amount, fx_rate, int(fx_own), amount, row_id))
+        ledger.sync_budget(self, row_id, edited=True)
 
     def get_all_budget_items(self) -> list[sqlite3.Row]:
         return self._execute("SELECT * FROM budget_items ORDER BY category, id", fetch="all")
@@ -2398,6 +2433,77 @@ class DatabaseManager:
             fetch="all",
         )
 
+    # ==================================================================
+    # CURRENCIES AND SAVINGS ACCOUNTS
+    #   The main currency is one per database (setting main_currency, EGP
+    #   until changed). Every account has its own currency; an account in
+    #   another currency counts at its rate (features/currency.py keeps it),
+    #   and at 0 while there is none.
+    #   A savings account counts only when its counts_in_disc switch is on.
+    # ==================================================================
+
+    def main_currency(self) -> str:
+        return (self.get_setting("main_currency", "") or "EGP").upper()
+
+    def account_rate(self, account: dict) -> float | None:
+        """Main-currency units for one unit of the account's currency; None when a
+        foreign account has no rate yet."""
+        code = (account.get("currency") or "").upper() or self.main_currency()
+        if code == self.main_currency():
+            return 1.0
+        rate = float(account.get("fx_rate") or 0)
+        return rate if rate > 0 else None
+
+    def counts_in_free(self, account: dict) -> bool:
+        return bool(account.get("counts_in_disc", 1))
+
+    def counted_bank_amount(self, account: dict) -> float:
+        """What a bank account adds to Free to spend, in the main currency."""
+        if not self.counts_in_free(account):
+            return 0.0
+        rate = self.account_rate(account)
+        if rate is None:
+            return 0.0
+        return round(self.get_account_balance(account) * rate, 2)
+
+    def foreign_accounts_without_rate(self) -> list[dict]:
+        return [a for a in self.get_accounts("bank") + self.get_accounts("card")
+                if self.account_rate(a) is None]
+
+    def in_main_currency(self, account: dict) -> bool:
+        return (account.get("currency") or self.main_currency()).upper() == self.main_currency()
+
+    def has_money(self) -> bool:
+        """True once any amount has been recorded: another main currency would then only
+        rename them."""
+        there = {r["name"] for r in self._execute("SELECT name FROM sqlite_master WHERE type = 'table'", fetch="all")}
+        checks = [f"EXISTS(SELECT 1 FROM {t})" for t in (
+            "budget_items", "transactions", "debt_transactions", "donations", "installments", "loans",
+            "certificates", "bucketlist_items", "next_month_items", "spending", "paycheck_runs") if t in there]
+        checks.append("EXISTS(SELECT 1 FROM balances WHERE amount != 0)")
+        checks.append("EXISTS(SELECT 1 FROM accounts WHERE credit_limit != 0)")
+        if self._execute("SELECT " + " OR ".join(checks) + " AS n", fetch="one")["n"]:
+            return True
+        return bool(self.get_discretionary_balance()["cash_balance"])
+
+    def set_account_options(self, account_id: int, *, is_savings: bool, counts_in_disc: bool, currency: str,
+                            fx_rate: float, fx_own: bool, account_number: str, hotline: str) -> None:
+        self._execute(
+            "UPDATE accounts SET is_savings = ?, counts_in_disc = ?, currency = ?, fx_rate = ?, fx_own = ?,"
+            " account_number = ?, hotline = ? WHERE id = ?",
+            (int(is_savings), int(counts_in_disc), currency, fx_rate, int(fx_own), account_number, hotline, account_id))
+
+    def set_account_rate(self, account_id: int, rate: float) -> None:
+        self._execute("UPDATE accounts SET fx_rate = ? WHERE id = ?", (rate, account_id))
+
+    def rename_currency(self, old: str, new: str) -> None:
+        """The main currency became *new*: everything kept in *old* is called *new*, and an
+        account that was in *new* needs no rate any more. Rates to *old* are forgotten."""
+        self._execute("UPDATE accounts SET currency = ? WHERE currency IN (?, '')", (new, old))
+        self._execute("UPDATE accounts SET fx_rate = 0, fx_own = 0")
+        self._execute("UPDATE budget_items SET amount = CASE WHEN foreign_amount > 0 THEN foreign_amount ELSE amount END,"
+                      " currency = '', foreign_amount = 0, fx_rate = 0, fx_own = 0 WHERE currency = ?", (new,))
+
     def get_discretionary_balance(self) -> dict[str, float]:
         """
         Calculate the discretionary (spendable) balance.
@@ -2423,7 +2529,7 @@ class DatabaseManager:
         Returns a dict with each component and the final 'discretionary' value.
         """
         # 1. Latest snapshot of every bank account
-        bank_total = sum(self.get_account_balance(a) for a in self.get_accounts("bank"))
+        bank_total = sum(self.counted_bank_amount(a) for a in self.get_accounts("bank"))
 
         # 2. Cash on hand from denomination counts stored as JSON dict
         #    Format: {"200": 3, "100": 5, ...}  (key = denom value, value = count)
@@ -2521,8 +2627,8 @@ class DatabaseManager:
         """
         disc = self.get_discretionary_balance()
 
-        banks = [{"name": a["name"], "amount": round(self.get_account_balance(a), 2)}
-                 for a in self.get_accounts("bank")]
+        banks = [{"name": a["name"], "amount": self.counted_bank_amount(a)}
+                 for a in self.get_accounts("bank") if self.counts_in_free(a)]
         people_net = round(disc["total_receivables"] - disc["total_payables"], 2)
         have_total = round(disc["bank_total"] + disc["cash_balance"] + people_net, 2)
 

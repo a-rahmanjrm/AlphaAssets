@@ -42,13 +42,16 @@
 </div>
 {% endif %}
 
-<!-- Savings -->
+<!-- Savings: the pot kept by hand, then the savings accounts at the banks -->
 <div class="section-title">Savings</div>
+<div id="savingsAccountsBox" hidden>
+  <div class="card row-card" id="savingsAccounts"></div>
+</div>
 <div class="card">
-  <div class="card-title">Balance</div>
+  <div class="card-title" id="savingsTitle">Balance</div>
   <div class="card-value green" id="savingsVal">—</div>
   <div style="display:flex;gap:8px;margin-top:10px">
-    <input type="number" id="savingsInput" placeholder="New balance (EGP)" step="0.01" min="0" style="flex:1" aria-label="New savings balance">
+    <input type="number" id="savingsInput" placeholder="New balance ({{ CUR }})" step="0.01" min="0" style="flex:1" aria-label="New savings balance">
     <button class="btn btn-success" id="saveSavings">Save</button>
   </div>
   <p class="small mt8"><a href="/bucket-list">Set it aside for your goals</a></p>
@@ -69,7 +72,7 @@
 <div class="table-wrap" id="assetsTable">
   <table>
     <thead><tr>
-      <th>Name</th><th>Qty</th><th>Unit</th><th class="right">Value (EGP)</th><th>Date</th><th></th>
+      <th>Name</th><th>Qty</th><th>Unit</th><th class="right">Value ({{ CUR }})</th><th>Date</th><th></th>
     </tr></thead>
     <tbody id="assetsBody"></tbody>
   </table>
@@ -99,7 +102,7 @@
       <input type="number" id="setMax" data-unit="×" step="0.5" min="0.5">
     </div>
     <div class="form-group">
-      <label for="setInvest">Invest-big target (EGP)</label>
+      <label for="setInvest">Invest-big target ({{ CUR }})</label>
       <input type="number" id="setInvest" step="1000" min="0" placeholder="0 = not set">
     </div>
     {% endif %}
@@ -123,7 +126,7 @@
     <button class="modal-close" onclick="closeModal('backupModal')">✕</button>
     <div class="modal-title">Update Backup Fund</div>
     <div class="form-group">
-      <label for="backupAmt">Balance (EGP)</label>
+      <label for="backupAmt">Balance ({{ CUR }})</label>
       <input type="number" id="backupAmt" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" id="saveBackup">Save</button>
@@ -170,7 +173,7 @@
       </div>
     </div>
     <div class="form-group">
-      <label for="assetValue">Estimated Value (EGP)</label>
+      <label for="assetValue">Estimated Value ({{ CUR }})</label>
       <input type="number" id="assetValue" placeholder="0.00" step="0.01" min="0">
     </div>
     <div class="form-group">
@@ -430,6 +433,13 @@ async function loadLife() {
   }
   document.getElementById("savingsVal").textContent = egp(p.savings);
   document.getElementById("savingsHistory").innerHTML = historyList(_life.savings_history);
+  const kept = _life.savings_accounts;
+  document.getElementById("savingsAccountsBox").hidden = !kept.length;
+  document.getElementById("savingsTitle").textContent = kept.length ? "Savings outside these accounts" : "Balance";
+  document.getElementById("savingsAccounts").innerHTML = kept.map(a => `<a class="list-item row-pad" href="/accounts" style="color:inherit;text-decoration:none">
+    <div class="list-item-body"><div class="list-item-title"><bdi>${esc(a.name)}</bdi></div>
+      <div class="list-item-sub">${a.counts_in_disc ? "In Free to spend" : "Not in Free to spend"}${a.currency !== CUR && a.in_main !== null ? ` · about ${egp(a.in_main)}` : ""}</div></div>
+    <div class="list-item-right"><div class="row-amount">${money(a.balance, a.currency)}</div></div></a>`).join("");
   renderRuns(_life.runs);
   renderAssets(_life.assets, _life.total_assets);
   fillSettings(_life.settings);

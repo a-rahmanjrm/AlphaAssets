@@ -21,6 +21,7 @@ import db_manager
 from features import loan_math as lm
 from features import loan_texts
 from features.loan_math import D, ZERO, cents
+from money_words import CUR
 
 NAV = ("loans", "/loans", "Loans",
        '<path d="M3 7h13a4 4 0 0 1 0 8H8"/><polyline points="11 12 8 15 11 18"/>'
@@ -113,6 +114,14 @@ def is_riba(loan: dict) -> bool:
     """By the contract's own terms: interest on the debt, or interest for paying late.
     A sale at an agreed price is not labelled riba for its profit."""
     return (loan["method"] != "sale" and loan["annual_rate"] > 0) or bool(loan["late_interest"])
+
+
+def riba_view() -> bool:
+    """Whether the person looking sees bank interest as riba (users.riba_view, their own
+    choice). Until they say, the app says what it always did. The figures never change."""
+    from flask import g, has_app_context
+    user = g.get("user") if has_app_context() else None
+    return user is None or user["riba_view"] is None or bool(user["riba_view"])
 
 
 def _yearly_cost(loan: dict) -> dict:
@@ -244,7 +253,7 @@ def _view(debt: dict, month: int) -> dict:
         "due_day": loan["due_day"], "account_id": loan["account_id"], "card_id": loan["card_id"],
         "paid_months": loan["paid_months"], "opening_balance": loan["opening_balance"],
         "in_disc": bool(loan["in_disc"]), "fixed": loan["method"] in lm.FIXED,
-        "riba": debt["riba"], "status": "active" if active else "settled",
+        "interest": debt["riba"], "riba": debt["riba"] and riba_view(), "status": "active" if active else "settled",
         "owed": _money(owed),
         "interest_left": _money(ahead["interest"]) if ahead else 0.0,
         "fees_left": _money(ahead["fees"]) if ahead else 0.0,
@@ -280,6 +289,7 @@ def _payment_view(debt: dict, row: dict) -> dict:
 
 def summary(db) -> dict:
     """Totals for the dashboard, alerts and reports.
+    riba_*: the interest of the loans that carry it, whatever the person calls it (riba_view).
     riba_total: interest already paid here plus what is still ahead at today's payments
     (never-ending debts can't be summed, see riba_never_ends). riba_paid: recorded here."""
     month = lm.month_index(db.get_budget_period())
@@ -288,7 +298,7 @@ def summary(db) -> dict:
 
 def _summary(views: list[dict]) -> dict:
     active = [v for v in views if v["status"] == "active"]
-    riba = [v for v in views if v["riba"] and v["method"] != "sale"]
+    riba = [v for v in views if v["interest"] and v["method"] != "sale"]
     paid = round(sum(v["interest_paid"] for v in riba), 2)
     ahead = round(sum(v["interest_left"] or 0 for v in riba if v["status"] == "active"), 2)
     ending = sorted((v for v in active if v["ends"]), key=lambda v: (v["ends"], v["id"]))
@@ -297,8 +307,9 @@ def _summary(views: list[dict]) -> dict:
         "monthly_due": round(sum(v["counted"] for v in active), 2),
         "monthly_payments": round(sum(v["payment"] + v["monthly_fee"] for v in active), 2),
         "riba_total": round(paid + ahead, 2), "riba_paid": paid, "riba_ahead": ahead,
-        "riba_never_ends": any(v["never_ends"] and v["riba"] for v in active),
-        "riba_owed": round(sum(v["owed"] for v in active if v["riba"]), 2),
+        "riba_never_ends": any(v["never_ends"] and v["interest"] for v in active),
+        "riba_owed": round(sum(v["owed"] for v in active if v["interest"]), 2),
+        "riba_view": riba_view(),
         "next_payoff": {"id": ending[0]["id"], "name": ending[0]["name"], "date": ending[0]["ends"],
                         "months": ending[0]["months_left"]} if ending else None,
         "loans": views,
@@ -312,6 +323,7 @@ def _setting(db, key: str, default: str) -> str:
 
 
 def _plan(db, extra: float, strategy: str, riba_first: bool) -> dict:
+    riba_first = riba_first and riba_view()
     month = lm.month_index(db.get_budget_period())
     debts = [d for d in _debts(db, month) if d["state"]["balance"] > 0]
     for d in debts:
@@ -340,7 +352,7 @@ def _next_step(debts: list[dict], plan: dict, extra: float, month: int) -> dict 
         return None
 
     def egp(v):
-        return f"EGP {cents(v):,.2f}"
+        return f"{CUR} {cents(v):,.2f}"
     for d in debts:
         if lm.never_ends(d["terms"], d["state"]["balance"]):
             interest = lm.charge_for(d["state"]["balance"], d["terms"]["rate"], 1, d["terms"]["method"])
@@ -383,7 +395,7 @@ def _milestones(debts: list[dict]) -> list[dict]:
         ("One debt closed for good", bool(closed)), ("Three quarters paid off", cleared >= 75),
     ]
     if riba:
-        stones.append(("Free of riba", all(d["state"]["balance"] <= 0 for d in riba)))
+        stones.append(("Free of riba" if riba_view() else "No more interest", all(d["state"]["balance"] <= 0 for d in riba)))
     stones.append(("Debt free", left <= 0))
     return [{"name": name, "done": done} for name, done in stones]
 
@@ -587,7 +599,7 @@ def _parse(db, data: dict, old: dict | None = None) -> dict:
     if row["upfront_fee"] >= principal:
         raise Bad("The fee can't be as much as the loan itself")
     if owed_now and method in lm.FIXED and owed_now > total + 0.01:
-        raise Bad(f"You can't owe more than the agreed total of EGP {total:,.2f}")
+        raise Bad(f"You can't owe more than the agreed total of {CUR} {total:,.2f}")
     row["opening_balance"] = owed_now or _balance_after(row, paid_months)
     if row["opening_balance"] <= 0:
         raise Bad("With those payments it is already paid off. Check the figures.")
@@ -661,6 +673,8 @@ def _take_from_bank(db, data: dict, loan: dict, amount: float) -> tuple[int | No
     account = db.get_account(account_id) if account_id else None
     if not account or account["is_archived"]:
         raise Bad("Choose the bank account this was paid from")
+    if not db.in_main_currency(account):
+        raise Bad(f"{account['name']} is in {account['currency']}. Choose an account in {CUR}, or change its balance yourself.")
     db.set_account_balance(account, round(db.get_account_balance(account) - amount, 2))
     return account_id, amount
 
@@ -712,14 +726,14 @@ def record_payment(db, loan_id: int, data: dict) -> dict:
         most = due["payoff"]
         amount = _amount(data, "amount", "the payment", default=float(min(left, most)))
     if D(amount) > most:
-        raise Bad(f"That is more than the EGP {most:,.2f} still owed. To close it, use Settle early.")
+        raise Bad(f"That is more than the {CUR} {most:,.2f} still owed. To close it, use Settle early.")
     old_disc = _disc(db)
     account_id, took = _take_from_bank(db, data, loan, amount)
     pid = _add_event(db, loan_id, kind, lm.month_name(period), day, amount,
                      account_id=account_id, took=took, note=note)
     _sync_spending(db, loan_id)
     words = "extra payment" if kind == "extra" else f"payment for {lm.month_name(period)}"
-    _log(db, "extra_paid" if kind == "extra" else "paid", loan, old_disc, f"{words} EGP {amount:,.2f}", amount)
+    _log(db, "extra_paid" if kind == "extra" else "paid", loan, old_disc, f"{words} {CUR} {amount:,.2f}", amount)
     return {"payment_id": pid}
 
 
@@ -749,7 +763,7 @@ def settle(db, loan_id: int, data: dict, dry: bool = False) -> dict:
     pid = _add_event(db, loan_id, "settle", db.get_budget_period(), day, result["total"], fee=fee,
                      account_id=account_id, took=took, saved=saved, note=note)
     _sync_spending(db, loan_id)
-    _log(db, "settled", loan, old_disc, f"closed early with EGP {result['total']:,.2f}", result["total"])
+    _log(db, "settled", loan, old_disc, f"closed early with {CUR} {result['total']:,.2f}", result["total"])
     return {**result, "payment_id": pid}
 
 
@@ -769,7 +783,7 @@ def undo_payment(db, payment_id: int) -> dict:
         _spending().remove(db, "loan", payment_id)
     db._execute("DELETE FROM loan_payments WHERE id = ?", (payment_id,))
     _sync_spending(db, loan["id"])
-    _log(db, "undone", loan, old_disc, f"undid {row['kind']} of EGP {row['amount']:,.2f}", row["amount"])
+    _log(db, "undone", loan, old_disc, f"undid {row['kind']} of {CUR} {row['amount']:,.2f}", row["amount"])
     return {"returned": row["took_bank"], "account": account["name"] if account and row["took_bank"] else ""}
 
 
@@ -818,7 +832,7 @@ def register(app, ctx) -> None:
             "ok": True, "summary": info, "period": db.get_budget_period(), "today": _today().isoformat(),
             "free_to_spend": _disc(db), "plan": _saved_plan(),
             "banks": [{"id": b["id"], "name": b["name"], "balance": round(b["balance"], 2),
-                       "sms": bool(b.get("sms_digits"))} for b in ctx.helpers.bank_summaries()],
+                       "sms": bool(b.get("sms_digits"))} for b in ctx.helpers.bank_summaries() if db.in_main_currency(b)],
             "cards": [{"id": c["id"], "name": c["name"], "owed": round(max(c["outstanding"], 0), 2)}
                       for c in ctx.helpers.card_summaries()],
         })
@@ -886,7 +900,7 @@ def register(app, ctx) -> None:
             names, values = _columns(row)
             loan_id = db._execute(f"INSERT INTO loans ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",
                                   values)
-            _log(db, "added", row, old_disc, f"added, EGP {row['opening_balance']:,.2f} owed", row["opening_balance"])
+            _log(db, "added", row, old_disc, f"added, {CUR} {row['opening_balance']:,.2f} owed", row["opening_balance"])
             return {"id": loan_id}
         return answer(work)
 
@@ -955,7 +969,7 @@ def register(app, ctx) -> None:
             old_disc = _disc(db)
             _add_event(db, loan_id, "balance", db.get_budget_period(), _today().isoformat(), amount)
             _sync_spending(db, loan_id)
-            _log(db, "balance_set", loan, old_disc, f"balance set to EGP {amount:,.2f}", amount)
+            _log(db, "balance_set", loan, old_disc, f"balance set to {CUR} {amount:,.2f}", amount)
         return answer(work)
 
     @app.route("/api/loans/<int:loan_id>/counting", methods=["POST"])

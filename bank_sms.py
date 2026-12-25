@@ -103,6 +103,19 @@ CARD_CHARGE = re.compile(
     re.I | re.S,
 )
 CARD_AVAILABLE = re.compile(r"available\s+limit\s+is\s+(?:EGP\s*)?" + NUM, re.I)
+# "Over the limit by X" means the available credit is -X, and so does "available limit is -X".
+CARD_OVER_LIMIT = re.compile(
+    r"(?:(?:over|exceed(?:ed|s|ing)?)\s+(?:the\s+|your\s+)?(?:credit\s+|card\s+)?limit\s+by\s+(?:EGP\s*)?" + NUM + r")"
+    r"|(?:available\s+limit\s+is\s+(?:EGP\s*)?-\s*" + NUM + r")", re.I)
+
+
+def _card_available(text: str) -> float | None:
+    """The card's available credit as the SMS states it, or None. Over the limit it is negative."""
+    over = CARD_OVER_LIMIT.search(text)
+    if over:
+        return -_amount(over.group(1) or over.group(2))
+    avail = CARD_AVAILABLE.search(text)
+    return _amount(avail.group(1)) if avail else None
 CARD_REFUND = re.compile(
     r"credit\s+card\s+(?:ending\s+with\s*)?#\s*(?P<digits>\d{3,6}).{0,40}?"
     r"(?:credited|refunded|reversed)\s+(?:for|with|by)\s+(?P<cur>[A-Z]{3})\s*" + _named("amount"),
@@ -306,9 +319,7 @@ def parse(text: str) -> dict:
         mm = int(m["mm"]) if m["mm"] else None
         out["event_at"] = make_stamp(_year(m["y"]), int(m["m"]), int(m["d"]), hh, mm)
         out["has_time"] = hh is not None
-        avail = CARD_AVAILABLE.search(t)
-        if avail:
-            out["card_available"] = _amount(avail.group(1))
+        out["card_available"] = _card_available(t)
         return out
 
     m = CARD_REFUND.search(t)
@@ -316,9 +327,7 @@ def parse(text: str) -> dict:
         out = empty_event("card_refund")
         out.update(amount=_amount(m["amount"]), currency=m["cur"].upper(), digits=m["digits"])
         out["event_at"], out["has_time"] = _find_dmy(t)
-        avail = CARD_AVAILABLE.search(t)
-        if avail:
-            out["card_available"] = _amount(avail.group(1))
+        out["card_available"] = _card_available(t)
         return out
 
     m = CARD_REFUND_2.search(t)

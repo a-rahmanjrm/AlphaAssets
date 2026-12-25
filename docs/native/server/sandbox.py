@@ -5,6 +5,7 @@
     python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
     python docs/native/server/sandbox.py --rates       # with invented exchange rates; without them a foreign charge asks for its amount
     python docs/native/server/sandbox.py --payday      # just before nour's paycheck, with figures nobody checked for a while
+    python docs/native/server/sandbox.py --more        # also a savings account, one in dollars, certificates, a bill in dollars and a card over its limit (with invented rates)
     python docs/native/server/sandbox.py --months      # as if nour had used it for four months, so the reports have something to compare
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
@@ -242,6 +243,31 @@ def fill(wfa, payday: bool = False, history: bool = False) -> None:
     print(f"Free to spend for nour: EGP {dash['disc']:,.2f}")
 
 
+def more(wfa) -> None:
+    """Savings and dollar accounts, certificates, a bill in dollars and a card over its limit."""
+    http, today = wfa.app.test_client(), dt.date.today()
+
+    def send(path, body, method="POST"):
+        r = http.open(path, method=method, json=body)
+        assert r.status_code == 200, (path, r.status_code, r.get_data(as_text=True)[:200])
+        return r.get_json()
+
+    http.post("/login", data={"username": "nour", "password": PASSWORD})
+    send("/api/accounts", {"kind": "bank", "name": "Dollar account", "balance": 1200, "currency": "USD", "account_number": "100200300"})
+    send("/api/accounts", {"kind": "bank", "name": "Savings account", "balance": 45000, "is_savings": True, "bank_code": "nbe",
+                           "product_type": "savings"})
+    main_bank = http.get("/api/accounts").get_json()["banks"][0]["id"]
+    bought = lambda months: (today - dt.timedelta(days=30 * months)).isoformat()
+    send("/api/certificates", {"name": "Three years, monthly", "bank": "CIB", "principal": 100000, "currency": "EGP", "started_on": bought(7),
+                               "term_months": 36, "rates": [18], "payout": "monthly", "account_id": main_bank, "at_maturity": "ask"})
+    send("/api/certificates", {"name": "Falling rate", "bank": "NBE", "principal": 50000, "currency": "EGP", "started_on": bought(13),
+                               "term_months": 36, "rates": [27, 22, 17], "payout": "quarterly", "at_maturity": "withdraw"})
+    send("/api/budget", {"category": "Subscriptions", "description": "Claude", "currency": "USD", "foreign_amount": 20, "billing_day": 22,
+                         "is_subscription": True})
+    send("/api/bank-sms/paste", {"text": f"Your credit card #3333 was charged for EGP 149.99 at SAMPLE BILL on {today:%d/%m/%y} at 02:20. "
+                                         "You are over the limit by 512.10 and the available international limit to use is EGP 9000"})
+
+
 def main() -> None:
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--port", type=int, default=5099)
@@ -250,6 +276,7 @@ def main() -> None:
     ask.add_argument("--rates", action="store_true", help="with invented exchange rates")
     ask.add_argument("--payday", action="store_true", help="just before the month's paycheck")
     ask.add_argument("--months", action="store_true", help="with four months of history")
+    ask.add_argument("--more", action="store_true", help="with savings, dollars, certificates and an over-limit card")
     args = ask.parse_args()
     if args.code:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -261,9 +288,11 @@ def main() -> None:
     try:
         wfa = start_app(root)
         fill(wfa, args.payday, args.months)
-        if args.rates:
+        if args.rates or args.more:
             from features import fx
             fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})
+        if args.more:
+            more(wfa)
         host = "0.0.0.0" if args.lan else "127.0.0.1"
         print(f"Practice server: http://{host}:{args.port}   nour / {PASSWORD}   (Ctrl+C stops and deletes it)", flush=True)
         try:

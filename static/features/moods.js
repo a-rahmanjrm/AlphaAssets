@@ -10,7 +10,7 @@ const moods = (() => {
   let saving = Promise.resolve();
 
   const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-  const egpWhole = (n) => `EGP ${Number(n).toLocaleString("en-EG", { maximumFractionDigits: 0 })}`;
+  const egpWhole = (n) => `${CUR} ${Number(n).toLocaleString("en-EG", { maximumFractionDigits: 0 })}`;
   const link = (step) => step ? `<a class="md-step" href="${esc(step.href)}">${esc(step.label)}</a>` : "";
   const current = () => state.moods.find(m => m.key === shown);
 
@@ -166,7 +166,7 @@ const moods = (() => {
         <small>Give it a date and set its money aside. Then it's already paid for when the day comes.</small></span></a>`;
       return;
     }
-    const saved = `EGP ${amt(t.saved)} set aside${t.cost > 0 ? ` of ${amt(t.cost)}` : ""}`;
+    const saved = `${CUR} ${amt(t.saved)} set aside${t.cost > 0 ? ` of ${amt(t.cost)}` : ""}`;
     const day = t.planned_date ? new Date(`${t.planned_date}T00:00:00`) : null;
     $("moodTreat").innerHTML = `<a class="md-ticket${day ? "" : " blank"}" href="/bucket-list">
       ${day ? `<span class="md-stub">${day.toLocaleDateString("en-GB", { weekday: "short" })}<b>${day.getDate()}</b>${day.toLocaleDateString("en-GB", { month: "short", year: day.getFullYear() === new Date().getFullYear() ? undefined : "numeric" })}</span>` : ""}
@@ -189,8 +189,8 @@ const moods = (() => {
     if (d.next_payoff) lines.push(`Next to finish: <strong>${esc(d.next_payoff.name)}</strong>, ${monthLabel(d.next_payoff.ends)}.`);
     if (d.undated.length) lines.push(`No end date for ${esc(d.undated.join(", "))}.`);
     $("moodDebt").innerHTML = `
-      <div><div class="md-total">EGP ${amt(d.total)}</div>
-        ${d.riba_owed > 0 ? `<span class="md-sub late">EGP ${amt(d.riba_owed)} of it carries riba. Clear that first.</span>` : ""}</div>
+      <div><div class="md-total">${CUR} ${amt(d.total)}</div>
+        ${d.riba_owed > 0 ? `<span class="md-sub late">${CUR} ${amt(d.riba_owed)} of it carries ${window.RIBA_VIEW ? "riba. Clear that first." : "interest."}</span>` : ""}</div>
       ${lines.map(l => `<p class="small">${l}</p>`).join("")}
       ${d.step ? `<div class="md-end"><b>Next step.</b> ${esc(d.step.text)}<br><a class="md-step" href="/loans">Open loans</a></div>` : ""}
       <div class="md-debt">${d.rows.map(r => `<a class="md-row" href="${esc(r.href)}"><span><bdi>${esc(r.name)}</bdi>${r.riba ? `<span class="md-riba" lang="ar" title="Riba" dir="rtl">ربا</span>` : ""}

@@ -22,6 +22,7 @@ import db_manager
 from db_manager import next_period, prev_period
 from features import banks, goals, loans
 from vault import sqlite3
+from money_words import CUR
 
 log = logging.getLogger(__name__)
 STRICT = False   # tests: let errors through
@@ -107,7 +108,8 @@ def state(auth, user_id: int) -> dict:
     stored = stored if isinstance(stored, dict) else {}
     chosen = bool(row and row["mood"] in _BY_KEY)
     return {"mood": row["mood"] if chosen else FOR_NEW, "chosen": chosen, "blocks": BLOCKS,
-            "moods": [{"key": m["key"], "name": m["name"], "line": m["line"],
+            "moods": [{"key": m["key"], "name": m["name"],
+                       "line": m["line"] if loans.riba_view() else m["line"].replace("riba first", "the costliest first"),
                        **_clean_layout(stored.get(m["key"]), m["preset"])} for m in MOODS]}
 
 
@@ -132,7 +134,7 @@ def _save(auth, user_id: int, mood: str | None = None, layout: tuple | None = No
 # ── the figures ──────────────────────────────────────────────────────────────
 
 def _egp(n: float) -> str:
-    return f"{'−' if n <= -0.005 else ''}EGP {abs(n):,.2f}".removesuffix(".00")
+    return f"{'−' if n <= -0.005 else ''}{CUR} {abs(n):,.2f}".removesuffix(".00")
 
 
 def _day(d) -> str:
@@ -166,7 +168,10 @@ class Facts:
             period = next_period(period)
             self.next_pay = _helpers.scheduled_pay_date(period)
         self.days = (self.next_pay - self.today).days
-        self.banks = [{**a, "balance": round(db.get_account_balance(a), 2)} for a in db.get_accounts("bank")]
+        # In the main currency; an account without a rate yet has no figure, so it is left out.
+        self.banks = [{**a, "balance": round(db.get_account_balance(a) * rate, 2), "rate": rate,
+                       "min_balance": round((a.get("min_balance") or 0) * rate, 2)}
+                      for a in db.get_accounts("bank") if (rate := db.account_rate(a))]
         self.cards = [db.get_card_state(c) for c in db.get_accounts("card")]
         self.plans = [dict(r) for r in db.get_all_installments()
                       if r["status"] == "active" and r["remaining_months"] > 0]
@@ -345,7 +350,7 @@ def _kept_back(f: Facts, missed: list[dict], treat: dict | None) -> list[dict]:
     # An account already under its minimum can only hold back what is in it, not other banks' money.
     held_there = {a["id"]: max(min(a.get("min_balance") or 0, a["balance"]), 0) for a in f.banks}
     minimum = sum(held_there.values())
-    mine = sum(max(held_there[a["id"]], floors.get(("bank_below", str(a["id"])), 0)) for a in f.banks)
+    mine = sum(max(held_there[a["id"]], floors.get(("bank_below", str(a["id"])), 0) * a["rate"]) for a in f.banks)
     mine = max(mine + floors.get(("cash_below", ""), 0), floors.get(("free_below", ""), 0))
     add("minimum", "Your banks' minimum balance", minimum, "It has to stay in the account")
     add("limits", "Your own limits", mine - minimum, "You asked to keep at least this much")
@@ -500,7 +505,7 @@ def _debt(f: Facts) -> dict:
                               loans._setting(f.db, "loans_riba_first", "1") == "1")
     ends = {o["id"]: o["ends"] for o in way_out["order"]} if way_out else {}
     for v in f.debts:
-        rows.append({"name": v["name"], "owed": v["owed"], "riba": v["riba"], "kind": v["kind_label"], "href": "/loans",
+        rows.append({"name": v["name"], "owed": v["owed"], "riba": v["riba"], "interest": v["interest"], "kind": v["kind_label"], "href": "/loans",
                      "ends": ends.get(v["id"]), "progress": v["progress"], "monthly": v["payment"] + v["monthly_fee"]})
     tracked_cards = [v for v in f.debts if v["kind"] == "card"]
     for c in f.cards:
@@ -534,7 +539,7 @@ def _debt(f: Facts) -> dict:
     last = dated[-1]["ends"] if dated and not never else None
     return {
         "rows": rows, "total": round(sum(r["owed"] for r in rows), 2),
-        "riba_owed": round(sum(r["owed"] for r in rows if r["riba"]), 2),
+        "riba_owed": round(sum(r["owed"] for r in rows if r.get("interest")), 2),
         "next_payoff": {"name": dated[0]["name"], "ends": dated[0]["ends"]} if dated else None,
         "ends": last, "months_left": _months_between(f.today.strftime("%Y-%m"), last) + 1 if last else None,
         "never": never, "undated": [r["name"] for r in rows if not r["ends"] and r["name"] not in never
@@ -556,8 +561,10 @@ def _percent(part: float, whole: float) -> float:
 def _where(f: Facts) -> dict:
     """Places money is in, and what it is promised to. banks + cash + owed − owing − bills
     is Free to spend; savings are kept apart from it."""
-    savings = round(f.db.get_latest_savings_balance(), 2)
-    return {"banks": f.disc["bank_total"], "bank_names": [a["name"] for a in f.banks], "cash": f.disc["cash_balance"],
+    # Savings accounts that Free to spend leaves out are savings, whatever bank keeps them.
+    apart = [a for a in f.banks if not f.db.counts_in_free(a)]
+    savings = round(f.db.get_latest_savings_balance() + sum(a["balance"] for a in apart), 2)
+    return {"banks": f.disc["bank_total"], "bank_names": [a["name"] for a in f.banks if f.db.counts_in_free(a)], "cash": f.disc["cash_balance"],
             "savings": savings, "for_goals": goals.earmarked(f.db), "owed_to_you": f.owed_to_me,
             "you_owe": f.i_owe, "bills": f.breakdown["to_pay"]["total"], "free": f.breakdown["disc"]}
 

@@ -17,6 +17,7 @@ Waiting messages move nothing. No database here except the switch.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from money_words import CUR
 
 SETTING = "sms_hold_unusual"        # "1" (default) or "0", per database
 HELD = "held"                       # bank_messages.note: it looked unusual when it came
@@ -34,7 +35,7 @@ def switch(db, on: bool) -> None:
 
 
 def _egp(n: float) -> str:
-    return f"{'−' if n < 0 else ''}EGP {abs(n):,.2f}".removesuffix(".00")
+    return f"{'−' if n < 0 else ''}{CUR} {abs(n):,.2f}".removesuffix(".00")
 
 
 def future(event_day: str, today: date) -> str:

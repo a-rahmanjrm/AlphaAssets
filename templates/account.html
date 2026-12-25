@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261223-two">
-<link rel="stylesheet" href="/static/features/moods.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-a">
+<link rel="stylesheet" href="/static/features/moods.css?v=20261225-a">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -74,10 +74,10 @@
 <!-- Bottom bar -->
 <div class="section-title" id="bottom-bar">Bottom bar (phone)</div>
 <div class="card" style="margin-bottom:16px">
-  <p class="small muted" style="margin-bottom:10px">Pick 3–5 pages to pin. Everything else stays under <strong>More</strong>.</p>
+  <p class="small muted" style="margin-bottom:10px">Pick 3–5 pages to pin. Dashboard and Budget always stay. Everything else is under <strong>More</strong>.</p>
   <div class="pin-list">
     {% for key, href, label, icon in nav_items %}
-    <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %}> {{ label }}</label>
+    <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %} {% if key in ("dashboard", "budget") %}data-fixed disabled{% endif %}> {{ label }}</label>
     {% endfor %}
   </div>
   <div class="small muted" id="pinCount" style="margin-bottom:10px"></div>
@@ -100,6 +100,31 @@
     On: after the donation, a share of each paycheck goes to a backup fund, then savings, and the Life page shows the plan.
     Off: a paycheck goes to donation, then your expenses, and nothing is set aside.
     Switching never moves or deletes money.
+  </p>
+</div>
+
+<!-- Main currency: one per database -->
+<div class="section-title" id="currency">Main currency</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="form-group" style="margin:0"><label for="mainCurrency">Free to spend and every total are counted in</label>
+    <select id="mainCurrency" {% if not current_workspace %}disabled{% endif %}></select></div>
+  <p class="small muted" style="margin-top:8px">A bank account can be in another currency: choose it on the <a href="/accounts">Accounts</a> page and it counts at the day's rate.</p>
+</div>
+
+<!-- The word riba: each person's own view -->
+<div class="section-title" id="riba-view">Interest</div>
+<div class="card" style="margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <label for="ribaToggle" style="font-weight:700;cursor:pointer">I see bank interest as riba</label>
+    <label class="toggle">
+      <input type="checkbox" id="ribaToggle" {% if riba_view %}checked{% endif %} onchange="saveRibaView(this)" aria-describedby="ribaNote">
+      <div class="toggle-track"></div>
+      <div class="toggle-thumb"></div>
+    </label>
+  </div>
+  <p class="small muted" id="ribaNote" style="margin-top:8px">
+    On: loans and certificates say so, and those debts come first in your plan.
+    Off: the same figures, called interest. Only you see your choice.
   </p>
 </div>
 
@@ -186,8 +211,8 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/accounts.js?v=20261223-two"></script>
-<script src="/static/features/moods.js?v=20261223-two"></script>
+<script src="/static/features/accounts.js?v=20261225-a"></script>
+<script src="/static/features/moods.js?v=20261225-a"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};
@@ -448,12 +473,34 @@ const PIN_MIN = 3, PIN_MAX = 5;
 function refreshPins() {
   const boxes = [...document.querySelectorAll(".nav-pin")];
   const n = boxes.filter(b => b.checked).length;
-  boxes.forEach(b => { b.disabled = !b.checked && n >= PIN_MAX; });
+  boxes.forEach(b => { b.disabled = "fixed" in b.dataset || !b.checked && n >= PIN_MAX; });
   document.getElementById("pinCount").textContent = `${n} pinned (${PIN_MIN}–${PIN_MAX})`;
   document.getElementById("savePinsBtn").disabled = n < PIN_MIN;
 }
 
 document.querySelectorAll(".nav-pin").forEach(b => b.addEventListener("change", refreshPins));
+
+async function saveRibaView(box) {
+  if (await call("/api/account/riba-view", "POST", { enabled: box.checked })) location.reload();
+  else box.checked = !box.checked;
+}
+
+(async () => {
+  const pick = document.getElementById("mainCurrency");
+  if (pick.disabled) return;
+  const info = await call("/api/currency");
+  if (!info) return;
+  pick.innerHTML = info.choices.map(c => `<option value="${c.code}" ${c.code === info.main ? "selected" : ""}>${c.code} · ${esc(c.name)}</option>`).join("");
+  pick.addEventListener("change", async () => {
+    const main = pick.value;
+    if (info.locked && !await confirmAction(`Are your amounts really in ${main}?\nEverything you recorded keeps its number and is called ${main} from now on. Nothing is converted.`, { confirmText: `Yes, they are ${main}` })) {
+      pick.value = info.main;
+      return;
+    }
+    if (await call("/api/currency", "POST", { main, rename: info.locked })) location.reload();
+    else pick.value = info.main;
+  });
+})();
 
 async function savePins() {
   const pins = [...document.querySelectorAll(".nav-pin:checked")].map(b => b.value);

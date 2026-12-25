@@ -22,12 +22,17 @@
 <!-- Free to spend: every part counted once -->
 <div class="card" style="padding-block:6px">
   <button type="button" class="eq-toggle" id="discEqToggle" aria-expanded="false" aria-controls="discEq">
-    <span>Free to spend<small id="discEqHint">See how it adds up</small></span>
+    <span><span id="discEqLabel">Free to spend</span><small id="discEqHint">See how it adds up</small></span>
     <b id="discEqTotal">—</b>
   </button>
   <div id="discEq" hidden style="margin:6px 0 8px"></div>
 </div>
 
+<div class="bg-views" id="viewBar" role="group" aria-label="How to show the items" hidden>
+  <button type="button" class="chip-btn" data-view="cards">Cards</button>
+  <button type="button" class="chip-btn" data-view="closed">Collapsed</button>
+  <button type="button" class="chip-btn" data-view="list">List</button>
+</div>
 <div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
 
 <div id="itemsList"></div>
@@ -93,7 +98,7 @@
     </div>
     <div class="row-2">
       <div class="form-group">
-        <label for="itemAmt">Amount (EGP)</label>
+        <label for="itemAmt" id="itemAmtLabel">Amount ({{ CUR }})</label>
         <input type="number" id="itemAmt" placeholder="0.00" step="0.01" min="0">
       </div>
       <div class="form-group">
@@ -101,8 +106,14 @@
         <input type="number" id="itemDay" data-unit="" placeholder="0" min="0" max="31" value="0">
       </div>
     </div>
+    <div class="row-2">
+      <div class="form-group"><label for="itemCur">Priced in</label><select id="itemCur"></select></div>
+      <div class="form-group" id="itemRateRow" hidden><label for="itemRate" id="itemRateLabel"></label>
+        <input type="number" id="itemRate" data-unit="" step="0.0001" min="0"></div>
+    </div>
+    <p class="small muted" id="itemRateHint" style="margin:-4px 0 12px" hidden></p>
     <div class="form-group" id="itemPaidGroup" hidden>
-      <label for="itemPaid">Paid so far (EGP)</label>
+      <label for="itemPaid">Paid so far ({{ CUR }})</label>
       <input type="number" id="itemPaid" placeholder="0.00" step="0.01" min="0">
     </div>
     <label class="check-row"><input type="checkbox" id="itemSub">
@@ -125,6 +136,8 @@ let allCards = [];
 let cardPlans = new Map();
 let discParts = null;
 let editing = null;             // the item open in the form, or null when adding
+let currencies = null;          // /api/currency, read when the form first opens
+let view = ["closed", "list"].includes(localStorage.getItem("budget-view")) ? localStorage.getItem("budget-view") : "cards";
 const groupOpen = new Map();    // category → open, once the user touched it
 
 const $ = (id) => document.getElementById(id);
@@ -228,7 +241,8 @@ function renderCards() {
 // ─── Free to spend: what you have, less everything still to pay, counted once ─
 function renderDiscEquation() {
   const d = discParts;
-  $("discEqTotal").textContent = egp(d.discretionary);
+  $("discEqLabel").textContent = d.discretionary >= 0 ? "Free to spend" : "Short by";
+  $("discEqTotal").textContent = egp(Math.abs(d.discretionary));
   $("discEqTotal").className = d.discretionary >= 0 ? "tone-good" : "tone-bad";
   const row = (sign, label, amount, note = "") => `
     <div class="ps-line"><span>${sign} ${label}${note ? `<small>${note}</small>` : ""}</span><span>${fmtAmount(amount)}</span></div>`;
@@ -316,12 +330,33 @@ function renderTabs() {
     `<button type="button" class="tab-btn ${value === activeCategory ? "active" : ""}" aria-pressed="${value === activeCategory}" data-cat="${esc(value)}">${esc(label)}</button>`).join("");
 }
 
-function itemRow(item) {
+function drawViews() {
+  $("viewBar").hidden = allItems.length < 2;
+  document.querySelectorAll("#viewBar [data-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.view === view);
+    b.setAttribute("aria-pressed", String(b.dataset.view === view));
+  });
+}
+$("viewBar").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-view]");
+  if (!b) return;
+  view = b.dataset.view;
+  localStorage.setItem("budget-view", view);
+  groupOpen.clear();
+  renderItems();
+});
+
+// "USD 20.00 at 48.9": what an item priced in another currency really costs
+const priceNote = (i) => i.currency ? `${i.currency} ${fmtAmount(i.foreign_amount)} at ${Number(i.fx_rate).toLocaleString("en-EG", { maximumFractionDigits: 4 })}` : "";
+
+function itemRow(item, withCategory = false) {
   const paid = !!item.is_checked;
   const part = !paid && item.paid_amount > 0;
   const name = item.description || item.category;
   const sub = [
+    withCategory === true && item.description ? item.category : "",
     item.billing_day > 0 ? `Due day ${item.billing_day}` : "",
+    priceNote(item),
     item.is_subscription ? "Charged by itself" : "",
     part ? `Paid ${fmtAmount(item.paid_amount)} of ${fmtAmount(item.amount)}` : "",
   ].filter(Boolean).join(" · ");
@@ -346,7 +381,14 @@ function itemRow(item) {
 
 function renderItems() {
   $("emptyMsg").hidden = allItems.length > 0;
+  drawViews();
   const names = activeCategory ? [activeCategory] : usedCategories();
+  if (view === "list" && allItems.length) {   // one list: what is still to pay first, by its day
+    const rows = allItems.filter(i => names.includes(i.category))
+      .sort((a, b) => a.is_checked - b.is_checked || (a.billing_day || 99) - (b.billing_day || 99));
+    $("itemsList").innerHTML = `<div class="card row-card">${rows.map(i => itemRow(i, true)).join("")}</div>`;
+    return;
+  }
   $("itemsList").innerHTML = allItems.length ? names.map(name => {
     const cat = catOf(name);
     const items = allItems.filter(i => i.category === name);
@@ -354,7 +396,7 @@ function renderItems() {
     const left = items.reduce((s, i) => s + leftOf(i), 0);
     const done = items.filter(i => i.is_checked).length;
     const allPaid = done === items.length;
-    const open = activeCategory ? true : (groupOpen.get(name) ?? !allPaid);
+    const open = activeCategory ? true : (groupOpen.get(name) ?? (view === "cards" && !allPaid));
     return `
     <details class="card bg-group ${allPaid ? "done" : ""}" data-cat="${esc(name)}" ${open ? "open" : ""}>
       <summary>
@@ -362,7 +404,7 @@ function renderItems() {
         <span><b>${esc(name)}</b><small>${NEED_LABELS[cat.need]} · ${done} of ${items.length} paid</small></span>
         <span class="bg-sum"><b>${allPaid ? "Paid" : fmtAmount(left)}</b><small>${allPaid ? fmtAmount(total) : left < total ? `left of ${fmtAmount(total)}` : "to pay"}</small></span>
       </summary>
-      ${items.map(itemRow).join("")}
+      ${items.map(i => itemRow(i)).join("")}
     </details>`;
   }).join("") : "";
 }
@@ -439,7 +481,9 @@ function openItem(item = null) {
   $("saveItem").textContent = item ? "Save changes" : "Add item";
   catField.set("itemCat", item ? item.category : activeCategory);
   $("itemDesc").value = item ? item.description || "" : "";
-  $("itemAmt").value = item ? item.amount : "";
+  $("itemAmt").value = !item ? "" : item.currency ? item.foreign_amount : item.amount;
+  $("itemRate").value = item && item.currency && (item.fx_own || item.is_checked) ? item.fx_rate : "";
+  fillCurrencies(item && item.currency || CUR);
   $("itemDay").value = item ? item.billing_day || 0 : 0;
   $("itemPaid").value = item ? item.paid_amount || 0 : 0;
   $("itemPaidGroup").hidden = !item || !!item.is_checked;
@@ -447,6 +491,31 @@ function openItem(item = null) {
   syncForm();
   openModal("itemModal");
 }
+
+// ─── A price in another currency: an estimate until it is paid ───────────────
+async function fillCurrencies(code) {
+  $("itemCur").innerHTML = `<option>${esc(code)}</option>`;
+  showPrice();
+  currencies ??= await call("/api/currency");
+  if (!currencies) return;
+  $("itemCur").innerHTML = currencies.choices.map(c => `<option value="${c.code}">${c.code} · ${esc(c.name)}</option>`).join("");
+  $("itemCur").value = code;
+  showPrice();
+}
+function showPrice() {
+  const code = $("itemCur").value, foreign = code !== CUR;
+  const known = currencies?.choices.find(c => c.code === code);
+  $("itemAmtLabel").textContent = `Amount (${code})`;
+  $("itemAmt").dataset.unit = code;
+  $("itemRateRow").hidden = $("itemRateHint").hidden = !foreign;
+  if (!foreign) return;
+  $("itemRateLabel").textContent = `1 ${code} in ${CUR}`;
+  $("itemRate").placeholder = known?.sell_rate ? String(known.sell_rate) : "Type the rate";
+  const rate = parseFloat($("itemRate").value) || known?.sell_rate, amount = parseFloat($("itemAmt").value);
+  $("itemRateHint").textContent = [amount > 0 && rate ? `About ${egp(amount * rate)}.` : "",
+    known?.sell_rate ? `Left empty, the rate follows ${known.rate_from}, and your bank's own rate counts once it is paid.` : "There is no published rate for it yet."].filter(Boolean).join(" ");
+}
+["itemCur", "itemRate", "itemAmt"].forEach(id => $(id).addEventListener("input", showPrice));
 
 // Presets of the chosen category; Subscriptions always mean "charged by itself".
 function syncForm() {
@@ -485,6 +554,14 @@ $("saveItem").addEventListener("click", async () => {
   const amount = parseFloat($("itemAmt").value);
   if (!(amount > 0)) { toast("Enter the amount", true); return; }
   const fields = { category, description, amount, billing_day: parseInt($("itemDay").value) || 0, is_subscription: $("itemSub").checked };
+  const code = $("itemCur").value;
+  if (code !== CUR) {
+    const rate = parseFloat($("itemRate").value) || 0;
+    const same = editing && editing.currency === code && Number(editing.foreign_amount) === amount
+      && (editing.fx_own || editing.is_checked ? Number(editing.fx_rate) === rate : !rate);
+    delete fields.amount;                       // the price didn't change: neither does what it came to
+    if (!same) Object.assign(fields, { currency: code, foreign_amount: amount, fx_rate: rate || null });
+  } else if (editing && editing.currency) fields.currency = CUR;
   if (editing && !editing.is_checked) fields.paid_amount = parseFloat($("itemPaid").value) || 0;
   const r = editing ? await call(`/api/budget/${editing.id}`, "PUT", fields) : await call("/api/budget", "POST", fields);
   if (!r) return;

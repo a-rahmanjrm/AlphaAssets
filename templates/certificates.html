@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+{% block title %}Certificates — AlphaAssets{% endblock %}
+{% block page_title %}Certificates{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-a">{% endblock %}
+{% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
+
+{% block content %}
+<div class="metric-grid" id="cdTotals"></div>
+<div id="cdList"></div>
+<div class="empty" id="cdEmpty" hidden>No certificates yet. Add one to see its interest dates and when the money comes back.</div>
+<div class="card wl-note" id="cdAbout" hidden></div>
+
+<!-- Add / edit -->
+<div class="modal-overlay" id="cdSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('cdSheet')">✕</button>
+  <div class="modal-title" id="cdTitle"></div>
+  <form id="cdForm">
+    <div class="row-2">
+      <div class="form-group"><label for="cBank">Bank</label><input type="text" id="cBank" maxlength="80" placeholder="e.g. CIB"></div>
+      <div class="form-group"><label for="cName">Name <span class="muted">(optional)</span></label><input type="text" id="cName" maxlength="80" placeholder="e.g. 3 years, monthly"></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group"><label for="cPrincipal" id="cPrincipalLabel">Amount in it</label><input type="number" id="cPrincipal" step="0.01" min="0" placeholder="0.00"></div>
+      <div class="form-group"><label for="cCurrency">Currency</label><select id="cCurrency"></select></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group"><label for="cStart">Bought on</label><input type="date" id="cStart"></div>
+      <div class="form-group"><label for="cTerm">Lasts (months)</label><input type="number" id="cTerm" data-unit="months" step="1" min="1" max="240" placeholder="36"></div>
+    </div>
+    <label class="check-row"><input type="checkbox" id="cFalling"> <span>The rate changes every year</span></label>
+    <div id="cRates" class="row-2"></div>
+    <div class="form-group"><label for="cPayout">Interest is paid</label><select id="cPayout"></select></div>
+    <div class="form-group"><label for="cAccount">Into which account?</label><select id="cAccount"></select></div>
+    <div class="form-group"><label for="cEnd">When it ends</label><select id="cEnd"></select></div>
+    <div class="row-2">
+      <div class="form-group"><label for="cNumber">Certificate number <span class="muted">(optional)</span></label><input type="text" id="cNumber" maxlength="40" autocomplete="off"></div>
+      <div class="form-group"><label for="cNote">Note <span class="muted">(optional)</span></label><input type="text" id="cNote" maxlength="500"></div>
+    </div>
+    <label class="check-row" id="cPastRow" hidden><input type="checkbox" id="cPast" checked> <span>I already received the interest due until today</span></label>
+    <div class="ps-table" id="cPreview" hidden></div>
+    <button type="submit" class="btn btn-primary btn-full">Save</button>
+  </form>
+</div></div>
+
+<!-- Interest that came -->
+<div class="modal-overlay" id="paySheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('paySheet')">✕</button>
+  <div class="modal-title" id="payTitle"></div>
+  <div class="row-2">
+    <div class="form-group"><label for="payAmount" id="payAmountLabel">Amount that came</label><input type="number" id="payAmount" step="0.01" min="0"></div>
+    <div class="form-group"><label for="payDay">Day</label><input type="date" id="payDay"></div>
+  </div>
+  <div class="form-group"><label for="payInto">Add it to a balance?</label><select id="payInto"></select>
+    <p class="small muted" style="margin-top:4px">If the bank's message already changed the balance, choose no.</p></div>
+  <button class="btn btn-primary btn-full" id="payGo">Save</button>
+</div></div>
+
+<!-- How it ended -->
+<div class="modal-overlay" id="endSheet"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('endSheet')">✕</button>
+  <div class="modal-title" id="endTitle"></div>
+  <div class="form-group"><label for="endHow">What happened to the money?</label>
+    <select id="endHow"><option value="withdraw">It came back to me</option><option value="renew_principal">Renewed, without the interest</option><option value="renew_all">Renewed, with its interest</option></select></div>
+  <div class="form-group"><label for="endAmount" id="endAmountLabel"></label><input type="number" id="endAmount" step="0.01" min="0"></div>
+  <div class="form-group" id="endIntoRow"><label for="endInto">Add it to a balance?</label><select id="endInto"></select></div>
+  <div class="row-2" id="endNewRow"><div class="form-group"><label for="endRate">New rate</label><input type="number" id="endRate" data-unit="%" step="0.01" min="0" max="100"></div>
+    <div class="form-group"><label for="endTerm">New length (months)</label><input type="number" id="endTerm" data-unit="months" step="1" min="1" max="240"></div></div>
+  <p class="small muted" id="endEarly" style="margin-bottom:10px"></p>
+  <button class="btn btn-primary btn-full" id="endGo">Save</button>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = (id) => document.getElementById(id);
+let data = null, editing = null, acting = null, timer = null, turn = 0;
+const dayName = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const byId = (id) => data.certificates.find(c => c.id === Number(id));
+const line = (label, value, cls = "") => `<div class="ps-line ${cls}"><span>${label}</span><span>${value}</span></div>`;
+const rateText = (c) => c.rates.length > 1 ? c.rates.map(r => `${r}%`).join(", then ") : `${c.rates[0]}%`;
+
+async function load() {
+  data = await call("/api/certificates") || data;
+  if (!data) return;
+  const t = data.totals, running = data.certificates.filter(c => c.status === "active");
+  $("cdTotals").innerHTML = running.length ? `
+    <div class="card"><div class="card-title">In certificates</div><div class="card-value">${egp(t.principal)}</div><div class="small muted">Not in Free to spend</div></div>
+    <div class="card"><div class="card-title">Interest still to come</div><div class="card-value">${egp(t.interest_left)}</div><div class="small muted">${egp(t.interest_received)} received</div></div>` : "";
+  $("cdList").innerHTML = data.certificates.map(card).join("");
+  $("cdEmpty").hidden = !!data.certificates.length;
+  $("cdAbout").hidden = !data.about || !data.certificates.length;
+  if (data.about) $("cdAbout").innerHTML = `{% if riba_view %}<span lang="ar" dir="rtl">ربا</span>: {% endif %}${esc(data.about.text)} ${data.about.links.map(l =>
+    `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ")}`;
+}
+
+function card(c) {
+  const open = c.status === "active", next = c.next_payment;
+  const due = !open ? "" : c.matured ? `<div class="wl-due"><b>It ended on ${dayName(c.maturity)}.</b> Say what happened to the money.</div>`
+    : c.overdue ? `<div class="wl-due">${c.overdue === 1 ? "One interest payment was due" : `${c.overdue} interest payments were due`}. The first: ${money(next.amount, c.currency)} on ${dayName(next.due_on)}.</div>` : "";
+  return `<article class="card wl-card">
+    <div class="wl-head"><div><div class="wl-name" dir="auto">${esc(c.name)}</div>
+      <div class="wl-sub">${[c.bank, c.number && `No. ${c.number}`].filter(Boolean).map(esc).join(" · ")}</div></div>
+      <div class="wl-amount">${money(c.principal, c.currency)}${c.currency !== CUR && c.in_main !== null ? `<small>about ${egp(c.in_main)}</small>` : ""}</div></div>
+    ${open ? `<div class="wl-facts">
+      <div><small>Rate a year</small><b>${rateText(c)}</b></div>
+      <div><small>Interest is paid</small><b>${esc(c.payout_label)}</b></div>
+      <div><small>Next interest</small><b>${next ? `${money(next.amount, c.currency)}, ${dayName(next.due_on)}` : "All received"}</b></div>
+      <div><small>Paid into</small><b>${esc(c.account_name || "Not chosen")}</b></div>
+      <div><small>Ends</small><b>${dayName(c.maturity)}${c.matured ? "" : `, ${c.days_left} days left`}</b></div>
+      <div><small>At the end</small><b>${esc(c.at_maturity_label)}</b></div>
+      <div><small>Interest received</small><b>${money(c.interest_received, c.currency)}</b></div>
+      <div><small>Interest in all</small><b>${money(c.total_interest, c.currency)}</b></div>
+    </div>` : `<div class="wl-sub">${c.status === "renewed" ? "Renewed" : "Ended"} on ${dayName(c.ended_on)} · ${money(c.interest_received, c.currency)} interest received</div>`}
+    ${due}
+    ${c.note ? `<p class="wl-note" dir="auto">${esc(c.note)}</p>` : ""}
+    <details><summary class="wl-kind" style="cursor:pointer">Every interest payment</summary><div class="wl-list">${c.payments.map(p => `<div class="wl-row ${p.paid ? "wl-done" : ""}">
+      <span>${dayName(p.due_on)}${p.paid ? `<small>Received${p.payout_id ? ` · <button type="button" class="pc-link" data-act="undo" data-id="${p.payout_id}">Undo</button>` : ""}</small>` : ""}</span>
+      <span>${money(p.paid ? p.received : p.amount, c.currency)}</span></div>`).join("")}</div></details>
+    <div class="wl-actions">
+      ${open && next ? `<button class="btn btn-success btn-sm" data-act="pay" data-id="${c.id}">Interest came</button>` : ""}
+      ${open && c.overdue > 1 ? `<button class="btn btn-secondary btn-sm" data-act="pay-all" data-id="${c.id}">All ${c.overdue} came</button>` : ""}
+      ${open ? `<button class="btn btn-secondary btn-sm" data-act="end" data-id="${c.id}">${c.matured ? "It ended" : "End it early"}</button>
+        <button class="btn btn-secondary btn-sm" data-act="edit" data-id="${c.id}">Edit</button>` : ""}
+      <button class="btn btn-danger btn-sm" data-act="delete" data-id="${c.id}">Delete</button>
+    </div></article>`;
+}
+
+const accountChoices = (c, none) => `<option value="">${none}</option>` + data.accounts.filter(a => !c || a.currency === c.currency)
+  .map(a => `<option value="${a.id}">${esc(a.name)}${a.currency === CUR ? "" : ` (${a.currency})`}</option>`).join("");
+
+// ─── the form ────────────────────────────────────────────────────────────────
+function openForm(c) {
+  editing = c;
+  $("cdTitle").textContent = c ? "Edit certificate" : "Add a certificate";
+  $("cBank").value = c?.bank || ""; $("cName").value = c?.name || ""; $("cPrincipal").value = c?.principal ?? "";
+  $("cCurrency").innerHTML = data.currencies.map(x => `<option ${x === (c?.currency || CUR) ? "selected" : ""}>${x}</option>`).join("");
+  $("cStart").value = c?.started_on || localToday(); $("cTerm").value = c?.term_months ?? "";
+  $("cPayout").innerHTML = data.payouts.map(p => `<option value="${p.key}">${esc(p.label)}</option>`).join("");
+  $("cPayout").value = c?.payout || "monthly";
+  $("cAccount").innerHTML = accountChoices(null, "Not decided"); $("cAccount").value = c?.account_id || "";
+  $("cEnd").innerHTML = data.endings.map(p => `<option value="${p.key}">${esc(p.label)}</option>`).join("");
+  $("cEnd").value = c?.at_maturity || "ask";
+  $("cNumber").value = c?.number || ""; $("cNote").value = c?.note || "";
+  $("cFalling").checked = (c?.rates.length || 0) > 1;
+  fitRates(c?.rates || []);
+  preview();
+  openModal("cdSheet");
+}
+
+function fitRates(values = null) {
+  const old = values || [...document.querySelectorAll(".c-rate")].map(i => i.value);
+  const years = $("cFalling").checked ? Math.max(1, Math.ceil((Number($("cTerm").value) || 12) / 12)) : 1;
+  $("cRates").innerHTML = Array.from({ length: years }, (_, i) => `<div class="form-group"><label for="cRate${i}">${years > 1 ? `Year ${i + 1}` : "Rate a year"}</label>
+    <input type="number" class="c-rate" id="cRate${i}" data-unit="%" step="0.01" min="0" max="100" value="${esc(old[i] ?? "")}"></div>`).join("");
+}
+
+function formBody() {
+  const rates = [...document.querySelectorAll(".c-rate")].map(i => i.value === "" ? null : Number(i.value));
+  return { bank: $("cBank").value, name: $("cName").value, principal: Number($("cPrincipal").value) || null, currency: $("cCurrency").value,
+    started_on: $("cStart").value, term_months: parseInt($("cTerm").value) || null, rates, payout: $("cPayout").value,
+    account_id: Number($("cAccount").value) || null, at_maturity: $("cEnd").value, number: $("cNumber").value, note: $("cNote").value };
+}
+
+async function preview() {
+  const b = formBody(), now = ++turn;
+  if (!b.principal || !b.term_months || b.rates.includes(null)) { $("cPreview").hidden = $("cPastRow").hidden = true; return; }
+  const res = await fetch("/api/certificates", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...b, preview: true }) });
+  const r = await res.json().catch(() => ({}));
+  if (now !== turn) return;
+  $("cPreview").hidden = !r.ok;
+  $("cPastRow").hidden = !!editing || !r.ok || !r.preview.payments.some(p => p.due_on <= data.today);
+  if (r.ok) $("cPreview").innerHTML = line("Each payment", r.preview.payments.length > 1 ? money(r.preview.payments[0].amount, b.currency) : "One, at the end")
+    + line("Interest in all", money(r.preview.total_interest, b.currency)) + line("Ends", dayName(r.preview.maturity));
+}
+$("cdForm").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(preview, 350); });
+$("cFalling").addEventListener("change", () => fitRates());
+$("cTerm").addEventListener("change", () => { if ($("cFalling").checked) fitRates(); });
+$("openAdd").addEventListener("click", () => data && openForm(null));
+$("cdForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = formBody();
+  if (!editing) body.past_received = !$("cPastRow").hidden && $("cPast").checked;
+  if (await call(editing ? `/api/certificates/${editing.id}` : "/api/certificates", editing ? "PUT" : "POST", body)) {
+    toast("Saved"); closeModal("cdSheet"); load();
+  }
+});
+
+// ─── interest, the end, delete ───────────────────────────────────────────────
+function openPay(c) {
+  acting = c;
+  $("payTitle").textContent = `Interest from ${c.name}`;
+  $("payAmount").value = c.next_payment.amount; $("payAmount").dataset.unit = c.currency;
+  $("payDay").value = c.next_payment.due_on <= data.today ? c.next_payment.due_on : data.today;
+  $("payInto").innerHTML = accountChoices(c, "No, leave the balances");
+  openModal("paySheet");
+}
+$("payGo").addEventListener("click", async () => {
+  if (await call(`/api/certificates/${acting.id}/payout`, "POST", { amount: Number($("payAmount").value), day: $("payDay").value, account_id: Number($("payInto").value) || null })) {
+    toast("Recorded"); closeModal("paySheet"); load();
+  }
+});
+function openEnd(c) {
+  acting = c;
+  $("endTitle").textContent = c.name;
+  $("endHow").value = c.matured && c.at_maturity.startsWith("renew") ? c.at_maturity : "withdraw";
+  $("endHow").disabled = !c.matured;
+  $("endInto").innerHTML = accountChoices(c, "No, leave the balances");
+  $("endRate").value = c.rates[c.rates.length - 1]; $("endTerm").value = c.term_months;
+  $("endEarly").textContent = c.matured ? "" : "Ending early usually gives back less. Type what the bank really paid.";
+  $("endAmount").dataset.unit = c.currency;
+  fitEnd(true);
+  openModal("endSheet");
+}
+function fitEnd(fill) {
+  const how = $("endHow").value, back = how === "withdraw";
+  $("endAmountLabel").textContent = back ? "Amount that came back" : "Amount in the new certificate";
+  if (fill) $("endAmount").value = Math.round((acting.principal + (how === "renew_all" ? acting.interest_left : 0)) * 100) / 100;
+  $("endIntoRow").hidden = !back; $("endNewRow").hidden = back;
+}
+$("endHow").addEventListener("change", () => fitEnd(true));
+$("endGo").addEventListener("click", async () => {
+  const how = $("endHow").value;
+  const body = { how, amount: Number($("endAmount").value) };
+  if (how === "withdraw") body.account_id = Number($("endInto").value) || null;
+  else { body.rate = Number($("endRate").value); body.term_months = parseInt($("endTerm").value); }
+  if (await call(`/api/certificates/${acting.id}/end`, "POST", body)) { toast("Saved"); closeModal("endSheet"); load(); }
+});
+$("cdList").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const c = byId(b.dataset.id);
+  if (b.dataset.act === "pay") openPay(c);
+  else if (b.dataset.act === "pay-all") {
+    if (await confirmAction(`Record the ${c.overdue} payments that were due?\nEach at the amount expected, on its own day. Your balances stay as they are.`, { confirmText: "Record them" })
+      && await call(`/api/certificates/${c.id}/payout`, "POST", { all_due: true })) { toast("Recorded"); load(); }
+  }
+  else if (b.dataset.act === "end") openEnd(c);
+  else if (b.dataset.act === "edit") openForm(c);
+  else if (b.dataset.act === "undo") { if (await call(`/api/certificates/payouts/${b.dataset.id}`, "DELETE")) { toast("Undone"); load(); } }
+  else if (await confirmAction(`Delete ${c.name}?\nFor a certificate added by mistake. One that ended is better kept: use ${c.matured ? "It ended" : "End it early"}.`, { confirmText: "Delete", danger: true })
+    && await call(`/api/certificates/${c.id}`, "DELETE")) { toast("Deleted"); load(); }
+});
+load();
+</script>
+{% endblock %}

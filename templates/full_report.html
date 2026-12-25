@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Full report — AlphaAssets{% endblock %}
+{% block page_title %}Full report{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-a">{% endblock %}
+{% block top_right %}<button class="btn btn-secondary btn-sm fr-noprint" id="frPrint">Print or PDF</button>{% endblock %}
+
+{% block content %}
+<p class="small muted" id="frWhen" style="margin:0 0 10px"></p>
+<div class="fr-top" id="frTop"></div>
+<div class="fr-grid" id="frParts"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ICONS = {   // one small picture for each part
+  bank: '<path d="M3 21h18M4 10h16L12 4zM6 10v8M10 10v8M14 10v8M18 10v8M4 18h16"/>',
+  people: '<circle cx="8" cy="8" r="3.5"/><path d="M2 20c0-3.5 2.5-6 6-6s6 2.5 6 6"/><path d="M16 5.5a3.2 3.2 0 0 1 0 6M18 14.5c2.4.7 4 2.8 4 5.5"/>',
+  certificate: '<path d="M4 4h16v11H4zM8 8h8M8 11h5"/><circle cx="16" cy="16" r="3"/><path d="m14.5 18.5-.5 3.5 2-1 2 1-.5-3.5"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9v0M18 15v0"/>',
+  bills: '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  give: '<path d="M12 20s-7-4.2-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.8 12 20 12 20z"/>',
+  plan: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 15l2.5 2.5L16 13"/>',
+};
+const dayName = (iso) => iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const row = (name, sub, value, cls = "") => `<div class="wl-row ${cls}"><span><bdi>${esc(name)}</bdi>${sub ? `<small>${sub}</small>` : ""}</span><span>${value}</span></div>`;
+const total = (label, value) => `<div class="wl-row wl-total"><span>${label}</span><span>${value}</span></div>`;
+const kind = (title, rows) => rows.length ? `<div class="wl-kind">${title}</div>${rows.join("")}` : "";
+const none = (text) => `<p class="small muted" style="margin:0">${text}</p>`;
+const bar = (part, whole) => `<div class="fr-bar" aria-hidden="true"><i style="width:${pctOf(part, whole)}%"></i></div>`;
+const part = (icon, title, sum, body) => `<section class="card fr-part"><div class="fr-title"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg><h2>${title}</h2><b>${sum}</b></div>${body}</section>`;
+
+(async () => {
+  const r = await call("/api/report/full");
+  if (!r) return;
+  document.getElementById("frWhen").textContent = `${dayName(r.today)}. Every amount is in ${r.main} unless it says otherwise.`;
+  document.getElementById("frTop").innerHTML = [["You have", r.have], ["You owe", r.owe], ["The difference", r.net]]
+    .map(([name, n]) => `<div class="card"><small>${name}</small><b ${n < 0 ? 'style="color:var(--red)"' : ""}>${fmtAmount(n)}</b></div>`).join("");
+  const b = r.bank_debts, p = r.people, c = r.certificates, k = r.cards, m = r.cash, i = r.bills, d = r.donation, n = r.installments;
+  document.getElementById("frParts").innerHTML = [
+    part("bank", "Owed to banks", egp(b.total),
+      kind("Loans", b.loans.map(l => row(l.name, `${l.bank ? `${esc(l.bank)} · ` : ""}${egp(l.payment)} a month${l.ends ? `, until ${monthLabel(l.ends)}` : ""}`, egp(l.owed))))
+      + kind("Credit cards", b.cards.map(x => row(x.name, esc(x.bank), egp(x.owed)))) + kind("Overdrawn accounts", b.overdrawn.map(x => row(x.name, esc(x.bank), egp(x.owed))))
+      || none("You owe no bank anything.")),
+    part("people", "People", egp(Math.round((p.owe_me_total - p.i_owe_total) * 100) / 100),
+      p.i_owe.length || p.owe_me.length ? `<div class="fr-two"><div><div class="wl-kind">I owe</div>${p.i_owe.map(x => row(x.name, "", egp(x.balance))).join("")}${total("Total", egp(p.i_owe_total))}</div>
+        <div><div class="wl-kind">Owed to me</div>${p.owe_me.map(x => row(x.name, "", egp(x.balance))).join("")}${total("Total", egp(p.owe_me_total))}</div></div>` : none("Nobody owes anybody.")),
+    part("certificate", "Certificates", egp(c.principal),
+      c.rows.length ? c.rows.map(x => row(x.name, [x.bank && esc(x.bank), `${x.rates.join("%, then ")}% a year, ${esc(x.payout_label.toLowerCase())}`, x.next_payment && `next ${money(x.next_payment.amount, x.currency)} on ${dayName(x.next_payment.due_on)}`,
+        x.account_name && `into ${esc(x.account_name)}`, x.matured ? "has ended" : `ends ${dayName(x.maturity)}`, esc(x.at_maturity_label.toLowerCase())].filter(Boolean).join(" · "), money(x.principal, x.currency))).join("")
+        + total("Interest still to come", egp(c.interest_left)) : none("No certificates.")),
+    part("card", "Credit cards", `${egp(k.available)} left`,
+      k.rows.length ? k.rows.map(x => `${row(x.name, `Limit ${egp(x.limit)} · available ${egp(x.available)}${x.over_limit ? " · over its limit" : ""}`, `${egp(x.due)}<small>due</small>`)}${bar(x.limit - x.available, x.limit)}`).join("")
+        + total("Due on every card", egp(k.due)) : none("No credit cards.")),
+    part("cash", "Cash and accounts", egp(m.cash + m.accounts_total + m.savings),
+      row("Cash in hand", "", egp(m.cash)) + m.accounts.map(x => row(x.name, [x.bank && esc(x.bank), x.counts_in_free ? "" : "not in Free to spend", x.currency !== r.main && x.in_main !== null ? `about ${egp(x.in_main)}` : ""].filter(Boolean).join(" · "), money(x.balance, x.currency))).join("")
+      + (m.savings ? row("Savings", m.for_goals ? `${egp(m.for_goals)} of it is for goals` : "", egp(m.savings)) : "")
+      + `<div class="wl-kind">After bills, cards and what you owe</div>` + row(r.free >= 0 ? "Free to spend" : "Short by", "", egp(Math.abs(r.free)))),
+    part("bills", "Bills this cycle", `${i.paid_count} of ${i.count} paid`,
+      i.count ? bar(i.paid, i.total) + kind("Still to pay", i.rows.filter(x => !x.done).map(x => row(x.name, [x.day ? `day ${x.day}` : "", x.paid ? `${egp(x.paid)} paid so far` : ""].filter(Boolean).join(" · "), egp(x.left))))
+        + kind("Paid", i.rows.filter(x => x.done).map(x => row(`✓ ${x.name}`, "", egp(x.amount), "wl-done"))) + total("Still to pay", egp(i.left)) : none("No bills in this cycle.")),
+    part("give", "Donations", d.target ? `${egp(d.left)} to give` : "—",
+      d.target || d.given ? bar(d.given, d.target) + row("This month's target", "", egp(d.target)) + row("Given", "", egp(d.given)) + total("Still to give", egp(d.left)) : none("No donation target this month.")),
+    part("plan", "Installments", `${egp(n.left)} left`,
+      n.rows.length ? n.rows.map(x => `${row(x.name, `${egp(x.original)} in all · ${egp(x.paid)} paid · ${x.months_left} of ${x.months} months left, until ${monthLabel(x.ends)}${x.card_name ? ` · on ${esc(x.card_name)}` : ""}`, `${egp(x.left)}<small>${egp(x.monthly)} a month</small>`)}${bar(x.paid, x.original)}`).join("")
+        + total("Still to pay", egp(n.left)) : none("No installments running.")),
+  ].join("");
+  fitToPaper();
+})();
+// One sheet of A4: the largest writing with which every part still fits, in two or three columns.
+function fitToPaper() {
+  const parts = [...document.querySelectorAll(".fr-part")];
+  const long = parts.reduce((s, p) => s + p.offsetHeight * Math.max(p.offsetWidth, 340) / 400 + 12, 0);     // as if 400 px wide
+  const [cols, zoom] = [[2, .85], [2, .76], [2, .7], [3, .68], [3, .62], [3, .56], [3, .5], [4, .5]]
+    .find(([c, z]) => c * (1047 / z - 130) * (718 / z / c) / 400 * .84 >= long) || [4, .44];
+  document.documentElement.style.setProperty("--fr-cols", cols);
+  document.documentElement.style.setProperty("--fr-zoom", zoom);
+}
+window.addEventListener("beforeprint", fitToPaper);
+document.getElementById("frPrint").addEventListener("click", () => window.print());
+</script>
+{% endblock %}

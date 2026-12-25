@@ -69,7 +69,7 @@
       <input type="text" id="itemDesc" maxlength="200" placeholder="e.g. Electricity">
     </div>
     <div class="form-group">
-      <label for="itemAmt">Amount (EGP)</label>
+      <label for="itemAmt">Amount ({{ CUR }})</label>
       <input type="number" id="itemAmt" placeholder="0.00" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" type="button" id="saveItem"></button>
@@ -82,7 +82,7 @@
     <button class="modal-close" aria-label="Close" onclick="closeModal('expectedModal')">✕</button>
     <div class="modal-title">Expected Income Next Month</div>
     <div class="form-group">
-      <label for="expectedAmt">Amount (EGP)</label>
+      <label for="expectedAmt">Amount ({{ CUR }})</label>
       <input type="number" id="expectedAmt" placeholder="0.00" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" id="submitExpected">Save</button>

@@ -123,7 +123,8 @@ def file_has_foreign(db_file: str) -> bool:
         conn = vault.connect(db_file, read_only=True, timeout=2)
         try:
             return conn.execute("SELECT 1 FROM bank_messages WHERE status = 'pending' AND "
-                                "COALESCE(json_extract(parsed_json, '$.currency'), 'EGP') <> 'EGP' LIMIT 1").fetchone() is not None
+                                "COALESCE(json_extract(parsed_json, '$.currency'), 'EGP') <> COALESCE("
+                                "(SELECT value FROM app_settings WHERE key = 'main_currency'), 'EGP') LIMIT 1").fetchone() is not None
         finally:
             conn.close()
     except sqlite3.Error:
@@ -225,7 +226,7 @@ def monthly_charges(db, today: date) -> list[dict]:
         last_day = date.fromisoformat(bank_sms.event_date(last["event_at"]))
         if not (steady or tagged) or (today - last_day).days > 45:
             continue
-        foreign = currency != "EGP"
+        foreign = currency != db.main_currency()
         out.append({
             "key": f"{key}|{currency}", "name": (last["parsed"].get("merchant") or key).strip()[:80],
             "amount": last["result"].get("amount") if foreign else amount, "charged": amount,

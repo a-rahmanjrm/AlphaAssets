@@ -28,6 +28,8 @@ H = date.today().strftime("%d-%m-%Y")
 
 # (bank, message, kind or kinds, amount, digits, balance or limit)
 MESSAGES = [
+    ("NBE", f"Your credit card ending 6034 was used for EGP 220.75 at SAMPLE GROCER on {D} 19:05. You have exceeded your credit card limit by EGP 341.20.", "card_charge", 220.75, "6034", -341.2),
+    ("Banque Misr", f"تم خصم مبلغ 410.30 جم من بطاقة الائتمان رقم 6127 لدى SAMPLE STORE بتاريخ {D} 13:40 وقد تم تجاوز الحد الائتماني بمبلغ 118.45 جم", "card_charge", 410.3, "6127", -118.45),
     ("NBE", f"تم خصم مبلغ 350.00 جم من بطاقة الخصم 4821 لدى SAMPLE MARKET بتاريخ {D} 14:20 والرصيد المتاح 5650.00 جم", "debit_card", 350, "4821", 5650),
     ("QNB", f"Purchase of EGP 129.99 at SAMPLE CAFE with your credit card ending 7734 on {D} 09:12. Available limit EGP 18,870.01", "card_charge", 129.99, "7734", 18870.01),
     ("Banque Misr", f"تم ايداع مبلغ 12000 جنيه في حسابكم رقم 6612 بتاريخ {H} مرتب", "account_credit", 12000, "6612", None),

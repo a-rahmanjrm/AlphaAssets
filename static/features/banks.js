@@ -138,16 +138,17 @@ const BankForm = (() => {
         const month = key === "credit_card_annual_fee" ? `<div class="form-group"><label for="bkMonth">Month it's charged</label>
           <select id="bkMonth"><option value="0">Not sure</option>${Array.from({ length: 12 }, (_, i) =>
             `<option value="${i + 1}"${i + 1 === s.month ? " selected" : ""}>${new Date(2000, i, 1).toLocaleDateString("en-GB", { month: "long" })}</option>`).join("")}</select></div>` : "";
-        return `<div class="form-group bk-field"><label for="bk-${key}">${esc(f.label)}${f.riba ? ` · ${RIBA}` : ""} <span class="muted">(optional)</span></label>
+        return `<div class="form-group bk-field"><label for="bk-${key}">${esc(f.label)}${f.riba && window.RIBA_VIEW ? ` · ${RIBA}` : ""} <span class="muted">(optional)</span></label>
           <input type="number" id="bk-${key}" data-bk-field="${key}" data-unit="${esc(unit.startsWith("percent") ? "%" : unit === "days" ? "days" : "EGP")}"
             step="${unit === "days" ? 1 : 0.01}" min="0" placeholder="Check your contract" value="${fig ? fig.value : ""}">
           ${units}<div class="bk-src" id="bk-src-${key}">${source(key, fig)}</div></div>${month}`;
       }).join("");
-    // Only a few banks' sender names are verified, so the user can give the one on their phone.
-    const sender = s.code && !(bank?.senders || []).length ? `<div class="form-group"><label for="bkSender">Sender name on the bank's SMS <span class="muted">(optional)</span></label>
+    // Few banks' sender names are verified, and a bank can use more than one, so the user can give theirs.
+    const known = bank?.senders || [];
+    const sender = s.code ? `<div class="form-group"><label for="bkSender">Sender name on the bank's SMS <span class="muted">(optional)</span></label>
       <input type="text" id="bkSender" maxlength="11" autocomplete="off" value="${esc(s.sender)}" placeholder="As your Messages app shows it">
-      <p class="small muted" style="margin-top:4px">The Android app reads messages from this sender only.</p></div>` : "";
-    const riba = isCard && s.product !== "islamic_card"
+      <p class="small muted" style="margin-top:4px">${known.length ? `${esc(known.join(", "))} is read already. Type another one if your bank also uses it.` : "Only messages from this sender are read for this bank."}</p></div>` : "";
+    const riba = isCard && s.product !== "islamic_card" && window.RIBA_VIEW
       ? `<p class="bk-note">Card interest is ${RIBA}. Pay the full statement by its due date and the bank has no interest to add on purchases.</p>` : "";
     $("accTerms").innerHTML = `${sender}<div class="section-title">Fees and limits</div>${tierBox}${fields}${riba}`;
   }

@@ -6,7 +6,7 @@
   <div class="dashboard-heading">
     <div class="dashboard-header-meta">
       <span id="dashboardDate"></span>
-      <span>Amounts in EGP</span>
+      <span>Amounts in {{ CUR }}</span>
     </div>
     <span class="dashboard-title">Money map</span>
   </div>
@@ -18,7 +18,7 @@
   </a>
 {% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261225-a">{% endblock %}
 
 {% block content %}
 
@@ -32,14 +32,10 @@
   <!-- Free to spend (DISC in the code): the number, the money in and out behind it, and the equation one tap away -->
   <section class="mm-hero" id="discHero" aria-label="Free to spend" data-block="free">
     <div class="disc-heading">
-      <div class="disc-label">Free to spend</div>
-      <span class="disc-status" id="mDiscStatus" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg>
-        Shortfall
-      </span>
+      <div class="disc-label" id="mDiscLabel">Free to spend</div>
     </div>
     <div class="disc-number">
-      <span class="disc-currency">EGP</span>
+      <span class="disc-currency">{{ CUR }}</span>
       <div class="disc-value" id="mDisc">—</div>
     </div>
     <p class="disc-sub" id="discSub"></p>
@@ -53,10 +49,15 @@
 
   <section class="dashboard-section" data-block="hand" aria-labelledby="handHeading">
     <div class="mm-section-head">
-      <h2 class="section-title" id="handHeading">On hand · tap to update</h2>
-      <button type="button" class="link-btn" id="addPaycheckBtn">+ Add paycheck</button>
+      <h2 class="section-title" id="handHeading">On hand</h2>
+      <span class="mm-head-links"><button type="button" class="link-btn" id="cashInBtn">+ Cash received</button>
+        <button type="button" class="link-btn" id="addPaycheckBtn">+ Add paycheck</button></span>
     </div>
     <div class="mm-hand" id="mmHand"></div>
+    <div id="mmSaved" hidden>
+      <h3 class="mm-sub-title">Savings accounts</h3>
+      <div class="mm-hand" id="mmSavedList"></div>
+    </div>
   </section>
 
   <section class="dashboard-section" data-block="cards" aria-labelledby="cardsHeading">
@@ -103,7 +104,7 @@
     <!-- Update balance: any money in or out -->
     <div id="balanceFields">
       <div class="form-group">
-        <label for="payrollAmt">New balance (EGP)</label>
+        <label for="payrollAmt" id="payrollAmtLabel">New balance ({{ CUR }})</label>
         <input type="number" id="payrollAmt" placeholder="0.00" step="0.01" min="0">
       </div>
     </div>
@@ -112,12 +113,12 @@
     <div id="paycheckFields" hidden>
       <p class="small muted paycheck-cycle" id="paycheckCycle"></p>
       <div class="form-group">
-        <label for="paycheckAmt">Paycheck amount (EGP)</label>
+        <label for="paycheckAmt">Paycheck amount ({{ CUR }})</label>
         <input type="number" id="paycheckAmt" placeholder="0.00" step="0.01" min="0">
         <div class="small muted field-note">{{ "Donation and Life are" if life_plan else "Donation is" }} worked out from this amount only.</div>
       </div>
       <div class="form-group">
-        <label for="balanceAfter">Balance after the paycheck (EGP)</label>
+        <label for="balanceAfter">Balance after the paycheck ({{ CUR }})</label>
         <input type="number" id="balanceAfter" placeholder="0.00" step="0.01" min="0">
         <div class="small muted field-note" id="balanceSuggest" aria-live="polite"></div>
       </div>
@@ -156,7 +157,7 @@
           <label class="cash-way"><input type="radio" name="cashTxnType" value="withdraw"> Cash out</label>
         </div>
         <div id="cashTxnAmountDiv" style="display: none; margin-bottom: 12px;">
-          <input type="number" id="cashTxnAmount" aria-label="Amount of cash in EGP" placeholder="Amount (EGP)" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
+          <input type="number" id="cashTxnAmount" aria-label="Amount of cash in {{ CUR }}" placeholder="Amount ({{ CUR }})" step="1" min="1" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text)">
         </div>
         <div id="cashTxnActions" style="display: none; gap: 10px; justify-content: space-between;">
           <button class="btn btn-sm btn-primary" id="btnAutofillCash" style="flex: 1;">Work out the notes</button>
@@ -167,7 +168,7 @@
 
     <p class="small muted" style="margin-bottom:10px">How many of each note do you have?</p>
     <div class="denom-grid" id="denomGrid"></div>
-    <div class="mt12" style="font-size:.85rem;color:var(--muted)">Total: <strong id="cashTotal">EGP 0.00</strong></div>
+    <div class="mt12" style="font-size:.85rem;color:var(--muted)">Total: <strong id="cashTotal">{{ CUR }} 0.00</strong></div>
     <button class="btn btn-primary btn-full mt12" id="saveCash">Save</button>
   </div>
 </div>
@@ -200,7 +201,7 @@
       &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
     </div>
     <div class="form-group">
-      <label for="ccBalAmt">New available balance (EGP)</label>
+      <label for="ccBalAmt">New available balance ({{ CUR }})</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
     <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
@@ -220,9 +221,10 @@
 
 {% block scripts %}
 {% include "_paycheck_split.html" %}
-<script src="/static/features/moods.js?v=20261223-two"></script>
+{% include "_cash_in.html" %}
+<script src="/static/features/moods.js?v=20261225-a"></script>
 <script>
-const DENOMS = [200, 100, 50, 20, 10, 5, 1];
+let DENOMS = [];             // the main currency's notes and coins, largest first
 let cashData   = {};
 let _banks     = [];
 let _cards     = [];
@@ -250,9 +252,11 @@ async function loadDashboard() {
     _overviewKey = key;
 
     const discEl = document.getElementById("mDisc");
-    discEl.textContent = dashboardAmount(d.disc);
+    // Below zero the label says so and the figure is what's missing, not a minus under "Free to spend".
+    document.getElementById("mDiscLabel").textContent = d.disc >= 0 ? "Free to spend" : "Short by";
+    document.getElementById("discHero").setAttribute("aria-label", d.disc >= 0 ? "Free to spend" : "Short by");
+    discEl.textContent = dashboardAmount(Math.abs(d.disc));
     discEl.className   = "disc-value " + (d.disc >= 0 ? "green" : "red");
-    document.getElementById("mDiscStatus").hidden = d.disc >= 0;
     renderDiscExplain(d.disc_breakdown);
 
     const cards = d.cards.filter(c => !c.unused);
@@ -266,7 +270,8 @@ async function loadDashboard() {
     renderHand(d);
     const started = o.flow_in.length > 0 || o.flow_out.length > 0;
     document.getElementById("discSub").textContent = started
-      ? "After your bills, cards and what you owe" : "Add your bank and cash to see your number";
+      ? d.disc >= 0 ? "After your bills, cards and what you owe" : "Your bills, cards and what you owe need more than you have"
+      : "Add your bank and cash to see your number";
     document.getElementById("discToggle").hidden = !started;
     renderCards(cards);
     renderRings(o);
@@ -362,14 +367,23 @@ document.getElementById("discToggle").addEventListener("click", (e) => {
 
 // ─── On hand: banks and cash, each opens its editor ──────────────────────────
 function renderHand(d) {
-  const tile = (attr, label, value, title) => `
+  const tile = (attr, label, value, title, note = "") => `
     <button type="button" class="mm-hand-tile" ${attr} aria-label="${esc(title)}">
       <span class="mm-hand-top"><span>${esc(label)}</span><span class="mm-edit" aria-hidden="true">${EDIT_ICON}</span></span>
-      <strong>${amt(value)}</strong>
+      <strong>${value}</strong>${note ? `<small>${note}</small>` : ""}
     </button>`;
+  const bank = (b) => {
+    const foreign = b.currency && b.currency !== CUR;
+    const notes = [foreign && (b.in_main === null ? "No exchange rate yet" : `about ${egp(b.in_main)}`),
+                   b.is_savings && (b.counts_in_disc ? "In Free to spend" : "Not in Free to spend")].filter(Boolean);
+    return tile(`data-bank="${b.id}"`, b.name, foreign ? money(b.balance, b.currency) : amt(b.balance), `Update ${b.name} balance`, notes.join(" · "));
+  };
+  const saved = d.banks.filter(b => b.is_savings);
   document.getElementById("mmHand").innerHTML =
-    d.banks.map(b => b.unused ? `<a class="mm-hand-tile" href="/accounts"><span class="mm-hand-top"><span>Your bank</span></span><strong>Add it</strong></a>` : tile(`data-bank="${b.id}"`, b.name, b.balance, `Update ${b.name} balance`)).join("") +
-    tile("data-cash", "Cash", d.cash, "Count cash");
+    d.banks.filter(b => !b.is_savings).map(b => b.unused ? `<a class="mm-hand-tile" href="/accounts"><span class="mm-hand-top"><span>Your bank</span></span><strong>Add it</strong></a>` : bank(b)).join("") +
+    tile("data-cash", "Cash", amt(d.cash), "Count cash");
+  document.getElementById("mmSaved").hidden = !saved.length;
+  document.getElementById("mmSavedList").innerHTML = saved.map(bank).join("");
 }
 
 // ─── Credit cards: where the limit is (held, owed, free) and the next statement ─
@@ -536,8 +550,10 @@ document.querySelector(".dashboard-content").addEventListener("click", (e) => {
 });
 
 // ─── Card tap handlers ───────────────────────────────────────────────────────
+document.getElementById("cashInBtn").addEventListener("click", () => openCashIn(() => { loadDashboard(); loadSetup(); }));
 document.getElementById("addPaycheckBtn").addEventListener("click", () => {
-  const account = _banks.find(b => b.id === _paycheckAccount) || _banks[0];
+  const own = _banks.filter(b => b.currency === CUR);
+  const account = own.find(b => b.id === _paycheckAccount) || own.find(b => !b.is_savings) || own[0];
   if (!account) return;
   openBankModal(account);
   setPayrollMode("paycheck");
@@ -545,7 +561,11 @@ document.getElementById("addPaycheckBtn").addEventListener("click", () => {
 
 function openBankModal(account, restore = null) {
   _editBank = account;
+  const foreign = account.currency && account.currency !== CUR;
   document.getElementById("payrollName").textContent = account.name;
+  document.getElementById("payrollAmtLabel").textContent = `New balance (${foreign ? account.currency : CUR})`;
+  document.getElementById("payrollAmt").dataset.unit = foreign ? account.currency : CUR;
+  document.getElementById("payrollMode").hidden = foreign;   // a paycheck is split in the main currency
   document.getElementById("payrollAmt").value   = restore ? restore.amount : "";
   document.getElementById("paycheckAmt").value  = restore ? restore.paycheck : "";
   document.getElementById("balanceAfter").value = restore ? restore.balanceAfter : "";
@@ -556,7 +576,12 @@ function openBankModal(account, restore = null) {
 }
 
 async function openCashModal() {
-  try { cashData = await api("/api/dashboard/cash"); } catch { cashData = {}; }
+  try {
+    let kept;
+    [cashData, kept] = await Promise.all([api("/api/dashboard/cash"), api("/api/currency")]);
+    const counted = Object.keys(cashData).map(Number).filter(n => cashData[n] && !kept.notes.includes(n));
+    DENOMS = [...kept.notes, ...counted].sort((a, b) => b - a);
+  } catch { toast("Could not load your cash", true); return; }
   buildDenomGrid();
   resetCashTxnForm();
   openModal("cashModal");
@@ -889,8 +914,8 @@ function buildDenomGrid() {
   DENOMS.forEach(d => {
     const row = document.createElement("div");
     row.className = "denom-row";
-    row.innerHTML = `<span class="denom-label">EGP ${d}</span>
-      <input type="number" min="0" value="${cashData[d] ?? 0}" data-denom="${d}" data-unit="" aria-label="Number of EGP ${d}"
+    row.innerHTML = `<span class="denom-label">${CUR} ${d}</span>
+      <input type="number" min="0" value="${cashData[d] ?? 0}" data-denom="${d}" data-unit="" aria-label="Number of ${CUR} ${d}"
         style="width:100%;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text)">`;
     row.querySelector("input").addEventListener("input", updateCashTotal);
     grid.appendChild(row);
@@ -960,7 +985,7 @@ document.getElementById("btnAutofillCash").addEventListener("click", (e) => {
   if (isNaN(amount) || amount <= 0) return;
 
   if (type === "deposit") {
-    DENOMS.forEach(d => {
+    DENOMS.filter(d => d >= 1).forEach(d => {
       const count = Math.floor(amount / d);
       if (count > 0) {
         const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
@@ -974,7 +999,7 @@ document.getElementById("btnAutofillCash").addEventListener("click", (e) => {
     let tempAmount = amount;
     let tempCounts = {};
     
-    DENOMS.forEach(d => {
+    DENOMS.filter(d => d >= 1).forEach(d => {
       const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
       if (input) {
         let available = parseInt(input.value || 0);
@@ -989,7 +1014,7 @@ document.getElementById("btnAutofillCash").addEventListener("click", (e) => {
       toast("Cannot autofill exact change with current denominations.", true);
       return;
     } else {
-      DENOMS.forEach(d => {
+      DENOMS.filter(d => d >= 1).forEach(d => {
         const input = document.querySelector(`#denomGrid input[data-denom="${d}"]`);
         if (input) {
           input.value = parseInt(input.value || 0) - (tempCounts[d] || 0);

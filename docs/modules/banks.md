@@ -15,7 +15,7 @@ Edited: `app.py` ACCOUNTS (parse/save/view hooks, NaN and infinity refused for l
 - A figure depending on tier or account type is blank until that is picked. Payroll, wallet and prepaid have no sourced figures, so they are blank.
 - Source and date are attached by the server from the catalog; the form can't claim them. A changed number becomes "Your figure".
 - Dropped: HSBC yearly card fee (0 only above a spend level), Credit Agricole minimum (it is for opening). NBE figures are from a comparison site and labelled so.
-- Only CIB and HSBC senders are known (HSBC's exact Egyptian name is unverified). For other banks the user can type the sender; a phone number is refused.
+- (2026-12-25: people can add any sender themselves, see `money.md`.) Only CIB and HSBC senders are known (HSBC's exact Egyptian name is unverified). For other banks the user can type the sender; a phone number is refused.
 - If no account has a bank, or an account without a bank has SMS numbers, CIB stays in the list, so today's phones keep working.
 - Quarterly and yearly fees go to the budget "this time only": recording the charge deletes that item, undo restores it. If the user ticks it in Budget instead, it repeats until they delete it. Monthly fees tick their item.
 - Spending: a card fee is recorded as ref `card_txn`/txn id (the ledger's own key), a bank fee as `bank_fee`/id, and nothing when a budget item is ticked (the ledger's budget hook has it).

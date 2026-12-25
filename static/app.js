@@ -4,7 +4,10 @@
 // Rounded to the piaster first, so a leftover like -0.001 never shows as "-0.00".
 const fmtAmount = (n) => (Math.round(Number(n ?? 0) * 100) / 100 || 0)
   .toLocaleString("en-EG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace("-", "−");
-const egp = (n) => `EGP ${fmtAmount(n)}`.replace("EGP −", "−EGP ");
+// The open database's main currency (base.html). egp() writes an amount in it, money() in any other.
+const CUR = window.MAIN_CURRENCY || "EGP";
+const money = (n, code = CUR) => `${code} ${fmtAmount(n)}`.replace(`${code} −`, `−${code} `);
+const egp = (n) => money(n);
 
 // Small helpers for every page. On window (not const), so a page that still has its
 // own copy under the same name keeps working.

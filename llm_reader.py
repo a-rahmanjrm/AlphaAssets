@@ -28,6 +28,7 @@ import urllib.request
 from datetime import date, timedelta
 
 import bank_sms
+from money_words import CUR
 
 URL_ENV = "WFA_LLM_URL"                 # empty = this server has no reader
 DEFAULT_URL = "http://127.0.0.1:8081"
@@ -229,6 +230,24 @@ _AMOUNT_WORD = re.compile(r"(?:amount(?:\s+of)?|مبلغ|بمبلغ|بقيمة|�
 _BALANCE_WORD = re.compile(
     r"balance|\bbal\b|avail|limit|remaining|total\s+due|minimum|رصيد|المتاح|الحد|المتبقي|حد\s", re.I)
 _FEE_WORD = re.compile(r"\bfees?\b|commission|charges\s+of|\bVAT\b|رسوم|عمولة|مصاريف|ضريبة", re.I)
+# How any bank says a card went past its limit, just before the figure that says by how much:
+# "over the limit by", "exceeded your credit limit by an amount of", "تجاوز الحد الائتماني بمبلغ". In
+# "exceeded your limit of 5,000" the figure is the limit itself, so it needs the "by".
+_OVER_LIMIT = re.compile(
+    r"(?:(?:\bover|\babove|\bbeyond|\bpast|\bexceed\w*|\bsurpass\w*)\b[^\d.;]{0,60}?\blimit\b|\bover-?\s?limit\b|\blimit\b[^\d.;]{0,30}?\b(?:exceeded|surpassed|passed)\b)"
+    r"[^\d.;]{0,25}?(?:\bby\b|\bamount\b(?:\s+(?:of|is))?|:)[^\d.;]{0,20}$"
+    r"|(?:تجاوز|متجاوز|تخط|تعد)\w*[^\d.;]{0,60}?\bا?ل?ل?حد\w*[^\d.;]{0,40}?(?:\bبمبلغ|\bبقيمة|\bبمقدار|\bب|:)[^\d.;]{0,20}$", re.I)
+# "exceeded your limit of 5,000 by 512.10": the words before the limit still count for what comes after it.
+_PAST_ITS_LIMIT = re.compile(r"(?:\bover|\babove|\bexceed\w*|\bsurpass\w*)\b[^\d.;]{0,60}?\blimit\b|(?:تجاوز|متجاوز|تخط|تعد)\w*[^\d.;]{0,60}?حد", re.I)
+_BY = re.compile(r"^[^\d.;]{0,12}(?:\bby\b|\bبمبلغ|\bبمقدار|\bبقيمة)[^\d.;]{0,15}$", re.I)
+# A minus that belongs to the figure ("is -512.10", "EGP -512.10", "-EGP 512.10"), not a dash between words.
+_MINUS = re.compile(rf"(?:^|[\s:(]|(?:{_CUR})\s?)-(?:(?:{_CUR})\.?\s?)?$", re.I)
+# Limits kept beside the card's own: how much may go abroad, in cash or in a day.
+_OTHER_LIMIT = re.compile(
+    r"\b(?:international|foreign|abroad|online|e-?commerce|daily|monthly|cash|atm|pos)\b[^\d.;]{0,30}?\blimit\b"
+    r"|(?:ال)?حد\w*[^\d.;]{0,30}?(?:الدولي|دولي|الخارج|اليومي|يومي|النقدي|نقدي)", re.I)
+# "your limit of 50,000" is the whole limit; "available limit of 900" is what is left.
+_WHOLE_LIMIT = re.compile(r"^(?!.*(?:avail|remain)).*\blimit\s+of\b[^\d.;]{0,12}$", re.I | re.S)
 _MASKED_BEFORE = re.compile(
     r"(?:[*#xX•]+\s*|(?:ending|ends?)\s*(?:with|in|by)?\s*:?\s*#?\s*|(?:card|account|a/c|acct?|no|number)\.?\s*:?\s*#?\s*"
     r"|المنتهي[ةه]?\s*(?:بـ?|برقم|ب)?\s*|(?:رقم|بطاقة|حساب|حسابك|حسابكم|بطاقتك|بطاقتكم)\s*:?\s*)$", re.I)
@@ -314,12 +333,17 @@ def _numbers(t: str, holes: list[tuple[int, int]] = ()) -> list[dict]:
         labelled = list(_BALANCE_WORD.finditer(since))
         fee = list(_FEE_WORD.finditer(since))
         tail = re.match(rf"\s*(?:{_CUR})?\W{{0,3}}(?:is|as|هو)\s+(?:your|the|رصيد)", after, re.I)
-        balance = bool(labelled) or bool(tail and _BALANCE_WORD.search(after))
+        wide = t[max(end_of_last, start - 110):start]
+        over = bool(_OVER_LIMIT.search(wide)) or bool(out and out[-1]["past"] and _BY.match(wide))
+        past = not over and bool(_PAST_ITS_LIMIT.search(wide))
+        balance = over or bool(labelled) or bool(tail and _BALANCE_WORD.search(after))
         out.append({
             "raw": raw, "start": start, "end": end, "value": None if split else _value(raw),
             "currency": _CURRENCIES.get(cur.group(1).upper(), _CURRENCIES.get(cur.group(1))) if cur else "",
             "dateish": dateish, "money": bool(cur or _AMOUNT_WORD.search(before)) and not dateish and not after.startswith("%"),
-            "balance": balance, "fee": bool(fee) and not balance,
+            "balance": balance, "fee": bool(fee) and not balance, "over": over,
+            "below": over or balance and bool(_MINUS.search(before)), "past": past,
+            "other": balance and not over and (past or bool(_OTHER_LIMIT.search(wide) or _WHOLE_LIMIT.search(wide))),
             "masked": bool(_MASKED_BEFORE.search(before) or _MASKED_AFTER.match(after)) and not dateish,
         })
         end_of_last = end
@@ -343,10 +367,25 @@ def digit_choices(text: str) -> list[str]:
     return list(dict.fromkeys(n["raw"] for n in sorted(found, key=lambda n: not n["masked"])))[:6]
 
 
+def _signed(n: dict) -> float:
+    return -n["value"] if n["below"] else n["value"]
+
+
+def _over_by(numbers: list[dict]) -> float | None:
+    """How far past its limit the message says a card is, if it says so."""
+    values = {n["value"] for n in numbers if n["over"] and n["value"] and not n["dateish"]}
+    return values.pop() if len(values) == 1 else None
+
+
 def stated_balance(text: str) -> float | None:
-    """The one figure a message calls a balance or limit, if there is just one."""
-    values = {n["value"] for n in _numbers(clean(text))
-              if n["balance"] and n["money"] and n["value"] is not None and not n["masked"]}
+    """The one figure a message calls a balance or limit, if there is just one. Below zero for a
+    card past its limit."""
+    numbers = _numbers(clean(text))
+    over = _over_by(numbers)
+    if over is not None:
+        return -over
+    values = {_signed(n) for n in numbers
+              if n["balance"] and n["money"] and n["value"] is not None and not n["masked"] and not n["other"]}
     return values.pop() if len(values) == 1 else None
 
 
@@ -498,20 +537,26 @@ def _validate(form: dict, text: str, today: date, by_user: bool) -> dict | None:
     if not by_user and mine[0]["fee"] and any(not n["fee"] for n in plain):
         return None                         # a fee next to the real amount
     event["amount"] = amount
-    event["currency"] = mine[0]["currency"] or "EGP"
+    event["currency"] = mine[0]["currency"] or str(CUR)
     others = {n["value"] for n in plain if not n["fee"]} - {amount}
     # Two amounts, or wording about a later payment: only the user can say.
     event["unsure"] = not by_user and bool(others or _FUTURE.search(t))
 
-    for field, target in (("balance", "bank_balance"), ("limit", "card_available")):
+    on_card = kind in ("card_charge", "card_refund", "card_payment")
+    for field in ("balance", "limit"):
         if form.get(field) in (None, ""):
             continue
         value = _value(form[field])
-        if value is None or not any(n["value"] == value and n["balance"] for n in numbers):
+        said = [n for n in numbers if n["value"] == value and n["balance"]]
+        if value is None or not said:
             return None
+        if all(n["other"] for n in said):
+            continue                        # what is left for paying abroad isn't what is left on the card
         # A tiny model mixes these two up; the kind settles which one it is.
-        on_card = kind in ("card_charge", "card_refund", "card_payment")
-        event["card_available" if on_card else "bank_balance"] = value
+        event["card_available" if on_card else "bank_balance"] = _signed(next(n for n in said if not n["other"]))
+    over = _over_by(numbers)
+    if over is not None and on_card:        # the message's own words, whichever figure the model picked
+        event["card_available"] = -over
 
     digits = re.sub(r"\D", "", str(form.get("digits") or "").translate(bank_sms.ARABIC_DIGITS))
     if digits:
@@ -676,9 +721,9 @@ def make_shape(event: dict, text: str, by_user: bool = False) -> dict | None:
         cut(n["start"], n["end"], "N")
         if n["money"] and not n["balance"] and n["value"] == event["amount"] and "amount" not in fields:
             fields["amount"] = i
-        elif n["balance"] and n["value"] is not None and n["value"] == event.get("bank_balance"):
+        elif n["balance"] and n["value"] is not None and _signed(n) == event.get("bank_balance"):
             fields.setdefault("bank_balance", i)
-        elif n["balance"] and n["value"] is not None and n["value"] == event.get("card_available"):
+        elif n["balance"] and n["value"] is not None and _signed(n) == event.get("card_available"):
             fields.setdefault("card_available", i)
         elif event.get("digits") and n["raw"].endswith(event["digits"]) and not n["money"]:
             fields.setdefault("digits", i)

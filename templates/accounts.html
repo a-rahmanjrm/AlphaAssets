@@ -2,13 +2,18 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20261225-a">{% endblock %}
 
 {% block content %}
 
 <div class="section-title">Bank accounts</div>
 <div id="bankList"></div>
 <button class="btn btn-secondary btn-full" onclick="openAccountModal('bank')">+ Add bank account</button>
+
+<div id="saverSection" hidden>
+  <div class="section-title">Savings accounts</div>
+  <div id="saverList"></div>
+</div>
 
 <div class="section-title">Credit cards</div>
 <div id="cardList"></div>
@@ -34,8 +39,26 @@
       <input type="text" id="accName" maxlength="40" placeholder="e.g. CIB Visa">
     </div>
     <div class="form-group" id="accBalanceRow">
-      <label for="accBalance">Balance today (EGP)</label>
+      <label for="accBalance" id="accBalanceLabel">Balance today ({{ CUR }})</label>
       <input type="number" id="accBalance" placeholder="0.00" step="0.01" min="0">
+    </div>
+    <div id="accBankFields">
+      <div class="form-group"><label for="accCurrency">Currency</label><select id="accCurrency"></select></div>
+      <div class="form-group" id="accRateRow" hidden>
+        <label for="accRate" id="accRateLabel"></label>
+        <input type="number" id="accRate" data-unit="" step="0.0001" min="0">
+        <p class="small muted" style="margin-top:4px" id="accRateHint"></p>
+      </div>
+      <label class="acc-switch"><span>This is a savings account</span>
+        <span class="toggle"><input type="checkbox" id="accSavings"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+      <label class="acc-switch" id="accCountsRow" hidden><span>Count it in Free to spend</span>
+        <span class="toggle"><input type="checkbox" id="accCounts"><span class="toggle-track"></span><span class="toggle-thumb"></span></span></label>
+    </div>
+    <div class="row-2">
+      <div class="form-group"><label for="accNumber">Account number <span class="muted">(optional)</span></label>
+        <input type="text" id="accNumber" maxlength="40" autocomplete="off"></div>
+      <div class="form-group"><label for="accHotline">Bank's support number <span class="muted">(optional)</span></label>
+        <input type="text" id="accHotline" maxlength="120" inputmode="tel" autocomplete="off"></div>
     </div>
     <div class="form-group">
       <label for="accSms">Numbers in bank SMS (last 4 digits)</label>
@@ -49,7 +72,7 @@
     </div>
     <div id="accCardFields">
       <div class="form-group">
-        <label for="accLimit">Credit limit (EGP)</label>
+        <label for="accLimit">Credit limit ({{ CUR }})</label>
         <input type="number" id="accLimit" placeholder="e.g. 50000" step="0.01" min="0">
       </div>
       <div class="form-group">
@@ -67,11 +90,12 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/banks.js?v=20261223-two"></script>
+<script src="/static/features/banks.js?v=20261225-a"></script>
 <script>
 let accounts = { banks: [], cards: [] };
 let editing = null;   // account being edited, or null when adding
 let addingKind = "bank";
+let currencies = null; // /api/currency: the choices and today's rates
 let filling = false;  // adding the first bank or card: it takes the empty row a new database starts with
 
 const cutoffSelect = document.getElementById("accCutoff");
@@ -81,15 +105,23 @@ cutoffSelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
 async function loadAccounts() {
   accounts = await call("/api/accounts") || accounts;
   const banks = accounts.banks.filter(a => !a.unused), cards = accounts.cards.filter(c => !c.unused);
+  if (!currencies) currencies = await call("/api/currency");
   const none = (text) => `<div class="empty" style="padding:14px 0 18px">${text}</div>`;
-  document.getElementById("bankList").innerHTML = banks.map(a => `
+  const bankCard = a => `
     <div class="card" style="margin-bottom:10px">
       ${BankForm.head(a)}
-      <div class="list-item-sub">${egp(a.balance)}</div>
+      <div class="list-item-sub">${money(a.balance, a.currency)}${a.currency === CUR ? "" : a.in_main === null ? "" : ` · about ${egp(a.in_main)}`}</div>
+      ${a.currency !== CUR && a.in_main === null ? `<div class="bk-low">⚠ No exchange rate for ${esc(a.currency)} yet, so it isn't counted. Type one with Edit.</div>` : ""}
+      ${a.is_savings ? `<div class="list-item-sub">${a.counts_in_disc ? "Counted in Free to spend" : "Not in Free to spend"}</div>` : ""}
+      ${a.account_number ? `<div class="list-item-sub">Account ${esc(a.account_number)}</div>` : ""}
       ${smsLine(a)}
       ${BankForm.notes(a)}
       ${accountActions(a)}
-    </div>`).join("") || none("No bank account yet.");
+    </div>`;
+  const savers = banks.filter(a => a.is_savings);
+  document.getElementById("bankList").innerHTML = banks.filter(a => !a.is_savings).map(bankCard).join("") || none("No bank account yet.");
+  document.getElementById("saverSection").hidden = !savers.length;
+  document.getElementById("saverList").innerHTML = savers.map(bankCard).join("");
   document.getElementById("cardList").innerHTML = cards.map(c => `
     <div class="card" style="margin-bottom:10px">
       ${BankForm.head(c)}
@@ -222,11 +254,35 @@ function openAccountModal(kind, id = null, pickBank = false) {
   cutoffSelect.value = editing && isCard ? editing.cutoff_day : "0";
   document.getElementById("accCardFields").hidden = !isCard;
   document.getElementById("accBalanceRow").hidden = isCard || !!editing;   // balances change from the dashboard
+  document.getElementById("accBankFields").hidden = isCard;
+  document.getElementById("accCurrency").innerHTML = (currencies?.choices || [{ code: CUR, name: "" }]).map(c =>
+    `<option value="${c.code}" ${c.code === (editing?.currency || CUR) ? "selected" : ""}>${c.code} · ${esc(c.name)}</option>`).join("");
+  document.getElementById("accRate").value = editing?.fx_own ? editing.fx_rate : "";
+  document.getElementById("accSavings").checked = !!editing?.is_savings;
+  document.getElementById("accCounts").checked = !!(editing?.is_savings && editing.counts_in_disc);
+  document.getElementById("accNumber").value = editing?.account_number || "";
+  document.getElementById("accHotline").value = editing?.hotline || "";
+  fitCurrency();
   holderState = Object.fromEntries((editing?.holders || []).map(h => [h.digits, { uid: h.uid, label: h.label || "", backfill: false }]));
   renderHolders();
   BankForm.start(kind, editing, pickBank);
   openModal("accountModal");
 }
+
+function fitCurrency() {
+  const code = document.getElementById("accCurrency").value, known = currencies?.choices.find(c => c.code === code);
+  document.getElementById("accRateRow").hidden = code === CUR;
+  document.getElementById("accRateLabel").textContent = `What one ${code} is in ${CUR}`;
+  document.getElementById("accRate").placeholder = known?.rate ? `Automatic: ${known.rate}` : "Type the rate";
+  document.getElementById("accRateHint").textContent = known?.rate
+    ? `Leave it empty to follow the published rate every day (${known.rate} on ${shortDay(known.rate_day)}, ${known.rate_from}).`
+    : "No published rate is known for it yet. Until there is one, the account isn't counted.";
+  document.getElementById("accBalanceLabel").textContent = `Balance today (${code})`;
+  document.getElementById("accBalance").dataset.unit = code;
+  document.getElementById("accCountsRow").hidden = !document.getElementById("accSavings").checked;
+}
+document.getElementById("accCurrency").addEventListener("change", fitCurrency);
+document.getElementById("accSavings").addEventListener("change", fitCurrency);
 
 document.getElementById("saveAccount").addEventListener("click", async () => {
   const name = document.getElementById("accName").value.trim();
@@ -237,6 +293,11 @@ document.getElementById("saveAccount").addEventListener("click", async () => {
     credit_limit: parseFloat(document.getElementById("accLimit").value) || 0,
     cutoff_day: parseInt(cutoffSelect.value),
     sms_digits: document.getElementById("accSms").value,
+    account_number: document.getElementById("accNumber").value, hotline: document.getElementById("accHotline").value,
+    ...(addingKind === "bank" ? {
+      currency: document.getElementById("accCurrency").value, fx_rate: parseFloat(document.getElementById("accRate").value) || 0,
+      is_savings: document.getElementById("accSavings").checked, counts_in_disc: document.getElementById("accCounts").checked,
+    } : {}),
     holders: typedNumbers().filter(d => holderState[d]?.uid).map(d => ({
       digits: d, uid: holderState[d].uid, label: holderState[d].label.trim(), backfill: holderState[d].backfill,
     })),

@@ -194,20 +194,33 @@ def rate_for(code: str, day: str) -> dict | None:
     return best
 
 
-def convert(amount: float, code: str, day: str, fee_percent: float | None = None, incoming: bool = False) -> dict | None:
-    """*amount* of a foreign currency in EGP. Money out uses the sell rate plus the fee; a refund uses the buy
-    rate and no fee. None when there is no rate at all."""
-    rate = rate_for(code, day)
+def cross(code: str, into: str, day: str, buying: bool = False) -> dict | None:
+    """One unit of *code* in *into*, through EGP: what a bank gives for it, or (*buying*) what
+    one costs. {"rate", "day", "source", "near"} or None."""
+    code, into = (code or "").upper(), (into or "EGP").upper()
+    par = {"buy": 1.0, "sell": 1.0, "day": day, "source": None, "near": True}
+    have, want = (par if c == "EGP" else rate_for(c, day) for c in (code, into))
+    if have is None or want is None:
+        return None
+    rate = have["sell"] / want["buy"] if buying else have["buy"] / want["sell"]
+    older = min((r for r in (have, want) if r["source"]), key=lambda r: r["day"], default=par)
+    return {"rate": rate, "day": older["day"], "source": older["source"] or "cbe", "near": have["near"] and want["near"]}
+
+
+def convert(amount: float, code: str, day: str, fee_percent: float | None = None, incoming: bool = False,
+            into: str = "EGP") -> dict | None:
+    """*amount* of a foreign currency in *into*. Money out uses the sell rate plus the fee; a refund uses the buy
+    rate and no fee. None when there is no rate at all. "egp" is the amount before the fee, whatever *into* is."""
+    rate = cross(code, into, day, buying=not incoming)
     if rate is None or not amount or not math.isfinite(amount):
         return None
-    used = rate["buy"] if incoming else rate["sell"]
-    egp = round(amount * used, 2)
+    egp = round(amount * rate["rate"], 2)
     percent = None if incoming else fee_percent
     fee = round(egp * (percent or 0) / 100, 2)
     total = round(egp + fee, 2)
     if total <= 0:
         return None
-    return {"currency": code.upper(), "amount": amount, "rate": round(used, 4), "rate_day": rate["day"],
+    return {"currency": code.upper(), "amount": amount, "rate": round(rate["rate"], 4), "rate_day": rate["day"],
             "source": rate["source"], "source_name": SOURCES[rate["source"]]["name"], "near": rate["near"],
             "egp": egp, "fee_percent": percent, "fee": fee, "total": total, "estimated": True}
 

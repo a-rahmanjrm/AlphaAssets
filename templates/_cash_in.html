@@ -1,0 +1,94 @@
+{# "Cash received": banknotes tapped one by one, or an amount split into notes. openCashIn(after) opens it. #}
+<div class="modal-overlay" id="cashInModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('cashInModal')">✕</button>
+  <div class="modal-title">Cash received</div>
+  <div class="form-group"><label for="cashInAmount">How much?</label>
+    <input type="number" id="cashInAmount" step="0.01" min="0" placeholder="0.00"></div>
+  <div id="cashInWaysBox" hidden><div class="small muted" style="margin-bottom:6px">In which banknotes? Pick one, or change them below.</div>
+    <div class="chip-row" id="cashInWays"></div></div>
+  <div class="cash-notes" id="cashInNotes" role="group" aria-label="Banknotes received"></div>
+  <p class="small muted" id="cashInHint" aria-live="polite" style="margin:8px 0 12px"></p>
+  <div class="form-group"><label for="cashInFrom">Where from? <span class="muted">(optional)</span></label>
+    <input type="text" id="cashInFrom" maxlength="120" placeholder="e.g. Sold the old phone"></div>
+  <button class="btn btn-primary btn-full" id="cashInSave">Add to my cash</button>
+</div></div>
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  let notes = [], counts = {}, after = null;
+  const cents = (n) => Math.round(n * 100);
+  const total = () => Object.entries(counts).reduce((s, [note, n]) => s + cents(note) * n, 0) / 100;
+  // *amount* in banknotes, starting from the largest allowed one. null: it can't be made.
+  const split = (amount, from) => {
+    let left = cents(amount);
+    const out = {};
+    for (const note of notes.slice(from)) {
+      const n = Math.floor(left / cents(note));
+      if (n) { out[note] = n; left -= n * cents(note); }
+    }
+    return left ? null : out;
+  };
+  // Up to three ways to hold it: the largest notes first, then without the largest, …
+  window.cashWays = (amount, list = notes) => {
+    notes = list;
+    const ways = [];
+    for (let i = 0; i < notes.length && ways.length < 3; i++) {
+      const way = split(amount, i);
+      if (way && Object.values(way).reduce((a, b) => a + b, 0) <= 60 && !ways.some(w => JSON.stringify(w) === JSON.stringify(way))) ways.push(way);
+    }
+    return ways;
+  };
+  const words = (way) => Object.entries(way).sort((a, b) => b[0] - a[0]).map(([note, n]) => `${n} × ${Number(note).toLocaleString("en-EG")}`).join(" + ");
+  function draw() {
+    el("cashInNotes").innerHTML = notes.filter(n => n >= 1 || counts[n]).map(n => `<div class="cash-note ${counts[n] ? "on" : ""}">
+      <button type="button" data-note="${n}" data-by="1" aria-label="One more ${CUR} ${n}">${Number(n).toLocaleString("en-EG")}${counts[n] ? `<b>× ${counts[n]}</b>` : ""}</button>
+      ${counts[n] ? `<button type="button" class="cash-less" data-note="${n}" data-by="-1" aria-label="One ${CUR} ${n} less">−</button>` : ""}</div>`).join("");
+    const typed = parseFloat(el("cashInAmount").value) || 0, sum = total();
+    el("cashInHint").textContent = !sum ? "Tap a banknote for each one you received."
+      : typed && cents(typed) !== cents(sum) ? `The banknotes make ${egp(sum)}, not ${egp(typed)}.` : `${egp(sum)} joins your cash.`;
+  }
+  function suggest() {
+    const amount = parseFloat(el("cashInAmount").value) || 0, ways = amount > 0 ? window.cashWays(amount) : [];
+    el("cashInWaysBox").hidden = !ways.length;
+    el("cashInWays").innerHTML = ways.map((w, i) => `<button type="button" class="chip-btn ${i ? "" : "active"}" data-way='${JSON.stringify(w)}'>${words(w)}</button>`).join("");
+    counts = ways.length ? { ...ways[0] } : {};
+    draw();
+  }
+  el("cashInAmount").addEventListener("input", suggest);
+  el("cashInWays").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-way]");
+    if (!chip) return;
+    counts = JSON.parse(chip.dataset.way);
+    document.querySelectorAll("#cashInWays .chip-btn").forEach(b => b.classList.toggle("active", b === chip));
+    draw();
+  });
+  el("cashInNotes").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-note]");
+    if (!b) return;
+    counts[b.dataset.note] = Math.max((counts[b.dataset.note] || 0) + Number(b.dataset.by), 0);
+    if (!counts[b.dataset.note]) delete counts[b.dataset.note];
+    el("cashInAmount").value = total() || "";
+    el("cashInWaysBox").hidden = true;
+    draw();
+  });
+  window.openCashIn = async (done = null) => {
+    const r = await call("/api/currency");
+    if (!r) return;
+    notes = r.notes; counts = {}; after = done;
+    el("cashInAmount").value = el("cashInFrom").value = "";
+    el("cashInWaysBox").hidden = true;
+    draw();
+    openModal("cashInModal");
+  };
+  el("cashInSave").addEventListener("click", async () => {
+    const typed = parseFloat(el("cashInAmount").value) || 0;
+    if (!total()) { toast("Tap the banknotes you received", true); return; }
+    if (typed && cents(typed) !== cents(total())) { toast("The banknotes don't make that amount", true); return; }
+    const r = await call("/api/dashboard/cash/add", "POST", { denominations: counts, note: el("cashInFrom").value.trim() });
+    if (!r) return;
+    toast(`${egp(r.added)} added. You have ${egp(r.cash)} in cash`);
+    closeModal("cashInModal");
+    if (after) after();
+  });
+})();
+</script>

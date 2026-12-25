@@ -82,7 +82,7 @@
       &nbsp;·&nbsp; Limit: <strong id="ccBalLimit" style="color:var(--text)">—</strong>
     </div>
     <div class="form-group">
-      <label for="ccBalAmt">New available balance (EGP)</label>
+      <label for="ccBalAmt">New available balance ({{ CUR }})</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
     <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
@@ -111,7 +111,7 @@
       </div>
     </div>
     <div class="form-group">
-      <label for="payAmt">Amount you paid (EGP)</label>
+      <label for="payAmt">Amount you paid ({{ CUR }})</label>
       <input type="number" id="payAmt" step="0.01" min="0" oninput="updatePayPreview()">
       <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">
         <button type="button" class="btn btn-secondary btn-sm" id="payFullBtn">Pay what's due now</button>
@@ -283,7 +283,7 @@ function statementLines() {
 function payAmount() { return parseFloat(document.getElementById("payAmt").value) || 0; }
 
 async function openPayModal() {
-  _banks = (await api("/api/accounts")).banks;
+  _banks = (await api("/api/accounts")).banks.filter(b => b.currency === CUR);   // the bank takes a card payment in it
   const lines = statementLines();
   document.getElementById("payParts").innerHTML = lines.length
     ? lines.map(l => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${l.label}</span><span>${egp(l.amount)}</span></div>`).join("")

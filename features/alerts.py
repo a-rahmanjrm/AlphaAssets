@@ -18,8 +18,9 @@ from datetime import date, datetime, timedelta
 from flask import current_app, g, jsonify, render_template, request
 
 from db_manager import cc_cutoff_day, cc_latest_closed_period, cc_remaining_balance
-from features import banks, goals, loans, spending
+from features import banks, certificates, goals, loans, spending
 from features.spending import InputError, json_body, json_errors, parse_amount, parse_text
+from money_words import CUR
 
 log = logging.getLogger(__name__)
 STRICT = bool(os.environ.get("WFA_STRICT_ALERTS"))   # tests: let errors through
@@ -56,6 +57,7 @@ AUTO = {
     "missed": "A month with no payment recorded",
     "overdue": "Budget items past their day",
     "minimum": "An account under its bank's minimum",
+    "certificates": "A certificate that pays or ends soon",
     "card_full": f"A card used {CARD_FULL_PERCENT}% or more",
     "interest": "A loan payment that doesn't cover its interest",
     "goals": "A goal that is behind",
@@ -116,9 +118,9 @@ def _stamp(at: datetime) -> str:
     return at.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _egp(n: float) -> str:
+def _egp(n: float, code: str = "") -> str:
     text = f"{abs(n):,.2f}".removesuffix(".00")
-    return f"{'−' if n <= -0.005 else ''}EGP {text}"
+    return f"{'−' if n <= -0.005 else ''}{code or CUR} {text}"
 
 
 def _dmy(day) -> str:
@@ -261,13 +263,14 @@ def limit_state(snap: Snap, limit: dict) -> dict | None:
     """Where a limit stands now, or None when what it watches is gone. Also the shape
     can_buy() works with: value, amount, line (where the early warning starts), level."""
     kind, spec, amount = limit["kind"], LIMITS[limit["kind"]], limit["amount"]
-    out = {"value": None, "unit": spec.get("unit", "EGP"), "line": None, "level": "", "name": "", "start": None,
+    out = {"value": None, "unit": spec.get("unit", str(CUR)), "line": None, "level": "", "name": "", "start": None,
            "end": None, "href": ""}
     if kind == "bank_below":
         bank = snap.banks.get(limit["target"])
         if not bank:
             return None
-        out.update(value=bank["balance"], name=bank["name"], href="/accounts")
+        out.update(value=bank["balance"], name=bank["name"], href="/accounts",
+                   unit=bank["currency"] or str(CUR))     # in the account's own money
     elif kind == "cash_below":
         out.update(value=snap.disc["cash_balance"], name="Cash", href="/dashboard")
     elif kind == "savings_below":
@@ -349,9 +352,10 @@ def _limit_alert(snap: Snap, limit: dict, s: dict) -> dict:
         text = f"Your limit is {amount:g}%." + ("" if over else " It is getting close.")
     else:
         has = f"{name} has" if kind in ("bank_below", "card_available_below") else f"{name} is"
-        title = f"{name} is below {_egp(amount)}" if over else f"{name} is getting close to {_egp(amount)}"
-        text = (f"{has} {_egp(value)}, {_egp(amount - value)} under your limit." if over
-                else f"{has} {_egp(value)} now.")
+        unit = s["unit"]
+        title = f"{name} is below {_egp(amount, unit)}" if over else f"{name} is getting close to {_egp(amount, unit)}"
+        text = (f"{has} {_egp(value, unit)}, {_egp(amount - value, unit)} under your limit." if over
+                else f"{has} {_egp(value, unit)} now.")
         if kind == "free_below":
             text += f" Next pay day: {_dmy(_cycle_pay_day(snap.db, snap.today))}."
         elif kind == "card_available_below":
@@ -393,6 +397,16 @@ def _check_minimum(snap: Snap):
     for low in banks.low_balances(snap.db):
         yield {"key": f"minimum:{low['account_id']}", "period": snap.month, "level": "exceeded",
                "title": f"{low['name']} is under the bank's minimum", "text": low["text"], "href": "/accounts"}
+
+
+def _check_certificates(snap: Snap):
+    for c in certificates.coming_up(snap.db):
+        money = f"{c['currency']} {c['amount']:,.2f}"
+        say = {"matures": (f"{c['name']} ends on {_dmy(c['day'])}", f"{money} comes back or renews then. Decide before it does."),
+               "matured": (f"{c['name']} has ended", f"Say what happened to the {money}: did it come back, or renew?"),
+               "payment": (f"{c['name']}: interest was due", f"About {money} on {_dmy(c['day'])}. Record it once it is in your account.")}[c["kind"]]
+        yield {"key": f"certificate-{c['kind']}:{c['id']}", "period": c["day"], "level": "warning" if c["kind"] == "matured" else "info",
+               "title": say[0], "text": say[1], "href": "/certificates"}
 
 
 def _due_level(due: date, today: date) -> tuple[str, str]:
@@ -565,7 +579,7 @@ def _check_waits(snap: Snap):
 
 
 CHECKS = {"limits": _check_limits, "waits": _check_waits, "bills": _check_bills, "missed": _check_missed,
-          "overdue": _check_overdue, "minimum": _check_minimum, "card_full": _check_card_full,
+          "overdue": _check_overdue, "minimum": _check_minimum, "certificates": _check_certificates, "card_full": _check_card_full,
           "interest": _check_interest, "goals": _check_goals, "pace": _check_pace}
 
 
@@ -937,7 +951,7 @@ def register(app, ctx) -> None:
         return {"id": limit["id"], "kind": limit["kind"], "target": limit["target"], "period": limit["period"],
                 "amount": limit["amount"], "warn_at": limit["warn_at"], "on": bool(limit["is_on"]),
                 "label": _limit_label(snap, limit), "way": LIMITS[limit["kind"]]["way"],
-                "unit": LIMITS[limit["kind"]].get("unit", "EGP"), "gone": s is None,
+                "unit": s["unit"] if s else LIMITS[limit["kind"]].get("unit", str(CUR)), "gone": s is None,
                 "value": s["value"] if s else None, "line": s["line"] if s else None, "level": s["level"] if s else "",
                 "until": s["end"].isoformat() if s and s["end"] else ""}
 
@@ -994,8 +1008,8 @@ def register(app, ctx) -> None:
             "guard": guard(snap), "limits": [limit_view(snap, x) for x in snap.limits if x["kind"] in LIMITS],
             "suggestions": suggestions(snap), "prefs": snap.prefs,
             "auto": [{"key": k, "label": v} for k, v in AUTO.items()],
-            "kinds": [{"key": k, "periods": [], "unit": "EGP", **v} for k, v in LIMITS.items()],
-            "banks": [{"id": k, "name": b["name"]} for k, b in snap.banks.items()],
+            "kinds": [{"key": k, "periods": [], "unit": str(CUR), **v} for k, v in LIMITS.items()],
+            "banks": [{"id": k, "name": b["name"], "currency": b["currency"] or str(CUR)} for k, b in snap.banks.items()],
             "cards": [{"id": k, "name": c["name"]} for k, c in snap.cards.items()],
             "categories": spending.choices(manager), "free": snap.disc["discretionary"],
             "waits": _all(manager, "SELECT * FROM purchase_waits WHERE status = 'waiting' ORDER BY remind_at"),

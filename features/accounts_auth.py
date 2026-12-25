@@ -848,6 +848,8 @@ def register(app, ctx) -> None:
             "theme": user["theme"], "bottom_bar": json.loads(user["nav_pins"] or "null"),
             "app_colors": json.loads(user["app_look"] or "null"),
             "life_plan": bool(user["life_plan"]),
+            "interest_is_riba": None if user["riba_view"] is None else bool(user["riba_view"]),
+            "language": user["language"],
             "own_themes": ctx.helpers.rows_to_list(auth.list_user_themes(user["id"])),
             "signed_in_devices": [{**s, **{k: datetime.fromtimestamp(s[k]).isoformat(" ")
                                           for k in ("created_at", "last_seen")}}

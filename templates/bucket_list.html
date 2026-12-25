@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Goals — AlphaAssets{% endblock %}
 {% block page_title %}Goals{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261223-two">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261225-a">{% endblock %}
 
 {% block top_right %}
   <span class="gl-top">
@@ -48,7 +48,7 @@
       <select id="fPriority"><option value="1">High</option><option value="2">Normal</option><option value="3">Low</option></select></div>
   </div>
   <div class="row-2">
-    <div class="form-group"><label for="fTarget">Cost (EGP)</label><input type="number" id="fTarget" step="0.01" min="0" placeholder="0.00"></div>
+    <div class="form-group"><label for="fTarget">Cost ({{ CUR }})</label><input type="number" id="fTarget" step="0.01" min="0" placeholder="0.00"></div>
     <div class="form-group"><label for="fDate">Planned for</label><input type="date" id="fDate"></div>
   </div>
   <div class="form-group"><label for="fNote">Note</label><input type="text" id="fNote" maxlength="500"></div>
@@ -60,7 +60,7 @@
   <button class="modal-close" aria-label="Close" onclick="closeModal('buySheet')">✕</button>
   <div class="modal-title sp-clip" id="buyTitle"></div>
   <div class="row-2">
-    <div class="form-group"><label for="bAmount">What it cost (EGP)</label><input type="number" id="bAmount" step="0.01" min="0"></div>
+    <div class="form-group"><label for="bAmount">What it cost ({{ CUR }})</label><input type="number" id="bAmount" step="0.01" min="0"></div>
     <div class="form-group"><label for="bDay">Day</label><input type="date" id="bDay"></div>
   </div>
   <div class="form-group"><label for="bFrom">Paid from</label><select id="bFrom"></select></div>

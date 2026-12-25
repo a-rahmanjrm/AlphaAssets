@@ -1,10 +1,10 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Note that the new Android app is on a real phone" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Currencies, savings accounts, certificates, bank overview and full report on the web" commit on `main`   **Branch:** main
 
 ## 1. Purpose
-WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Amounts are in EGP. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 3 of 5 done, 2026-12-24). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
+WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 3 of 5 done, 2026-12-24). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
 
 Core flows:
 - **DISC (discretionary balance)**: one number for what is free to spend: banks + cash + owed to me − card statements − I owe − unpaid budget, installments and donations. Every change is logged.
@@ -14,7 +14,8 @@ Core flows:
 - **Life plan is opt-in per user** (Account page switch, `users.life_plan`, off by default). Off: the split is donation → expenses, the backup fund is hidden, and the Life page shows as "Savings" (savings, paychecks, assets, paycheck settings).
 - Budget checklist, next-month plan, debts by person, installments, donations, goals (URL still `/bucket-list`), marriage planner (opt-in), logs, CSV exports.
 - **Added 2026-12-22, one module each (read `docs/modules/<name>.md` before touching one):** spending ledger and goals, loans with a payoff plan and riba education, bank picker with sourced fees, local LLM bank message reader, alerts with the israf guard and "Can I buy this?", reports with success data, five dashboard moods.
-- Users see DISC as **"Free to spend"**; code keeps `disc`.
+- Users see DISC as **"Free to spend"** ("Short by" when it is below zero); code keeps `disc`.
+- **Added 2026-12-25 (read `docs/modules/money.md`):** main currency and accounts in others, savings accounts, cash received in banknotes, budget prices in another currency, certificates, My banks, the full report, riba wording as each person's choice, sender names for any bank, Budget as cards, collapsed or a list.
 - Several workspaces (separate SQLite files) per user, with sharing, custom themes and a pinnable bottom nav.
 
 **Current priorities** (from the user): paycheck and budget cycle correctness; card and installment accuracy; code cleanup (leftover files, splitting the large files, `.gitignore`).
@@ -58,6 +59,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Sign-up, approval, roles, sessions, reset, legal pages, export, delete account | `features/accounts_auth.py`, `auth_store.py`; `docs/modules/auth.md` | `TERMS_VERSION` bump asks everyone again |
 | Spending ledger, goals | `features/spending.py`, `features/goals.py`; `docs/modules/spending.md` | Hooks use a savepoint inside `db.transaction()`; never commit there |
 | Loans, compounding, payoff, riba wording | `features/loans.py`, `loan_math.py`, `loan_texts.py`; `docs/fiqh.md` | Religious text only from `docs/fiqh.md` |
+| **Currencies, savings accounts, cash received, certificates, My banks, full report, riba wording** | `money_words.py` (`CUR`), `features/currency.py`, `certificates.py`, `bank_overview.py`, `full_report.py`; `docs/modules/money.md` | Never write "EGP" for the person's own money: `CUR` everywhere |
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
@@ -119,14 +121,15 @@ Native Android app ──HTTP + token───────►   │ before_reque
 All finance tables are created and migrated in `db_manager._initialize_schema()`. Auth tables are in `auth_store._initialize_schema()`.
 
 **Finance DB (per workspace)**
-- `accounts`: banks and cards (`kind`, `name`, `balance_key` unique, `credit_limit`, `cutoff_day` 0 = standard rule of 20/21, `last_verified`, `is_archived`, `sms_digits` = comma-separated last digits the bank's SMS use; a card can have several, Payroll has its account and debit card numbers).
+- `accounts`: banks and cards (`kind`, `name`, `balance_key` unique, `credit_limit`, `cutoff_day` 0 = standard rule of 20/21, `last_verified`, `is_archived`, `currency` + `fx_rate` + `fx_own`, `is_savings` + `counts_in_disc`, `account_number`, `hotline`, `sms_digits` = comma-separated last digits the bank's SMS use; a card can have several, Payroll has its account and debit card numbers).
 - `bank_messages`: one row per CIB SMS (`source` shortcut/paste, `raw_text`, `text_hash`, `kind`, `parsed_json`, `event_at` `YYYY-MM-DD[ HH:MM]`, `account_id`, `status` pending/applied/ignored, `result_json` = what applying did, for undo, `balance_set` 1 = set the bank to the SMS figure, `pair_id` = card payment ↔ account debit, `note` `undone` = the user undid it, so it waits). Useful `result_json` keys: `included` (already in the checked balance), `holder` + `holder_debt_txn_id`/`holder_debt_existing`, `person` + `debt_txn_id`/`debt_existing`, `check` (CIB figure: `auto`, `txn_id` of the match, `explained_by`), `explains`, `linked`, `self_transfer`.
 - `card_holders`: `digits` (primary key, unique across accounts), `account_id`, `uid` (person), `label` (e.g. "Sara's card"). Every charge on that number is owed by that person.
 - `balances`: daily snapshots per `balance_type`: an account's `balance_key`, `Savings_Account` or `Life_Backup`. `set_account_balance()` overwrites the latest row.
 - `transactions`: card Debit/Credit rows; `card_id` NULL = primary card.
 - `installments`: plans (`total_amount`, `fee_amount`, `months`, `monthly_amount`, `remaining_months`, `is_cc_installment`, `card_id`, `last_paid_month`, `statement_paid_through`, `auto_bill_skip_period`, `status`).
 - `statement_payments` (keyed by card txn id) and `statement_payment_covers` (per-installment `prev_paid_through` and `prebilled`, so a payment can be undone exactly).
-- `budget_items` (`is_checked`, `paid_amount`, `billing_day`, `last_auto_deducted`) and `budget_history`.
+- `certificates` and `certificate_payouts` (`features/certificates.py`).
+- `budget_items` (`is_checked`, `paid_amount`, `currency` + `foreign_amount` + `fx_rate` + `fx_own` for a price in another currency, `billing_day`, `last_auto_deducted`) and `budget_history`.
 - `next_month_items` (`is_included`).
 - `paycheck_runs` (`status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
 - `persons` (3-letter `uid`, `is_archived`) and `debt_transactions` (`Gave`/`Got`); `debts` is legacy.
@@ -135,7 +138,7 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
 - `sent_changes`: ids of changes the phone apps sent, with the first answer, kept 7 days so that sending twice counts once.
 
-**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `app_look` = the phone app's colors, `life_plan` 0/1, default 0), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`; also `iphone` for the native app).
+**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `app_look` = the phone app's colors, `life_plan` 0/1, default 0, `riba_view` NULL/0/1, `language`), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`; also `iphone` for the native app).
 
 ## 6. API
 All JSON lives in `app.py` under the section banner named below. Errors look like `{"error": "..."}` with 400 or 422.
@@ -189,7 +192,7 @@ Add, edit or archive bank accounts and cards (limit, statement day, the numbers 
 
 ### Budget
 ![Budget](docs/kibi/screenshots/budget.png)
-Monthly checklist by category, with partial payments, cycle info and reset settings. Rendered by `templates/budget.html`.
+Monthly checklist by category, as cards, collapsed or one list (kept per browser), with partial payments, prices in another currency, cycle info and reset settings. Rendered by `templates/budget.html`.
 
 ### Next Month
 ![Next Month](docs/kibi/screenshots/next-month.png)
@@ -328,6 +331,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-25: Fourteen wishes, web and server part
+- **Request:** The user's list of 14: no "Free to spend" over a minus, cash received, savings accounts, currencies, Arabic and Spanish, tidier Bills, own bottom bar, subscriptions ticked by a charge, prices in dollars, certificates, banks overview, cards over their limit, a one-page report. Their answers: certificates ask for everything, riba wording is optional, the + stays, digits stay 0-9 in Arabic, the web gets all of it too, and bank messages must work for every bank, with sender names people add.
+- **Changed:** see `docs/modules/money.md`. Dashboard and Budget always stay in the bottom bar. A charge in another currency finds its budget item by its foreign price.
+- **Why / decisions:** exchange rates are stored on the account and renewed daily, so Free to spend stays a pure function of the database. Nothing is converted when the main currency changes. Interest from a certificate never enters a balance by itself. An uncle's interest-free loan is a person's, not a bank's.
+- **Tested:** the whole suite (only the Windows failures known before), every new page and form on a phone-sized screen in the practice server (`--more` fills it with savings, dollars, certificates and an over-limit card).
+- **Commit:** this commit.
+- **Open TODOs:** the same in the native Android app, Arabic and Spanish on both, then both phones.
 
 ### 2026-12-24: More pages in the native Android app
 - **Request:** Step 4 of the approved plan: every other page of the web app, in parts. This entry grows with each part.

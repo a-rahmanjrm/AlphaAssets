@@ -9,7 +9,7 @@
      - whole numbers when `step` is missing or a whole number ("." is dimmed)
      - negatives allowed only when the field has no `min` (a ± chip appears)
      - `min` / `max` are checked before Save; empty is allowed unless `required`
-     - `data-unit` names the unit shown next to the number (absent = EGP, "" = none)
+     - `data-unit` names the unit shown next to the number (absent = the main currency, "" = none)
      - `data-numpad="off"` keeps the normal keyboard for that field
    Globals: askAmount(), askText(), confirmAction(). */
 (function () {
@@ -209,15 +209,15 @@
   /* ── Keypad ── */
   const S = { expr: "", fresh: false, ctx: null };
 
-  const unitOf = () => (S.ctx.unit == null ? "EGP" : S.ctx.unit);
+  const unitOf = () => (S.ctx.unit == null ? CUR : S.ctx.unit);
   function fmtValue(v) {
-    return Number(v).toLocaleString("en-US", unitOf() === "EGP"
+    return Number(v).toLocaleString("en-US", unitOf() === CUR
       ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
       : { maximumFractionDigits: 2 });
   }
   function withUnit(v) {
     const u = unitOf(), n = fmtValue(v);
-    if (u === "EGP") return "EGP " + n;
+    if (u === CUR) return CUR + " " + n;
     if (!u) return n;
     return u === "%" || u === "×" ? n + u : n + " " + u;
   }
@@ -232,8 +232,8 @@
     $("npTitle").textContent = ctx.title || "Enter amount";
     $("npSub").textContent = ctx.sub && ctx.sub !== ctx.title ? ctx.sub : "";
     const u = unitOf();
-    $("npPre").textContent = u === "EGP" ? "EGP" : "";
-    $("npPost").textContent = u && u !== "EGP" ? u : "";
+    $("npPre").textContent = u === CUR ? CUR : "";
+    $("npPost").textContent = u && u !== CUR ? u : "";
     const chips = (ctx.chips || []).map((c, i) =>
       `<button type="button" class="np-chip main" data-np-chip="${i}"></button>`);
     if (ctx.allowNeg) chips.push(`<button type="button" class="np-chip" data-np-chip="sign" aria-label="Change sign">±</button>`);
@@ -450,7 +450,7 @@
     }
     const ph = inp.placeholder || "";
     if (!text.trim()) text = inp.getAttribute("aria-label") || (/[a-z]{3}/i.test(ph) && !/^e\.g\./i.test(ph) ? ph : "");
-    return text.replace(/\((EGP|optional)\)/gi, " ").replace(/\s+/g, " ").trim() || "Enter a number";
+    return text.replace(/\(([A-Z]{3}|optional)\)/g, " ").replace(/\s+/g, " ").trim() || "Enter a number";
   }
 
   function fieldContext(inp) {
@@ -468,7 +468,7 @@
     openPad({
       title: fieldLabel(inp),
       sub: fieldContext(inp),
-      unit: inp.hasAttribute("data-unit") ? inp.getAttribute("data-unit") : "EGP",
+      unit: inp.hasAttribute("data-unit") ? inp.getAttribute("data-unit") : CUR,
       integer: step !== null && Number.isInteger(step),
       allowNeg: min === null || min < 0,
       allowEmpty: !inp.required,
@@ -509,7 +509,7 @@
       openPad({
         title: opts.title || "Enter amount",
         sub: opts.subtitle || "",
-        unit: opts.unit == null ? "EGP" : opts.unit,
+        unit: opts.unit == null ? CUR : opts.unit,
         integer: false,
         allowNeg: false,
         allowEmpty: false,

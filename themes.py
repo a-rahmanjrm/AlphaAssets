@@ -132,6 +132,7 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
 NAV_ITEMS[-1:-1] = features.nav_items()
 NAV_KEYS = [item[0] for item in NAV_ITEMS]
 DEFAULT_NAV_PINS = ["dashboard", "budget", "debts"]
+NAV_ALWAYS = ("dashboard", "budget")      # the two pages everything else hangs on
 NAV_PINS_MIN = 3
 NAV_PINS_MAX = 5
 # Pages folded into another one: a stored pin follows its page.
@@ -140,9 +141,9 @@ LEGACY_NAV_KEYS = {"savings-assets": "life", "net-worth": "life"}
 # The "More" sheet's sections. A page that isn't listed goes to Plan, and an empty
 # section is left out, so a new feature page needs no change here.
 NAV_GROUPS: list[tuple[str, tuple[str, ...]]] = [
-    ("Money", ("dashboard", "accounts", "credit-card", "debts", "installments", "loans", "bank-sms")),
+    ("Money", ("dashboard", "accounts", "banks", "certificates", "credit-card", "debts", "installments", "loans", "bank-sms")),
     ("Plan", ("budget", "next-month", "life", "savings", "goals", "bucket-list", "donations", "marriage")),
-    ("Insights", ("reports", "spending", "insights", "alerts", "limits", "disc-log")),
+    ("Insights", ("full-report", "reports", "spending", "insights", "alerts", "limits", "disc-log")),
     ("Settings", ("moods", "account")),
 ]
 
@@ -161,8 +162,10 @@ def group_nav(items: Iterable[tuple]) -> list[tuple[str, list[tuple]]]:
 
 
 def fill_nav_pins(pins: list) -> list:
-    """Add default pages until there are enough pins."""
-    pins = list(pins)
+    """Add the pages that are always there, then default ones until there are enough."""
+    pins = [k for k in NAV_ALWAYS if k not in pins] + list(pins)
+    while len(pins) > NAV_PINS_MAX:
+        pins.remove(next(p for p in reversed(pins) if p not in NAV_ALWAYS))
     for pin in DEFAULT_NAV_PINS:
         if len(pins) >= NAV_PINS_MIN:
             break
@@ -174,8 +177,10 @@ def fill_nav_pins(pins: list) -> list:
 def migrate_nav_pins(pins: Any) -> Any:
     """Follow pins of moved pages and drop pins of removed ones (Drafts, or a page
     this version doesn't have), keeping the rest of the person's bar as it is."""
-    if not isinstance(pins, list) or all(p in NAV_KEYS for p in pins):
+    if not isinstance(pins, list):
         return pins
+    if all(p in NAV_KEYS for p in pins):        # saved before two pages became fixed: add them
+        return pins if all(k in pins for k in NAV_ALWAYS) else fill_nav_pins(pins)
     migrated: list = []
     for pin in pins:
         pin = LEGACY_NAV_KEYS.get(pin, pin) if isinstance(pin, str) else None
@@ -185,11 +190,11 @@ def migrate_nav_pins(pins: Any) -> Any:
 
 
 def valid_nav_pins(pins: Any) -> list[str] | None:
-    """Return *pins* if it is a list of 3–5 unique known keys, else None."""
+    """Return *pins* if it is a list of 3–5 unique known keys with the two that stay, else None."""
     if not isinstance(pins, list) or not all(isinstance(p, str) for p in pins):
         return None
     if len(set(pins)) != len(pins) or not NAV_PINS_MIN <= len(pins) <= NAV_PINS_MAX:
         return None
-    if any(p not in NAV_KEYS for p in pins):
+    if any(p not in NAV_KEYS for p in pins) or any(k not in pins for k in NAV_ALWAYS):
         return None
     return pins
