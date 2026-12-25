@@ -9,11 +9,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.MotionDurationScale
 
-/** How fast things move in the app: as the phone says. On a phone with its animations off nothing moves, unless the person let it move here. */
+/** How fast things move in the app: as the phone says. On a phone with its animations off the app moves all the same, unless the person wants it still. */
 class Pace : MotionDurationScale {
     private var phone by mutableFloatStateOf(1f)
-    /** The person wants the app to move although the phone doesn't. */
-    var anyway by mutableStateOf(false)
+    /** The app moves although the phone doesn't. */
+    var anyway by mutableStateOf(true)
     /** The phone's animations are off. */
     val still: Boolean get() = phone == 0f
     override val scaleFactor: Float get() = if (still && anyway) 1f else phone

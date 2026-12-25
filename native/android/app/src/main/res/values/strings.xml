@@ -937,11 +937,6 @@
     <string name="send_to">Record them in %s</string>
     <string name="send_to_title">Record them in %s?</string>
     <string name="send_to_text">From now on this phone’s bank messages are recorded in %1$s, starting after the newest one that’s already there and at most 30 days back. %2$s gets no more of them.</string>
-    <string name="cards_jump">Your phone’s animations are off, so the cards jump</string>
-    <string name="let_glide">Let the cards glide?</string>
-    <string name="let_glide_text">Your phone is set to show no animations. Many phones do this to save power or for people whom movement makes dizzy. The app can move its cards all the same. Your phone’s setting stays as it is, and you can change this under Colors in the menu.</string>
-    <string name="let_glide_yes">Let them glide</string>
-    <string name="let_glide_no">Keep it still</string>
     <string name="glide_anyway">Glide all the same</string>
     <string name="glide_anyway_text">Your phone’s animations are off. With this on, the app moves its cards and pages all the same.</string>
     <string name="messages_stopped">Bank messages from this phone stopped</string>

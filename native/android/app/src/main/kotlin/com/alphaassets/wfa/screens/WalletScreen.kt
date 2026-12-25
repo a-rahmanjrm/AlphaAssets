@@ -71,7 +71,6 @@ import com.alphaassets.wfa.design.Notice
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
-import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
@@ -94,7 +93,6 @@ private const val MOVES = "moves"
 private const val ATTENTION = "attention"
 private const val HOW = "how"
 private const val FIRST_BANK = "first"
-private const val MOVING = "moving"
 
 /** The first screen: what is free to spend, what needs a look, and every account as a card of one wallet. */
 @Composable
@@ -124,7 +122,6 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
             visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
             if (d.overview.bankSmsWaiting > 0 && notes.isEmpty()) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
-            StillPhone { sheet = MOVING }
             Gap(fit(0, 4))
             val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
             val cards = remember(d, cash, saved) { d.held(cash, saved) }
@@ -151,7 +148,6 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
                 BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS && it.id == null) SavingsBalance(it.amount, close) else NewBalance(it, close) }
                 UPDATE -> about?.let { UpdateCard(it, close) }
                 PAY -> PayCard(d, about?.takeIf { it.place == Held.Place.CARD }?.id, close, bank = about?.takeIf { it.place == Held.Place.BANK }?.id)
-                MOVING -> LetMove(close)
                 FIRST_BANK -> AddBank(d.banks.firstOrNull()?.id, close)
             }
         }
@@ -304,27 +300,6 @@ private fun Movement(unsent: Waiting?, spent: Spent?, onClick: () -> Unit) {
 
 /** −125.00 for something bought, +125.00 for money back. */
 fun signed(spent: Spent): String = (if (spent.refund) "+" else Money.MINUS.toString()) + Money.amount(spent.amount.abs())
-
-/** Asked once: on a phone whose animations are off the cards would only jump from place to place. */
-@Composable
-private fun StillPhone(onAsk: () -> Unit) {
-    val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
-    if (LocalPace.current.still && settings.moves == null) { Notice(stringResource(R.string.cards_jump), Icons.wallet, onAsk, loud = false); Gap(8) }
-}
-
-@Composable
-private fun LetMove(onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.let_glide)) {
-    val wallet = LocalWallet.current
-    val doing = rememberDoing()
-    fun answer(yes: Boolean) = doing.go({ wallet.set { it.copy(moves = yes) } }) { onClose() }
-    Words(stringResource(R.string.let_glide_text), 16, 500, line = 23)
-    Refusal(doing, Modifier.padding(top = 10.dp))
-    Gap(18)
-    MainButton(stringResource(R.string.let_glide_yes), { answer(true) }, enabled = !doing.busy)
-    Gap(8)
-    QuietButton(stringResource(R.string.let_glide_no), { answer(false) }, Modifier.fillMaxWidth(), enabled = !doing.busy)
-    Gap(8)
-}
 
 @Composable
 private fun FirstBank(onAdd: () -> Unit) = Panel(Modifier.fillMaxWidth()) {

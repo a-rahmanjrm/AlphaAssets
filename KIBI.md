@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "The Wallet's cards glide smoothly" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Cards glide without asking first" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -334,12 +334,12 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 
 ## 12. Session Log (newest first)
 
-### 2026-12-25: Smoother card changes on the Wallet (app 2.2)
+### 2026-12-25: Smoother card changes on the Wallet (app 2.2 and 2.3)
 - **Request:** after trying 2.1 on the phone: everything passed except "Transitions between the cards need to be smoother".
-- **Changed:** `native/android/`: `CardStack.kt` (new, out of `WalletScreen.kt`), `Pace.kt` (new), `movingCard` and one shared shadow picture in `Cards.kt`, a one-time question on the Wallet and a switch under Colors, `Settings.moves` in `Keep.kt`, seven texts in three languages. No server change.
-- **Why / decisions:** the Galaxy S8 has "Remove animations" on in its accessibility settings, so the cards jumped there. The app still follows the phone, but asks once whether it may glide all the same; the phone's own setting is never touched. The movement itself is new too: the tapped card glides over the open one, whose words fade, and its strip comes out where it belongs. A card takes no taps until it has arrived.
+- **Changed:** `native/android/`: `CardStack.kt` (new, out of `WalletScreen.kt`), `Pace.kt` (new), `movingCard` and one shared shadow picture in `Cards.kt`, a switch under Colors, `Settings.moves` in `Keep.kt`, two texts in three languages. No server change.
+- **Why / decisions:** the Galaxy S8 has "Remove animations" on in its accessibility settings, so the cards jumped there. 2.2 asked once on the Wallet before it moved on such a phone; the question went unanswered and the cards still jumped for the user, so since 2.3 the app glides by default and the switch turns it off. The phone's own setting is never touched. The movement itself is new too: the tapped card glides over the open one, whose words fade, and its strip comes out where it belongs. A card takes no taps until it has arrived.
 - **Tested:** on the S8 in the separate test app with invented data, filmed and measured: slowest picture right after a tap 124 -> 74 ms; while the cards glide a picture every 17 ms, with single ones a little late; what is still slow comes before the start or after the landing. Quick taps back and forth, double tap, dark, Arabic, large text, the switch off. `:core:test`, `tests/test_native_texts.py`, `tests/test_native_languages.py`.
-- **Learned:** pressing Back once too often leaves the test app, and the real one lies behind it. A script must ask which app is in front before every tap.
+- **Learned:** when the user asked for something, don't hide it behind a question in the app. Pressing Back once too often leaves the test app, and the real one lies behind it. A script must ask which app is in front before every tap.
 
 ### 2026-12-25: Fourteen wishes, native app, Arabic and Spanish
 - **Request:** the same list as the entry below, now in the native Android app, and both languages on the web and in the app.

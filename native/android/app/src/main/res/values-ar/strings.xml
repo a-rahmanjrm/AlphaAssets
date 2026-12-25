@@ -940,11 +940,6 @@
     <string name="send_to">تسجيلها في %s</string>
     <string name="send_to_title">تسجيلها في %s؟</string>
     <string name="send_to_text">من الآن تُسجَّل رسائل البنك من هذا الهاتف في %1$s، بدءًا بعد أحدث رسالة موجودة هناك وبحد أقصى 30 يومًا مضت. لن تصل %2$s رسائل أخرى.</string>
-    <string name="cards_jump">حركات هاتفك متوقفة، لذلك تقفز البطاقات</string>
-    <string name="let_glide">هل تنزلق البطاقات بسلاسة؟</string>
-    <string name="let_glide_text">هاتفك مضبوط على عدم عرض الحركات. تفعل هواتف كثيرة ذلك لتوفير الطاقة أو لمن تسبب لهم الحركة دوارًا. يمكن للتطبيق أن يحرّك بطاقاته رغم ذلك. يبقى إعداد هاتفك كما هو، ويمكنك تغيير هذا من «الألوان» في القائمة.</string>
-    <string name="let_glide_yes">نعم، حرّكها بسلاسة</string>
-    <string name="let_glide_no">أبقها ثابتة</string>
     <string name="glide_anyway">الحركة رغم ذلك</string>
     <string name="glide_anyway_text">حركات هاتفك متوقفة. عند تشغيل هذا يحرّك التطبيق بطاقاته وصفحاته رغم ذلك.</string>
     <string name="messages_stopped">توقفت رسائل البنك من هذا الهاتف</string>

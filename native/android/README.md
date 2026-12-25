@@ -158,9 +158,9 @@ the menu, and what would lead to it can't be tapped.
   balance and Pay a card.
 - Every text is in `strings.xml`, every layout uses start and end. In an Arabic line an English piece with an amount keeps
   its order through `Money.inOrder`; look at a new page in Arabic too.
-- **"Remove animations"** in the phone's accessibility settings makes everything jump instead of glide. The app follows it,
-  but asks once on the Wallet whether it may move all the same; later that is a switch under Colors, shown only on such a
-  phone. `Pace` is what every animation asks for its speed.
+- **"Remove animations"** in the phone's accessibility settings turns movement off everywhere. The app moves all the same,
+  because the owner wants its cards to glide on such a phone too; whom that disturbs turns it off under Colors, where the
+  switch shows only on such a phone. `Pace` is what every animation asks for its speed.
 - **The Wallet's cards** ([`CardStack.kt`](app/src/main/kotlin/com/alphaassets/wfa/screens/CardStack.kt)): each card has a
   strip and a face, built once the page stands, and a tap only moves, shows and hides them. Places, colors and heights are
   read while they are drawn (`movingCard` in `Cards.kt`), so nothing is built or laid out again on the way. The way starts

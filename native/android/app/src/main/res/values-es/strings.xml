@@ -886,11 +886,6 @@
     <string name="send_to">Registrarlos en %s</string>
     <string name="send_to_title">¿Registrarlos en %s?</string>
     <string name="send_to_text">Desde ahora los mensajes del banco de este teléfono se registran en %1$s, empezando después del más reciente que ya hay y como mucho 30 días atrás. %2$s ya no recibe más.</string>
-    <string name="cards_jump">Las animaciones de tu teléfono están desactivadas y las tarjetas saltan</string>
-    <string name="let_glide">¿Quieres que las tarjetas se deslicen?</string>
-    <string name="let_glide_text">Tu teléfono está configurado para no mostrar animaciones. Muchos lo hacen para ahorrar energía o para quienes se marean con el movimiento. La app puede mover sus tarjetas de todos modos. El ajuste del teléfono no cambia, y puedes cambiar esto en Colores, en el menú.</string>
-    <string name="let_glide_yes">Que se deslicen</string>
-    <string name="let_glide_no">Dejarlas quietas</string>
     <string name="glide_anyway">Mover de todos modos</string>
     <string name="glide_anyway_text">Las animaciones de tu teléfono están desactivadas. Con esto activado, la app mueve sus tarjetas y páginas de todos modos.</string>
     <string name="messages_stopped">Los mensajes del banco de este teléfono se han detenido</string>

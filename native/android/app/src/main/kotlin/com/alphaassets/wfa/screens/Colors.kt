@@ -82,7 +82,7 @@ fun Colors(onBack: (() -> Unit)?, onDone: (() -> Unit)? = null) {
     fun mine(colors: List<Int>) { own = colors; choose(Look(Look.OWN, colors.map(::Tone))) }
     Page(stringResource(if (onDone == null) R.string.colors else R.string.pick_colors), onBack, foot = { if (onDone != null) { MainButton(stringResource(R.string.go_on), onDone); Gap(12) } }) {
         if (onDone == null && LocalPace.current.still) {
-            Panel(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) { ToggleRow(stringResource(R.string.glide_anyway), settings.moves == true, { on -> doing.go({ wallet.set { it.copy(moves = on) } }) }, 16, 700, stringResource(R.string.glide_anyway_text), !doing.busy) }
+            Panel(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) { ToggleRow(stringResource(R.string.glide_anyway), settings.moves != false, { on -> doing.go({ wallet.set { it.copy(moves = on) } }) }, 16, 700, stringResource(R.string.glide_anyway_text), !doing.busy) }
             Gap(14)
         }
         if (onDone != null) Words(stringResource(R.string.pick_colors_text), 15, 500, shades.sub, Modifier.padding(bottom = 12.dp), line = 21)

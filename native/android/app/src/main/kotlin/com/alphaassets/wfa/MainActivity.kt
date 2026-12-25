@@ -42,7 +42,7 @@ class MainActivity : FragmentActivity() {
         window.settle()
         if (saved == null) enter(intent)
         lifecycleScope.launch { app.wallet.settings.map { it.lock }.distinctUntilChanged().collect(::hide) }
-        lifecycleScope.launch { app.wallet.settings.map { it.moves == true }.distinctUntilChanged().collect { pace.anyway = it } }
+        lifecycleScope.launch { app.wallet.settings.map { it.moves != false }.distinctUntilChanged().collect { pace.anyway = it } }
         pace.ask(this)
         setContent(window.decorView.createLifecycleAwareWindowRecomposer(pace, lifecycle)) { CompositionLocalProvider(LocalPace provides pace) { Root(app.wallet, app.lock, app.scope, canLock, door, ::unlock) } }
     }
