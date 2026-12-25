@@ -2,10 +2,13 @@ package com.alphaassets.core
 
 import java.io.IOException
 import java.math.BigDecimal
+import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,9 +39,13 @@ class PracticeServerTest {
         answer
     }.build()
 
+    /** A new phone. */
+    private suspend fun phone(phone: Inbox = Inbox.None, tell: (News) -> Unit = {}) =
+        Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone", phone, tell).also { it.load() }
+
     private suspend fun nour(phone: Inbox = Inbox.None, tell: (News) -> Unit = {}): Wallet {
-        val w = Wallet(MemoryKeep(), Client(http), CoroutineScope(SupervisorJob() + Dispatchers.Default), Dispatchers.Default, "Test phone", phone, tell)
-        w.load(); w.signIn(address, "nour", "sandbox-pass-9")
+        val w = phone(phone, tell)
+        w.signIn(address, "nour", "sandbox-pass-9")
         if (w.session.value!!.database == null) w.choose(w.session.value!!.databases[0])
         return w
     }
@@ -258,6 +265,124 @@ class PracticeServerTest {
         assertEquals(false to "4,321.00", then())
         w.change("POST", "${Paths.MARRIAGE}/settings", body("monthly_saving" to before.settings.monthlySaving))
         w.change("POST", "${Paths.MARRIAGE}/plan", body("enabled" to (before.purchases.isNotEmpty())))
+    }
+
+    private suspend fun refused(what: suspend () -> Unit) = try { what(); null } catch (e: Failure) { e }
+
+    @Test fun `an account from its sign-up to its end, with a shared database`() = runBlocking<Unit> {
+        assumeTrue(address.isNotEmpty())
+        val owner = nour()
+        val name = "guest" + UUID.randomUUID().toString().take(8)
+        val guest = phone()
+        guest.signUp(address, name, "first-pass-77", guest.welcome(address).termsVersion)
+        assertEquals(8, guest.once.value.codes.size)
+        assertEquals("This account isn't active yet", refused { guest.signIn(address, name, "first-pass-77") }?.message)
+
+        suspend fun account() = owner.now<List<ServerUser>>(Paths.USERS).find { it.username == name }
+        owner.lookForVisitors()
+        assertEquals(true to true, account()!!.let { it.waits to it.canManage })
+        assertTrue(owner.visitors.value.people > 0)
+        val path = "${Paths.USERS}/${account()!!.id}"
+        owner.change("POST", "$path/approve")
+        owner.change("PUT", "$path/limit", body("max_workspaces" to 5))
+        assertEquals(5 to false, account()!!.let { it.limit to it.waits })
+
+        guest.signIn(address, name, "first-pass-77")
+        val steps = guest.now<FirstSteps>(Paths.SETUP)
+        assertEquals("their first database is there and empty", listOf("bank", "cash", "payday", "bills"), steps.steps.filter { !it.done }.map { it.key })
+        assertTrue(steps.show)
+
+        owner.newDatabase("Trip $name")
+        val trip = owner.session.value!!.database!!
+        val there = "${Paths.DATABASES}/${trip.id}"
+        suspend fun shared() = owner.now<List<SharedDatabase>>(Paths.DATABASES).first { it.id == trip.id }
+        owner.change("POST", "$there/members", body("username" to name))
+        assertEquals(listOf(name), shared().invites.map { it.inviteeName })
+        guest.lookForVisitors()
+        val invite = guest.visitors.value.invites.single()
+        assertEquals("nour" to trip.name, invite.fromName to invite.workspaceName)
+        guest.answer(invite, yes = true)
+        assertEquals(listOf(name) to 0, shared().let { d -> d.members.filter { !it.owner }.map { it.username } to d.invites.size })
+        owner.changeDatabases("PUT", there, body("name" to "Tour $name"))
+        guest.start()
+        assertEquals("Tour $name", guest.session.value!!.databases.first { it.id == trip.id }.name)
+        guest.changeDatabases("DELETE", "$there/members/${guest.session.value!!.user!!.id}")
+        assertTrue(guest.session.value!!.databases.none { it.id == trip.id })
+        owner.changeDatabases("DELETE", there)
+        assertTrue(owner.session.value!!.databases.none { it.id == trip.id })
+
+        val other = phone()
+        other.signIn(address, name, "first-pass-77")
+        guest.changePassword("first-pass-77", "second-pass-88")
+        assertTrue("this phone stays", guest.start())
+        assertTrue("the others don't", refused { other.start() } is Failure.SignedOut)
+        owner.resetLink(account()!!, "sandbox-pass-9")
+        assertEquals("whose it is", name, guest.reset(address, owner.once.value.reset))
+        guest.reset(address, owner.once.value.reset, "third-pass-99")
+        assertTrue(refused { guest.start() } is Failure.SignedOut)
+        assertEquals(Gate.SIGN_IN_AGAIN, guest.gate.value)
+        guest.signIn(address, name, "third-pass-99")
+        other.signIn(address, name, "third-pass-99")
+        assertEquals(2, guest.now<List<Device>>(Paths.DEVICES).size)
+        other.signOutEverywhere(keepWaiting = false)
+        assertTrue(refused { guest.start() } is Failure.SignedOut)
+
+        guest.signIn(address, name, "third-pass-99")
+        owner.change("POST", "$path/role", body("role" to "admin", "password" to "sandbox-pass-9"))
+        guest.start()
+        assertEquals("an admin sees everyone, and can't touch the owner", true to false, guest.session.value!!.user!!.runs to guest.now<List<ServerUser>>(Paths.USERS).first { it.username == "nour" }.canManage)
+        owner.change("POST", "$path/suspend")
+        assertTrue(refused { guest.start() } is Failure.SignedOut)
+        owner.change("POST", "$path/restore")
+        guest.signIn(address, name, "third-pass-99")
+        assertEquals("That password is not right", refused { guest.deleteAccount("not-the-password") }?.message)
+        guest.deleteAccount("third-pass-99")
+        assertEquals(null, guest.session.value)
+        assertEquals(null, account())
+        assertEquals("$name deleted their account", owner.now<List<UserAction>>(Paths.USER_LOG).first().let { "${it.actor} ${it.action}" })
+    }
+
+    @Test fun `two steps, from the key to the recovery codes`() = runBlocking<Unit> {
+        assumeTrue(address.isNotEmpty())
+        val owner = nour()
+        val name = "twostep" + UUID.randomUUID().toString().take(8)
+        val w = phone()
+        w.signUp(address, name, "first-pass-77", w.welcome(address).termsVersion)
+        w.codesSaved()
+        val path = "${Paths.USERS}/${owner.now<List<ServerUser>>(Paths.USERS).first { it.username == name }.id}"
+        owner.change("POST", "$path/approve")
+        w.signIn(address, name, "first-pass-77")
+        assertEquals("That password is not right", refused { w.twoStepStart("not-the-password") }?.message)
+        w.twoStepStart("first-pass-77")
+        val key = w.once.value.key
+        assertTrue(w.once.value.link.startsWith("otpauth://totp/"))
+        w.twoStepConfirm(sixNumbers(key))
+        assertEquals("the key is gone, the codes are there", "" to 8, w.once.value.let { it.key to it.codes.size })
+        val codes = w.once.value.codes
+        w.codesSaved()
+        assertEquals(true to 8, w.session.value!!.let { it.twoStep.on to it.codesLeft })
+
+        val other = phone()
+        assertEquals(Failure.TWO_STEP, (refused { other.signIn(address, name, "first-pass-77") } as Failure.Refused).code)
+        other.signIn(address, name, "first-pass-77", codes[0])
+        assertEquals("each works once", 7, other.session.value!!.codesLeft)
+        other.newCodes("first-pass-77")
+        assertTrue(other.once.value.codes.size == 8 && other.once.value.codes.none { it in codes })
+        val fresh = other.once.value.codes
+        other.codesSaved()
+        other.twoStepOff("first-pass-77", fresh[0])
+        assertFalse(other.session.value!!.twoStep.on)
+        owner.change("DELETE", path, body("password" to "sandbox-pass-9"))
+        assertTrue("deleted by the owner", refused { w.start() } is Failure.SignedOut)
+    }
+
+    /** What an authenticator app shows for this key now. */
+    private fun sixNumbers(key: String): String {
+        val bits = key.filter { it != ' ' }.map { "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(it).toString(2).padStart(5, '0') }.joinToString("")
+        val secret = bits.chunked(8).filter { it.length == 8 }.map { it.toInt(2).toByte() }.toByteArray()
+        val hash = Mac.getInstance("HmacSHA1").apply { init(SecretKeySpec(secret, "HmacSHA1")) }.doFinal(ByteBuffer.allocate(8).putLong(System.currentTimeMillis() / 30_000).array())
+        val at = hash.last().toInt() and 15
+        return "%06d".format((ByteBuffer.wrap(hash, at, 4).int and Int.MAX_VALUE) % 1_000_000)
     }
 
     @Test fun `colors, the copy and a wrong password`() = runBlocking {

@@ -1,6 +1,10 @@
 package com.alphaassets.core
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** How the app reads what it wrote down on the phone. What this version doesn't know is skipped: an update must never sign anybody out, nor lose a change that waits. */
+val OnPhone = Json { ignoreUnknownKeys = true }
 
 /**
  * What stays on the phone. The Android side seals every row before it is written; tests keep it in memory.

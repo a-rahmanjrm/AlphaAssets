@@ -26,7 +26,7 @@ import kotlinx.serialization.json.intOrNull
     /** They approve new people and help the others. */
     val runs: Boolean get() = owner || role == "admin"
 }
-@Serializable data class Database(val id: Int, val name: String, val sharedBy: String = "")
+@Serializable data class Database(val id: Int, val name: String)
 @Serializable data class TwoStep(val on: Boolean = false, val must: Boolean = false, /** The owner asks everyone on this server for it. */ val everyone: Boolean = false)
 @Serializable data class SavedLook(val set: String, val colors: List<String> = emptyList()) {
     fun read(): Look = runCatching { Look(set, colors.map(Tone::of)) }.getOrDefault(Look())

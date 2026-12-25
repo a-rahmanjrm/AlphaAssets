@@ -70,6 +70,7 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
     val session by wallet.session.collectAsStateWithLifecycle()
     val gate by wallet.gate.collectAsStateWithLifecycle()
     val offerColors by wallet.offerColors.collectAsStateWithLifecycle()
+    val once by wallet.once.collectAsStateWithLifecycle()
     val closed by lock.closed.collectAsStateWithLifecycle()
     val look = remember(settings.look) { settings.look?.read() ?: Look() }
     val host = remember { SnackbarHostState() }
@@ -88,11 +89,12 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
                 }
                 when {
                     !ready -> if (stuck) Stuck { work.launch { wallet.load() } }         // otherwise it is a moment: what the phone keeps is being read
+                    s?.user != null && locked -> Locked(unlock)
+                    s != null && once.codes.isNotEmpty() -> SaveCodes(once.codes, replace = true)
+                    s != null && gate == Gate.TERMS -> NewTerms(s)                      // these two may come before the server says who this is
+                    s != null && gate == Gate.TWO_STEP_SETUP -> TwoStepNeeded()
                     s?.user == null -> { SideEffect { kept.removeState(open[0]) }; kept.SaveableStateProvider("signed out") { SignedOut(s) } }
-                    locked -> Locked(unlock)
                     gate == Gate.SIGN_IN_AGAIN -> SignInAgain(s)
-                    gate == Gate.TERMS -> NewTerms(s)
-                    gate == Gate.TWO_STEP_SETUP -> TwoStepNeeded()
                     gate == Gate.CHOOSE_DATABASE || s.database == null -> ChooseDatabase(s)
                     !settings.lockAsked && canLock -> LockOffer(unlock)
                     offerColors -> Colors(null) { work.launch { try { wallet.colorsDone() } catch (_: Failure) { /* the server doesn't know, so it is offered again */ } } }

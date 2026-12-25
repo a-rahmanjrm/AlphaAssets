@@ -32,7 +32,8 @@ class MainActivity : FragmentActivity() {
     override fun attachBaseContext(base: Context) { super.attachBaseContext(base); applyOverrideConfiguration(english(base)) }
 
     override fun onCreate(saved: Bundle?) {
-        super.onCreate(saved)
+        // An update may have other pages than the ones that were open before it. Then the app starts at the wallet.
+        super.onCreate(saved?.takeIf { it.getInt(VERSION) == BuildConfig.VERSION_CODE })
         enableEdgeToEdge()
         window.settle()
         if (saved == null) enter(intent)
@@ -46,6 +47,8 @@ class MainActivity : FragmentActivity() {
         // Nobody can tap here while the phone asks. So it dropped its question without a word, which happens when its own screen breaks off, and only a new start gets another one.
         else if (now - asked > 2000) { finish(); startActivity(Intent(this, javaClass)) }
     }
+
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putInt(VERSION, BuildConfig.VERSION_CODE) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enter(intent) }
 
@@ -62,5 +65,5 @@ class MainActivity : FragmentActivity() {
         else if (yes) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    companion object { const val MESSAGES = "com.alphaassets.wfa.MESSAGES" }
+    companion object { const val MESSAGES = "com.alphaassets.wfa.MESSAGES"; private const val VERSION = "version" }
 }

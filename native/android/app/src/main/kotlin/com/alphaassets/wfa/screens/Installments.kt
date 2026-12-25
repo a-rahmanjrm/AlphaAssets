@@ -161,7 +161,7 @@ fun PlanPage(id: Int, onBack: () -> Unit) {
         "pay" -> Sure(stringResource(R.string.pay_month, month), stringResource(R.string.pay_month_text, Money.egp(plan.monthlyAmount), plan.product), stringResource(R.string.i_paid_it), doing, close, stringResource(R.string.not_now)) {
             doing.go({ wallet.change("POST", "/api/installments/$id/pay-month") }) { answer ->
                 val new = answer.json.word("recorded") == "true"
-                if (new) voice.say(res.getString(R.string.month_marked_paid, month), res.getString(R.string.undo), ::undo) else voice.say(res.getString(R.string.month_already_paid, month))
+                if (new) voice.say(res.getString(R.string.month_marked_paid, month), res.getString(R.string.undo), onAction = ::undo) else voice.say(res.getString(R.string.month_already_paid, month))
                 close()
             }
         }

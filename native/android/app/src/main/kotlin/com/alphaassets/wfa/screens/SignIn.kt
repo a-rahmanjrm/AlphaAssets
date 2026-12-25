@@ -4,12 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,11 +26,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +39,6 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -82,12 +80,12 @@ import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import com.alphaassets.wfa.design.type
-import kotlinx.coroutines.launch
 
-private enum class Step { ADDRESS, SIGN_IN, SIGN_UP, CODES, FORGOT, RESET, PRIVACY, TERMS }
+private enum class Step { ADDRESS, SIGN_IN, SIGN_UP, FORGOT, RESET, PRIVACY, TERMS }
 
-private val plain = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next)
-private val last = plain.copy(imeAction = ImeAction.Done)
+/** For names, codes and passwords: what is typed stays as it is typed. [lastTyped]: for the last field of a form. */
+val asTyped = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Next)
+val lastTyped = asTyped.copy(imeAction = ImeAction.Done)
 
 /** Everything before someone is signed in: the server's address, signing in, a new account, a forgotten password. */
 @Composable
@@ -99,12 +97,13 @@ fun SignedOut(session: Session?) {
     var server by rememberSaveable { mutableStateOf(settings.server) }
     var from by rememberSaveable { mutableStateOf(Step.SIGN_UP) }
     var done by rememberSaveable { mutableStateOf("") }
-    var codes by remember { mutableStateOf(emptyList<String>()) }
+    val once by wallet.once.collectAsStateWithLifecycle()
     val name = rememberTextFieldState(settings.username)
     fun read(what: Step) { from = step; step = what }
     BackHandler(step != Step.ADDRESS && step != Step.SIGN_IN) { step = when (step) { Step.PRIVACY, Step.TERMS -> from; Step.RESET -> Step.FORGOT; else -> Step.SIGN_IN } }
     val waits = stringResource(R.string.signup_waits)
     val saved = stringResource(R.string.password_saved)
+    if (once.codes.isNotEmpty()) return SaveCodes(once.codes) { done = waits; step = Step.SIGN_IN }
     when (step) {
         Step.ADDRESS -> AskAddress(server, settings.emptied) { server = it; step = Step.SIGN_IN }
         Step.SIGN_IN -> Page(stringResource(R.string.sign_in), null) {
@@ -122,11 +121,7 @@ fun SignedOut(session: Session?) {
             }
             Gap(24)
         }
-        Step.SIGN_UP -> SignUp(server, name, { read(Step.PRIVACY) }, { read(Step.TERMS) }, { step = Step.SIGN_IN }) { codes = it; done = waits; step = Step.CODES }
-        Step.CODES -> Page(stringResource(R.string.codes_title), null) {
-            Words(stringResource(R.string.codes_new), 16, 500, line = 23)
-            Codes(codes, stringResource(R.string.saved_my_codes)) { step = Step.SIGN_IN }
-        }
+        Step.SIGN_UP -> SignUp(server, name, { read(Step.PRIVACY) }, { read(Step.TERMS) }, { step = Step.SIGN_IN })
         Step.FORGOT -> Forgot(server, name, { step = Step.RESET }, { step = Step.SIGN_IN }) { done = saved; step = Step.SIGN_IN }
         Step.RESET -> Reset(server, { step = Step.FORGOT }) { name.edit { replace(0, length, it) }; done = saved; step = Step.SIGN_IN }
         Step.PRIVACY, Step.TERMS -> Reading(server, step == Step.PRIVACY) { step = from }
@@ -169,7 +164,7 @@ private fun AskAddress(before: String, emptied: Boolean, onFound: (String) -> Un
         if (emptied) { Problem(stringResource(R.string.started_over)); Gap(16) }
         Words(stringResource(R.string.address_text), 16, 500, line = 23)
         Gap(16)
-        Field(text, stringResource(R.string.address), keyboard = last.copy(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), done = ::go, hint = "https://money.example.com")
+        Field(text, stringResource(R.string.address), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), done = ::go, hint = "https://money.example.com")
         Gap(12)
         Refusal(doing)
         Gap(12)
@@ -197,16 +192,16 @@ fun ColumnScope.SignInForm(server: String, name: TextFieldState, fixed: Boolean 
         if (owner != null && !owner.equals(name.text.toString().trim(), ignoreCase = true) && wallet.waiting.value.isNotEmpty()) asking = owner else send()
     }
     if (!second) {
-        Field(name, stringResource(R.string.username), keyboard = plain, fills = ContentType.Username, limit = 60)
+        Field(name, stringResource(R.string.username), keyboard = asTyped, fills = ContentType.Username, limit = 60)
         Gap(10)
-        Field(password, stringResource(R.string.password), keyboard = last, done = ::go, secret = true, fills = ContentType.Password)
+        Field(password, stringResource(R.string.password), keyboard = lastTyped, done = ::go, secret = true, fills = ContentType.Password)
     } else {
         Words(stringResource(R.string.code_title), 20, 800, tight = -2f, modifier = Modifier.semantics { heading() })
         Words(stringResource(if (letters) R.string.code_recovery else R.string.code_text), 15, 500, shades.sub, line = 22)
         Gap(12)
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Field(code, stringResource(if (letters) R.string.recovery_code else R.string.code), Modifier.focusRequester(focus), keyboard = last.copy(keyboardType = if (letters) KeyboardType.Ascii else KeyboardType.Number), done = ::go, limit = 40)
+        Field(code, stringResource(if (letters) R.string.recovery_code else R.string.code), Modifier.focusRequester(focus), keyboard = lastTyped.copy(keyboardType = if (letters) KeyboardType.Ascii else KeyboardType.Number), done = ::go, limit = 40)
     }
     Gap(12)
     Refusal(doing)
@@ -247,14 +242,14 @@ fun SignInAgain(session: Session) {
 
 /** A new password, twice. Null while they differ. */
 @Composable
-private fun newPassword(first: TextFieldState, second: TextFieldState, rules: String, done: () -> Unit) {
-    Field(first, stringResource(R.string.new_password), keyboard = plain, secret = true, fills = ContentType.NewPassword)
+fun newPassword(first: TextFieldState, second: TextFieldState, rules: String, done: () -> Unit) {
+    Field(first, stringResource(R.string.new_password), keyboard = asTyped, secret = true, fills = ContentType.NewPassword)
     if (rules.isNotEmpty()) Words(rules, 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20) else Gap(10)
-    Field(second, stringResource(R.string.password_twice), keyboard = last, done = done, secret = true, fills = ContentType.NewPassword)
+    Field(second, stringResource(R.string.password_twice), keyboard = lastTyped, done = done, secret = true, fills = ContentType.NewPassword)
 }
 
 @Composable
-private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, onTerms: () -> Unit, onBack: () -> Unit, onDone: (List<String>) -> Unit) {
+private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, onTerms: () -> Unit, onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val from = LocalResources.current
     val doing = rememberDoing()
@@ -265,12 +260,12 @@ private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, 
         val terms = about?.termsVersion ?: return
         if (!agreed) { doing.problem = from.getString(R.string.agree_first); return }
         if (first.text.toString() != second.text.toString()) { doing.problem = from.getString(R.string.passwords_differ); return }
-        doing.go({ wallet.signUp(server, name.text.toString(), first.text.toString(), terms) }) { onDone(it) }
+        doing.go({ wallet.signUp(server, name.text.toString(), first.text.toString(), terms) })
     }
     Page(stringResource(R.string.create_account), onBack) {
         Words(stringResource(R.string.signup_text), 16, 500, line = 23)
         Gap(16)
-        Field(name, stringResource(R.string.username), keyboard = plain, fills = ContentType.NewUsername, limit = 60)
+        Field(name, stringResource(R.string.username), keyboard = asTyped, fills = ContentType.NewUsername, limit = 60)
         Words(about?.usernameRules.orEmpty(), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20)
         newPassword(first, second, about?.passwordRules.orEmpty(), ::go)
         Gap(14)
@@ -283,13 +278,15 @@ private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, 
     }
 }
 
-/** What the server says about itself: its rules and its texts. Null until it answered. */
+/** What the server says about itself: its rules and its texts. Null until it answered. [quiet]: the page can do without them, and says itself what needs the server. */
 @Composable
-private fun welcome(server: String): Welcome? {
+fun welcome(server: String, quiet: Boolean = false): Welcome? {
     val wallet = LocalWallet.current
+    val online by wallet.online.collectAsStateWithLifecycle()
     var about by remember(server) { mutableStateOf<Welcome?>(null) }
     val doing = rememberDoing()
-    LaunchedEffect(server) { doing.go({ wallet.welcome(server) }) { about = it } }
+    if (quiet) LaunchedEffect(server, online) { if (about == null) try { about = wallet.welcome(server) } catch (_: Failure) { /* once more when there is a connection */ } }
+    else LaunchedEffect(server) { doing.go({ wallet.welcome(server) }) { about = it } }
     return about
 }
 
@@ -323,9 +320,9 @@ private fun Forgot(server: String, name: TextFieldState, onLink: () -> Unit, onB
     Page(stringResource(R.string.forgot_password), onBack) {
         Words(stringResource(R.string.forgot_text), 16, 500, line = 23)
         Gap(16)
-        Field(name, stringResource(R.string.username), keyboard = plain, fills = ContentType.Username, limit = 60)
+        Field(name, stringResource(R.string.username), keyboard = asTyped, fills = ContentType.Username, limit = 60)
         Gap(10)
-        Field(code, stringResource(R.string.recovery_code), keyboard = plain, limit = 60)
+        Field(code, stringResource(R.string.recovery_code), keyboard = asTyped, limit = 60)
         Gap(10)
         newPassword(first, second, about?.passwordRules.orEmpty(), ::go)
         Gap(12)
@@ -361,7 +358,7 @@ private fun Reset(server: String, onBack: () -> Unit, onDone: (String) -> Unit) 
         if (whose.isEmpty()) {
             Words(stringResource(R.string.link_text), 16, 500, line = 23)
             Gap(16)
-            Field(link, stringResource(R.string.reset_link), keyboard = last.copy(keyboardType = KeyboardType.Uri), done = ::look, limit = 500)
+            Field(link, stringResource(R.string.reset_link), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri), done = ::look, limit = 500)
         } else {
             Words(stringResource(R.string.for_account, whose), 16, 500, line = 23)
             Gap(16)
@@ -378,21 +375,22 @@ private fun Reset(server: String, onBack: () -> Unit, onDone: (String) -> Unit) 
     }
 }
 
-/** The recovery codes. The server shows them this once. */
+/** The recovery codes. The server shows them this once, so nothing else is on the screen until they are saved. [replace]: there were others before. */
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun ColumnScope.Codes(codes: List<String>, button: String, onSaved: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+fun SaveCodes(codes: List<String>, replace: Boolean = false, onSaved: () -> Unit = {}) = Page(stringResource(R.string.codes_title), null) {
+    val wallet = LocalWallet.current
+    val doing = rememberDoing()
     BackHandler { }                                              // leaving by accident would lose them
+    Words(stringResource(R.string.codes_new) + if (replace) " " + stringResource(R.string.codes_replace) else "", 16, 500, line = 23)
     Gap(16)
     Panel(Modifier.fillMaxWidth()) {
         SelectionContainer { FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Arrangement.spacedBy(8.dp)) { codes.forEach { Words(it, 18, 700, tight = 3f) } } }
     }
     Gap(10)
-    QuietButton(stringResource(R.string.copy), { scope.launch { clipboard.setClipEntry(secret(codes.joinToString("\n"))) } }, Modifier.fillMaxWidth(), Icons.paste)
+    CopyButton(R.string.copy, Modifier.fillMaxWidth()) { codes.joinToString("\n") }
     Gap(18)
-    MainButton(button, onSaved)
+    MainButton(stringResource(R.string.saved_my_codes), { onSaved(); doing.go({ wallet.codesSaved() }) })
     Gap(24)
 }
 
@@ -460,93 +458,47 @@ fun TwoStepNeeded() {
     if (leaving) SignOutSheet { leaving = false }
 }
 
-/** Password, then the key for an authenticator app, then the 6 numbers it shows, then the recovery codes. */
+/** Password, then the key for an authenticator app, then the 6 numbers it shows. The recovery codes come after it, see [SaveCodes]. */
 @Composable
-fun ColumnScope.TwoStepSetup(onDone: () -> Unit = {}) {
+fun ColumnScope.TwoStepSetup() {
     val wallet = LocalWallet.current
     val context = LocalContext.current
     val from = LocalResources.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
     val doing = rememberDoing()
     val password = remember { TextFieldState() }
     val code = remember { TextFieldState() }
-    var key by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var codes by remember { mutableStateOf(emptyList<String>()) }
-    val ready = key
-    if (codes.isNotEmpty()) {
-        Words(stringResource(R.string.two_step_on), 16, 500, line = 23)
-        Codes(codes, stringResource(R.string.saved_them)) { doing.go({ wallet.start() }) { onDone() } }
-        Refusal(doing)
-        return
-    }
-    if (ready == null) {
-        fun go() = doing.go({ wallet.twoStepStart(password.text.toString()) }) { key = it }
+    val ready by wallet.once.collectAsStateWithLifecycle()
+    val activity = LocalActivity.current
+    DisposableEffect(activity) { onDispose { if (activity?.isChangingConfigurations != true) wallet.shownOnce() } }
+    if (ready.key.isEmpty()) {
+        fun go() = doing.go({ wallet.twoStepStart(password.text.toString()) })
         Words(stringResource(R.string.two_step_text), 15, 500, shades.sub, line = 22)
         Gap(14)
-        Field(password, stringResource(R.string.your_password), keyboard = last, done = ::go, secret = true, fills = ContentType.Password)
+        Field(password, stringResource(R.string.your_password), keyboard = lastTyped, done = ::go, secret = true, fills = ContentType.Password)
         Gap(12)
         Refusal(doing)
         Gap(12)
         MainButton(stringResource(R.string.set_up), ::go, busy = doing.busy, enabled = password.text.isNotEmpty())
         return
     }
-    fun go() = doing.go({ wallet.twoStepConfirm(code.text.toString()) }) { codes = it }
+    fun go() = doing.go({ wallet.twoStepConfirm(code.text.toString()) })
     Words(stringResource(R.string.two_step_one), 16, 700, line = 23)
     Gap(10)
     QuietButton(stringResource(R.string.open_authenticator), {
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, ready.second.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { doing.problem = from.getString(R.string.no_authenticator) }
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, ready.link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { doing.problem = from.getString(R.string.no_authenticator) }
     }, Modifier.fillMaxWidth(), Icons.shield)
     Gap(8)
-    Panel(Modifier.fillMaxWidth()) { SelectionContainer { Words(ready.first, 17, 700, tight = 3f, line = 25) } }
+    Panel(Modifier.fillMaxWidth()) { SelectionContainer { Words(ready.key, 17, 700, tight = 3f, line = 25) } }
     Gap(8)
-    QuietButton(stringResource(R.string.copy_key), { scope.launch { clipboard.setClipEntry(secret(ready.first.replace(" ", ""))) } }, Modifier.fillMaxWidth(), Icons.paste)
+    CopyButton(R.string.copy_key, Modifier.fillMaxWidth()) { ready.key.replace(" ", "") }
     Gap(20)
     Words(stringResource(R.string.two_step_two), 16, 700, line = 23)
     Gap(10)
-    Field(code, stringResource(R.string.code), keyboard = last.copy(keyboardType = KeyboardType.Number), done = ::go, limit = 10)
+    Field(code, stringResource(R.string.code), keyboard = lastTyped.copy(keyboardType = KeyboardType.Number), done = ::go, limit = 10)
     Gap(12)
     Refusal(doing)
     Gap(12)
     MainButton(stringResource(R.string.turn_on), ::go, busy = doing.busy, enabled = code.text.isNotBlank())
-}
-
-/** Which of this person's databases to open, or a first one. */
-@Composable
-fun ChooseDatabase(session: Session, onBack: (() -> Unit)? = null) {
-    val wallet = LocalWallet.current
-    val doing = rememberDoing()
-    var naming by rememberSaveable { mutableStateOf(false) }
-    val name = rememberTextFieldState()
-    LaunchedEffect(Unit) { try { wallet.start() } catch (_: Failure) { /* then it's the list from the last time */ } }          // somebody may have shared one
-    Page(stringResource(if (session.databases.isEmpty()) R.string.first_database else R.string.choose_database), onBack) {
-        if (session.databases.isEmpty()) { Words(stringResource(R.string.first_database_text), 16, 500, line = 23); Gap(16) }
-        for (database in session.databases) {
-            val open = database.id == session.database?.id
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(shades.panel).clickable(role = Role.Button) { doing.go({ wallet.choose(database) }) { onBack?.invoke() } }.heightIn(68.dp).padding(16.dp, 10.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Sign(Icons.base, 24, shades.word)
-                Column(Modifier.weight(1f)) {
-                    Words(database.name, 17, 700, lines = 2)
-                    if (database.sharedBy.isNotEmpty()) Words(stringResource(R.string.shared_by, database.sharedBy), 14, 500, shades.sub)
-                }
-                if (open) Sign(Icons.check, 22, shades.word, says = stringResource(R.string.open_now))
-            }
-            Gap(8)
-        }
-        Refusal(doing)
-        if (session.databases.isNotEmpty()) Gap(8)
-        QuietButton(stringResource(R.string.new_database), { naming = true }, Modifier.fillMaxWidth(), Icons.plus, high = 56.dp)
-        Gap(24)
-    }
-    if (naming) Sheet({ naming = false }, stringResource(R.string.new_database), stringResource(R.string.new_database_text)) {
-        fun go() = doing.go({ wallet.newDatabase(name.text.toString()) }) { naming = false; onBack?.invoke() }
-        Field(name, stringResource(R.string.name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), done = ::go, limit = 60)
-        Gap(12)
-        Refusal(doing)
-        Gap(12)
-        MainButton(stringResource(R.string.create), ::go, busy = doing.busy, enabled = name.text.isNotBlank())
-    }
 }
 
 /** Offered once, after the first sign-in. */
@@ -566,21 +518,27 @@ fun LockOffer(unlock: ((Boolean) -> Unit) -> Unit) {
     }
 }
 
-/** Signing out, with a word about the changes that didn't reach the server yet. */
+/** Signing out, with a word about the changes that didn't reach the server yet. [everywhere]: on the person's other devices too, which only the server can do. */
 @Composable
-fun SignOutSheet(onClose: () -> Unit) {
+fun SignOutSheet(everywhere: Boolean = false, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val waiting by wallet.waiting.collectAsStateWithLifecycle()
     val link by wallet.bank.link.collectAsStateWithLifecycle()
+    val online by wallet.online.collectAsStateWithLifecycle()
     val doing = rememberDoing()
-    Sheet(onClose, stringResource(R.string.sign_out_title), if (waiting.isEmpty()) stringResource(R.string.sign_out_text) else pluralStringResource(R.plurals.sign_out_waiting, waiting.size, waiting.size)) {
+    val can = online || !everywhere
+    fun go(keep: Boolean) = doing.go({ if (everywhere) wallet.signOutEverywhere(keep) else wallet.signOut(keep) })
+    val text = stringResource(if (everywhere) R.string.out_everywhere_text else R.string.sign_out_text)
+    Sheet(onClose, stringResource(if (everywhere) R.string.out_everywhere_ask else R.string.sign_out_title), if (waiting.isEmpty()) text else pluralStringResource(R.plurals.sign_out_waiting, waiting.size, waiting.size)) {
+        if (everywhere && waiting.isNotEmpty()) Words(text, 15, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 21)
         if (link?.ended == false) Words(stringResource(R.string.sign_out_messages), 15, 500, shades.sub, Modifier.padding(bottom = 14.dp), line = 21)
         Refusal(doing, Modifier.padding(bottom = 10.dp))
-        if (waiting.isEmpty()) MainButton(stringResource(R.string.sign_out), { doing.go({ wallet.signOut(false) }) }, busy = doing.busy)
+        if (!can) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
+        if (waiting.isEmpty()) MainButton(stringResource(R.string.sign_out), { go(false) }, enabled = can, busy = doing.busy)
         else {
-            MainButton(stringResource(R.string.sign_out_keep), { doing.go({ wallet.signOut(true) }) }, busy = doing.busy)
+            MainButton(stringResource(R.string.sign_out_keep), { go(true) }, enabled = can, busy = doing.busy)
             Gap(8)
-            QuietButton(stringResource(R.string.sign_out_remove), { doing.go({ wallet.signOut(false) }) }, Modifier.fillMaxWidth())
+            QuietButton(stringResource(R.string.sign_out_remove), { go(false) }, Modifier.fillMaxWidth(), enabled = can)
         }
         Gap(8)
         QuietButton(stringResource(R.string.stay), onClose, Modifier.fillMaxWidth())

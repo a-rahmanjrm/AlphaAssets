@@ -10,6 +10,7 @@
     <string name="name">Name</string>
     <string name="create">Create</string>
     <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
     <string name="change">Change</string>
     <string name="remove">Remove</string>
     <string name="delete">Delete</string>
@@ -124,7 +125,7 @@
     <string name="codes_title">Save your recovery codes</string>
     <string name="codes_new">With one of these you can set a new password if you ever lose yours. Keep them somewhere other than this phone. They are shown only once, and each works once.</string>
     <string name="saved_my_codes">I saved my codes</string>
-    <string name="saved_them">I saved them</string>
+    <string name="codes_replace">They take the place of any older ones.</string>
     <string name="terms_title">Please read these</string>
     <string name="terms_text">To go on, read and accept the privacy policy and the terms.</string>
     <string name="terms_no">If you’d rather not, sign out. Your data stays on the server as it is.</string>
@@ -142,7 +143,6 @@
     <string name="no_authenticator">There’s no authenticator app on this phone yet. Install one, or copy the key and add it by hand.</string>
     <string name="copy_key">Copy the key instead</string>
     <string name="two_step_two">2. Type the 6 numbers it shows</string>
-    <string name="two_step_on">It is on. Your other devices were signed out. Save these recovery codes now, somewhere other than this phone. They are shown only once and replace any older ones.</string>
     <string name="two_step_is_on">It is on. After your password, you type a code from your authenticator app.</string>
     <string name="two_step_again">This server needs it for your account, so you will be asked to set it up again.</string>
     <string name="code_or_recovery">Code, or a recovery code</string>
@@ -159,7 +159,40 @@
     <string name="new_database">New database</string>
     <string name="new_database_text">It starts empty and stays apart from the others.</string>
     <string name="shared_by">Shared by %s</string>
+    <string name="shared_with_who">Shared with %s</string>
     <string name="open_now">Open now</string>
+    <string name="about_database">More about %s</string>
+    <string name="invite_from">%1$s wants to share “%2$s” with you</string>
+    <string name="invite_text">Accept only if you know them. It stays separate from your own databases.</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+    <string name="invite_accepted">Added to your databases</string>
+    <string name="invite_declined">Declined</string>
+    <string name="you">You</string>
+    <string name="created">Created</string>
+    <string name="shared_with">Shared with</string>
+    <string name="also_shared_with">Also shared with</string>
+    <string name="shared_with_nobody">Only you can open it.</string>
+    <string name="nobody_else">Nobody else.</string>
+    <string name="can_change_all">Can see and change everything</string>
+    <string name="invited">Invited, no answer yet</string>
+    <string name="take_back">Take back</string>
+    <string name="taken_back">Invitation taken back</string>
+    <string name="remove_person_ask">Remove %s?</string>
+    <string name="remove_person_text">They can’t open “%s” any more until you invite them again.</string>
+    <string name="share_it">Share it</string>
+    <string name="share_database">Share “%s”</string>
+    <string name="share_database_text">They get an invitation and must accept it. Then they can see and change everything in this database.</string>
+    <string name="their_username">Username to share with</string>
+    <string name="send_invitation">Send invitation</string>
+    <string name="rename">Rename</string>
+    <string name="renamed">Renamed</string>
+    <string name="delete_database_ask">Delete “%s”?</string>
+    <string name="delete_database_text">It is removed for everyone it is shared with. Your server keeps the file for some days in case it was a mistake, and then erases it for good.</string>
+    <string name="leave_database">Leave this database</string>
+    <string name="leave_database_ask">Leave “%s”?</string>
+    <string name="leave_database_text">You lose access until the owner invites you again.</string>
+    <string name="left_it">You left it</string>
 
     <!-- Signing out -->
     <string name="sign_out">Sign out</string>
@@ -173,6 +206,104 @@
     <string name="sign_out_keep">Sign out and keep them here</string>
     <string name="sign_out_remove">Sign out and remove them</string>
     <string name="stay">Stay signed in</string>
+    <string name="out_everywhere">Sign out on every device</string>
+    <string name="out_everywhere_ask">Sign out everywhere?</string>
+    <string name="out_everywhere_text">Every device is signed out, this one too, and your copy is removed from this phone. Everything stays on your server. Other phones that send your bank messages go on.</string>
+
+    <!-- The account page, and what belongs to it -->
+    <string name="account">Account</string>
+    <string name="account_on">Account on %s</string>
+    <string name="role_owner">Owner</string>
+    <string name="role_admin">Admin</string>
+    <string name="no_codes_yet">You have no recovery codes. If you forget your password, they are your own way back in. Make them now.</string>
+    <string name="people">People</string>
+    <string name="people_what">Who uses this server</string>
+    <plurals name="people_waiting">
+        <item quantity="one">%d person waits for your approval</item>
+        <item quantity="other">%d people wait for your approval</item>
+    </plurals>
+    <string name="my_databases">My databases</string>
+    <plurals name="invitations">
+        <item quantity="one">%d invitation</item>
+        <item quantity="other">%d invitations</item>
+    </plurals>
+    <string name="change_password">Change password</string>
+    <string name="change_password_text">Your other devices are signed out, and other phones that send bank messages need to be connected again. This phone stays as it is.</string>
+    <string name="current_password">Current password</string>
+    <string name="password_changed">Password updated</string>
+    <string name="recovery_codes">Recovery codes</string>
+    <string name="n_unused">%d unused</string>
+    <string name="codes_what">One code lets you set a new password if you forget yours, or stands in for your authenticator app. New codes replace the old ones.</string>
+    <string name="make_codes">Make new codes</string>
+    <string name="devices">Signed-in devices</string>
+    <string name="only_this_phone">Only this phone</string>
+    <plurals name="this_and_others">
+        <item quantity="one">This phone and %d other</item>
+        <item quantity="other">This phone and %d others</item>
+    </plurals>
+    <string name="this_device">This phone</string>
+    <string name="last_used">Last used %s</string>
+    <string name="signed_out_there">Signed out there</string>
+    <string name="delete_account">Delete my account</string>
+    <string name="delete_account_ask">Delete your account?</string>
+    <string name="delete_account_text">Your account and the databases you own are removed now, also for people you shared them with. Some days later they are erased for good. Save your data first if you want to keep a copy.</string>
+    <string name="save_data_first">Save my data as a file first</string>
+    <string name="account_deleted">Your account is deleted</string>
+
+    <!-- People, for the owner and the admins -->
+    <string name="waiting_for_approval">Waiting for approval</string>
+    <string name="nobody_waits">Nobody is waiting.</string>
+    <string name="sign_up_where">People sign up themselves, in this app or at %s/signup, and choose their own password.</string>
+    <string name="signed_up_on">Signed up %s</string>
+    <string name="approve">Approve</string>
+    <string name="approved">Approved</string>
+    <string name="reject">Reject</string>
+    <string name="reject_ask">Reject %s?</string>
+    <string name="reject_text">Their sign-up is removed. They can sign up again.</string>
+    <string name="rejected">Rejected</string>
+    <string name="everyone">Everyone</string>
+    <string name="tag_you">you</string>
+    <string name="tag_paused">paused</string>
+    <string name="tag_two_step">two-step on</string>
+    <string name="n_of_databases">%1$d of %2$d databases</string>
+    <plurals name="databases_count">
+        <item quantity="one">%d database</item>
+        <item quantity="other">%d databases</item>
+    </plurals>
+    <string name="joined">joined %s</string>
+    <string name="databases_allowed">Databases they may own</string>
+    <string name="databases_for">Databases for %s</string>
+    <string name="databases_for_text">They own %d now. A lower limit doesn’t delete any.</string>
+    <string name="unit_databases">databases</string>
+    <string name="make_reset_link">Make a reset link</string>
+    <string name="reset_link_ask">Make a reset link for %s?</string>
+    <string name="reset_link_text">Use this only when they forgot their password and asked you. Enter your own password to continue.</string>
+    <string name="make_link">Make the link</string>
+    <string name="reset_link_for">Reset link for %s</string>
+    <string name="reset_link_send">Send this link to them privately. It works once, for one day, and lets whoever opens it set a new password. It is shown only now.</string>
+    <string name="send">Send</string>
+    <string name="two_step_off">Turn off two-step sign-in</string>
+    <string name="two_step_off_ask">Turn off two-step sign-in for %s?</string>
+    <string name="two_step_off_text">Only if they lost their phone and their recovery codes, and you are sure it is them asking. They are signed out everywhere. Enter your own password to continue.</string>
+    <string name="make_admin">Make admin</string>
+    <string name="make_admin_ask">Make %s an admin?</string>
+    <string name="make_admin_text">Admins can approve, pause and delete users, and make reset links for them. They can’t make other admins. Enter your own password to continue.</string>
+    <string name="remove_admin">Remove as admin</string>
+    <string name="remove_admin_ask">Remove %s as admin?</string>
+    <string name="remove_admin_text">They become an ordinary user and keep their databases. Enter your own password to continue.</string>
+    <string name="pause">Pause</string>
+    <string name="pause_ask">Pause %s?</string>
+    <string name="pause_text">They are signed out everywhere and their phone’s bank SMS stop. Their data is kept until you resume or delete them.</string>
+    <string name="paused">Paused</string>
+    <string name="resume">Resume</string>
+    <string name="active_again">Active again</string>
+    <string name="delete_user_text">Their account and the databases they own are removed, also for people they shared them with. Some days later they are erased for good. Enter your own password to continue.</string>
+    <string name="everyone_two_step">Everyone must use it</string>
+    <string name="everyone_two_step_text">Each person sets it up the next time they open the app. On a public address, admins always need it.</string>
+    <string name="everyone_two_step_ask">Everyone must use it?</string>
+    <string name="everyone_two_step_you">Your own account doesn’t have it yet, so you set it up right after this. You need an authenticator app for it.</string>
+    <string name="account_actions">Recent account actions</string>
+    <string name="no_actions">Nothing yet.</string>
 
     <!-- The bar at the bottom -->
     <string name="wallet">Wallet</string>
@@ -199,6 +330,7 @@
     <string name="checked">Checked %s</string>
     <string name="not_checked">Not checked yet</string>
     <string name="by_last_count">By your last count</string>
+    <string name="cash_not_counted">Not counted yet</string>
     <string name="kept_apart">Kept apart from what you can spend</string>
     <string name="spend">Spend</string>
     <string name="new_balance">New balance</string>
@@ -212,6 +344,18 @@
     <string name="no_moves">Nothing this month yet.</string>
     <string name="your_bank">Your bank</string>
     <string name="your_bank_text">Add your bank and what’s in it, and the app can say what you’re free to spend.</string>
+
+    <!-- The first steps of a new database -->
+    <string name="first_steps">First steps, %1$d of %2$d</string>
+    <string name="hide_steps_ask">Hide the first steps?</string>
+    <string name="hide_steps_text">You can still do each one from its own page.</string>
+    <string name="all_set">All set. Your number is live</string>
+    <string name="your_pay_day">Your pay day</string>
+    <string name="usual_pay_day">Day of the month you’re usually paid</string>
+    <string name="pick_a_day">Pick a day</string>
+    <string name="give_from_each">Set aside for donation from each paycheck (optional)</string>
+    <string name="give_later">Leave it at 0 to decide later. You can change both on the %1$s page, in “%2$s”.</string>
+    <string name="pay_day_saved">Pay day saved: day %d</string>
     <string name="add_it">Add it</string>
     <string name="needs_a_look">Needs a look</string>
     <string name="mark_read">Mark as read</string>
@@ -1309,6 +1453,11 @@
     <string name="save_file">Save a copy to a file</string>
     <string name="file_saved">The file is saved</string>
     <string name="file_not_saved">The file couldn’t be written there. Try another place.</string>
+    <string name="lists">Lists for a spreadsheet</string>
+    <string name="lists_text">From “%s”, the database that is open. A list goes to the app you pick next, and from then on that app has it.</string>
+    <string name="list_balances">All balances</string>
+    <string name="list_cards">Card entries</string>
+    <string name="list_log">Free to spend log</string>
     <string name="about">About</string>
     <string name="version">Version %s</string>
     <string name="made_with">Your figures come from your own server and go nowhere else. This app shows no ads and counts nothing about you.</string>

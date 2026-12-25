@@ -124,11 +124,11 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
 
 /** One number of a form. [unit]: what it counts, when it isn't money. With [doing] it is saved right away: the server may say no, so the sheet stays until [onDone] closes it. */
 @Composable
-fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: Accepts = Accepts(min = BigDecimal.ZERO), unit: String = "", doing: Doing? = null, onDone: (BigDecimal) -> Unit) {
+fun AskNumber(title: String, start: BigDecimal?, onClose: () -> Unit, accepts: Accepts = Accepts(min = BigDecimal.ZERO), unit: String = "", doing: Doing? = null, sub: String = "", onDone: (BigDecimal) -> Unit) {
     val sum = rememberSum(start, accepts)
     val (value, most) = sum.value.value to accepts.max
     val line = if (value != null && most != null && value > most) stringResource(R.string.no_more_than, if (unit.isEmpty()) Money.egp(most) else "${Money.plain(most)}\u00A0$unit") else ""
-    AmountSheet(title, "", sum, stringResource(if (doing == null) R.string.done else R.string.save), doing ?: rememberDoing(), onClose, line, needsServer = doing != null, unit = unit) { onDone(it); if (doing == null) onClose() }
+    AmountSheet(title, sub, sum, stringResource(if (doing == null) R.string.done else R.string.save), doing ?: rememberDoing(), onClose, line, needsServer = doing != null, unit = unit) { onDone(it); if (doing == null) onClose() }
 }
 
 /** An amount in another currency, and what it comes to: the server knows the rates, so it needs a connection. [card]: with the fee of that card. [last]: what was asked before. */
@@ -144,16 +144,17 @@ fun AskForeign(title: String, sub: String, card: Int?, currencies: List<String>,
     }) { amount -> doing.go({ wallet.ask("${Paths.RATES}/convert?amount=${amount.toPlainString()}&currency=$currency${card?.let { "&card_id=$it" }.orEmpty()}").read<Converted>() }) { onDone(it); onClose() } }
 }
 
-/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. With [doing] they are saved right away: the sheet stays until [onDone] closes it, so that they aren't lost when the server says no. */
+/** A few words to go with something. The keyboard opens by itself. [button]: what it does next, when the words were all that was missing. [empty]: nothing is an answer too. With [doing] they are saved right away: the sheet stays until [onDone] closes it, so that they aren't lost when the server says no. [label]: what they are, when they aren't a note. */
 @Composable
-fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, empty: Boolean = button == null, lines: Int = 1, doing: Doing? = null, onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
+fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 300, sub: String = "", button: String? = null, empty: Boolean = button == null, lines: Int = 1, doing: Doing? = null, label: String = stringResource(R.string.note),
+              keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), onDone: (String) -> Unit) = Sheet(onClose, title, sub) {
     val text = rememberTextFieldState(start)
     val focus = remember { FocusRequester() }
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { focus.requestFocus() }
     val can = (empty || text.text.isNotBlank()) && (online || doing == null)
     fun done() { if (can && doing?.busy != true) { onDone(text.text.toString().trim()); if (doing == null) onClose() } }
-    Field(text, stringResource(R.string.note), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (lines == 1) ImeAction.Done else ImeAction.Default), if (lines == 1) ::done else null, lines = lines, limit = limit)
+    Field(text, label, Modifier.focusRequester(focus), keyboard, if (lines == 1) ::done else null, lines = lines, limit = limit)
     Gap(12)
     if (doing != null) Refusal(doing, Modifier.padding(bottom = 10.dp))
     if (doing != null && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))

@@ -33,6 +33,6 @@ import kotlinx.serialization.Serializable
 /** Who wants something from this person: databases that others share with them, and how many people wait for their approval. */
 data class Visitors(val invites: List<Invite> = emptyList(), val people: Int = 0)
 
-/** What a new database still needs. The server shows it until all of it is done or the person hides it. [finished]: the last one was just done. */
-@Serializable data class FirstSteps(val show: Boolean = false, val finished: Boolean = false, val steps: List<FirstStep> = emptyList())
+/** What a new database still needs. The server shows it until all of it is done or the person hides it, and never again after that. [finished]: the last one was just done, which it says once. */
+@Serializable data class FirstSteps(val show: Boolean = false, val finished: Boolean = false, val steps: List<FirstStep> = emptyList()) : Ends { override val over: Boolean get() = !show && !finished }
 @Serializable data class FirstStep(val key: String, val title: String, val detail: String = "", val done: Boolean = false, val href: String = "")

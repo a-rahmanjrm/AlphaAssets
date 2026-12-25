@@ -23,6 +23,13 @@ import kotlin.coroutines.resumeWithException
 
 /** Why a call has no good answer. [message] is the server's own sentence, or empty. */
 sealed class Failure(message: String) : IOException(message) {
+    /** What has to happen before anything else can. It is for the whole app, which opens the page for it, and not for the screen that met it. */
+    val gate: Gate? get() = when (this) {
+        is SignedOut -> Gate.SIGN_IN_AGAIN
+        is Refused -> when (code) { TERMS -> Gate.TERMS; TWO_STEP_SETUP -> Gate.TWO_STEP_SETUP; NO_WORKSPACE -> Gate.CHOOSE_DATABASE; else -> null }
+        else -> null
+    }
+
     /** No answer, or one that isn't the server's: a hotel's Wi-Fi, a proxy. Nothing is known about what happened. */
     class Unreachable(cause: Throwable? = null) : Failure("") { init { cause?.let(::initCause) } }
 

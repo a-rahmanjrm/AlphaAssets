@@ -59,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Attention
 import com.alphaassets.core.Breakdown
 import com.alphaassets.core.Dashboard
+import com.alphaassets.core.FirstSteps
 import com.alphaassets.core.Held
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
@@ -110,11 +111,14 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
     val dashboard = known<Dashboard>(Paths.DASHBOARD)
     val spending = known<Spending>(Paths.SPENDING)
     val unread = known<Unread>(Paths.UNREAD)
+    val steps = known<FirstSteps>(Paths.SETUP)
     val count by wallet.unread.collectAsStateWithLifecycle()
+    val visitors by wallet.visitors.collectAsStateWithLifecycle()
     val entries = unsent(Waiting.SPENDING)
+    AllSet(steps.value)
     LaunchedEffect(unread.at) { unread.value?.let { wallet.unread(it.unread) } }
     var sheet by rememberSaveable { mutableStateOf("") }
-    Pull(listOf(Paths.DASHBOARD, Paths.SPENDING, Paths.UNREAD)) {
+    Pull(listOf(Paths.DASHBOARD, Paths.SPENDING, Paths.UNREAD, Paths.SETUP)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Header(dashboard, count ?: unread.value?.unread ?: 0, { go(Place.Alerts()) }, { go(Place.Menu) })
             val d = dashboard.value
@@ -124,12 +128,17 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             if (notes.isNotEmpty()) { Notice(notes.first().title, Icons.info, { sheet = ATTENTION }, more = notes.size - 1); Gap(8) }
             if (phoneLine().stopped) { Notice(stringResource(R.string.messages_stopped), Icons.phone, { go(Place.Phone) }, loud = notes.isEmpty()); Gap(8) }
             unsentWords()?.let { Notice(it, Icons.clock, { go(Place.Unsent) }, loud = false); Gap(8) }
+            if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
+            visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
             if (d.overview.bankSmsWaiting > 0 && notes.isEmpty()) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
             Gap(fit(0, 4))
             val cards = d.held(stringResource(R.string.cash), stringResource(R.string.savings))
             val open = cards.find { it.key == front } ?: cards.last()
-            if (cards.none { it.place == Held.Place.BANK }) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
-            Stack(cards, open.key, onFront) { held -> acts(held, d) { what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); else -> sheet = "$what ${held.key}" } } }
+            // Until the first answer about the steps nothing is asked for, so that one box doesn't turn into another.
+            if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
+            else if (cards.none { it.place == Held.Place.BANK } && (steps.value != null || steps.failure != null)) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
+            val counted = steps.value?.steps?.any { it.key == "cash" && !it.done } != true
+            Stack(cards, open.key, onFront, counted) { held -> acts(held, d) { what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); else -> sheet = "$what ${held.key}" } } }
             /** Entries of this database that the server doesn't have yet, by the card they were paid from. */
             fun unsent(card: Held) = entries.filter { it.detail == card.name }
             Movement(unsent(open).firstOrNull(), spending.value?.of(open)?.firstOrNull()) { sheet = "$MOVES ${open.key}" }
@@ -220,7 +229,7 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
 
 /** All cards on top of each other, the open one in front. A tap brings a card to the front, and on a low phone the page moves up until its buttons are in sight. */
 @Composable
-private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, acts: @Composable (Held) -> List<Act>) {
+private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, counted: Boolean, acts: @Composable (Held) -> List<Act>) {
     val density = LocalDensity.current
     val strip = with(density) { 22.sp.toDp() } + fit(20, 27).dp              // 49 as designed, 42 on a low phone, more for bigger text
     val hidden = 22.dp
@@ -243,8 +252,8 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, act
             val look = if (front) shades.front else shades.back(order.lastIndex - place, order.lastIndex)
             Box(Modifier.offset { IntOffset(0, y.roundToPx()) }.zIndex(place.toFloat()).fillMaxWidth().height(tall).card(look.bg)) {
                 AnimatedContent(front, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(90)) }, label = "card") { inFront ->
-                    if (inFront) Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, acts(card)) }
-                    else Strip(card, look, strip) { open(card) }
+                    if (inFront) Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, counted, acts(card)) }
+                    else Strip(card, look, strip, counted) { open(card) }
                 }
             }
         }
@@ -252,19 +261,22 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, act
 }
 
 @Composable
-private fun Strip(card: Held, look: CardShades, high: Dp, onClick: () -> Unit) {
+private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, onClick: () -> Unit) {
     val label = stringResource(R.string.bring_to_front)
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Words(card.name, 16, 700, look.ink, Modifier.weight(1f, fill = false), lines = 1)
             if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(R.string.left_to_use), 13, 600, look.sub, lines = 1)
         }
-        Words(Money.amount(card.amount), 16, 700, look.ink, lines = 1)
+        Words(card.figure(counted)?.let { Money.amount(it) } ?: "–", 16, 700, look.ink, lines = 1)
     }
 }
 
+/** What is on the card. Cash that nobody ever counted is unknown, not zero. */
+private fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { counted || place != Held.Place.CASH || it.signum() != 0 }
+
 @Composable
-private fun Open(card: Held, least: Dp, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.amount, about(card), acts, least, more = itsPage(card)) {
+private fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.figure(counted), about(card, counted), acts, least, more = itsPage(card)) {
     if (card.digits.isNotEmpty()) { val ends = stringResource(R.string.ends_in, card.digits); Words("•• ${card.digits}", 14, 700, shades.front.sub, Modifier.semantics { contentDescription = ends }, lines = 1, tight = 4f) }
 }
 
@@ -276,14 +288,14 @@ private fun itsPage(card: Held): Act? {
     return Act(stringResource(R.string.open_it, card.name)) { go(place) }
 }
 
-/** One line under the amount: what is left of what, and when it was checked. */
+/** One line under the amount: what is left of what, and when it was checked. [counted]: the cash was, at least once. */
 @Composable
-private fun about(card: Held): String {
+private fun about(card: Held, counted: Boolean): String {
     val checked = card.checked?.let { stringResource(R.string.checked, near(it)) }
     return when (card.place) {
         Held.Place.CARD -> listOfNotNull(card.limit?.let { stringResource(R.string.left_of, Money.amount(it, 0)) }, card.due?.let { stringResource(R.string.due_on_card, Money.amount(it)) } ?: checked).joinToString(". ")
         Held.Place.BANK -> checked ?: stringResource(R.string.not_checked)
-        Held.Place.CASH -> stringResource(R.string.by_last_count)
+        Held.Place.CASH -> stringResource(if (counted) R.string.by_last_count else R.string.cash_not_counted)
         Held.Place.SAVINGS -> stringResource(R.string.kept_apart)
     }
 }

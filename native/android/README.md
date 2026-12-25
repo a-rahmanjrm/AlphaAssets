@@ -9,7 +9,7 @@ one is called "AlphaAssets new".
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
-| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner and the whole report (also as a PDF, a table or all data). To come: account and people, first steps, bill reminders and the check for new alerts | in progress |
+| 4 | All the other pages. Built so far: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner, the whole report (also as a PDF, a table or all data), account and people, sharing databases, the first steps of a new one and the lists for a spreadsheet. To come: bill reminders and the check for new alerts | in progress |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -46,7 +46,7 @@ cd native/android
   paycheck, with figures that nobody checked for a while: that is when the app has the most to ask. With `--months`
   four months were already used, so the reports have something to compare.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  ten tests are skipped. They need a server that was just started, because they change its data.
+  twelve tests are skipped. They need a server that was just started, because they change its data.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
   answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
   answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
@@ -84,6 +84,7 @@ data/   Android's side of it
           Vault     the keys, held by the Android Keystore
           Background  sending when the app is closed, and the daily copy
 app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages, notifications)
+          screens/MyAccount  the person: password, codes, devices. A bank account is screens/AccountPage
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
           screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)
           screens/Adding  the page every addition is made on (spending, money with someone, a donation)

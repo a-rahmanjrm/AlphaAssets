@@ -90,9 +90,10 @@ fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> 
     val from = asOf(shown)
     Pull(paths) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (head != null) item("head") { Column(Modifier.fillMaxWidth(), content = head) }
-            if (from != null) item("from") { Words(from, 14, 600, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20) }
-            if (shown.value == null) item("nothing") { Column(Modifier.fillMaxWidth()) { Nothing(shown) } } else content()
+            // Names that no page uses for a line of its own: the list stays with the name it showed first.
+            if (head != null) item("page head") { Column(Modifier.fillMaxWidth(), content = head) }
+            if (from != null) item("page from") { Words(from, 14, 600, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20) }
+            if (shown.value == null) item("page nothing") { Column(Modifier.fillMaxWidth()) { Nothing(shown) } } else content()
         }
     }
 }

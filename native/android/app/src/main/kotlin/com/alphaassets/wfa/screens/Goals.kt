@@ -332,7 +332,7 @@ private fun Buying(goal: Goal, all: Goals, onBack: () -> Unit) {
     }) { answer ->
         onBack()
         if (answer.json.word("recount_cash") == "true") voice.say(res.getString(R.string.enjoy_recount), res.getString(R.string.count_cash)) { go(Place.Count) }
-        else voice.say(res.getString(R.string.enjoy_it), res.getString(R.string.undo), ::undo)
+        else voice.say(res.getString(R.string.enjoy_it), res.getString(R.string.undo), onAction = ::undo)
     }
     Page(stringResource(R.string.bought_name, goal.name), leave, foot = {
         Refusal(doing, Modifier.padding(top = 8.dp))

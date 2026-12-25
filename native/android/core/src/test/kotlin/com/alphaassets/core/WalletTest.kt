@@ -52,6 +52,8 @@ class MemoryKeep : Keep {
     override fun remove(key: String) { room(); changes.remove(key) }
     override fun read(name: String): String? { if (shut) room(); return names[name] }
     override fun write(name: String, value: String?) { room(); if (value == null) names.remove(name) else names[name] = value }
+    /** Everything that is written down here. */
+    val written get() = names.values + answers.values.map { it.toString() } + changes.values.map { it.toString() }
     override fun copy() = file
     override fun saveCopy(file: ByteArray?) { room(); this.file = file }
 }
@@ -94,15 +96,21 @@ class WalletTest {
                     Line.SIGNED_OUT -> return json("""{"error": "login_required"}""", 401)
                     else -> {}
                 }
+                if (path == "/api/mobile/start" && first.isNotEmpty()) return json("""{"ok": false, "code": "$first", "error": "Please open the app again"}""", 409)
                 if (path == "/api/mobile/start") {
                     val name = change.token!!.removePrefix("Bearer tok-").substringBefore("~")
                     return json("""{"today": "2026-12-24", "user": {"id": ${name.length}, "username": "$name", "role": "user"}, "workspaces": [{"id": 1, "name": "Home"}, {"id": 2, "name": "Shop"}], "look": null}""")
                 }
+                if (path == "/api/account/two-step/start") return json("""{"ok": true, "secret": "ABCD EFGH", "link": "otpauth://totp/x"}""")
+                if (path == "/api/account/two-step/confirm") first = ""
+                if (path in listOf("/api/mobile/signup", "/api/account/two-step/confirm", "/api/account/recovery-codes")) return json("""{"ok": true, "codes": ["aaaa-1111", "bbbb-2222"]}""")
+                if (path.endsWith("/reset-link")) return json("""{"ok": true, "url": "https://money.example.com/reset/abc"}""")
                 if (path == "/api/account/export") return MockResponse.Builder().body("PK-everything").setHeader("Content-Type", "application/zip").build()
                 sent += change
                 if (request.method == "GET") when (path) {
                     Paths.DEVICES -> return json("""[{"id": 3, "device": "This phone", "current": true, "last_seen": 9}, {"id": 4, "device": "Tablet", "current": false, "last_seen": 8}, {"id": 5, "device": "Chrome", "current": false, "last_seen": 7}]""")
-                    Paths.INVITES -> return json("""[{"id": 1, "from_name": "mona", "workspace_name": "Trip"}]""")
+                    Paths.INVITES -> return json(if (recorded.any { it.path.startsWith("${Paths.INVITES}/1/") }) "[]" else """[{"id": 1, "from_name": "mona", "workspace_name": "Trip"}]""")
+                    Paths.SETUP -> return json(steps)
                     Paths.DATABASES -> return json("""[{"id": 1, "name": "Home", "is_owner": true, "members": [{"id": 4, "username": "nour", "role": "owner"}]}]""")
                 }
                 if (path == "/api/persons/OLD/transactions") return json("""{"ok": false, "error": "not found"}""", 404)
@@ -121,8 +129,11 @@ class WalletTest {
     }
 
     private var spending = """{"month": "2026-12", "total": 0, "items": []}"""
+    /** What the server wants settled before it answers anything else. */
+    @Volatile private var first = ""
     /** Every budget item is unpaid again today. */
     @Volatile private var begins = false
+    @Volatile private var steps = ""
 
     @After fun stop() { scope.cancel(); server.close() }
 
@@ -314,6 +325,64 @@ class WalletTest {
         assertEquals(listOf("mona" to "Trip"), w.visitors.value.invites.map { it.fromName to it.workspaceName })
         w.signOut(keepWaiting = false)
         assertEquals(Visitors(), w.visitors.value)
+    }
+
+    @Test fun `what is shown once stays until the person is done with it, and is never written down`() = runBlocking {
+        val w = wallet()
+        w.signUp(address, "nour", "secret-pass", "1")
+        assertEquals(listOf("aaaa-1111", "bbbb-2222"), w.once.value.codes)
+        w.codesSaved(); assertEquals(Once(), w.once.value)
+
+        first = Failure.TWO_STEP_SETUP
+        assertTrue(runCatching { w.signIn(address, "nour", "secret-pass") }.exceptionOrNull() is Failure.Refused)
+        assertEquals("before the server says who this is", null to Gate.TWO_STEP_SETUP, w.session.value!!.user to w.gate.value)
+        w.twoStepStart("secret-pass")
+        assertEquals("ABCD EFGH" to "otpauth://totp/x", w.once.value.key to w.once.value.link)
+        w.shownOnce(); assertEquals("whoever leaves in the middle starts again", Once(), w.once.value)
+        w.twoStepStart("secret-pass"); w.twoStepConfirm("123456")
+        assertEquals(2, w.once.value.codes.size); assertNull(w.gate.value)
+        w.shownOnce(); assertEquals("the codes stay", 2, w.once.value.codes.size)
+        w.codesSaved()
+        assertEquals("nour", w.session.value!!.user!!.username)
+
+        w.newCodes("secret-pass")
+        assertEquals(2, w.session.value!!.codesLeft)
+        w.codesSaved()
+        w.resetLink(ServerUser(7, "omar"), "secret-pass")
+        assertEquals("omar" to "https://money.example.com/reset/abc", w.once.value.whose to w.once.value.reset)
+        assertTrue(keep.written.none { "aaaa-1111" in it || "ABCD" in it || "/reset/" in it })
+        w.signOut(keepWaiting = false); assertEquals(Once(), w.once.value)
+    }
+
+    @Test fun `an invitation that was answered is gone at once`() = runBlocking {
+        val w = signedIn()
+        w.lookForVisitors()
+        w.answer(w.visitors.value.invites.single(), yes = true)
+        assertEquals("/api/invites/1/accept", recorded.last().path)
+        assertEquals(emptyList<Invite>(), w.visitors.value.invites)
+    }
+
+    @Test fun `the first steps are asked for until they are over, and never again`() = runBlocking {
+        val w = signedIn()
+        val page = w.page<FirstSteps>(Paths.SETUP)
+        steps = """{"show": true, "finished": false, "steps": [{"key": "cash", "title": "Count your cash", "done": false}]}"""
+        assertTrue(page.refresh() && page.shown.value.value!!.show)
+        steps = """{"show": false, "finished": true, "steps": [{"key": "cash", "title": "Count your cash", "done": true}]}"""
+        assertTrue(page.refresh() && page.shown.value.value!!.finished)
+        steps = """{"show": false, "steps": []}"""
+        repeat(3) { assertTrue(page.refresh()) }
+        assertTrue(page.shown.value.value!!.over && !page.shown.value.loading)
+        val again = wallet().page<FirstSteps>(Paths.SETUP)
+        assertTrue("the next start knows it too", again.refresh() && again.shown.value.value!!.over)
+        assertEquals(3, sent.count { it.path == Paths.SETUP })
+    }
+
+    @Test fun `after an update the person is still signed in, whatever the older version wrote down`() = runBlocking<Unit> {
+        signedIn()
+        for (name in listOf("session", "settings")) keep.write(name, "{\"gone\": {\"a\": 1}, " + keep.read(name)!!.drop(1))
+        val again = wallet()
+        assertEquals("nour" to "Home", again.session.value!!.user!!.username to again.session.value!!.database!!.name)
+        assertEquals(address, again.settings.value.server)
     }
 
     @Test fun `a database that is left closes when another one can be open`() = runBlocking {

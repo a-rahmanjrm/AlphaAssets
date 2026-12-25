@@ -29,6 +29,14 @@ import kotlinx.serialization.json.contentOrNull
 /** One screen's answer: the last known one at once, then the fresh one. [at] says when it came. */
 data class Shown<T>(val value: T? = null, val at: Long = 0, val loading: Boolean = false, val failure: Failure? = null)
 
+/** What the server shows this once: it stays on the screen until the person is done with it, also when the phone is turned meanwhile. It is never written down. */
+data class Once(
+    /** Recovery codes, to be saved somewhere. */ val codes: List<String> = emptyList(), /** Two-step sign-in that is being set up: the key for the authenticator app, and the link that opens one. */ val key: String = "", val link: String = "",
+    /** A link with which somebody else sets a new password, and whose account it is for. */ val reset: String = "", val whose: String = "")
+
+/** An answer that says itself when it will never change again. From then on nobody asks for it. */
+interface Ends { val over: Boolean }
+
 /** What became of a change that may wait. */
 sealed interface Added {
     /** The server has it, and this is what it said. */
@@ -59,6 +67,7 @@ class Wallet(
     private val _changes = MutableStateFlow(0)
     private val _online = MutableStateFlow(true)
     private val _visitors = MutableStateFlow(Visitors())
+    private val _once = MutableStateFlow(Once())
 
     /** False until what the phone keeps has been read. */
     val ready = _ready.asStateFlow()
@@ -77,6 +86,7 @@ class Wallet(
     val online = _online.asStateFlow()
     /** Who wants something from this person. Looked up on every opening. */
     val visitors = _visitors.asStateFlow()
+    val once = _once.asStateFlow()
 
     private val pages = HashMap<String, Page<*>>()
     private val keys = HashMap<String, Pair<String, Long>>()
@@ -110,7 +120,7 @@ class Wallet(
         _stuck.value = true
     }
 
-    private inline fun <reified T> read(name: String): T? = keep.read(name)?.let { runCatching { Json.decodeFromString<T>(it) }.getOrNull() }
+    private inline fun <reified T> read(name: String): T? = keep.read(name)?.let { runCatching { OnPhone.decodeFromString<T>(it) }.getOrNull() }
 
     // Written down first and shown then: what the screen says is what the next start will find.
     private suspend fun save(session: Session?) = entering.withLock { put(session) }
@@ -202,6 +212,12 @@ class Wallet(
         try { start() } catch (_: Failure) { _changes.update { it + 1 } }          // it is done, and the next opening brings the list
     }
 
+    /** Yes: the database that somebody shares is one of this person's own list from now on. */
+    suspend fun answer(invite: Invite, yes: Boolean) {
+        changeDatabases("POST", "${Paths.INVITES}/${invite.id}/${if (yes) "accept" else "decline"}")
+        _visitors.update { it.copy(invites = it.invites - invite) }
+    }
+
     /** Ends the sign-in on the server when it can be reached, and clears this phone. [keepWaiting]: changes not sent stay for this person. */
     suspend fun signOut(keepWaiting: Boolean) {
         val s = _session.value ?: return
@@ -231,8 +247,21 @@ class Wallet(
     /** Signs out every other device. The server also takes back the keys that send bank messages; this phone gets a new one by itself. */
     suspend fun changePassword(current: String, new: String) = bank.keptThrough { call("POST", "/api/account/password", body("current" to current, "new" to new), plain = true) }
 
-    /** They take the place of the old ones and are shown once. */
-    suspend fun newCodes(password: String): List<String> = words(call("POST", "/api/account/recovery-codes", body("password" to password), plain = true), "codes")
+    /** They take the place of the old ones. */
+    suspend fun newCodes(password: String) = newCodes(call("POST", "/api/account/recovery-codes", body("password" to password), plain = true)) { it }
+
+    /** They are on the screen before anything else can go wrong. */
+    private suspend fun newCodes(reply: Reply, next: (Session) -> Session) {
+        val codes = words(reply, "codes")
+        _once.value = Once(codes)
+        _session.value?.let { s -> renew(s) { next(it).copy(codesLeft = codes.size) } }
+    }
+
+    /** The person has the recovery codes somewhere safe. */
+    suspend fun codesSaved() {
+        _once.value = Once()
+        if (_session.value != null) try { start() } catch (_: Failure) { /* the next opening asks again */ }
+    }
 
     private suspend fun forget() {
         bank.disconnect()
@@ -241,11 +270,13 @@ class Wallet(
         withContext(io) { keep.forgetAnswers(); keep.saveCopy(null) }
         save(null as Session?)
         set { it.copy(look = null, lookUnsent = false, copiedAt = 0, lastPaidFrom = "", smsAsked = false) }
-        _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null; _visitors.value = Visitors()
+        _waiting.value = emptyList(); _unread.value = null; _offerColors.value = false; _gate.value = null; _visitors.value = Visitors(); _once.value = Once()
     }
 
-    suspend fun signUp(server: String, username: String, password: String, terms: String): List<String> =
-        words(client.send(Caller(server), "POST", "/api/mobile/signup", body("username" to username.trim(), "password" to password, "terms" to terms), null), "codes")
+    /** The new account's recovery codes are in [once] then. */
+    suspend fun signUp(server: String, username: String, password: String, terms: String) {
+        _once.value = Once(words(client.send(Caller(server), "POST", "/api/mobile/signup", body("username" to username.trim(), "password" to password, "terms" to terms), null), "codes"))
+    }
 
     suspend fun forgot(server: String, username: String, code: String, password: String) {
         client.send(Caller(server), "POST", "/api/mobile/forgot", body("username" to username.trim(), "code" to code.trim(), "password" to password), null)
@@ -259,11 +290,21 @@ class Wallet(
 
     suspend fun agree(version: String) { call("POST", "/api/mobile/agree", body("terms" to version), plain = true); start() }
 
-    suspend fun twoStepStart(password: String): Pair<String, String> =
-        call("POST", "/api/account/two-step/start", body("password" to password), plain = true).json.let { it["secret"].word() to it["link"].word() }
+    /** The key is in [once] then: it has to last while the person is over in their authenticator app. */
+    suspend fun twoStepStart(password: String) { _once.value = call("POST", "/api/account/two-step/start", body("password" to password), plain = true).json.let { Once(key = it["secret"].word(), link = it["link"].word()) } }
 
-    /** Turns it on. The recovery codes are shown once. */
-    suspend fun twoStepConfirm(code: String): List<String> = words(call("POST", "/api/account/two-step/confirm", body("code" to code.trim()), plain = true), "codes")
+    /** Turns it on, with new recovery codes. */
+    suspend fun twoStepConfirm(code: String) {
+        val reply = call("POST", "/api/account/two-step/confirm", body("code" to code.trim()), plain = true)
+        if (_gate.value == Gate.TWO_STEP_SETUP) _gate.value = null
+        newCodes(reply) { it.copy(twoStep = it.twoStep.copy(on = true)) }
+    }
+
+    /** For somebody who forgot their password. The link is in [once] then, until the person has sent it. */
+    suspend fun resetLink(who: ServerUser, password: String) { _once.value = Once(reset = call("POST", "${Paths.USERS}/${who.id}/reset-link", body("password" to password), plain = true).json["url"].word(), whose = who.username) }
+
+    /** The page it was shown on is closed. An open key or link would let anybody go on who holds the phone, so whoever leaves in the middle starts again with their password. Recovery codes stay until they are saved. */
+    fun shownOnce() = _once.update { if (it.codes.isEmpty()) Once() else it }
 
     suspend fun twoStepOff(password: String, code: String) { call("POST", "/api/account/two-step/off", body("password" to password, "code" to code.trim()), plain = true); start() }
 
@@ -312,6 +353,7 @@ class Wallet(
         /** Shows what the phone has, then asks the server. */
         suspend fun refresh(): Boolean = one.withLock {
             if (state.value.value == null) known()
+            if ((state.value.value as? Ends)?.over == true) { state.update { it.copy(loading = false) }; return@withLock true }
             state.update { it.copy(loading = true) }
             val token = _session.value?.token
             try {
@@ -339,16 +381,9 @@ class Wallet(
         }
     }
 
-    /** 401 and three kinds of 409 are for the whole app, not for the screen that met them. [token]: whose call it was, since a late answer may be about a sign-in that is over. */
+    /** [token]: whose call it was, since a late answer may be about a sign-in that is over. */
     internal fun notice(e: Failure, token: String?) {
-        val gate = when {
-            e is Failure.SignedOut -> Gate.SIGN_IN_AGAIN
-            e !is Failure.Refused -> return
-            e.code == Failure.TERMS -> Gate.TERMS
-            e.code == Failure.TWO_STEP_SETUP -> Gate.TWO_STEP_SETUP
-            e.code == Failure.NO_WORKSPACE -> Gate.CHOOSE_DATABASE
-            else -> return
-        }
+        val gate = e.gate ?: return
         if (token != null && _session.value?.token == token) _gate.value = gate
     }
 

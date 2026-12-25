@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -36,6 +38,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +66,8 @@ import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
+import com.alphaassets.wfa.outbox
+import com.alphaassets.wfa.share
 import java.math.BigDecimal
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -121,8 +127,7 @@ fun Menu(session: Session, onBack: () -> Unit) {
     val groups = groups(d)
     val columns = if (LocalDensity.current.fontScale > 1.25f) 1 else 2
     Page(stringResource(R.string.menu), onBack) {
-        Words(session.user?.username.orEmpty(), 18, 800, modifier = Modifier.padding(horizontal = 4.dp), tight = -1f)
-        Words(session.server.substringAfter("://"), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp))
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(Icons.person, session.user?.username.orEmpty(), stringResource(R.string.account_on, session.server.substringAfter("://")), { go(Place.MyAccount) }) }
         for ((name, tiles) in groups) {
             Title(stringResource(name)); Gap(4)
             tiles.chunked(columns).forEach { row ->
@@ -140,7 +145,6 @@ fun Menu(session: Session, onBack: () -> Unit) {
         Gap(10)
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
             if (LocalUnlock.current != null) MenuRow(Icons.lock, stringResource(R.string.app_lock), stringResource(if (settings.lock) R.string.on else R.string.off), { go(Place.AppLock) })
-            MenuRow(Icons.shield, stringResource(R.string.two_step), stringResource(if (session.twoStep.on) R.string.on else R.string.off), { go(Place.TwoStep) })
             MenuRow(Icons.save, stringResource(R.string.my_copy), if (settings.copiedAt > 0) stringResource(R.string.copied_at, moment(settings.copiedAt)) else stringResource(R.string.no_copy_yet), { go(Place.MyCopy) })
         }
         Gap(10)
@@ -232,7 +236,7 @@ fun TwoStep(session: Session, onBack: () -> Unit) {
     val (password, code) = remember { TextFieldState() to TextFieldState() }
     var off by remember { mutableStateOf(false) }
     Page(stringResource(R.string.two_step), onBack) {
-        if (!session.twoStep.on) { TwoStepSetup(onBack); Gap(24); return@Page }
+        if (!session.twoStep.on) { TwoStepSetup(); Gap(24); return@Page }
         Words(stringResource(R.string.two_step_is_on), 16, 500, line = 23)
         Words(pluralStringResource(R.plurals.codes_left, session.codesLeft, session.codesLeft), 15, 500, shades.sub, Modifier.padding(top = 8.dp), line = 21)
         Gap(18)
@@ -250,6 +254,32 @@ fun TwoStep(session: Session, onBack: () -> Unit) {
     }
 }
 
+/** The tables the server makes of the open database, and what they are called here. */
+private val LISTS = listOf("dashboard" to R.string.list_balances, "budget" to R.string.budget, "cc" to R.string.list_cards, "debts" to R.string.debts, "donations" to R.string.donations, "savings" to R.string.savings, "bucketlist" to R.string.goals,
+    "loans" to R.string.loan_payments, "disclog" to R.string.list_log)
+
+/** One table for a spreadsheet program. The person picks which app gets it. */
+@Composable
+private fun Lists(database: String) {
+    val wallet = LocalWallet.current
+    val context = LocalContext.current
+    val online by wallet.online.collectAsStateWithLifecycle()
+    val doing = rememberDoing()
+    var asked by remember { mutableStateOf("") }
+    Words(stringResource(R.string.lists), 18, 800, tight = -1f, modifier = Modifier.semantics { heading() })
+    Words(stringResource(R.string.lists_text, database), 15, 500, shades.sub, line = 22)
+    Gap(12)
+    Refusal(doing, Modifier.padding(bottom = 8.dp))
+    if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 8.dp))
+    Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+        for ((kind, title) in LISTS) {
+            val name = stringResource(title)
+            val get = { asked = kind; doing.go({ context.outbox.put("AlphaAssets ${name.lowercase()} ${wallet.today()}.csv", wallet.file("/api/export/$kind")) }) { context.share(it, "text/csv") } }
+            MenuRow(Icons.page, name, onClick = get.takeIf { online && !doing.busy }) { if (doing.busy && asked == kind) CircularProgressIndicator(Modifier.size(20.dp), color = shades.mark, strokeWidth = 3.dp) else Sign(Icons.send, 18, if (online) shades.sub else shades.rest) }
+        }
+    }
+}
+
 /** The person's own full copy: on this phone, sealed, and as a file wherever they like. */
 @Composable
 fun MyCopy(onBack: () -> Unit) {
@@ -258,6 +288,7 @@ fun MyCopy(onBack: () -> Unit) {
     val res = LocalResources.current
     val context = LocalContext.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
+    val session by wallet.session.collectAsStateWithLifecycle()
     val (doing, saving) = rememberDoing() to rememberDoing()
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { place ->
         if (place != null) saving.go({
@@ -283,6 +314,8 @@ fun MyCopy(onBack: () -> Unit) {
         Gap(12)
         Refusal(saving)
         QuietButton(stringResource(R.string.save_file), { pick.launch("AlphaAssets ${LocalDate.now()}.zip") }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.save, enabled = settings.copiedAt > 0 && !saving.busy, high = 56.dp)
+        Gap(26)
+        Lists(session?.database?.name.orEmpty())
         Gap(24)
     }
 }

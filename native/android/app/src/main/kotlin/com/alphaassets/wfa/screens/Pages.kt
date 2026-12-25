@@ -139,6 +139,14 @@ sealed interface Place : NavKey {
     /** Adds a bank account or a card, or changes the one with [id]. [pick]: it starts with the question which bank that is. */
     @Serializable data class Account(val card: Boolean, val id: Int? = null, val pick: Boolean = false) : Place
     @Serializable data object Databases : Place
+    @Serializable data class Database(val id: Int) : Place
+    /** The person's own account on the server. The next four belong to it. */
+    @Serializable data object MyAccount : Place
+    @Serializable data object Password : Place
+    @Serializable data object Codes : Place
+    @Serializable data object Devices : Place
+    /** Who uses this server, for whoever runs it. */
+    @Serializable data object People : Place
     @Serializable data object Unsent : Place
     @Serializable data object Phone : Place
     @Serializable data object Colors : Place
@@ -174,6 +182,9 @@ fun lead(href: String): Place? {
         "loans" -> Place.Loans
         "marriage" -> Place.Marriage
         "credit-card" -> Place.Card(link.number("card"))
+        "account" -> Place.MyAccount
+        "account/people" -> Place.People
+        "account/two-step" -> Place.TwoStep
         else -> null
     }
 }
@@ -239,6 +250,12 @@ fun Pages(session: Session) {
                     Place.Count -> CountCash(back)
                     Place.Menu -> Menu(now, back)
                     Place.Databases -> ChooseDatabase(now, back)
+                    is Place.Database -> DatabasePage(place.id, now, back)
+                    Place.MyAccount -> MyAccount(now, back)
+                    Place.Password -> PasswordPage(now, back)
+                    Place.Codes -> CodesPage(now, back)
+                    Place.Devices -> DevicesPage(back)
+                    Place.People -> PeoplePage(now, back)
                     Place.Unsent -> Unsent(back)
                     Place.Phone -> PhoneMessages(now, back)
                     Place.Colors -> Colors(back)

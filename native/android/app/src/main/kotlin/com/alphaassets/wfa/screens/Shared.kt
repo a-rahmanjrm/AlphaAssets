@@ -18,17 +18,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -40,13 +44,16 @@ import com.alphaassets.core.Shown
 import com.alphaassets.core.Wallet
 import com.alphaassets.wfa.Lock
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.Problem
+import com.alphaassets.wfa.design.QuietButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -109,7 +116,9 @@ class Doing(private val work: CoroutineScope, private val from: Resources, priva
         if (busy) return
         busy = true; problem = null
         work.launch(Dispatchers.Main.immediate) {
-            try { val answer = what(); if (here) then(answer) } catch (e: Failure) { if (here && places > 0) problem = e.sentence(from) else voice.say(e.sentence(from)) } finally { busy = false }
+            try { val answer = what(); if (here) then(answer) } catch (e: Failure) {
+                if (here && places > 0) problem = e.sentence(from) else if (e.gate == null) voice.say(e.sentence(from))          // a gate has a page that says it
+            } finally { busy = false }
         }
     }
 }
@@ -139,9 +148,10 @@ class Voice(val host: SnackbarHostState, private val work: CoroutineScope) {
     /** On a page over the main screens it speaks at the bottom, because the page's buttons are at its top. */
     var low by mutableStateOf(false)
 
-    fun say(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    /** [after]: it waits until what is being said has been read. */
+    fun say(text: String, action: String? = null, after: Boolean = false, onAction: () -> Unit = {}) {
         work.launch(Dispatchers.Main) {
-            host.currentSnackbarData?.dismiss()
+            if (after) delay(800) else host.currentSnackbarData?.dismiss()
             if (host.showSnackbar(text, action, duration = if (action == null) SnackbarDuration.Short else SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onAction()
         }
     }
@@ -156,6 +166,10 @@ fun near(day: LocalDate?): String {
     val today = LocalWallet.current.today()
     return when (day) { null -> ""; today -> stringResource(R.string.today_small); today.minusDays(1) -> stringResource(R.string.yesterday_small); else -> days.short(day, today) }
 }
+
+/** The same with the time, on this phone's clock: today, 10:42 */
+@Composable
+fun near(at: Long): String = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).let { near(it.toLocalDate()) + ", " + "%02d:%02d".format(Locale.ROOT, it.hour, it.minute) }
 
 /** When an answer came, on this phone's clock: 10:42, or the day when it wasn't today. */
 fun moment(at: Long, now: Long = System.currentTimeMillis()): String {
@@ -173,7 +187,18 @@ fun rememberBrowser(): (String) -> Unit {
     return { url -> if (url.startsWith("https://")) try { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { voice.say(none) } }
 }
 
+/** Copies something secret. The button itself says when that is done: before Android 13 the phone doesn't. */
+@Composable
+fun CopyButton(name: Int, modifier: Modifier = Modifier, high: Dp = 48.dp, text: () -> String) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) { if (copied) { delay(4000); copied = false } }
+    QuietButton(stringResource(if (copied) R.string.copied else name), { scope.launch { clipboard.setClipEntry(secret(text())); copied = true } }, modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        if (copied) Icons.check else Icons.paste, high = high)
+}
+
 /** For the clipboard, marked so that the phone doesn't show it on the screen. */
-fun secret(text: String): ClipEntry = ClipEntry(ClipData.newPlainText("", text).apply {
+private fun secret(text: String): ClipEntry = ClipEntry(ClipData.newPlainText("", text).apply {
     description.extras = PersistableBundle().apply { putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true) }
 })

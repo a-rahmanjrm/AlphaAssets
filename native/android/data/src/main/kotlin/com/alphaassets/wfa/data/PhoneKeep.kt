@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Keep
 import com.alphaassets.core.Kept
+import com.alphaassets.core.OnPhone
 import com.alphaassets.core.Waiting
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -61,7 +62,7 @@ class PhoneKeep(private val context: Context, private val vault: Vault = Vault(c
     override fun waiting(): List<Waiting> = safely {
         readableDatabase.rawQuery("SELECT id, body FROM waiting ORDER BY made", null).use { rows ->
             buildList {
-                while (rows.moveToNext()) vault.open(rows.getBlob(1), "waiting ${rows.getString(0)}")?.let { runCatching { Json.decodeFromString<Waiting>(it.decodeToString()) }.getOrNull() }?.let(::add)
+                while (rows.moveToNext()) vault.open(rows.getBlob(1), "waiting ${rows.getString(0)}")?.let { runCatching { OnPhone.decodeFromString<Waiting>(it.decodeToString()) }.getOrNull() }?.let(::add)
             }
         }
     }

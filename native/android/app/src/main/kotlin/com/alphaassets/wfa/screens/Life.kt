@@ -320,10 +320,10 @@ fun LifeSettingsPage(onBack: () -> Unit) {
     fun set(value: BigDecimal) = save("/api/life/settings", body(asked to value))
     val (hundred, tiny) = BigDecimal(100) to BigDecimal("0.01")
     when (asked) {
-        DONATION -> AskNumber(stringResource(R.string.set_donation), s.paycheckDonationPercent, close, Accepts(BigDecimal.ZERO, hundred), "%", doing, ::set)
-        LIFE -> AskNumber(stringResource(R.string.set_life), s.paycheckLifePercent, close, Accepts(BigDecimal.ZERO, hundred), "%", doing, ::set)
-        LEAST -> AskNumber(stringResource(R.string.set_least), s.lifeBackupMinMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, ::set)
-        FULL -> AskNumber(stringResource(R.string.set_full), s.lifeBackupMaxMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, ::set)
+        DONATION -> AskNumber(stringResource(R.string.set_donation), s.paycheckDonationPercent, close, Accepts(BigDecimal.ZERO, hundred), "%", doing, onDone = ::set)
+        LIFE -> AskNumber(stringResource(R.string.set_life), s.paycheckLifePercent, close, Accepts(BigDecimal.ZERO, hundred), "%", doing, onDone = ::set)
+        LEAST -> AskNumber(stringResource(R.string.set_least), s.lifeBackupMinMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, onDone = ::set)
+        FULL -> AskNumber(stringResource(R.string.set_full), s.lifeBackupMaxMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, onDone = ::set)
         INVEST -> AskNumber(stringResource(R.string.set_invest), s.lifeInvestTarget.takeIf { it.signum() > 0 }, close, doing = doing, onDone = ::set)
         PAY_DAY -> OneOf(stringResource(R.string.pay_day), "", (1..31).map { it to "$it" }, s.payDay.toInt(), { asked = "" }) { set(it.toBigDecimal()) }
         FRESH -> OneOf(stringResource(R.string.set_fresh), stringResource(R.string.set_fresh_text), (0..31).map { it to "$it" }, s.paycheckFreshDays.toInt(), { asked = "" }) { set(it.toBigDecimal()) }

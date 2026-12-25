@@ -71,7 +71,7 @@ class BankLine internal constructor(
     private var rest = 0L
 
     internal suspend fun load() {
-        _link.value = withContext(io) { keep.read(NAME) }?.let { runCatching { Json.decodeFromString<Link>(it) }.getOrNull() }
+        _link.value = withContext(io) { keep.read(NAME) }?.let { runCatching { OnPhone.decodeFromString<Link>(it) }.getOrNull() }
         _texts.value = withContext(io) { keep.waiting() }.filter { it.kind == Waiting.SMS }.sortedBy { it.made }
         if (_link.value == null) try { drop() } catch (_: Failure.NoRoom) { /* what a broken-off sign-out left behind goes the next time */ }
     }

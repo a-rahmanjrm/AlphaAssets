@@ -42,3 +42,6 @@ val Context.outbox: Outbox get() = (applicationContext as WalletApp).outbox
 
 /** The phone asks which app gets it. That app may open this one file, and nothing else. */
 fun Context.share(file: Uri, kind: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(kind).putExtra(Intent.EXTRA_STREAM, file).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newRawUri("", file) }, null))
+
+/** The same for a few words, such as a link. */
+fun Context.sendText(text: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
