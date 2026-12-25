@@ -1,19 +1,9 @@
 package com.alphaassets.wfa.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -43,12 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -57,11 +40,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Attention
 import com.alphaassets.core.Breakdown
@@ -77,12 +57,11 @@ import com.alphaassets.core.Unread
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.held
 import com.alphaassets.core.of
+import com.alphaassets.wfa.LocalPace
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.CardFace
-import com.alphaassets.wfa.design.CardShades
-import com.alphaassets.wfa.design.CardShadow
 import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
@@ -92,16 +71,16 @@ import com.alphaassets.wfa.design.Notice
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
+import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.card
-import com.alphaassets.wfa.design.cardEdge
 import com.alphaassets.wfa.design.fit
-import com.alphaassets.wfa.design.movingCard
 import com.alphaassets.wfa.design.shades
 import java.math.BigDecimal
 import java.time.LocalDate
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What a tap on a card's button opens. Kept as text, so that it survives turning the phone. */
@@ -115,6 +94,7 @@ private const val MOVES = "moves"
 private const val ATTENTION = "attention"
 private const val HOW = "how"
 private const val FIRST_BANK = "first"
+private const val MOVING = "moving"
 
 /** The first screen: what is free to spend, what needs a look, and every account as a card of one wallet. */
 @Composable
@@ -144,17 +124,22 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
             visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
             if (d.overview.bankSmsWaiting > 0 && notes.isEmpty()) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
+            StillPhone { sheet = MOVING }
             Gap(fit(0, 4))
-            val cards = d.held(stringResource(R.string.cash), stringResource(R.string.savings))
+            val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
+            val cards = remember(d, cash, saved) { d.held(cash, saved) }
             val open = cards.find { it.key == front } ?: cards.last()
             // Until the first answer about the steps nothing is asked for, so that one box doesn't turn into another.
             if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
             else if (cards.none { it.place == Held.Place.BANK } && (steps.value != null || steps.failure != null)) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
             val counted = steps.value?.steps?.any { it.key == "cash" && !it.done } != true
-            Stack(cards, open.key, onFront, counted) { held -> acts(held, d) { what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } }
+            Stack(cards, open.key, onFront, counted, remember(d, go) { Acts(d) { held, what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } })
             /** Entries of this database that the server doesn't have yet, by the card they were paid from. */
             fun unsent(card: Held) = entries.filter { it.detail == card.name }
-            Movement(unsent(open).firstOrNull(), spending.value?.of(open)?.firstOrNull()) { sheet = "$MOVES ${open.key}" }
+            // Its place stays when a card has no movement, so that the page keeps its height while the cards glide.
+            Crossfade(landed(open), Modifier.fillMaxWidth().heightIn(if (entries.isEmpty() && spending.value?.items.isNullOrEmpty()) 0.dp else 52.dp), tween(180), "movement") { card ->
+                Movement(unsent(card).firstOrNull(), spending.value?.of(card)?.firstOrNull()) { sheet = "$MOVES ${card.key}" }
+            }
             Gap(barRoom().value.toInt())
 
             val about = cards.find { it.key == sheet.substringAfter(' ') }
@@ -166,6 +151,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
                 BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS && it.id == null) SavingsBalance(it.amount, close) else NewBalance(it, close) }
                 UPDATE -> about?.let { UpdateCard(it, close) }
                 PAY -> PayCard(d, about?.takeIf { it.place == Held.Place.CARD }?.id, close, bank = about?.takeIf { it.place == Held.Place.BANK }?.id)
+                MOVING -> LetMove(close)
                 FIRST_BANK -> AddBank(d.banks.firstOrNull()?.id, close)
             }
         }
@@ -242,66 +228,11 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
     }
 }
 
-/** All cards on top of each other, the open one in front. A tap brings a card to the front, and on a low phone the page moves up until its buttons are in sight. */
-@Composable
-private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, counted: Boolean, acts: @Composable (Held) -> List<Act>) {
-    val density = LocalDensity.current
-    val strip = with(density) { 22.sp.toDp() } + fit(20, 27).dp              // 49 as designed, 42 on a low phone, more for bigger text
-    val hidden = 22.dp
-    val least = fit(176, 196).dp
-    var high by remember { mutableStateOf(least) }
-    val order = cards.filter { it.key != open } + cards.filter { it.key == open }
-    val view = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    val under = barRoom()
-    fun open(card: Held) {
-        onOpen(card.key)
-        scope.launch { view.bringIntoView(with(density) { Rect(0f, (strip * (order.size - 1)).toPx(), 1f, (strip * (order.size - 1) + high + under).toPx()) }) }
-    }
-    // The whole stack glides to its new height, so opening a card never jumps the cards under it.
-    // What moves is read only where it is placed or drawn: nothing is built again on the way, which an older phone could not keep up with.
-    val stackHeight = animateDpAsState(strip * (order.size - 1) + high, spring(.9f, 420f), label = "stack")
-    val edge = cardEdge
-    Box(Modifier.fillMaxWidth().bringIntoViewRequester(view).layout { it, room ->
-        val all = it.measure(room.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-        layout(all.width, stackHeight.value.roundToPx()) { all.place(0, 0) }
-    }) {
-        for (card in cards) key(card.key) {
-            val place = order.indexOfFirst { it.key == card.key }
-            val front = place == order.lastIndex
-            val y = animateDpAsState(strip * place, spring(.86f, 420f), label = "place")
-            val tall = animateDpAsState(if (front) high else strip + hidden, spring(.9f, 420f), label = "height")
-            val look = if (front) shades.front else shades.back(order.lastIndex - place, order.lastIndex)
-            val fill = animateColorAsState(look.bg, tween(260), label = "card")
-            val finger = remember { MutableInteractionSource() }
-            Box(Modifier.zIndex(place.toFloat()).graphicsLayer { translationY = y.value.toPx() }.fillMaxWidth()) {
-                CardShadow()
-                AnimatedContent(front, Modifier.movingCard(fill, tall, if (front) 0.dp else strip + hidden, finger.collectIsPressedAsState(), edge), { (fadeIn(tween(220, 90)) + scaleIn(tween(260), initialScale = .985f)) togetherWith fadeOut(tween(110)) using null }, label = "card") { inFront ->
-                    if (inFront) Column(Modifier.onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, counted, acts(card)) }
-                    else Strip(card, look, strip, counted, finger) { open(card) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, finger: MutableInteractionSource, onClick: () -> Unit) {
-    val label = stringResource(R.string.bring_to_front)
-    Row(Modifier.fillMaxWidth().clickable(finger, LocalIndication.current, onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            OneLine(card.name, 16, 12, 700, look.ink, Modifier.weight(1f, fill = false), TextAlign.Start)
-            if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(if (card.amount.signum() < 0) R.string.over_the_limit else R.string.left_to_use), 13, 600, look.sub, lines = 1)
-        }
-        Words(card.figure(counted)?.let { if (card.currency.isEmpty()) Money.amount(it) else Money.of(card.currency, it) } ?: "–", 16, 700, look.ink, lines = 1)
-    }
-}
-
 /** What is on the card. Cash that nobody ever counted is unknown, not zero. */
-private fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { counted || place != Held.Place.CASH || it.signum() != 0 }
+internal fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { counted || place != Held.Place.CASH || it.signum() != 0 }
 
 @Composable
-private fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.figure(counted), about(card, counted), acts, least, more = itsPage(card)) {
+internal fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.figure(counted), about(card, counted), acts, least, more = itsPage(card)) {
     if (card.currency.isNotEmpty()) Words(card.currency, 14, 800, shades.front.sub, lines = 1)
     if (card.digits.isNotEmpty()) { val ends = stringResource(R.string.ends_in, card.digits); Words("•• ${card.digits}", 14, 700, shades.front.sub, Modifier.semantics { contentDescription = ends }, lines = 1, tight = 4f) }
 }
@@ -330,7 +261,7 @@ private fun about(card: Held, counted: Boolean): String {
 
 /** What can be done with this card. */
 @Composable
-private fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
+internal fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
     val spend = R.string.spend to SPEND
     return when (card.place) {
         Held.Place.BANK -> listOfNotNull(spend, R.string.new_balance to BALANCE, (R.string.pay_a_card to PAY).takeIf { card.currency.isEmpty() && d.cards.any { !it.unused } }).let { if (card.currency.isEmpty()) it else it - spend }
@@ -338,6 +269,17 @@ private fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> {
         Held.Place.CASH -> listOf(spend, R.string.received_cash to RECEIVED, R.string.count_cash to COUNT)
         Held.Place.SAVINGS -> listOf(R.string.new_balance to BALANCE)
     }.map { (name, what) -> Act(stringResource(name)) { onAsk(what) } }
+}
+
+/** The open card, once it has arrived in front: what is said under the stack changes then, not while the cards are moving. */
+@Composable
+private fun landed(open: Held): Held {
+    val pace = LocalPace.current
+    var there by remember { mutableStateOf(open.key) }
+    var before by remember { mutableStateOf(open) }
+    LaunchedEffect(open.key) { if (there != open.key) { delay((450 * pace.scaleFactor).toLong()); there = open.key } }
+    if (there == open.key) before = open
+    return before
 }
 
 /** The newest movement of the open card, or the one that still waits to be sent. */
@@ -362,6 +304,27 @@ private fun Movement(unsent: Waiting?, spent: Spent?, onClick: () -> Unit) {
 
 /** −125.00 for something bought, +125.00 for money back. */
 fun signed(spent: Spent): String = (if (spent.refund) "+" else Money.MINUS.toString()) + Money.amount(spent.amount.abs())
+
+/** Asked once: on a phone whose animations are off the cards would only jump from place to place. */
+@Composable
+private fun StillPhone(onAsk: () -> Unit) {
+    val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
+    if (LocalPace.current.still && settings.moves == null) { Notice(stringResource(R.string.cards_jump), Icons.wallet, onAsk, loud = false); Gap(8) }
+}
+
+@Composable
+private fun LetMove(onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.let_glide)) {
+    val wallet = LocalWallet.current
+    val doing = rememberDoing()
+    fun answer(yes: Boolean) = doing.go({ wallet.set { it.copy(moves = yes) } }) { onClose() }
+    Words(stringResource(R.string.let_glide_text), 16, 500, line = 23)
+    Refusal(doing, Modifier.padding(top = 10.dp))
+    Gap(18)
+    MainButton(stringResource(R.string.let_glide_yes), { answer(true) }, enabled = !doing.busy)
+    Gap(8)
+    QuietButton(stringResource(R.string.let_glide_no), { answer(false) }, Modifier.fillMaxWidth(), enabled = !doing.busy)
+    Gap(8)
+}
 
 @Composable
 private fun FirstBank(onAdd: () -> Unit) = Panel(Modifier.fillMaxWidth()) {

@@ -1,5 +1,9 @@
 package com.alphaassets.wfa.design
 
+import android.graphics.BlurMaskFilter
+import android.graphics.LinearGradient
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,31 +19,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -68,17 +72,17 @@ fun Modifier.card(fill: Color, round: Dp = 18.dp): Modifier {
         .clip(shape).background(color).border(1.dp, Brush.verticalGradient(0f to cardEdge, 1f to Color.Transparent, endY = with(LocalDensity.current) { 14.dp.toPx() }), shape)
 }
 
-/** A [card] that moves and grows without being built or measured again: only [high] and [fill] are read, while it is drawn. What is on it is cut off only when it could stick out: while it is higher than at [rest], or [touched]. Its shadow is a [CardShadow] under it. */
-fun Modifier.movingCard(fill: State<Color>, high: State<Dp>, rest: Dp, touched: State<Boolean>, edge: Color, round: Dp = 18.dp): Modifier = graphicsLayer {
-    clip = high.value > rest || touched.value
-    shape = CutAt(high.value.toPx(), round.toPx())
+/** A [card] that moves and grows without being built or measured again: [fill] and [high] (in pixels) are asked only while it is drawn. What is on it is cut off at its edges when [cut] says that it could stick out. Its shadow is a [CardShadow] under it. */
+fun Modifier.movingCard(fill: () -> Color, high: Density.() -> Float, cut: () -> Boolean, edge: Color, round: Dp = 18.dp): Modifier = graphicsLayer {
+    clip = cut()
+    shape = CutAt(high(), round.toPx())
 }.drawWithCache {
     val line = 1.dp.toPx()
     val light = Brush.verticalGradient(0f to edge, 1f to Color.Transparent, endY = 14.dp.toPx())
     onDrawWithContent {
-        drawRoundRect(fill.value, size = Size(size.width, high.value.toPx()), cornerRadius = CornerRadius(round.toPx()))
+        drawRoundRect(fill(), size = Size(size.width, high()), cornerRadius = CornerRadius(round.toPx()))
         drawContent()
-        drawRoundRect(light, Offset(line / 2, line / 2), Size(size.width - line, high.value.toPx() - line), CornerRadius(round.toPx() - line / 2), style = Stroke(line))
+        drawRoundRect(light, Offset(line / 2, line / 2), Size(size.width - line, high() - line), CornerRadius(round.toPx() - line / 2), style = Stroke(line))
     }
 }
 
@@ -87,20 +91,35 @@ private data class CutAt(val high: Float, val round: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(0f, 0f, size.width, high, CornerRadius(round)))
 }
 
-/** The soft shadow that a card in a stack throws on the one behind it, as a picture that is made once and then only moves with its card. Blurring it anew at every step is too much for an older phone. */
-@Composable
-fun CardShadow(round: Dp = 18.dp) {
-    val shape = RoundedCornerShape(round)
-    val shadow = cardShadow(shades.night)
-    Box(Modifier.layout { it, room ->
-        val (side, up) = 16.dp.roundToPx() to 26.dp.roundToPx()
-        val picture = it.measure(Constraints.fixed(room.maxWidth + 2 * side, up + 58.dp.roundToPx()))
-        layout(room.maxWidth, 0) { picture.place(-side, -up) }
-    }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-        drawContent()
-        drawRect(Brush.verticalGradient(.45f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-    }.clipToBounds().padding(start = 16.dp, top = 26.dp, end = 16.dp).wrapContentHeight(Alignment.Top, unbounded = true).fillMaxWidth().height(120.dp).dropShadow(shape, shadow))
+/** The soft shadow that a card in a stack throws on the one behind it: one picture for all of them, painted once. Blurring it for each card, or anew at every step, is too much for an older phone. */
+@Stable
+class ShadowPicture(night: Boolean) {
+    private val shadow = cardShadow(night)
+    private var picture: ImageBitmap? = null
+
+    fun of(room: Size, density: Density): ImageBitmap = picture?.takeIf { it.width == room.width.toInt() && it.height == room.height.toInt() } ?: with(density) {
+        ImageBitmap(room.width.toInt(), room.height.toInt()).also { made ->
+            val canvas = Canvas(made).nativeCanvas
+            val (left, top) = SIDE.toPx() + shadow.offset.x.toPx() to UP.toPx() + shadow.offset.y.toPx()
+            canvas.drawRoundRect(left, top, room.width - left, top + 120.dp.toPx(), 18.dp.toPx(), 18.dp.toPx(), android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = shadow.color.copy(alpha = shadow.alpha * shadow.color.alpha).toArgb(); maskFilter = BlurMaskFilter(shadow.radius.toPx(), BlurMaskFilter.Blur.NORMAL) })
+            // It fades out downwards, where the card itself lies on it.
+            canvas.drawRect(0f, 0f, room.width, room.height, android.graphics.Paint().apply { shader = LinearGradient(0f, room.height * .45f, 0f, room.height, android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT, android.graphics.Shader.TileMode.CLAMP); xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+            picture = made
+        }
+    }
+    companion object { val SIDE = 16.dp; val UP = 26.dp }
 }
+
+@Composable
+fun rememberCardShadow(): ShadowPicture { val night = shades.night; return remember(night) { ShadowPicture(night) } }
+
+/** The [picture] under one card, a little wider and higher than the card. It takes no room. */
+@Composable
+fun CardShadow(picture: ShadowPicture) = Box(Modifier.layout { it, room ->
+    val (side, up) = ShadowPicture.SIDE.roundToPx() to ShadowPicture.UP.roundToPx()
+    val all = it.measure(Constraints.fixed(room.maxWidth + 2 * side, up + 58.dp.roundToPx()))
+    layout(room.maxWidth, 0) { all.place(-side, -up) }
+}.drawWithCache { val image = picture.of(size, this); onDrawBehind { drawImage(image) } })
 
 private fun cardShadow(night: Boolean) = if (night) Shadow(16.dp, Color.Black.copy(alpha = .28f), offset = DpOffset(0.dp, (-8).dp)) else Shadow(12.dp, Color(20, 24, 28).copy(alpha = .10f), offset = DpOffset(0.dp, (-6).dp))
 

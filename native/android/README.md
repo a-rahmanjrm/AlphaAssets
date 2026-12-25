@@ -94,6 +94,7 @@ data/   Android's side of it
 app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages)
           Notes           every notification, and "I paid it" on the one about a bill
           screens/MyAccount  the person: password, codes, devices. A bank account is screens/AccountPage
+          screens/CardStack  the Wallet's cards and how they change places     Pace  whether the app moves at all
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
           screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)
           screens/Adding  the page every addition is made on (spending, money with someone, a donation)
@@ -157,10 +158,15 @@ the menu, and what would lead to it can't be tapped.
   balance and Pay a card.
 - Every text is in `strings.xml`, every layout uses start and end. In an Arabic line an English piece with an amount keeps
   its order through `Money.inOrder`; look at a new page in Arabic too.
-- **"Remove animations"** in the phone's accessibility settings makes the cards jump instead of glide. That is the phone's
-  setting, and the app follows it.
-- **The Wallet's cards** read their places only while they are drawn (`movingCard` in `Cards.kt`), so nothing is laid out
-  again while they move. Keep it so: older phones stutter otherwise.
+- **"Remove animations"** in the phone's accessibility settings makes everything jump instead of glide. The app follows it,
+  but asks once on the Wallet whether it may move all the same; later that is a switch under Colors, shown only on such a
+  phone. `Pace` is what every animation asks for its speed.
+- **The Wallet's cards** ([`CardStack.kt`](app/src/main/kotlin/com/alphaassets/wfa/screens/CardStack.kt)): each card has a
+  strip and a face, built once the page stands, and a tap only moves, shows and hides them. Places, colors and heights are
+  read while they are drawn (`movingCard` in `Cards.kt`), so nothing is built or laid out again on the way. The way starts
+  two pictures after the tap, because taking in the tap is the slow part, and the row under the stack changes only when the
+  card has landed. Keep it so: older phones stutter otherwise. The old card's words fade while the new card comes over it,
+  because both have the same color; and a card takes no taps before it has arrived, or a double tap would open its page.
 - **The PDF** is laid out eight times larger and scaled back (`ReportFile.kt`), because older Androids round the gaps
   between words.
 - The server lets each person export their data ten times an hour. "Copy now" counts.

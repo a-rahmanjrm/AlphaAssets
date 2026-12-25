@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -48,16 +49,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Look
 import com.alphaassets.core.Settings
 import com.alphaassets.core.Tone
+import com.alphaassets.wfa.LocalPace
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Page
+import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Shades
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Slide
+import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.color
 import com.alphaassets.wfa.design.shades
@@ -77,6 +81,10 @@ fun Colors(onBack: (() -> Unit)?, onDone: (() -> Unit)? = null) {
     fun choose(look: Look) = doing.go({ wallet.choose(look) })
     fun mine(colors: List<Int>) { own = colors; choose(Look(Look.OWN, colors.map(::Tone))) }
     Page(stringResource(if (onDone == null) R.string.colors else R.string.pick_colors), onBack, foot = { if (onDone != null) { MainButton(stringResource(R.string.go_on), onDone); Gap(12) } }) {
+        if (onDone == null && LocalPace.current.still) {
+            Panel(Modifier.fillMaxWidth(), PaddingValues(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) { ToggleRow(stringResource(R.string.glide_anyway), settings.moves == true, { on -> doing.go({ wallet.set { it.copy(moves = on) } }) }, 16, 700, stringResource(R.string.glide_anyway_text), !doing.busy) }
+            Gap(14)
+        }
         if (onDone != null) Words(stringResource(R.string.pick_colors_text), 15, 500, shades.sub, Modifier.padding(bottom = 12.dp), line = 21)
         Refusal(doing, Modifier.padding(bottom = 12.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(16.dp)).background(shades.panel).padding(4.dp)) {

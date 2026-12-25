@@ -8,9 +8,11 @@ import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.alphaassets.wfa.design.settle
@@ -27,6 +29,7 @@ class MainActivity : FragmentActivity() {
     /** Someone may add or remove the phone's screen lock while the app is open. */
     private var canLock by mutableStateOf(false)
     private val door = Door()
+    private val pace = Pace()
     /** When the phone was asked who is holding it, 0 once it answered. */
     private var asked = 0L
 
@@ -39,7 +42,9 @@ class MainActivity : FragmentActivity() {
         window.settle()
         if (saved == null) enter(intent)
         lifecycleScope.launch { app.wallet.settings.map { it.lock }.distinctUntilChanged().collect(::hide) }
-        setContent { Root(app.wallet, app.lock, app.scope, canLock, door, ::unlock) }
+        lifecycleScope.launch { app.wallet.settings.map { it.moves == true }.distinctUntilChanged().collect { pace.anyway = it } }
+        pace.ask(this)
+        setContent(window.decorView.createLifecycleAwareWindowRecomposer(pace, lifecycle)) { CompositionLocalProvider(LocalPace provides pace) { Root(app.wallet, app.lock, app.scope, canLock, door, ::unlock) } }
     }
 
     private fun unlock(done: (Boolean) -> Unit) {
@@ -65,7 +70,7 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun onStart() { super.onStart(); canLock = Lock.possible(this); app.lock.back() }
+    override fun onStart() { super.onStart(); pace.ask(this); canLock = Lock.possible(this); app.lock.back() }
 
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) app.lock.away() }
 
