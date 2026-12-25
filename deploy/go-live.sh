@@ -1,6 +1,7 @@
 #!/bin/bash
 # Go live safely. Run ON THE SERVER as root:
-#   ssh root@<server> 'cd /opt/AlphaAssets/WFA && git fetch -q origin && git show origin/main:deploy/go-live.sh | bash'
+#   ssh root@<server> 'cd /opt/AlphaAssets/WFA && runuser -u dietpi -- env HOME=/home/dietpi git fetch -q origin && git -c safe.directory=/opt/AlphaAssets/WFA show origin/main:deploy/go-live.sh | bash'
+# The folder is the service's (dietpi), so git refuses a plain call by root, and what root fetched the nightly update couldn't write to.
 #
 # 1. backs up every database (and checks the copy)   2. tries the new version on that copy
 # 3. deploys only if that passed                     4. puts everything back if the site doesn't answer
