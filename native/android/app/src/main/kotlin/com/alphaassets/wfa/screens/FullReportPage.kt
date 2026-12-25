@@ -54,6 +54,7 @@ class Whole(private val r: FullReport, private val from: Resources, private val 
     private fun day(d: LocalDate?) = d?.let { days.short(it, today) }.orEmpty()
     private fun month(m: YearMonth?) = m?.let(days::short).orEmpty()
     private fun some(vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(", ")
+    private fun sentences(vararg parts: String?) = parts.filterNot { it.isNullOrEmpty() }.joinToString(". ")
     private fun part(of: BigDecimal, all: BigDecimal) = if (all.signum() > 0) (of.toFloat() / all.toFloat()).coerceIn(0f, 1f) else 0f
     private fun until(l: OverviewLoan) = say(R.string.a_month, Money.egp(l.payment)).let { if (l.ends == null) it else say(R.string.until_month, it, month(l.ends)) }
     private fun total(name: Int, value: BigDecimal) = Piece.Line(say(name), Money.egp(value), strong = true)
@@ -78,8 +79,8 @@ class Whole(private val r: FullReport, private val from: Resources, private val 
     private fun certificates(): Chapter = r.certificates.let { c ->
         Chapter("certificate", Icons.certificate, say(R.string.certificates), Money.egp(c.principal), if (c.rows.isEmpty()) listOf(Piece.Say(say(R.string.no_certificates_short))) else c.rows.map { x ->
             val rates = x.rates.map { "${Money.plain(it)}%" }.reduceOrNull { all, one -> say(R.string.rate_then, all, one) }.orEmpty()
-            Piece.Line(x.name, Money.of(x.currency, x.principal), some(x.bank, say(R.string.a_year_rate, rates), x.payoutLabel, x.nextPayment?.let { say(R.string.cd_next, Money.of(x.currency, it.amount), day(it.dueOn)) },
-                x.accountName.ifEmpty { null }?.let { say(R.string.into_account, it) }, if (x.matured) say(R.string.has_ended) else say(R.string.ends_on, day(x.maturity)), x.atMaturityLabel))
+            Piece.Line(x.name, Money.of(x.currency, x.principal), sentences(some(x.bank, say(R.string.a_year_rate, rates)), x.payoutLabel, some(x.nextPayment?.let { say(R.string.cd_next, Money.of(x.currency, it.amount), day(it.dueOn)) },
+                x.accountName.ifEmpty { null }?.let { say(R.string.into_account, it) }), if (x.matured) say(R.string.has_ended) else say(R.string.ends_on, day(x.maturity)), x.atMaturityLabel.ifEmpty { null }?.let { say(R.string.at_the_end_is, it.replaceFirstChar(Char::lowercase)) }))
         } + total(R.string.interest_to_come, c.interestLeft))
     }
 

@@ -276,7 +276,7 @@ private fun Strip(card: Held, look: CardShades, high: Dp, counted: Boolean, onCl
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = label, role = Role.Button, onClick = onClick).height(high).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             OneLine(card.name, 16, 12, 700, look.ink, Modifier.weight(1f, fill = false), TextAlign.Start)
-            if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(R.string.left_to_use), 13, 600, look.sub, lines = 1)
+            if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(if (card.amount.signum() < 0) R.string.over_the_limit else R.string.left_to_use), 13, 600, look.sub, lines = 1)
         }
         Words(card.figure(counted)?.let { if (card.currency.isEmpty()) Money.amount(it) else Money.of(card.currency, it) } ?: "–", 16, 700, look.ink, lines = 1)
     }

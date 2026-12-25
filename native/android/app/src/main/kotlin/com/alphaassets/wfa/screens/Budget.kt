@@ -159,7 +159,7 @@ fun BudgetPage(onBack: () -> Unit) {
             "donation" -> PaySimple(Due(Due.DONATION, null, stringResource(R.string.donation), b.donation.amount), close)
         }
     }
-    items.find { it.id == asked }?.let { item -> BudgetBill(item, about(item, item.id in ticks.waits).let { if (item.category == item.name) it else it.replaceFirstChar(Char::lowercase) }, { asked = null }) { ticks.set(item.id, item.name, it) } }
+    items.find { it.id == asked }?.let { item -> BudgetBill(item, about(item, item.id in ticks.waits, priced = false).let { if (item.category == item.name) it else it.replaceFirstChar(Char::lowercase) }, { asked = null }) { ticks.set(item.id, item.name, it) } }
 }
 
 @Composable
@@ -171,8 +171,8 @@ fun price(item: BudgetItem): String? = if (!item.foreign) null else Money.of(ite
 
 /** What there is to know about an item next to its name and amount. */
 @Composable
-private fun about(item: BudgetItem, waits: Boolean): String = listOfNotNull(
-    price(item),
+private fun about(item: BudgetItem, waits: Boolean, priced: Boolean = true): String = listOfNotNull(
+    if (priced) price(item) else null,
     if (item.billingDay > 0) stringResource(R.string.due_day, item.billingDay) else null, if (item.isSubscription) stringResource(R.string.charged_by_itself) else null,
     item.paidAmount?.takeIf { !item.isChecked && it.signum() > 0 }?.let { stringResource(R.string.part_paid, Money.amount(it), Money.amount(item.amount)) }, if (waits) stringResource(R.string.not_sent) else null).mapIndexed { i, one -> if (i == 0) one else one.replaceFirstChar(Char::lowercase) }.joinToString(", ")
 

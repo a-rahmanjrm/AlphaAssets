@@ -2525,4 +2525,8 @@
     <string name="wrote_lately">Wrote to this phone lately</string>
     <string name="how_much_in">How much was it in %s?</string>
     <string name="amount_in">the amount in %s</string>
+
+    <!-- Found while trying it on a phone -->
+    <string name="over_the_limit">over the limit</string>
+    <string name="at_the_end_is">At the end: %s</string>
 </resources>

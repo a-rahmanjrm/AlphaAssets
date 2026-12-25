@@ -191,7 +191,7 @@ private fun Compact(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () ->
 /** The bills as one vertical list: icon, name with when it is due, and the amount. */
 @Composable
 private fun ListRow(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) = Box(modifier.clip(RoundedCornerShape(16.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onOpen).fillMaxWidth().heightIn(72.dp)) {
-    Row(Modifier.padding(start = 14.dp, end = 60.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(start = 14.dp, end = 72.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Sign(icon(bill), 22, shades.word)
         Column(Modifier.weight(1f)) {
             Words(bill.name, 15, 700, line = 20, lines = 1)
