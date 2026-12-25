@@ -1,0 +1,129 @@
+package com.alphaassets.core
+
+import java.math.BigDecimal
+import java.time.LocalDate
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Currencies, savings accounts, certificates, the banks together and the full report, from the server's own answers. */
+class WealthTest {
+    private inline fun <reified T> sample(name: String): T = Answers.decodeFromString(checkNotNull(javaClass.getResource("/samples/$name.json")) { name }.readText())
+    private fun d(text: String) = BigDecimal(text)
+    private fun BigDecimal.eq(text: String) = assertEquals(text, 0, compareTo(d(text)))
+
+    @After fun pounds() { Money.main = "EGP" }
+
+    @Test fun `cash is offered in the notes there are`() {
+        val notes = sample<Currencies>("nour-currency").notes
+        assertEquals(mapOf("200" to 7, "50" to 1), cashWays(d("1450"), notes)[0])
+        assertEquals(mapOf("100" to 14, "50" to 1), cashWays(d("1450.00"), notes)[1])
+        assertEquals(mapOf("50" to 29), cashWays(d("1450"), notes)[2])
+        assertEquals(3, cashWays(d("1450"), notes).size)
+        assertTrue(cashWays(d("1450"), notes).all { cashOf(it).compareTo(d("1450")) == 0 })
+        assertEquals(listOf(mapOf("0.5" to 1, "0.25" to 1), mapOf("0.25" to 3)), cashWays(d("0.75"), notes))
+        assertEquals(emptyList<Map<String, Int>>(), cashWays(d("0.10"), notes))          // no note makes ten piasters
+        assertEquals(emptyList<Map<String, Int>>(), cashWays(BigDecimal.ZERO, notes))
+        assertTrue(cashWays(d("100000"), notes).isEmpty())                               // nobody counts five hundred notes this way
+    }
+
+    @Test fun `a price in dollars is worked out at the rate it costs`() {
+        val all = sample<Currencies>("nour-currency")
+        assertEquals("EGP", all.main)
+        assertTrue(all.locked)
+        all.cost("USD", d("20"))!!.eq("1002.00")
+        assertNull(all.cost("EGP", d("20")))
+        val claude = sample<Budget>("nour-budget-more").items.single { it.foreign }
+        assertEquals("Claude" to "USD", claude.name to claude.currency)
+        claude.foreignAmount!!.eq("20"); claude.amount.eq("1002")
+        assertFalse(sample<Budget>("nour-budget").items.any { it.foreign })
+    }
+
+    @Test fun `savings accounts sit with the savings, and other currencies say what they are worth`() {
+        val board = sample<Dashboard>("nour-dashboard-more")
+        Money.main = board.mainCurrency
+        val held = board.held("Cash", "Savings")
+        val apart = held.single { it.place == Held.Place.SAVINGS && it.id != null }
+        assertEquals("Savings account", apart.name)
+        assertFalse(apart.counts)
+        assertTrue(held.indexOf(apart) <= 1)
+        val dollars = held.single { it.currency == "USD" }
+        assertEquals(Held.Place.BANK, dollars.place)
+        dollars.amount.eq("1200"); dollars.inMain!!.eq("59880")
+        assertTrue(held.filter { it.place == Held.Place.BANK && it.id != dollars.id }.all { it.currency.isEmpty() && it.counts })
+        assertEquals("Main Bank", held.last().name)
+        val store = board.cards.single { it.over }
+        assertTrue(store.available.signum() < 0)
+        assertEquals(1, sample<Life>("nour-life-more").savingsAccounts.size)
+        // a database that counts in dollars: the same account isn't foreign there
+        Money.main = "USD"
+        assertEquals("", board.banks.single { it.currency == "USD" }.held().currency)
+    }
+
+    @Test fun `certificates tell what is due, what came and how they end`() {
+        val all = sample<Certificates>("nour-certificates")
+        assertEquals(2, all.running.size)
+        assertTrue(all.about!!.links.isNotEmpty())
+        val falling = all.certificates.single { it.rates.size > 1 }
+        falling.interestReceived.eq("3300")
+        assertTrue(falling.payments[0].paid && falling.payments[0].payoutId != null)
+        assertEquals(falling.payments.first { !it.paid }.dueOn, falling.nextPayment!!.dueOn)
+        assertTrue(falling.overdue > 0)
+        assertEquals(setOf("monthly", "quarterly"), all.certificates.map { it.payout }.toSet())
+        assertTrue(all.endings.any { it.key == Certificate.RENEW_ALL } && all.endings.any { it.key == Certificate.BACK })
+        assertTrue(all.payouts.size >= 4)
+        val plan = sample<CertificatePreview>("nour-certificate-preview").preview
+        assertEquals(12, plan.payments.size)
+        plan.totalInterest.eq("10000")
+        assertEquals(LocalDate.of(2027, 1, 15), plan.maturity)
+    }
+
+    @Test fun `each bank with everything there is with it`() {
+        val all = sample<BankOverview>("nour-overview-banks")
+        val cib = all.banks.single { it.name == "CIB" }
+        assertEquals("Commercial International Bank (CIB)", cib.fullName)
+        assertEquals(listOf(1, 1, 1), listOf(cib.accounts.size, cib.cards.size, cib.loans.size))
+        assertEquals(listOf("4444", "5555"), cib.accounts[0].debitCards)
+        assertTrue(all.banks.any { b -> b.accounts.any { it.isSavings && !it.countsInFree } })
+        assertEquals(1, all.banks.sumOf { b -> b.cards.count { it.overLimit } })
+        all.totals.have.compareTo(all.banks.sumOf { it.have }).let { assertEquals(0, it) }
+    }
+
+    @Test fun `the full report adds up`() {
+        val r = sample<FullReport>("nour-full-report")
+        assertEquals(0, r.net.compareTo(r.have - r.owe))
+        assertEquals(0, r.bankDebts.total.compareTo(r.bankDebts.loans.sumOf { it.owed } + r.bankDebts.cards.sumOf { it.owed } + r.bankDebts.overdrawn.sumOf { it.owed }))
+        assertEquals(0, r.people.iOweTotal.compareTo(r.people.iOwe.sumOf { it.balance }))
+        assertEquals(0, r.people.oweMeTotal.compareTo(r.people.oweMe.sumOf { it.balance }))
+        assertEquals(r.bills.count, r.bills.rows.size)
+        assertEquals(0, r.donation.left.compareTo(r.donation.target - r.donation.given))
+        for (plan in r.installments.rows) assertEquals(plan.name, 0, plan.original.compareTo(plan.paid + plan.left))
+        assertEquals(2, r.certificates.rows.size)
+        assertTrue(r.people.iOwe.any { it.uid == null })              // an interest-free loan is owed to a person, not to a bank
+    }
+
+    @Test fun `any bank's name or short number can be added, and nobody's phone number`() {
+        val said = sample<Senders>("nour-senders")
+        assertEquals(listOf("MY BANK"), said.own)
+        assertTrue("MY BANK" in said.senders)
+        assertEquals("MY BANK", senderName("  My   Bank "))
+        assertTrue(listOf("CIB", "QNB ALAHLI", "19700", "B.M+", "BM-EGYPT").all(::isSender))
+        assertFalse(listOf("01012345678", "+201000000000", "", "A", "A NAME THAT IS TOO LONG", "12").any(::isSender))
+    }
+
+    @Test fun `what an older server leaves out has a harmless answer`() {
+        val start = sample<Start>("sami-start")
+        assertTrue(start.ribaView)
+        val old = sample<Dashboard>("sami-dashboard")
+        assertEquals("EGP", old.mainCurrency)
+        val message = Answers.decodeFromString<Message>("""{"id": 1, "kind": "card_charge", "status": "pending", "currency": "USD", "amount": 5}""")
+        assertTrue(message.foreign)
+        assertEquals("EGP\u00A05.00", message.money(d("5")))
+        val same = Answers.decodeFromString<Message>("""{"id": 1, "kind": "card_charge", "status": "pending", "currency": "USD", "amount": 5, "foreign": false, "unit": "USD"}""")
+        assertFalse(same.foreign)
+        assertEquals("USD\u00A05.00", same.money(d("5")))
+    }
+}

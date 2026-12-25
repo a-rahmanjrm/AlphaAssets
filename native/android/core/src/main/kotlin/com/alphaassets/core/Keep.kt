@@ -34,7 +34,7 @@ class Kept(val text: String, val etag: String?, val at: Long)
 @Serializable
 data class Session(
     val server: String, val token: String, val user: Me? = null, val database: Database? = null, val databases: List<Database> = emptyList(),
-    val twoStep: TwoStep = TwoStep(), val codesLeft: Int = 0, /** The server's day less the phone's, so that "today" is the server's. */ val dayShift: Long = 0) {
+    val twoStep: TwoStep = TwoStep(), val codesLeft: Int = 0, /** See [Start.ribaView]. */ val riba: Boolean = true, val ribaAsked: Boolean = true, /** The server's day less the phone's, so that "today" is the server's. */ val dayShift: Long = 0) {
     /** Answers and waiting changes belong to one person on one server. */
     val who: String get() = "$server#${user?.id}"
 }
@@ -46,7 +46,8 @@ data class Settings(
     val lock: Boolean = false, val lockAsked: Boolean = false, val lockAfter: Int = 1, val lastPaidFrom: String = "", val server: String = "", val username: String = "",
     val copiedAt: Long = 0, /** The report goes from paycheck to paycheck, not from month to month. */ val reportCycles: Boolean = false, /** Sending bank messages was offered once. */ val smsAsked: Boolean = false,
     /** The phone tells the bills of the day, and what the server noticed. */ val billNotes: Boolean = false, val alertNotes: Boolean = false, /** The first of them was offered once. */ val notesAsked: Boolean = false,
-    /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false) {
+    /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false,
+    /** The two places at the bottom that the person fills, by the app's own names. Wallet, + and Bills are always there. */ val bar: List<String> = emptyList(), /** How the bills are laid out. */ val bills: String = "") {
     @Serializable enum class Shade { AUTO, LIGHT, DARK }
 }
 

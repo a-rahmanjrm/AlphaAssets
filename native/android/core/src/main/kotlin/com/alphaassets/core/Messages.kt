@@ -2,6 +2,7 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -17,7 +18,8 @@ import kotlinx.serialization.json.JsonObject
     val eventAt: String = "", val receivedAt: String = "", val rawText: String = "", val reason: String = "", val askWhose: Boolean = false, val checkReading: Boolean = false,
     val choices: List<NumberChoice> = emptyList(), val digitChoices: List<String> = emptyList(), val suggestUid: String = "", val older: Boolean = false, val tags: List<String> = emptyList(),
     val bankBalance: Amount? = null, val cardAvailable: Amount? = null, val bankPreview: BankPreview? = null, val cardPreview: CardPreview? = null, val holder: Holder? = null,
-    val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", val result: Result = Result()) {
+    val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", val result: Result = Result(),
+    /** The currency of the account it is about. */ val unit: String = "", /** Charged in another currency than that. An older server doesn't say. */ @SerialName("foreign") val charged: Boolean? = null) {
 
     @Serializable data class NumberChoice(val text: String, val value: Amount? = null, val balance: Boolean = false)
     @Serializable data class BankPreview(val before: Amount, val after: Amount, val included: Boolean = false, val figure: Boolean = false, val bankName: String = "")
@@ -39,9 +41,11 @@ import kotlinx.serialization.json.JsonObject
 
     /** When it happened, as the bank wrote it; without that, when it came in. */
     val stamp: String get() = eventAt.ifEmpty { receivedAt }
-    val foreign: Boolean get() = currency.isNotEmpty() && currency != "EGP"
-    /** What it comes to in pounds, once that is known. */
+    val foreign: Boolean get() = charged ?: (currency.isNotEmpty() && currency != "EGP")
+    /** What it comes to in the account's own currency, once that is known. */
     val inPounds: BigDecimal? get() = if (status == "applied") result.amount ?: amount.takeIf { !foreign } else if (foreign) fx?.total else amount
+    /** An amount of the account it is about. */
+    fun money(value: BigDecimal): String = Money.of(unit.ifEmpty { Money.main }, value)
     val movesMoney: Boolean get() = kind !in NOTHING
     val estimated: Boolean get() = foreign && fx?.estimated == true
     /** What the card had left right after this: the bank's own figure when the card was set to it. */
@@ -120,7 +124,7 @@ data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fi
 fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
     val r = result
     fun say(what: Say, vararg words: String, fix: Fix? = null) { add(Line(what, words.toList(), fix)) }
-    fun egp(value: BigDecimal?) = value?.let(Money::egp) ?: "–"
+    fun egp(value: BigDecimal?) = value?.let(::money) ?: "–"
     if (r.pairedWith != null) say(Say.PAIRED)
     r.linked?.let { say(Say.LINKED, it.digits, it.account, it.why) }
     if (kind in setOf("card_charge", "card_refund") && r.availableAfter != null) say(Say.AVAILABLE_MOVED, accountName, egp(r.availableBefore), egp(r.availableAfter))
@@ -164,7 +168,7 @@ fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
         }
     }
     if ("cash" in tags) say(Say.CASH_OUT)
-    if (differs.isNotEmpty()) say(Say.READER_DIFFERS, differs, inPounds?.let(Money::egp) ?: "–", fix = Fix.IT_IS_RIGHT)
+    if (differs.isNotEmpty()) say(Say.READER_DIFFERS, differs, inPounds?.let(::money) ?: "–", fix = Fix.IT_IS_RIGHT)
 }
 
 /** Who a wallet's messages belong to and what they are, for the "What does it say?" sheet. */

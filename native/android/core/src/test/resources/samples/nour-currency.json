@@ -1,0 +1,155 @@
+{
+ "choices": [
+  {
+   "code": "EGP",
+   "name": "Egyptian pound",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "USD",
+   "name": "US dollar",
+   "rate": 49.9,
+   "rate_day": "2026-12-25",
+   "rate_from": "Central Bank of Egypt",
+   "sell_rate": 50.1
+  },
+  {
+   "code": "EUR",
+   "name": "Euro",
+   "rate": 58.2,
+   "rate_day": "2026-12-25",
+   "rate_from": "Central Bank of Egypt",
+   "sell_rate": 58.6
+  },
+  {
+   "code": "GBP",
+   "name": "British pound",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "SAR",
+   "name": "Saudi riyal",
+   "rate": 13.3,
+   "rate_day": "2026-12-25",
+   "rate_from": "Central Bank of Egypt",
+   "sell_rate": 13.36
+  },
+  {
+   "code": "AED",
+   "name": "UAE dirham",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "KWD",
+   "name": "Kuwaiti dinar",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "QAR",
+   "name": "Qatari riyal",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "OMR",
+   "name": "Omani rial",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "BHD",
+   "name": "Bahraini dinar",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "JOD",
+   "name": "Jordanian dinar",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "MAD",
+   "name": "Moroccan dirham",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "TRY",
+   "name": "Turkish lira",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "CAD",
+   "name": "Canadian dollar",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "AUD",
+   "name": "Australian dollar",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "CHF",
+   "name": "Swiss franc",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  },
+  {
+   "code": "MXN",
+   "name": "Mexican peso",
+   "rate": null,
+   "rate_day": null,
+   "rate_from": "",
+   "sell_rate": null
+  }
+ ],
+ "locked": true,
+ "main": "EGP",
+ "needs_rate": [],
+ "notes": [
+  200,
+  100,
+  50,
+  20,
+  10,
+  5,
+  1,
+  0.5,
+  0.25
+ ],
+ "ok": true
+}

@@ -11,7 +11,8 @@ import kotlinx.serialization.json.booleanOrNull
 data class Held(
     val place: Place, val id: Int?, val name: String, val amount: BigDecimal, val digits: String = "", val checked: LocalDate? = null,
     /** Credit cards only: how much of it is left is [amount]. */ val limit: BigDecimal? = null, val warning: String = "",
-    /** Credit cards only: what the last statement and the purchases since then ask for, when that is something. */ val due: BigDecimal? = null) {
+    /** Credit cards only: what the last statement and the purchases since then ask for, when that is something. */ val due: BigDecimal? = null,
+    /** Its own currency, when that isn't the main one, and what [amount] is in the main one. */ val currency: String = "", val inMain: BigDecimal? = null, /** It is part of Free to spend. */ val counts: Boolean = true) {
     enum class Place { BANK, CARD, CASH, SAVINGS }
 
     /** How the app remembers this card: "bank:3", "cash". */
@@ -19,17 +20,19 @@ data class Held(
 }
 
 /**
- * Everything in the wallet, from the back to the open card: savings, credit cards, cash, banks, and the main bank in
+ * Everything in the wallet, from the back to the open card: savings and savings accounts, credit cards, cash, banks, and the main bank in
  * front. Accounts nobody uses yet are left out, so without a bank the wallet starts with cash.
  */
 fun Dashboard.held(cash: String, saved: String): List<Held> = buildList {
-    savings?.takeIf { it.signum() != 0 }?.let { add(Held(Held.Place.SAVINGS, null, saved, it)) }
+    savings?.takeIf { it.signum() != 0 }?.let { add(Held(Held.Place.SAVINGS, null, saved, it, counts = false)) }
+    banks.filter { it.isSavings && !it.unused }.forEach { add(it.held()) }
     cards.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
     add(Held(Held.Place.CASH, null, cash, this@held.cash))
-    banks.filterNot { it.unused }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
+    banks.filterNot { it.unused || it.isSavings }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
 }
 
-fun BankAccount.held() = Held(Held.Place.BANK, id, name, balance, numbers.lastOrNull().orEmpty(), lastVerified)
+/** A savings account sits with the savings. */
+fun BankAccount.held() = Held(if (isSavings) Held.Place.SAVINGS else Held.Place.BANK, id, name, balance, numbers.lastOrNull().orEmpty(), lastVerified, currency = if (foreign) currency else "", inMain = inMain, counts = countsInDisc)
 fun CreditCard.held() = Held(Held.Place.CARD, id, name, available, numbers.lastOrNull().orEmpty(), lastVerified, creditLimit, warning, statementDue.total.takeIf { it.signum() > 0 })
 
 /** What is spent from this card this month, newest first. */

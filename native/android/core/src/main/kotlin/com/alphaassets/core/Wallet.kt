@@ -174,7 +174,7 @@ class Wallet(
             val database = start.workspaces.find { it.id == was.database?.id } ?: start.workspaces.singleOrNull()
             if (was.database != null && database?.id != was.database.id) closePages()
             _offerColors.value = offer
-            was.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, dayShift = today.toEpochDay() - phoneDay().toEpochDay())
+            was.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, riba = start.ribaView, ribaAsked = start.ribaAsked, dayShift = today.toEpochDay() - phoneDay().toEpochDay())
         } ?: return false
         if (_settings.value.lookUnsent) sendLook() else if (_settings.value.look != start.look) set { it.copy(look = start.look) }
         _gate.value = if (here.database == null) Gate.CHOOSE_DATABASE else null
@@ -244,6 +244,14 @@ class Wallet(
         call("POST", "/api/account/delete", body("password" to password), plain = true)
         dropWaiting()
         forget()
+    }
+
+    /** Whether this person sees bank interest as riba: only the wording, and which debt goes first, follow it. */
+    suspend fun ribaView(on: Boolean) {
+        val s = _session.value ?: return
+        call("POST", "/api/account/riba-view", body("enabled" to on), plain = true)
+        renew(s) { it.copy(riba = on, ribaAsked = true) }
+        _changes.update { it + 1 }
     }
 
     /** Signs out every other device. The server also takes back the keys that send bank messages; this phone gets a new one by itself. */
@@ -366,7 +374,7 @@ class Wallet(
                     keep.save(session.who, place, path, if (reply.same) Kept(keep.answer(session.who, place, path)?.text ?: return@withContext, etag, now()) else Kept(reply.text, reply.etag, now()))
                 }
                 if (!reply.same) etag = reply.etag
-                state.value = Shown(value, now())
+                show(Shown(value, now()))
                 true
             } catch (e: Failure) {
                 notice(e, token)
@@ -379,8 +387,11 @@ class Wallet(
             val kept = withContext(io) { keep.answer(session.who, place ?: return@withContext null, path) } ?: return
             val value = try { withContext(io) { read(Reply(kept.text, kept.etag, null)) } } catch (_: Failure.Unreadable) { return }      // kept by an older version of the app
             etag = kept.etag
-            state.value = Shown(value, kept.at, loading = true)
+            show(Shown(value, kept.at, loading = true))
         }
+
+        /** The dashboard says which currency everything is counted in. It has to be known before the first figure is written. */
+        private fun show(next: Shown<T>) { (next.value as? Dashboard)?.let { Money.main = it.mainCurrency }; state.value = next }
     }
 
     /** [token]: whose call it was, since a late answer may be about a sign-in that is over. */
@@ -563,7 +574,7 @@ class Wallet(
             while (left.isNotEmpty()) {
                 val path = left.removeFirst()
                 val kept = withContext(io) { keep.answer(s.who, database, path) }
-                val reply = try { client.get(Caller(s.server, s.token, database), path, kept?.etag) } catch (e: Failure.Refused) { if (path in paths || e.later) throw e else continue }      // it was deleted meanwhile
+                val reply = try { client.get(Caller(s.server, s.token, database), path, kept?.etag) } catch (e: Failure.Refused) { if (e.later || path in paths && e.status != 404) throw e else continue }      // it was deleted meanwhile, or the server is older than the app
                 if (_session.value?.who != s.who) return                       // someone else signed in meanwhile
                 val answer = if (reply.same) Kept(kept!!.text, kept.etag, now()) else Kept(reply.text, reply.etag, now())
                 withContext(io) { keep.save(s.who, database, path, answer); left += Paths.inside(path, Reply(answer.text, null, null)) }

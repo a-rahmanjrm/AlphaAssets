@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -216,8 +217,9 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
         Gap(12)
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = how, role = Role.Button, onClick = onHow).padding(horizontal = 4.dp)) {
-        Words(stringResource(R.string.free_to_spend), 15, 600, shades.sub, line = 20)
-        Figure(d.disc, fit(46, 54), fit(23, 26))
+        // Below zero the label says so, and the amount is what is missing (never a bare minus under "Free to spend").
+        Words(stringResource(if (short) R.string.short_by_label else R.string.free_to_spend), 15, 600, shades.sub, line = 20)
+        Figure(if (short) d.disc.abs() else d.disc, fit(46, 54), fit(23, 26))
         Gap(fit(4, 6))
         Row(Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(3.dp)) {
             if (d.disc.signum() > 0) Box(Modifier.weight(d.disc.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(shades.mark))
@@ -248,7 +250,9 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, cou
         onOpen(card.key)
         scope.launch { view.bringIntoView(with(density) { Rect(0f, (strip * (order.size - 1)).toPx(), 1f, (strip * (order.size - 1) + high + under).toPx()) }) }
     }
-    Box(Modifier.fillMaxWidth().bringIntoViewRequester(view).height(strip * (order.size - 1) + high)) {
+    // The whole stack glides to its new height, so opening a card never jumps the cards under it.
+    val stackHeight by animateDpAsState(strip * (order.size - 1) + high, spring(.9f, 420f), label = "stack")
+    Box(Modifier.fillMaxWidth().bringIntoViewRequester(view).height(stackHeight)) {
         for (card in cards) key(card.key) {
             val place = order.indexOfFirst { it.key == card.key }
             val front = place == order.lastIndex
@@ -256,7 +260,7 @@ private fun Stack(cards: List<Held>, open: String, onOpen: (String) -> Unit, cou
             val tall by animateDpAsState(if (front) high else strip + hidden, spring(.9f, 420f), label = "height")
             val look = if (front) shades.front else shades.back(order.lastIndex - place, order.lastIndex)
             Box(Modifier.offset { IntOffset(0, y.roundToPx()) }.zIndex(place.toFloat()).fillMaxWidth().height(tall).card(look.bg)) {
-                AnimatedContent(front, transitionSpec = { fadeIn(tween(180, 60)) togetherWith fadeOut(tween(90)) }, label = "card") { inFront ->
+                AnimatedContent(front, transitionSpec = { (fadeIn(tween(220, 90)) + scaleIn(tween(260), initialScale = .985f)) togetherWith fadeOut(tween(110)) }, label = "card") { inFront ->
                     if (inFront) Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { high = with(density) { it.height.toDp() } }) { Open(card, least, counted, acts(card)) }
                     else Strip(card, look, strip, counted) { open(card) }
                 }

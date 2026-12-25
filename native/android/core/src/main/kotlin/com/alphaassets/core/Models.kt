@@ -20,7 +20,7 @@ import kotlinx.serialization.json.intOrNull
 @Serializable data class SignedIn(val token: String, val known: String = "")
 @Serializable data class Start(
     val today: Day = null, val user: Me, val workspace: Database? = null, val workspaces: List<Database> = emptyList(), val look: SavedLook? = null,
-    val recoveryCodesLeft: Int = 0, val twoStep: TwoStep = TwoStep())
+    val recoveryCodesLeft: Int = 0, val twoStep: TwoStep = TwoStep(), /** This person sees bank interest as riba, or never said. */ val ribaView: Boolean = true, /** They were asked. An older server doesn't ask. */ val ribaAsked: Boolean = true)
 @Serializable data class Me(val id: Int, val username: String, val role: String = "user") {
     val owner: Boolean get() = role == "owner"
     /** They approve new people and help the others. */
@@ -36,7 +36,8 @@ import kotlinx.serialization.json.intOrNull
 @Serializable data class Dashboard(
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
     val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null,
-    /** Where the last paycheck went. */ val paycheckAccountId: Int? = null)
+    /** Where the last paycheck went. */ val paycheckAccountId: Int? = null,
+    /** The currency Free to spend is counted in. */ val mainCurrency: String = "EGP")
 
 /** A bank account or a credit card: what the person calls it, the numbers its bank uses for it, and what that bank charges. The dashboard leaves out the part about the bank. */
 sealed interface Account {
@@ -57,7 +58,12 @@ sealed interface Account {
     override val id: Int, override val name: String, val balance: Amount, override val lastVerified: Day = null, override val smsDigits: String = "", override val isPrimary: Flag = false, override val unused: Flag = false,
     override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
     override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap(),
-    val belowMin: BelowMinimum? = null, val savingsNote: SavingsNote? = null) : Account
+    val belowMin: BelowMinimum? = null, val savingsNote: SavingsNote? = null,
+    /** A savings account counts in Free to spend only when this is on. */ val countsInDisc: Flag = true, val isSavings: Flag = false,
+    /** The account's own currency, which [balance] is in. [fxRate]: what one of it is worth in the main currency, 0 when nobody knows; [fxOwn]: the person typed that. [inMain]: the balance in the main currency, null without a rate. */
+    val currency: String = "", val fxRate: Amount? = null, val fxOwn: Flag = false, val inMain: Amount? = null, val accountNumber: String = "", val hotline: String = "") : Account {
+    val foreign get() = currency.isNotEmpty() && currency != Money.main
+}
 @Serializable data class CreditCard(
     override val id: Int, override val name: String, val available: Amount, val creditLimit: Amount, override val lastVerified: Day = null, override val smsDigits: String = "", override val isPrimary: Flag = false, override val unused: Flag = false,
     /** Below zero when the bank owes the person that credit. */ val statementOwed: Amount, val statementDue: StatementDue, /** What the next statement will ask for, as far as it is known. */ val statementEstimate: Amount,
@@ -67,6 +73,8 @@ sealed interface Account {
     val warning: String = "",
     override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
     override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap()) : Account {
+    /** The bank let more through than the limit: what is left is below zero. */
+    val over: Boolean get() = available.signum() < 0
     /** How much of the limit is used, from 0 to 1. */
     val used: BigDecimal get() = if (creditLimit.signum() > 0) (creditLimit - available).divide(creditLimit, 4, RoundingMode.HALF_UP) else BigDecimal.ZERO
 }
@@ -124,7 +132,9 @@ interface Standing {
 /** Something that is paid every month. */
 @Serializable data class BudgetItem(
     val id: Int, val category: String, val description: String = "", val amount: Amount, /** 0: any day. */ val billingDay: Int = 0, val isChecked: Flag = false, /** The part of it that is paid. */ val paidAmount: Amount? = null,
-    /** Taken by itself every month. */ val isSubscription: Flag = false) {
+    /** Taken by itself every month. */ val isSubscription: Flag = false,
+    /** Its price in another currency; empty when it is in the main one. [amount] is what that comes to at [fxRate]. */ val currency: String = "", val foreignAmount: Amount? = null, val fxRate: Amount? = null) {
+    val foreign get() = currency.isNotEmpty() && (foreignAmount?.signum() ?: 0) > 0
     val name get() = description.ifEmpty { category }
     val left: BigDecimal get() = if (isChecked) BigDecimal.ZERO else (amount - (paidAmount ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
 }
@@ -178,7 +188,8 @@ interface Standing {
 /** The Life page. Without the plan it is about savings, paychecks and assets only. */
 @Serializable data class Life(
     val lifePlan: Boolean = false, val position: Waterfall, val settings: LifeSettings, val backupHistory: List<Balance> = emptyList(), val savingsHistory: List<Balance> = emptyList(), /** Newest first. */ val runs: List<Run> = emptyList(),
-    /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount)
+    /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount, /** Bank accounts that belong to the savings. */ val savingsAccounts: List<SavingsAccount> = emptyList())
+@Serializable data class SavingsAccount(val id: Int, val name: String, val currency: String = "", val balance: Amount, val inMain: Amount? = null, /** It is part of Free to spend. */ val countsInDisc: Flag = false)
 @Serializable data class Balance(val id: Int, val amount: Amount, val recordDate: Day = null)
 @Serializable data class Asset(val id: Int, val assetName: String, val quantity: Amount, val unit: String = "", val estimatedValueEgp: Amount, val dateAdded: Day = null)
 @Serializable data class LifeSettings(
@@ -267,7 +278,7 @@ interface Standing {
     companion object { const val FLOOR = "floor"; const val CEILING = "ceiling"; const val PURCHASE = "event" }
 }
 @Serializable data class LimitKind(val key: String, val label: String, val target: String = "", val way: String, val unit: String = "EGP", /** How often it can start again. */ val periods: List<String> = emptyList())
-@Serializable data class Target(val id: String, val name: String)
+@Serializable data class Target(val id: String, val name: String, /** Of a bank account, when it isn't the main one. */ val currency: String = "")
 /** A limit worked out from the person's own figures. It isn't set until they choose it. */
 @Serializable data class Idea(val key: String, val kind: String, val target: String = "", val period: String = "", val amount: Amount, val label: String, val why: String = "")
 @Serializable data class AutoCheck(val key: String, val label: String)

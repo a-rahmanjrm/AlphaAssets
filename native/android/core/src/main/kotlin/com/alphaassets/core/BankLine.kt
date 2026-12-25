@@ -50,7 +50,7 @@ sealed interface News {
 }
 
 /** Whose messages the server wants to read, and whether an Android phone sends them. */
-@Serializable data class Senders(val senders: List<String> = emptyList(), val phoneLinked: Boolean = false)
+@Serializable data class Senders(val senders: List<String> = emptyList(), /** The ones the person added. */ val own: List<String> = emptyList(), val phoneLinked: Boolean = false)
 @Serializable internal data class NewKey(val token: String)
 @Serializable internal data class Heard(val status: String = "", val summary: String = "", val alerts: List<Alert> = emptyList())
 
@@ -92,6 +92,13 @@ class BankLine internal constructor(
     suspend fun texted(senders: List<String>): Boolean? {
         val banks = bankNames(senders).toSet()
         return if (banks.isEmpty() || !inbox.open) null else withContext(io) { inbox.read(banks, now() - MONTH) }?.isNotEmpty()
+    }
+
+    /** Who else wrote to this phone lately, by name or short number, for whoever looks for their bank among them. The names stay on the phone. */
+    suspend fun others(senders: List<String>): List<String> {
+        if (!inbox.open) return emptyList()
+        val known = bankNames(senders).toSet()
+        return withContext(io) { inbox.names(now() - 6 * MONTH) }.map(::senderName).filter { isSender(it) && it !in known }.distinct().sorted()
     }
 
     /** From now on this phone sends its bank messages to the open database, beginning after the newest one that is there. Returns how many it found, or null when the phone's list can't be read. */

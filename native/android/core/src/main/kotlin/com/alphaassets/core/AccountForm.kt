@@ -67,7 +67,7 @@ fun Banks.fieldsOf(card: Boolean, product: String?): List<String> = fieldOrder.f
 /** "EGP 120.00 a quarter", "4.39% a month", "55 days" */
 fun Banks.text(figure: Figure): String {
     val unit = units[figure.unit] ?: figure.unit
-    return when { unit.startsWith("EGP") -> Money.egp(figure.value) + unit.drop(3); unit.startsWith("%") -> Money.plain(figure.value) + unit; else -> "${Money.plain(figure.value)} $unit" }
+    return when { unit.startsWith("EGP") -> Money.of("EGP", figure.value) + unit.drop(3); unit.startsWith("%") -> Money.plain(figure.value) + unit; else -> "${Money.plain(figure.value)} $unit" }
 }
 
 /** A name for a new account, for whoever doesn't type one: "CIB card", "CIB savings account". */

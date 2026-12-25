@@ -1,0 +1,378 @@
+{
+ "banks": [
+  {
+   "account_number": "",
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "balance": 99000.4,
+   "balance_key": "Payroll",
+   "bank": {
+    "code": "cib",
+    "islamic": false,
+    "name_ar": "البنك التجاري الدولي",
+    "name_en": "Commercial International Bank (CIB)",
+    "senders": [
+     "CIB"
+    ],
+    "short": "CIB",
+    "type": "conventional"
+   },
+   "bank_code": "cib",
+   "below_min": null,
+   "counted": 99000.4,
+   "counts_in_disc": true,
+   "credit_limit": 0.0,
+   "currency": "EGP",
+   "cutoff_day": 0,
+   "figures": {},
+   "fx_own": false,
+   "fx_rate": 1.0,
+   "holders": [],
+   "hotline": "",
+   "id": 1,
+   "in_main": 99000.4,
+   "is_archived": 0,
+   "is_primary": true,
+   "is_savings": false,
+   "kind": "bank",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Main Bank",
+   "product_label": "Current account",
+   "product_type": "current",
+   "savings_note": null,
+   "sms_digits": "4444,5555",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {
+    "5555": {
+     "count": 1,
+     "total": 125.0
+    }
+   },
+   "unused": false
+  },
+  {
+   "account_number": "",
+   "annual_fee_month": null,
+   "ask_bank": true,
+   "balance": 8200.0,
+   "balance_key": "bank:f4956db55c49445aad4fdf9e775bf57b",
+   "bank": null,
+   "bank_code": null,
+   "below_min": null,
+   "counted": 8200.0,
+   "counts_in_disc": true,
+   "credit_limit": 0.0,
+   "currency": "EGP",
+   "cutoff_day": 0,
+   "figures": {},
+   "fx_own": false,
+   "fx_rate": 1.0,
+   "holders": [],
+   "hotline": "",
+   "id": 3,
+   "in_main": 8200.0,
+   "is_archived": 0,
+   "is_primary": false,
+   "is_savings": false,
+   "kind": "bank",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Second Bank",
+   "product_label": "",
+   "product_type": null,
+   "savings_note": null,
+   "sms_digits": "7777",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false
+  },
+  {
+   "account_number": "100200300",
+   "annual_fee_month": null,
+   "ask_bank": true,
+   "balance": 1200.0,
+   "balance_key": "bank:883d341acf7b4f39b40d12bc34360149",
+   "bank": null,
+   "bank_code": null,
+   "below_min": null,
+   "counted": 59880.0,
+   "counts_in_disc": true,
+   "credit_limit": 0.0,
+   "currency": "USD",
+   "cutoff_day": 0,
+   "figures": {},
+   "fx_own": false,
+   "fx_rate": 49.9,
+   "holders": [],
+   "hotline": "",
+   "id": 5,
+   "in_main": 59880.0,
+   "is_archived": 0,
+   "is_primary": false,
+   "is_savings": false,
+   "kind": "bank",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Dollar account",
+   "product_label": "",
+   "product_type": null,
+   "savings_note": null,
+   "sms_digits": "",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false
+  },
+  {
+   "account_number": "",
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "balance": 45000.0,
+   "balance_key": "bank:e1f9294b19d34e27a951f915825893f4",
+   "bank": {
+    "code": "nbe",
+    "islamic": false,
+    "name_ar": "البنك الأهلي المصري",
+    "name_en": "National Bank of Egypt",
+    "senders": [],
+    "short": "NBE",
+    "type": "conventional"
+   },
+   "bank_code": "nbe",
+   "below_min": null,
+   "counted": 0.0,
+   "counts_in_disc": false,
+   "credit_limit": 0.0,
+   "currency": "EGP",
+   "cutoff_day": 0,
+   "figures": {},
+   "fx_own": false,
+   "fx_rate": 1.0,
+   "holders": [],
+   "hotline": "",
+   "id": 6,
+   "in_main": 45000.0,
+   "is_archived": 0,
+   "is_primary": false,
+   "is_savings": true,
+   "kind": "bank",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Savings account",
+   "product_label": "Savings account",
+   "product_type": "savings",
+   "savings_note": {
+    "links": [
+     {
+      "label": "Fiqh Academy, Resolution 10",
+      "url": "https://iifa-aifi.org/en/32234.html"
+     },
+     {
+      "label": "Dar al-Ifta, Fatwa 5111",
+      "url": "https://www.dar-alifta.org/ar/fatwa/details/15661/"
+     }
+    ],
+    "text": "This account pays interest. Major fiqh bodies, including the International Islamic Fiqh Academy, rule that interest on loans is riba and forbidden. Egypt's Dar al-Ifta sees bank savings as an investment and allows their return. Ask a scholar you trust."
+   },
+   "sms_digits": "",
+   "sms_sender": "",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {},
+   "unused": false
+  }
+ ],
+ "cards": [
+  {
+   "account_number": "",
+   "amount_on_hold": 16000.0,
+   "annual_fee_month": null,
+   "ask_bank": false,
+   "available": 46626.25,
+   "balance_key": "Credit Card",
+   "bank": {
+    "code": "cib",
+    "islamic": false,
+    "name_ar": "البنك التجاري الدولي",
+    "name_en": "Commercial International Bank (CIB)",
+    "senders": [
+     "CIB"
+    ],
+    "short": "CIB",
+    "type": "conventional"
+   },
+   "bank_code": "cib",
+   "below_min": null,
+   "counts_in_disc": 1,
+   "credit": 10626.25,
+   "credit_limit": 60000.0,
+   "currency": "EGP",
+   "cutoff_day": 0,
+   "days_to_cutoff": 27,
+   "figures": {},
+   "fx_own": 0,
+   "fx_rate": 0.0,
+   "held_installments_total": 0.0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 8,
+   "holders": [],
+   "hotline": "",
+   "id": 2,
+   "installments_held": false,
+   "is_archived": 0,
+   "is_primary": true,
+   "is_savings": 0,
+   "kind": "card",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Gold Card",
+   "next_cutoff": "2027-01-21",
+   "outstanding": -2626.25,
+   "product_label": "Conventional credit card",
+   "product_type": "credit_card",
+   "raw_outstanding": 13373.75,
+   "savings_note": null,
+   "sms_digits": "1111",
+   "sms_sender": "",
+   "statement_due": {
+    "installments": [
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-09",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-10",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-11",
+      "product": "Laptop"
+     },
+     {
+      "amount": 2000.0,
+      "id": 1,
+      "period": "2026-12",
+      "product": "Laptop"
+     }
+    ],
+    "installments_total": 8000.0,
+    "spending": 0.0,
+    "total": 8000.0
+   },
+   "statement_estimate": 10000.0,
+   "statement_installments": [
+    {
+     "amount": 2000.0,
+     "id": 1,
+     "product": "Laptop"
+    }
+   ],
+   "statement_installments_total": 2000.0,
+   "statement_owed": -626.25,
+   "statement_period": "2027-01",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {
+    "1111": {
+     "count": 1,
+     "total": 120.0
+    }
+   },
+   "unused": false,
+   "warning": ""
+  },
+  {
+   "account_number": "",
+   "amount_on_hold": 0,
+   "annual_fee_month": null,
+   "ask_bank": true,
+   "available": -512.1,
+   "balance_key": "card:23f0df88b2fb4281a4c15b5a450a4b7d",
+   "bank": null,
+   "bank_code": null,
+   "below_min": null,
+   "counts_in_disc": 1,
+   "credit": 0.0,
+   "credit_limit": 20000.0,
+   "currency": "EGP",
+   "cutoff_day": 5,
+   "days_to_cutoff": 11,
+   "figures": {},
+   "fx_own": 0,
+   "fx_rate": 0.0,
+   "held_installments_total": 0.0,
+   "held_until": "2027-01-01",
+   "hold_months_count": 0,
+   "holders": [],
+   "hotline": "",
+   "id": 4,
+   "installments_held": false,
+   "is_archived": 0,
+   "is_primary": false,
+   "is_savings": 0,
+   "kind": "card",
+   "last_verified": "2026-12-25",
+   "min_balance": null,
+   "name": "Store Card",
+   "next_cutoff": "2027-01-05",
+   "outstanding": 20512.1,
+   "product_label": "",
+   "product_type": null,
+   "raw_outstanding": 20512.1,
+   "savings_note": null,
+   "sms_digits": "3333",
+   "sms_sender": "",
+   "statement_due": {
+    "installments": [],
+    "installments_total": 0,
+    "spending": 20512.1,
+    "total": 20512.1
+   },
+   "statement_estimate": 20512.1,
+   "statement_installments": [],
+   "statement_installments_total": 0,
+   "statement_owed": 20512.1,
+   "statement_period": "2027-01",
+   "terms_json": "{}",
+   "tier": "",
+   "unclaimed": {
+    "3333": {
+     "count": 1,
+     "total": 149.99
+    }
+   },
+   "unused": false,
+   "warning": ""
+  }
+ ],
+ "persons": [
+  {
+   "full_name": "Ali Example",
+   "uid": "ALI"
+  },
+  {
+   "full_name": "Karim Example",
+   "uid": "KAR"
+  },
+  {
+   "full_name": "Mona Example",
+   "uid": "MON"
+  },
+  {
+   "full_name": "Sample Friend",
+   "uid": "SAM"
+  }
+ ]
+}

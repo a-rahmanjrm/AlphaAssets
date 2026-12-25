@@ -60,6 +60,9 @@ import com.alphaassets.wfa.design.Toggle
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 
+/** How the bills are laid out: the cards, a smaller card with only the name and amount, or one vertical list. The person picks; the choice is kept while the app runs. */
+enum class BillView { CARDS, COLLAPSED, LIST }
+
 private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
 
 /** Every bill of the month as a tile with a switch. */
@@ -71,6 +74,7 @@ fun BillsScreen() {
     val go = LocalGo.current
     var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
+    var view by rememberSaveable { mutableStateOf(BillView.CARDS) }
     fun tick(bill: Due, to: Boolean) = ticks.set(bill.id!!, bill.name, to)
     val door = LocalDoor.current
     LaunchedEffect(door.bill) { if (door.bill.isNotEmpty()) { kind = ""; asked = door.bill; door.bill = "" } }
@@ -80,7 +84,7 @@ fun BillsScreen() {
     val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, ticks.all)
     val shown = all.filter { kind.isEmpty() || it.kind == kind }
     Pull(listOf(Paths.DASHBOARD, Paths.BUDGET)) {
-        val one = LocalDensity.current.fontScale > 1.5f
+        val one = LocalDensity.current.fontScale > 1.5f || view == BillView.LIST
         LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(if (one) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()),
             verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head", span = StaggeredGridItemSpan.FullLine) {
@@ -102,6 +106,11 @@ fun BillsScreen() {
                         Chip(stringResource(R.string.all_count, all.size), kind.isEmpty(), { kind = "" })
                         present.forEach { (k, name) -> Chip(stringResource(name), kind == k, { kind = k }) }
                     }
+                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                        Chip(stringResource(R.string.view_cards), view == BillView.CARDS, { view = BillView.CARDS })
+                        Chip(stringResource(R.string.view_collapsed), view == BillView.COLLAPSED, { view = BillView.COLLAPSED })
+                        Chip(stringResource(R.string.view_list), view == BillView.LIST, { view = BillView.LIST })
+                    }
                     if (moods != null && all.isEmpty()) {
                         Gap(20)
                         if (budget.value?.items.isNullOrEmpty()) Empty(stringResource(R.string.no_bills_ever), stringResource(R.string.add_first_bill), { go(Place.Item()) })
@@ -112,7 +121,14 @@ fun BillsScreen() {
                 }
             }
             items(shown, key = { it.key }) { bill ->
-                Tile(bill, bill.kind == Due.BUDGET && bill.id in ticks.waits, Modifier.animateItem(), { asked = bill.key }) { to -> if (bill.kind == Due.BUDGET) tick(bill, to) else asked = bill.key }
+                val waits = bill.kind == Due.BUDGET && bill.id in ticks.waits
+                val open = { asked = bill.key }
+                val switch = { to: Boolean -> if (bill.kind == Due.BUDGET) tick(bill, to) else asked = bill.key }
+                when (view) {
+                    BillView.CARDS -> Tile(bill, waits, Modifier.animateItem(), open, switch)
+                    BillView.COLLAPSED -> Compact(bill, waits, Modifier.animateItem(), open, switch)
+                    BillView.LIST -> ListRow(bill, waits, Modifier.animateItem(), open, switch)
+                }
             }
         }
     }
@@ -156,6 +172,30 @@ private fun Tile(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Un
         Words(Money.amount(bill.amount), 18, 800, if (bill.done) shades.sub else shades.ink, tight = -1f, line = 24, lines = 1)
     }
     Toggle(bill.done, onSwitch, stringResource(R.string.paid_switch, bill.name), Modifier.align(Alignment.TopEnd).offset((-4).dp, 2.dp), track = shades.up)
+}
+
+/** The same bill with only its name and amount: the switch and the amount stay where they are on the card. */
+@Composable
+private fun Compact(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) = Box(modifier.clip(RoundedCornerShape(14.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onOpen).fillMaxWidth().heightIn(64.dp)) {
+    Column(Modifier.padding(start = 12.dp, end = 52.dp, top = 10.dp, bottom = 10.dp)) {
+        Words(bill.name, 14, 700, line = 19, lines = 1)
+        Words(Money.amount(bill.amount) + if (waits) "  ·  " + stringResource(R.string.not_sent) else "", 14, 800, if (bill.done) shades.sub else shades.ink, tight = -1f, line = 20, lines = 1)
+    }
+    Toggle(bill.done, onSwitch, stringResource(R.string.paid_switch, bill.name), Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), track = shades.up)
+}
+
+/** The bills as one vertical list: icon, name with when it is due, and the amount. */
+@Composable
+private fun ListRow(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) = Box(modifier.clip(RoundedCornerShape(16.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onOpen).fillMaxWidth().heightIn(72.dp)) {
+    Row(Modifier.padding(start = 14.dp, end = 60.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Sign(icon(bill), 22, shades.word)
+        Column(Modifier.weight(1f)) {
+            Words(bill.name, 15, 700, line = 20, lines = 1)
+            Words(words(bill).replace("\n", " · ") + if (waits) " · " + stringResource(R.string.not_sent) else "", 13, 500, shades.sub, line = 18)
+        }
+        Words(Money.amount(bill.amount), 16, 800, if (bill.done) shades.sub else shades.ink, tight = -1f, line = 22, lines = 1)
+    }
+    Toggle(bill.done, onSwitch, stringResource(R.string.paid_switch, bill.name), Modifier.align(Alignment.CenterEnd).padding(end = 6.dp), track = shades.up)
 }
 
 /** This month's payment of a loan. */

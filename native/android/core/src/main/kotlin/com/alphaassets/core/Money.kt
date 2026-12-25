@@ -21,7 +21,11 @@ object Money {
         return (if (rounded.signum() < 0) "$MINUS" else "") + grouped + if (places > 0) "." + plain.substringAfter('.') else ""
     }
 
-    fun egp(value: BigDecimal): String = of("EGP", value)
+    /** The main currency of the database on screen: set from the server's answer, EGP until then. */
+    @Volatile var main: String = "EGP"
+
+    /** The main currency's amount, as before the currencies came: the name is kept so that the screens don't change. */
+    fun egp(value: BigDecimal): String = of(main, value)
 
     /** The same without ".00", as the server writes it in its sentences: EGP 4,000 but EGP 5,432.29. */
     fun brief(value: BigDecimal): String = egp(value).removeSuffix(".00")
@@ -30,8 +34,8 @@ object Money {
     fun of(currency: String, value: BigDecimal): String = amount(value).let { if (it[0] == MINUS) "$MINUS$currency\u00A0${it.drop(1)}" else "$currency\u00A0$it" }
 
     /** The server's sentences have plain spaces: "EGP 2,199" must not be torn apart at the end of a line. */
-    fun tied(sentence: String): String = if ("EGP " in sentence) sentence.replace(TORN, "EGP\u00A0") else sentence
-    private val TORN = Regex("EGP (?=\\d)")
+    fun tied(sentence: String): String = if (' ' in sentence) sentence.replace(TORN, "$1\u00A0") else sentence
+    private val TORN = Regex("\\b([A-Z]{3}) (?=\\d)")
 
     /** An Arabic word pulls the figures behind it in an English line to its other side: "60.1 ,18,000.00%". An unseen mark at the end of the Arabic part, with a number that belongs to it, keeps the rest in its order. */
     fun inOrder(line: String): String = if (line.none { it in 'A'..'Z' || it in 'a'..'z' }) line else line.replace(ARABIC) { it.value + LEFT_TO_RIGHT }

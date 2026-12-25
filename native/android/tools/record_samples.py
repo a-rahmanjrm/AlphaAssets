@@ -11,6 +11,7 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py debts    only loans and the wedding plan after someone used them; needs the server with --payday
     python native/android/tools/record_samples.py months   only reports with months behind them; needs the server with --months
     python native/android/tools/record_samples.py people   only devices, shared databases and the people on the server
+    python native/android/tools/record_samples.py wealth   only currencies, savings accounts, certificates, the banks together and the full report; needs the server with --more
 
 PRACTICE=http://127.0.0.1:5098 asks a practice server on another port.
 """
@@ -258,6 +259,19 @@ def people():
         call("/api/mobile/logout", left, {})
 
 
+def wealth():
+    """Accounts in dollars and in the savings, certificates, a card over its limit, a bill in dollars, a sender the person added. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    first = call("/api/certificates", token)["certificates"][0]
+    call(f"/api/certificates/{first['id']}/payout", token, {"amount": 3300, "day": first["next_payment"]["due_on"]})
+    call("/api/bank-sms/senders", token, {"name": "My Bank"})
+    keep("nour-certificate-preview", call("/api/certificates", token, {"bank": "CIB", "principal": 50000, "currency": "EGP", "started_on": "2026-01-15", "term_months": 12, "rates": [20], "payout": "monthly", "preview": True}))
+    for name, path in (("currency", "/api/currency"), ("certificates", "/api/certificates"), ("overview-banks", "/api/overview/banks"), ("full-report", "/api/report/full"), ("dashboard-more", "/api/dashboard"),
+                       ("budget-more", "/api/budget"), ("accounts-more", "/api/accounts"), ("life-more", "/api/life"), ("senders", "/api/bank-sms/senders")):
+        keep(f"nour-{name}", call(path, token))
+    call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -281,6 +295,9 @@ if __name__ == "__main__":
         sys.exit()
     if "people" in sys.argv:
         people()
+        sys.exit()
+    if "wealth" in sys.argv:
+        wealth()
         sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:

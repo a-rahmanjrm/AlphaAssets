@@ -36,6 +36,7 @@ internal class Phone : Inbox {
     override var open = true
     val list = CopyOnWriteArrayList<Sms>()
     override fun read(senders: Set<String>, from: Long) = list.filter { it.sender.uppercase() in senders && it.at >= from }
+    override fun names(from: Long) = list.filter { it.at >= from }.map { it.sender }.distinct()
     /** [listed]: the time the phone writes next to it. */
     fun gets(text: String, at: Long, sender: String = "SAMPLEBANK", listed: Long = at): Sms { list += Sms(sender, text, listed, list.size + 1L); return Sms(sender, text, at) }
 }

@@ -1,0 +1,210 @@
+{
+ "banks": [
+  {
+   "accounts": [
+    {
+     "account_number": "",
+     "balance": 99000.4,
+     "counted": 99000.4,
+     "counts_in_free": true,
+     "currency": "EGP",
+     "debit_cards": [
+      "4444",
+      "5555"
+     ],
+     "hotline": "",
+     "id": 1,
+     "in_main": 99000.4,
+     "is_savings": false,
+     "last_verified": "2026-12-25",
+     "name": "Main Bank",
+     "product": "Current account",
+     "rate": 1.0
+    }
+   ],
+   "cards": [
+    {
+     "account_number": "",
+     "available": 46626.25,
+     "digits": [
+      "1111"
+     ],
+     "due": 8000.0,
+     "hotline": "",
+     "id": 2,
+     "last_verified": "2026-12-25",
+     "limit": 60000.0,
+     "name": "Gold Card",
+     "over_limit": false,
+     "owed": 13373.75
+    }
+   ],
+   "certificates": [
+    {
+     "account_name": "Main Bank",
+     "currency": "EGP",
+     "days_left": 886,
+     "id": 1,
+     "in_main": 100000.0,
+     "matured": false,
+     "maturity": "2029-05-29",
+     "name": "Three years, monthly",
+     "next_payment": {
+      "amount": 1500.0,
+      "due_on": "2026-06-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     "payout_label": "Every month",
+     "principal": 100000.0,
+     "rate_now": 18.0
+    }
+   ],
+   "full_name": "Commercial International Bank (CIB)",
+   "have": 199000.4,
+   "hotline": "",
+   "loans": [
+    {
+     "due_date": "2027-01-05",
+     "ends": "2029-07",
+     "id": 1,
+     "months_left": 31,
+     "name": "Car loan",
+     "owed": 105441.24,
+     "payment": 4707.94,
+     "riba": true
+    }
+   ],
+   "name": "CIB",
+   "name_ar": "البنك التجاري الدولي",
+   "owe": 118814.99
+  },
+  {
+   "accounts": [
+    {
+     "account_number": "",
+     "balance": 45000.0,
+     "counted": 0.0,
+     "counts_in_free": false,
+     "currency": "EGP",
+     "debit_cards": [],
+     "hotline": "",
+     "id": 6,
+     "in_main": 45000.0,
+     "is_savings": true,
+     "last_verified": "2026-12-25",
+     "name": "Savings account",
+     "product": "Savings account",
+     "rate": 1.0
+    }
+   ],
+   "cards": [],
+   "certificates": [
+    {
+     "account_name": "",
+     "currency": "EGP",
+     "days_left": 706,
+     "id": 2,
+     "in_main": 50000.0,
+     "matured": false,
+     "maturity": "2028-11-30",
+     "name": "Falling rate",
+     "next_payment": {
+      "amount": 3375.0,
+      "due_on": "2026-05-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     "payout_label": "Every 3 months",
+     "principal": 50000.0,
+     "rate_now": 22.0
+    }
+   ],
+   "full_name": "National Bank of Egypt",
+   "have": 95000.0,
+   "hotline": "",
+   "loans": [],
+   "name": "NBE",
+   "name_ar": "البنك الأهلي المصري",
+   "owe": 0.0
+  },
+  {
+   "accounts": [
+    {
+     "account_number": "",
+     "balance": 8200.0,
+     "counted": 8200.0,
+     "counts_in_free": true,
+     "currency": "EGP",
+     "debit_cards": [
+      "7777"
+     ],
+     "hotline": "",
+     "id": 3,
+     "in_main": 8200.0,
+     "is_savings": false,
+     "last_verified": "2026-12-25",
+     "name": "Second Bank",
+     "product": "",
+     "rate": 1.0
+    },
+    {
+     "account_number": "100200300",
+     "balance": 1200.0,
+     "counted": 59880.0,
+     "counts_in_free": true,
+     "currency": "USD",
+     "debit_cards": [],
+     "hotline": "",
+     "id": 5,
+     "in_main": 59880.0,
+     "is_savings": false,
+     "last_verified": "2026-12-25",
+     "name": "Dollar account",
+     "product": "",
+     "rate": 49.9
+    }
+   ],
+   "cards": [
+    {
+     "account_number": "",
+     "available": -512.1,
+     "digits": [
+      "3333"
+     ],
+     "due": 20512.1,
+     "hotline": "",
+     "id": 4,
+     "last_verified": "2026-12-25",
+     "limit": 20000.0,
+     "name": "Store Card",
+     "over_limit": true,
+     "owed": 20512.1
+    }
+   ],
+   "certificates": [],
+   "full_name": "",
+   "have": 68080.0,
+   "hotline": "",
+   "loans": [],
+   "name": "",
+   "name_ar": "",
+   "owe": 20512.1
+  }
+ ],
+ "main": "EGP",
+ "ok": true,
+ "riba_view": true,
+ "totals": {
+  "accounts": 167080.4,
+  "cards_available": 46626.25,
+  "cards_owed": 33885.85,
+  "certificates": 150000.0,
+  "have": 362080.4,
+  "loans_owed": 105441.24,
+  "owe": 139327.09,
+  "savings": 45000.0
+ }
+}

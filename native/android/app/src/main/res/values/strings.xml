@@ -320,6 +320,10 @@
     <string name="alerts">Alerts</string>
     <string name="menu">Menu</string>
     <string name="free_to_spend">Free to spend</string>
+    <string name="short_by_label">Short by</string>
+    <string name="view_cards">Cards</string>
+    <string name="view_collapsed">Compact</string>
+    <string name="view_list">List</string>
     <string name="month_short">This month needs more than you have</string>
     <string name="month_covered">This month is covered</string>
     <string name="set_aside">%s set aside</string>

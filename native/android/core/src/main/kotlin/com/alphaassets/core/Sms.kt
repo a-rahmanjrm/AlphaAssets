@@ -19,10 +19,14 @@ interface Inbox {
     /** What these senders wrote since [from]. Nobody else's messages are read. Null when the list can't be read. */
     fun read(senders: Set<String>, from: Long): List<Sms>?
 
+    /** The names that wrote since [from], without a word of what they wrote. */
+    fun names(from: Long): List<String>
+
     /** For a device without messages. */
     object None : Inbox {
         override val open = false
         override fun read(senders: Set<String>, from: Long) = emptyList<Sms>()
+        override fun names(from: Long) = emptyList<String>()
     }
 }
 
@@ -65,10 +69,15 @@ internal fun compare(rows: List<Sms>, marks: List<Mark>): Pair<List<Sms>, List<M
     return missed to all
 }
 
-private val BANK_NAME = Regex("(?=.*[A-Z])[A-Z0-9 ._&-]{2,11}")
+private val BANK_NAME = Regex("(?=.*[A-Z])[A-Z0-9 ._&+'/@!-]{2,11}|[0-9]{3,6}")
 
-/** Names of banks only. A person's phone number is never one, whatever the server says. */
-internal fun bankNames(all: List<String>): List<String> = all.map { it.trim().uppercase(Locale.ROOT) }.filter(BANK_NAME::matches).distinct().take(20)
+/** Names and short numbers of banks only. A person's phone number is longer than that, so it is never one, whatever the server says. */
+internal fun bankNames(all: List<String>): List<String> = all.map(::senderName).filter(::isSender).distinct().take(60)
+
+/** As the server writes it: MY BANK */
+fun senderName(typed: String): String = typed.trim().replace(Regex("\\s+"), " ").uppercase(Locale.ROOT)
+/** A name of up to eleven characters, or a short number. */
+fun isSender(name: String): Boolean = BANK_NAME.matches(name)
 
 /** The server's own clock: 2026-12-24 10:42, or a day alone. */
 internal fun moment(text: String): Long? = runCatching {

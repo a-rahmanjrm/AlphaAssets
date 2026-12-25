@@ -1,0 +1,823 @@
+{
+ "bank_debts": {
+  "cards": [
+   {
+    "account_number": "",
+    "available": 46626.25,
+    "bank": "CIB",
+    "digits": [
+     "1111"
+    ],
+    "due": 8000.0,
+    "hotline": "",
+    "id": 2,
+    "last_verified": "2026-12-25",
+    "limit": 60000.0,
+    "name": "Gold Card",
+    "over_limit": false,
+    "owed": 13373.75
+   },
+   {
+    "account_number": "",
+    "available": -512.1,
+    "bank": "",
+    "digits": [
+     "3333"
+    ],
+    "due": 20512.1,
+    "hotline": "",
+    "id": 4,
+    "last_verified": "2026-12-25",
+    "limit": 20000.0,
+    "name": "Store Card",
+    "over_limit": true,
+    "owed": 20512.1
+   }
+  ],
+  "loans": [
+   {
+    "bank": "CIB",
+    "due_date": "2027-01-05",
+    "ends": "2029-07",
+    "id": 1,
+    "months_left": 31,
+    "name": "Car loan",
+    "owed": 105441.24,
+    "payment": 4707.94,
+    "riba": true
+   }
+  ],
+  "overdrawn": [],
+  "total": 139327.09
+ },
+ "bills": {
+  "count": 11,
+  "left": 25802.0,
+  "paid": 0,
+  "paid_count": 0,
+  "period": "2027-01",
+  "rows": [
+   {
+    "amount": 9000.0,
+    "category": "Housing & Rent",
+    "day": 1,
+    "done": false,
+    "id": 1,
+    "left": 9000.0,
+    "name": "Rent",
+    "paid": 0.0
+   },
+   {
+    "amount": 2500.0,
+    "category": "Family & Kids",
+    "day": 3,
+    "done": false,
+    "id": 6,
+    "left": 2500.0,
+    "name": "Help for Parents",
+    "paid": 0.0
+   },
+   {
+    "amount": 90.0,
+    "category": "Subscriptions",
+    "day": 8,
+    "done": false,
+    "id": 8,
+    "left": 90.0,
+    "name": "Spotify",
+    "paid": 0.0
+   },
+   {
+    "amount": 850.0,
+    "category": "Utility Bills",
+    "day": 12,
+    "done": false,
+    "id": 2,
+    "left": 850.0,
+    "name": "Electricity",
+    "paid": 0.0
+   },
+   {
+    "amount": 620.0,
+    "category": "Phone & Internet",
+    "day": 18,
+    "done": false,
+    "id": 3,
+    "left": 620.0,
+    "name": "Home Internet",
+    "paid": 0.0
+   },
+   {
+    "amount": 1002.0,
+    "category": "Subscriptions",
+    "day": 22,
+    "done": false,
+    "id": 11,
+    "left": 1002.0,
+    "name": "Claude",
+    "paid": 0.0
+   },
+   {
+    "amount": 240.0,
+    "category": "Subscriptions",
+    "day": 27,
+    "done": false,
+    "id": 7,
+    "left": 240.0,
+    "name": "Netflix",
+    "paid": 0.0
+   },
+   {
+    "amount": 3000.0,
+    "category": "Savings",
+    "day": null,
+    "done": false,
+    "id": 10,
+    "left": 3000.0,
+    "name": "Emergency Fund",
+    "paid": 0.0
+   },
+   {
+    "amount": 1800.0,
+    "category": "Transport & Fuel",
+    "day": null,
+    "done": false,
+    "id": 5,
+    "left": 1800.0,
+    "name": "Fuel",
+    "paid": 0.0
+   },
+   {
+    "amount": 5200.0,
+    "category": "Groceries",
+    "day": null,
+    "done": false,
+    "id": 4,
+    "left": 5200.0,
+    "name": "Groceries",
+    "paid": 0.0
+   },
+   {
+    "amount": 1500.0,
+    "category": "Eating Out & Fun",
+    "day": null,
+    "done": false,
+    "id": 9,
+    "left": 1500.0,
+    "name": "Outings",
+    "paid": 0.0
+   }
+  ],
+  "total": 25802.0
+ },
+ "cards": {
+  "available": 46626.25,
+  "due": 28512.1,
+  "limit": 80000.0,
+  "owed": 33885.85,
+  "rows": [
+   {
+    "account_number": "",
+    "available": 46626.25,
+    "bank": "CIB",
+    "digits": [
+     "1111"
+    ],
+    "due": 8000.0,
+    "hotline": "",
+    "id": 2,
+    "last_verified": "2026-12-25",
+    "limit": 60000.0,
+    "name": "Gold Card",
+    "over_limit": false,
+    "owed": 13373.75
+   },
+   {
+    "account_number": "",
+    "available": -512.1,
+    "bank": "",
+    "digits": [
+     "3333"
+    ],
+    "due": 20512.1,
+    "hotline": "",
+    "id": 4,
+    "last_verified": "2026-12-25",
+    "limit": 20000.0,
+    "name": "Store Card",
+    "over_limit": true,
+    "owed": 20512.1
+   }
+  ]
+ },
+ "cash": {
+  "accounts": [
+   {
+    "account_number": "",
+    "balance": 99000.4,
+    "bank": "CIB",
+    "counted": 99000.4,
+    "counts_in_free": true,
+    "currency": "EGP",
+    "debit_cards": [
+     "4444",
+     "5555"
+    ],
+    "hotline": "",
+    "id": 1,
+    "in_main": 99000.4,
+    "is_savings": false,
+    "last_verified": "2026-12-25",
+    "name": "Main Bank",
+    "product": "Current account",
+    "rate": 1.0
+   },
+   {
+    "account_number": "",
+    "balance": 45000.0,
+    "bank": "NBE",
+    "counted": 0.0,
+    "counts_in_free": false,
+    "currency": "EGP",
+    "debit_cards": [],
+    "hotline": "",
+    "id": 6,
+    "in_main": 45000.0,
+    "is_savings": true,
+    "last_verified": "2026-12-25",
+    "name": "Savings account",
+    "product": "Savings account",
+    "rate": 1.0
+   },
+   {
+    "account_number": "",
+    "balance": 8200.0,
+    "bank": "",
+    "counted": 8200.0,
+    "counts_in_free": true,
+    "currency": "EGP",
+    "debit_cards": [
+     "7777"
+    ],
+    "hotline": "",
+    "id": 3,
+    "in_main": 8200.0,
+    "is_savings": false,
+    "last_verified": "2026-12-25",
+    "name": "Second Bank",
+    "product": "",
+    "rate": 1.0
+   },
+   {
+    "account_number": "100200300",
+    "balance": 1200.0,
+    "bank": "",
+    "counted": 59880.0,
+    "counts_in_free": true,
+    "currency": "USD",
+    "debit_cards": [],
+    "hotline": "",
+    "id": 5,
+    "in_main": 59880.0,
+    "is_savings": false,
+    "last_verified": "2026-12-25",
+    "name": "Dollar account",
+    "product": "",
+    "rate": 49.9
+   }
+  ],
+  "accounts_total": 212080.4,
+  "cash": 1770.0,
+  "for_goals": 17500.0,
+  "savings": 26000.0
+ },
+ "certificates": {
+  "count": 2,
+  "interest_left": 83625.0,
+  "interest_received": 3300.0,
+  "principal": 150000.0,
+  "rows": [
+   {
+    "account_id": null,
+    "account_name": "",
+    "at_maturity": "withdraw",
+    "at_maturity_label": "The money goes back to the account",
+    "bank": "NBE",
+    "created_at": "2026-12-25 15:57:46",
+    "currency": "EGP",
+    "days_left": 706,
+    "ended_on": "",
+    "id": 2,
+    "in_main": 50000.0,
+    "interest_left": 29625.0,
+    "interest_received": 3300.0,
+    "left_in_main": 29625.0,
+    "matured": false,
+    "maturity": "2028-11-30",
+    "name": "Falling rate",
+    "next_payment": {
+     "amount": 3375.0,
+     "due_on": "2026-05-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    "note": "",
+    "number": "",
+    "overdue": 3,
+    "payments": [
+     {
+      "amount": 3375.0,
+      "due_on": "2026-02-28",
+      "paid": true,
+      "payout_id": 1,
+      "received": 3300.0
+     },
+     {
+      "amount": 3375.0,
+      "due_on": "2026-05-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 3375.0,
+      "due_on": "2026-08-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 3375.0,
+      "due_on": "2026-11-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2750.0,
+      "due_on": "2027-02-28",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2750.0,
+      "due_on": "2027-05-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2750.0,
+      "due_on": "2027-08-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2750.0,
+      "due_on": "2027-11-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2125.0,
+      "due_on": "2028-02-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2125.0,
+      "due_on": "2028-05-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2125.0,
+      "due_on": "2028-08-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 2125.0,
+      "due_on": "2028-11-30",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     }
+    ],
+    "payout": "quarterly",
+    "payout_label": "Every 3 months",
+    "payouts": [
+     {
+      "account_id": null,
+      "amount": 3300.0,
+      "certificate_id": 2,
+      "created_at": "2026-12-25 15:58:17",
+      "due_on": "2026-02-28",
+      "id": 1,
+      "kind": "interest",
+      "note": "",
+      "paid_on": "2026-02-28"
+     }
+    ],
+    "principal": 50000.0,
+    "rate_now": 22.0,
+    "rates": [
+     27.0,
+     22.0,
+     17.0
+    ],
+    "received_in_main": 3300.0,
+    "renewed_from": null,
+    "started_on": "2025-11-30",
+    "status": "active",
+    "term_months": 36,
+    "total_interest": 33000.0
+   },
+   {
+    "account_id": 1,
+    "account_name": "Main Bank",
+    "at_maturity": "ask",
+    "at_maturity_label": "Not decided yet",
+    "bank": "CIB",
+    "created_at": "2026-12-25 15:57:46",
+    "currency": "EGP",
+    "days_left": 886,
+    "ended_on": "",
+    "id": 1,
+    "in_main": 100000.0,
+    "interest_left": 54000.0,
+    "interest_received": 0,
+    "left_in_main": 54000.0,
+    "matured": false,
+    "maturity": "2029-05-29",
+    "name": "Three years, monthly",
+    "next_payment": {
+     "amount": 1500.0,
+     "due_on": "2026-06-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    "note": "",
+    "number": "",
+    "overdue": 6,
+    "payments": [
+     {
+      "amount": 1500.0,
+      "due_on": "2026-06-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-07-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-08-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-09-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-10-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-11-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2026-12-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-01-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-02-28",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-03-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-04-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-05-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-06-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-07-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-08-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-09-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-10-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-11-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2027-12-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-01-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-02-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-03-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-04-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-05-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-06-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-07-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-08-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-09-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-10-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-11-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2028-12-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2029-01-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2029-02-28",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2029-03-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2029-04-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     {
+      "amount": 1500.0,
+      "due_on": "2029-05-29",
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     }
+    ],
+    "payout": "monthly",
+    "payout_label": "Every month",
+    "payouts": [],
+    "principal": 100000.0,
+    "rate_now": 18.0,
+    "rates": [
+     18.0
+    ],
+    "received_in_main": 0.0,
+    "renewed_from": null,
+    "started_on": "2026-05-29",
+    "status": "active",
+    "term_months": 36,
+    "total_interest": 54000.0
+   }
+  ],
+  "without_rate": 0
+ },
+ "donation": {
+  "given": 0,
+  "left": 4900.0,
+  "target": 4900.0
+ },
+ "free": 111354.61,
+ "have": 392300.4,
+ "installments": {
+  "left": 25000.0,
+  "monthly": 2950.0,
+  "original": 33000.0,
+  "paid": 8000.0,
+  "rows": [
+   {
+    "card_name": "Gold Card",
+    "ends": "2027-08",
+    "id": 1,
+    "left": 16000.0,
+    "monthly": 2000.0,
+    "months": 12,
+    "months_left": 8,
+    "months_paid": 4,
+    "name": "Laptop",
+    "original": 24000.0,
+    "paid": 8000.0
+   },
+   {
+    "card_name": "",
+    "ends": "2027-08",
+    "id": 2,
+    "left": 9000.0,
+    "monthly": 950.0,
+    "months": 10,
+    "months_left": 10,
+    "months_paid": 0,
+    "name": "Sofa set",
+    "original": 9000.0,
+    "paid": 0.0
+   }
+  ]
+ },
+ "main": "EGP",
+ "net": 229273.31,
+ "ok": true,
+ "owe": 163027.09,
+ "people": {
+  "i_owe": [
+   {
+    "balance": 12000.0,
+    "name": "From uncle",
+    "uid": null
+   },
+   {
+    "balance": 2400.0,
+    "name": "Karim Example",
+    "uid": "KAR"
+   },
+   {
+    "balance": 300.0,
+    "name": "Ali Example",
+    "uid": "ALI"
+   }
+  ],
+  "i_owe_total": 14700.0,
+  "owe_me": [
+   {
+    "balance": 1800.0,
+    "name": "Sample Friend",
+    "uid": "SAM"
+   },
+   {
+    "balance": 650.0,
+    "name": "Mona Example",
+    "uid": "MON"
+   }
+  ],
+  "owe_me_total": 2450.0
+ },
+ "riba_view": true,
+ "today": "2026-12-25"
+}

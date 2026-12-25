@@ -6,6 +6,12 @@ import java.time.YearMonth
 /** The server's pages. All of them are fetched for the full copy on the phone, so that each screen has something to show without a connection. */
 object Paths {
     const val DASHBOARD = "/api/dashboard"
+    const val CURRENCY = "/api/currency"
+    const val CASH_ADD = "/api/dashboard/cash/add"
+    const val CERTIFICATES = "/api/certificates"
+    const val OVERVIEW_BANKS = "/api/overview/banks"
+    const val FULL_REPORT = "/api/report/full"
+    const val SENDERS = "/api/bank-sms/senders"
     const val BUDGET = "/api/budget"
     const val PEOPLE = "/api/persons?include_archived=1"
     const val INSTALLMENTS = "/api/installments"
@@ -47,7 +53,7 @@ object Paths {
     fun split(paycheck: BigDecimal) = "/api/paycheck/split?amount=${paycheck.toPlainString()}"
 
     val ALL = listOf(DASHBOARD, UNREAD, BUDGET, SPENDING, "/api/bank-sms", report(Report.MONTH), report(Report.CYCLE), "/api/dashboard/cash", LOANS, PEOPLE, INSTALLMENTS, DONATIONS, DONATION_MONTH,
-        ACCOUNTS, BANKS, BANK_FEES, RATES, CATEGORIES, BUDGET_SETTINGS, NEXT_MONTH, LIFE, GOALS, MARRIAGE, ALERTS) + LogKind.entries.map(::log)
+        ACCOUNTS, BANKS, BANK_FEES, RATES, CATEGORIES, BUDGET_SETTINGS, NEXT_MONTH, LIFE, GOALS, MARRIAGE, ALERTS, CURRENCY, CERTIFICATES, OVERVIEW_BANKS, FULL_REPORT) + LogKind.entries.map(::log)
 
     /** The pages of the single things in a list, such as one person's history, and the months before this one. Only the answer itself tells which there are. */
     fun inside(path: String, answer: Reply): List<String> = when (path) {

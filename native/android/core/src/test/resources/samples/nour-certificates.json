@@ -1,0 +1,553 @@
+{
+ "about": {
+  "links": [
+   {
+    "label": "Fiqh Academy, Resolution 10",
+    "url": "https://iifa-aifi.org/en/32234.html"
+   },
+   {
+    "label": "Dar al-Ifta, Fatwa 5111",
+    "url": "https://www.dar-alifta.org/ar/fatwa/details/15661/"
+   }
+  ],
+  "text": "A certificate pays interest. Major fiqh bodies, including the International Islamic Fiqh Academy, rule that interest on loans is riba and forbidden. Egypt's Dar al-Ifta sees bank savings as an investment and allows their return. Ask a scholar you trust."
+ },
+ "accounts": [
+  {
+   "currency": "EGP",
+   "id": 1,
+   "name": "Main Bank",
+   "sms": true
+  },
+  {
+   "currency": "EGP",
+   "id": 3,
+   "name": "Second Bank",
+   "sms": true
+  },
+  {
+   "currency": "USD",
+   "id": 5,
+   "name": "Dollar account",
+   "sms": false
+  },
+  {
+   "currency": "EGP",
+   "id": 6,
+   "name": "Savings account",
+   "sms": false
+  }
+ ],
+ "certificates": [
+  {
+   "account_id": null,
+   "account_name": "",
+   "at_maturity": "withdraw",
+   "at_maturity_label": "The money goes back to the account",
+   "bank": "NBE",
+   "created_at": "2026-12-25 15:57:46",
+   "currency": "EGP",
+   "days_left": 706,
+   "ended_on": "",
+   "id": 2,
+   "in_main": 50000.0,
+   "interest_left": 29625.0,
+   "interest_received": 3300.0,
+   "left_in_main": 29625.0,
+   "matured": false,
+   "maturity": "2028-11-30",
+   "name": "Falling rate",
+   "next_payment": {
+    "amount": 3375.0,
+    "due_on": "2026-05-30",
+    "paid": false,
+    "payout_id": null,
+    "received": null
+   },
+   "note": "",
+   "number": "",
+   "overdue": 3,
+   "payments": [
+    {
+     "amount": 3375.0,
+     "due_on": "2026-02-28",
+     "paid": true,
+     "payout_id": 1,
+     "received": 3300.0
+    },
+    {
+     "amount": 3375.0,
+     "due_on": "2026-05-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 3375.0,
+     "due_on": "2026-08-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 3375.0,
+     "due_on": "2026-11-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2750.0,
+     "due_on": "2027-02-28",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2750.0,
+     "due_on": "2027-05-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2750.0,
+     "due_on": "2027-08-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2750.0,
+     "due_on": "2027-11-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2125.0,
+     "due_on": "2028-02-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2125.0,
+     "due_on": "2028-05-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2125.0,
+     "due_on": "2028-08-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 2125.0,
+     "due_on": "2028-11-30",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    }
+   ],
+   "payout": "quarterly",
+   "payout_label": "Every 3 months",
+   "payouts": [
+    {
+     "account_id": null,
+     "amount": 3300.0,
+     "certificate_id": 2,
+     "created_at": "2026-12-25 15:58:17",
+     "due_on": "2026-02-28",
+     "id": 1,
+     "kind": "interest",
+     "note": "",
+     "paid_on": "2026-02-28"
+    }
+   ],
+   "principal": 50000.0,
+   "rate_now": 22.0,
+   "rates": [
+    27.0,
+    22.0,
+    17.0
+   ],
+   "received_in_main": 3300.0,
+   "renewed_from": null,
+   "started_on": "2025-11-30",
+   "status": "active",
+   "term_months": 36,
+   "total_interest": 33000.0
+  },
+  {
+   "account_id": 1,
+   "account_name": "Main Bank",
+   "at_maturity": "ask",
+   "at_maturity_label": "Not decided yet",
+   "bank": "CIB",
+   "created_at": "2026-12-25 15:57:46",
+   "currency": "EGP",
+   "days_left": 886,
+   "ended_on": "",
+   "id": 1,
+   "in_main": 100000.0,
+   "interest_left": 54000.0,
+   "interest_received": 0,
+   "left_in_main": 54000.0,
+   "matured": false,
+   "maturity": "2029-05-29",
+   "name": "Three years, monthly",
+   "next_payment": {
+    "amount": 1500.0,
+    "due_on": "2026-06-29",
+    "paid": false,
+    "payout_id": null,
+    "received": null
+   },
+   "note": "",
+   "number": "",
+   "overdue": 6,
+   "payments": [
+    {
+     "amount": 1500.0,
+     "due_on": "2026-06-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-07-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-08-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-09-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-10-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-11-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2026-12-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-01-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-02-28",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-03-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-04-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-05-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-06-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-07-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-08-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-09-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-10-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-11-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2027-12-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-01-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-02-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-03-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-04-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-05-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-06-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-07-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-08-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-09-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-10-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-11-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2028-12-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2029-01-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2029-02-28",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2029-03-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2029-04-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    },
+    {
+     "amount": 1500.0,
+     "due_on": "2029-05-29",
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    }
+   ],
+   "payout": "monthly",
+   "payout_label": "Every month",
+   "payouts": [],
+   "principal": 100000.0,
+   "rate_now": 18.0,
+   "rates": [
+    18.0
+   ],
+   "received_in_main": 0.0,
+   "renewed_from": null,
+   "started_on": "2026-05-29",
+   "status": "active",
+   "term_months": 36,
+   "total_interest": 54000.0
+  }
+ ],
+ "currencies": [
+  "EGP",
+  "USD",
+  "EUR",
+  "GBP",
+  "SAR",
+  "AED",
+  "KWD",
+  "QAR",
+  "OMR",
+  "BHD",
+  "JOD",
+  "MAD",
+  "TRY",
+  "CAD",
+  "AUD",
+  "CHF",
+  "MXN"
+ ],
+ "endings": [
+  {
+   "key": "withdraw",
+   "label": "The money goes back to the account"
+  },
+  {
+   "key": "renew_all",
+   "label": "Renews with its interest"
+  },
+  {
+   "key": "renew_principal",
+   "label": "Renews without its interest"
+  },
+  {
+   "key": "ask",
+   "label": "Not decided yet"
+  }
+ ],
+ "main": "EGP",
+ "ok": true,
+ "payouts": [
+  {
+   "key": "monthly",
+   "label": "Every month"
+  },
+  {
+   "key": "quarterly",
+   "label": "Every 3 months"
+  },
+  {
+   "key": "semiannual",
+   "label": "Every 6 months"
+  },
+  {
+   "key": "annual",
+   "label": "Every year"
+  },
+  {
+   "key": "maturity",
+   "label": "All at the end"
+  }
+ ],
+ "riba_view": true,
+ "today": "2026-12-25",
+ "totals": {
+  "count": 2,
+  "interest_left": 83625.0,
+  "interest_received": 3300.0,
+  "principal": 150000.0,
+  "without_rate": 0
+ }
+}

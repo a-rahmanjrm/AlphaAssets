@@ -28,6 +28,10 @@ class PhoneInbox(private val context: Context) : Inbox {
         } catch (_: RuntimeException) { null }
     }
 
+    override fun names(from: Long): List<String> = try {
+        context.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf("DISTINCT ${Telephony.Sms.ADDRESS}"), "${Telephony.Sms.DATE} >= ?", arrayOf("$from"), null)?.use { rows -> buildList { while (rows.moveToNext()) rows.getString(0)?.let(::add) } }.orEmpty()
+    } catch (_: RuntimeException) { emptyList() }
+
     companion object {
         /** Getting a message as it comes, and finding one that was missed. */
         val NEEDED = arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
