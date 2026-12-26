@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Telephony
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import com.alphaassets.core.Inbox
 import com.alphaassets.core.Sms
@@ -38,8 +39,16 @@ class PhoneInbox(private val context: Context) : Inbox {
 
         fun allowed(context: Context) = NEEDED.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
-        /** A tablet without a SIM card gets no messages. */
-        fun possible(context: Context) = context.packageManager.hasSystemFeature(if (Build.VERSION.SDK_INT >= 33) PackageManager.FEATURE_TELEPHONY_MESSAGING else PackageManager.FEATURE_TELEPHONY)
+        /**
+         * A tablet without a SIM card gets no messages. From Android 13 on there is a feature that says so exactly, but phones may leave it out
+         * though they get messages (a Realme 10 with Android 14 does), so a missing one is no "no": then the phone is asked whether it can do SMS.
+         */
+        @Suppress("DEPRECATION") // its new name is only there from Android 15 on
+        fun possible(context: Context): Boolean {
+            val phone = context.packageManager
+            if (!phone.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) return false
+            return Build.VERSION.SDK_INT < 33 || phone.hasSystemFeature(PackageManager.FEATURE_TELEPHONY_MESSAGING) || context.getSystemService(TelephonyManager::class.java)?.isSmsCapable == true
+        }
     }
 }
 

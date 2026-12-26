@@ -11,8 +11,8 @@ android {
         applicationId = "com.alphaassets.wfa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 105
-        versionName = "2.5"
+        versionCode = 106
+        versionName = "2.5.1"
         manifestPlaceholders["name"] = "AlphaAssets"
     }
     buildFeatures { compose = true; buildConfig = true }

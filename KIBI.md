@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-26   **Last synced commit:** the 2026-12-26 "Interest from certificates in the balance and the plans" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "Bank messages on phones that leave out the messaging feature" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -333,6 +333,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: Bank messages missing on the Realme (app 2.5.1)
+- **Request:** the Realme didn't have the bank SMS feature, the Galaxy S8 did.
+- **Cause:** on Android 13 and later the app asked only for `FEATURE_TELEPHONY_MESSAGING`. The Realme 10 (Android 14, two SIMs) gets messages but doesn't declare it, so the app took it for a tablet without a SIM and hid the feature. The S8 has Android 9, where the older feature is asked for.
+- **Changed:** `PhoneInbox.possible()` in `app/sms/Phone.kt`: when that feature is missing, the phone is asked whether it can do SMS (`isSmsCapable`). A device without telephony still gets no offer.
+- **Tested:** `:core:test` and the two tests of the app's texts pass. On the Realme, updated in place over 2.4 with its data kept: the offer, the button on Messages and the set-up page are there. It was not turned on, that is for the owner to do, so no real message has gone through it yet. `:app:lintDebug` fails with 73 errors, none in the changed file: missing translations and plural forms, and one in `Theme.kt`.
+- **Learned:** a phone may leave out a feature it has. Try what depends on the device on the Realme too, not only on the S8 and the virtual phone.
 
 ### 2026-12-26: Interest from certificates in the balance and the plans (web and app 2.5)
 - **Request:** the certificates "should reflect on the balance", the budget should say how much interest comes on which day, and each certificate and all together should say what they bring this month and this year. The owner's answers: automatically on the day it was bought, each month; a day the month doesn't have is the 1st; wait one day for a bank message; Free to spend now and later; the donation share only if they agree; a message one month before the end, to renew it, invest it or keep it.
