@@ -37,7 +37,7 @@ import kotlinx.serialization.json.intOrNull
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
     val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null,
     /** Where the last paycheck went. */ val paycheckAccountId: Int? = null,
-    /** The currency Free to spend is counted in. */ val mainCurrency: String = "EGP")
+    /** The currency Free to spend is counted in. */ val mainCurrency: String = "EGP", /** Interest that certificates still pay. An older server leaves it out. */ val coming: Coming = Coming())
 
 /** A bank account or a credit card: what the person calls it, the numbers its bank uses for it, and what that bank charges. The dashboard leaves out the part about the bank. */
 sealed interface Account {
@@ -130,7 +130,7 @@ interface Standing {
 
 @Serializable data class Budget(
     val items: List<BudgetItem> = emptyList(), /** The month that bills are paid for now: with a pay day it isn't always the calendar's. */ val installmentPeriod: Month = null, val totalChecked: Amount, val disc: Equation,
-    /** What the cards' next statements ask for. */ val cards: List<Statement> = emptyList(), val installments: List<Installment> = emptyList(), val donation: ToGive)
+    /** What the cards' next statements ask for. */ val cards: List<Statement> = emptyList(), val installments: List<Installment> = emptyList(), val donation: ToGive, val coming: Coming = Coming())
 /** Something that is paid every month. */
 @Serializable data class BudgetItem(
     val id: Int, val category: String, val description: String = "", val amount: Amount, /** 0: any day. */ val billingDay: Int = 0, val isChecked: Flag = false, /** The part of it that is paid. */ val paidAmount: Amount? = null,
@@ -156,7 +156,8 @@ interface Standing {
 @Serializable data class NextMonth(
     val period: Month = null, /** What this month leaves over; below zero it is short. */ val disc: Amount, val expected: Amount, val expectedSource: String = "", val expensesNeeded: Amount, val needed: Amount, val newDisc: Amount,
     val items: List<PlannedItem> = emptyList(), val itemsTotal: Amount, val installments: List<PlannedMonth> = emptyList(), val installmentsTotal: Amount, val loans: List<Named> = emptyList(), val loansTotal: Amount,
-    val donationPercent: Amount, val lifePlan: Boolean = false, /** How [needed] is shared out. Null when nothing is needed. */ val split: Split? = null) {
+    val donationPercent: Amount, val lifePlan: Boolean = false, /** How [needed] is shared out. Null when nothing is needed. */ val split: Split? = null,
+    /** Interest that comes until that month ends; it is off [expensesNeeded] already. */ val coming: Coming = Coming()) {
     val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal
 }
 @Serializable data class PlannedItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val isIncluded: Flag = false, val replacedByAuto: Flag = false, val replacedBySplit: Flag = false) {

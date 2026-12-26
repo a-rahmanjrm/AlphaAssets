@@ -40,26 +40,378 @@
  ],
  "certificates": [
   {
+   "account_id": 1,
+   "account_name": "Main Bank",
+   "adds_itself": true,
+   "at_maturity": "ask",
+   "at_maturity_label": "Not decided yet",
+   "auto_add": true,
+   "auto_from": "2026-12-26",
+   "bank": "Banque Misr",
+   "created_at": "2026-12-26 02:49:48",
+   "currency": "EGP",
+   "days_left": 20,
+   "donate": true,
+   "ended_on": "",
+   "ends_soon": true,
+   "id": 3,
+   "in_main": 80000.0,
+   "interest_left": 1400.0,
+   "interest_received": 15400.0,
+   "left_in_main": 1400.0,
+   "listening": false,
+   "matured": false,
+   "maturity": "2027-01-15",
+   "name": "One year, ends soon",
+   "next_payment": {
+    "amount": 1400.0,
+    "auto": false,
+    "by_itself": true,
+    "due_on": "2027-01-15",
+    "from_message": false,
+    "paid": false,
+    "payout_id": null,
+    "received": null
+   },
+   "note": "",
+   "number": "",
+   "overdue": 0,
+   "payments": [
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-02-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 1,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-03-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 2,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-04-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 3,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-05-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 4,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-06-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 5,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-07-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 6,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-08-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 7,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-09-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 8,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-10-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 9,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-11-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 10,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-12-15",
+     "from_message": false,
+     "paid": true,
+     "payout_id": 11,
+     "received": 1400.0
+    },
+    {
+     "amount": 1400.0,
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-01-15",
+     "from_message": false,
+     "paid": false,
+     "payout_id": null,
+     "received": null
+    }
+   ],
+   "payout": "monthly",
+   "payout_label": "Every month",
+   "payouts": [
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-02-15",
+     "id": 1,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-02-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-03-15",
+     "id": 2,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-03-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-04-15",
+     "id": 3,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-04-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-05-15",
+     "id": 4,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-05-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-06-15",
+     "id": 5,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-06-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-07-15",
+     "id": 6,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-07-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-08-15",
+     "id": 7,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-08-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-09-15",
+     "id": 8,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-09-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-10-15",
+     "id": 9,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-10-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-11-15",
+     "id": 10,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-11-15"
+    },
+    {
+     "account_id": null,
+     "amount": 1400.0,
+     "auto": 0,
+     "certificate_id": 3,
+     "created_at": "2026-12-26 02:49:48",
+     "donation": 0.0,
+     "due_on": "2026-12-15",
+     "id": 11,
+     "kind": "interest",
+     "message_id": null,
+     "note": "",
+     "paid_on": "2026-12-15"
+    }
+   ],
+   "principal": 80000.0,
+   "rate_now": 21.0,
+   "rate_to_main": 1.0,
+   "rates": [
+    21.0
+   ],
+   "received_in_main": 15400.0,
+   "renewed_from": null,
+   "started_on": "2026-01-15",
+   "status": "active",
+   "term_months": 12,
+   "this_month": {
+    "days": [],
+    "received": 1400.0,
+    "to_come": 0,
+    "total": 1400.0
+   },
+   "this_year": {
+    "days": [],
+    "received": 15400.0,
+    "to_come": 0,
+    "total": 15400.0
+   },
+   "total_interest": 16800.0,
+   "waits_a_day": true
+  },
+  {
    "account_id": null,
    "account_name": "",
+   "adds_itself": false,
    "at_maturity": "withdraw",
    "at_maturity_label": "The money goes back to the account",
+   "auto_add": true,
+   "auto_from": "2026-12-26",
    "bank": "NBE",
-   "created_at": "2026-12-25 15:57:46",
+   "created_at": "2026-12-26 02:49:48",
    "currency": "EGP",
    "days_left": 706,
+   "donate": false,
    "ended_on": "",
+   "ends_soon": false,
    "id": 2,
    "in_main": 50000.0,
    "interest_left": 29625.0,
    "interest_received": 3300.0,
    "left_in_main": 29625.0,
+   "listening": false,
    "matured": false,
-   "maturity": "2028-11-30",
+   "maturity": "2028-12-01",
    "name": "Falling rate",
    "next_payment": {
     "amount": 3375.0,
-    "due_on": "2026-05-30",
+    "auto": false,
+    "by_itself": false,
+    "due_on": "2026-06-01",
+    "from_message": false,
     "paid": false,
     "payout_id": null,
     "received": null
@@ -70,84 +422,120 @@
    "payments": [
     {
      "amount": 3375.0,
-     "due_on": "2026-02-28",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-03-01",
+     "from_message": false,
      "paid": true,
-     "payout_id": 1,
+     "payout_id": 12,
      "received": 3300.0
     },
     {
      "amount": 3375.0,
-     "due_on": "2026-05-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-06-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 3375.0,
-     "due_on": "2026-08-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-09-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 3375.0,
-     "due_on": "2026-11-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-12-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2750.0,
-     "due_on": "2027-02-28",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2027-03-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2750.0,
-     "due_on": "2027-05-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2027-06-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2750.0,
-     "due_on": "2027-08-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2027-09-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2750.0,
-     "due_on": "2027-11-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2027-12-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2125.0,
-     "due_on": "2028-02-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2028-03-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2125.0,
-     "due_on": "2028-05-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2028-06-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2125.0,
-     "due_on": "2028-08-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2028-09-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 2125.0,
-     "due_on": "2028-11-30",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2028-12-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
@@ -159,17 +547,21 @@
     {
      "account_id": null,
      "amount": 3300.0,
+     "auto": 0,
      "certificate_id": 2,
-     "created_at": "2026-12-25 15:58:17",
-     "due_on": "2026-02-28",
-     "id": 1,
+     "created_at": "2026-12-26 02:49:49",
+     "donation": 0.0,
+     "due_on": "2026-03-01",
+     "id": 12,
      "kind": "interest",
+     "message_id": null,
      "note": "",
-     "paid_on": "2026-02-28"
+     "paid_on": "2026-03-01"
     }
    ],
    "principal": 50000.0,
    "rate_now": 22.0,
+   "rate_to_main": 1.0,
    "rates": [
     27.0,
     22.0,
@@ -177,32 +569,60 @@
    ],
    "received_in_main": 3300.0,
    "renewed_from": null,
-   "started_on": "2025-11-30",
+   "started_on": "2025-12-01",
    "status": "active",
    "term_months": 36,
-   "total_interest": 33000.0
+   "this_month": {
+    "days": [
+     "2026-12-01"
+    ],
+    "received": 0,
+    "to_come": 3375.0,
+    "total": 3375.0
+   },
+   "this_year": {
+    "days": [
+     "2026-06-01",
+     "2026-09-01",
+     "2026-12-01"
+    ],
+    "received": 3300.0,
+    "to_come": 10125.0,
+    "total": 13425.0
+   },
+   "total_interest": 33000.0,
+   "waits_a_day": false
   },
   {
    "account_id": 1,
    "account_name": "Main Bank",
+   "adds_itself": true,
    "at_maturity": "ask",
    "at_maturity_label": "Not decided yet",
+   "auto_add": true,
+   "auto_from": "2026-12-26",
    "bank": "CIB",
-   "created_at": "2026-12-25 15:57:46",
+   "created_at": "2026-12-26 02:49:48",
    "currency": "EGP",
    "days_left": 886,
+   "donate": false,
    "ended_on": "",
+   "ends_soon": false,
    "id": 1,
    "in_main": 100000.0,
    "interest_left": 54000.0,
    "interest_received": 0,
    "left_in_main": 54000.0,
+   "listening": false,
    "matured": false,
-   "maturity": "2029-05-29",
+   "maturity": "2029-05-30",
    "name": "Three years, monthly",
    "next_payment": {
     "amount": 1500.0,
-    "due_on": "2026-06-29",
+    "auto": false,
+    "by_itself": false,
+    "due_on": "2026-06-30",
+    "from_message": false,
     "paid": false,
     "payout_id": null,
     "received": null
@@ -213,252 +633,360 @@
    "payments": [
     {
      "amount": 1500.0,
-     "due_on": "2026-06-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-06-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-07-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-07-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-08-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-08-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-09-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-09-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-10-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-10-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-11-29",
+     "auto": false,
+     "by_itself": false,
+     "due_on": "2026-11-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2026-12-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2026-12-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-01-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-01-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-02-28",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-03-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-03-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-03-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-04-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-04-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-05-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-05-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-06-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-06-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-07-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-07-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-08-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-08-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-09-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-09-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-10-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-10-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-11-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-11-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2027-12-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2027-12-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-01-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-01-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-02-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-03-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-03-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-03-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-04-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-04-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-05-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-05-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-06-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-06-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-07-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-07-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-08-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-08-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-09-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-09-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-10-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-10-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-11-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-11-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2028-12-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2028-12-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2029-01-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2029-01-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2029-02-28",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2029-03-01",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2029-03-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2029-03-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2029-04-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2029-04-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
     },
     {
      "amount": 1500.0,
-     "due_on": "2029-05-29",
+     "auto": false,
+     "by_itself": true,
+     "due_on": "2029-05-30",
+     "from_message": false,
      "paid": false,
      "payout_id": null,
      "received": null
@@ -469,15 +997,39 @@
    "payouts": [],
    "principal": 100000.0,
    "rate_now": 18.0,
+   "rate_to_main": 1.0,
    "rates": [
     18.0
    ],
    "received_in_main": 0.0,
    "renewed_from": null,
-   "started_on": "2026-05-29",
+   "started_on": "2026-05-30",
    "status": "active",
    "term_months": 36,
-   "total_interest": 54000.0
+   "this_month": {
+    "days": [
+     "2026-12-30"
+    ],
+    "received": 0,
+    "to_come": 1500.0,
+    "total": 1500.0
+   },
+   "this_year": {
+    "days": [
+     "2026-06-30",
+     "2026-07-30",
+     "2026-08-30",
+     "2026-09-30",
+     "2026-10-30",
+     "2026-11-30",
+     "2026-12-30"
+    ],
+    "received": 0,
+    "to_come": 10500.0,
+    "total": 10500.0
+   },
+   "total_interest": 54000.0,
+   "waits_a_day": true
   }
  ],
  "currencies": [
@@ -499,6 +1051,7 @@
   "CHF",
   "MXN"
  ],
+ "donation_percent": 10.0,
  "endings": [
   {
    "key": "withdraw",
@@ -511,6 +1064,10 @@
   {
    "key": "renew_principal",
    "label": "Renews without its interest"
+  },
+  {
+   "key": "invest",
+   "label": "Goes into my savings to invest"
   },
   {
    "key": "ask",
@@ -542,12 +1099,38 @@
   }
  ],
  "riba_view": true,
- "today": "2026-12-25",
+ "today": "2026-12-26",
  "totals": {
-  "count": 2,
-  "interest_left": 83625.0,
-  "interest_received": 3300.0,
-  "principal": 150000.0,
+  "count": 3,
+  "interest_left": 85025.0,
+  "interest_received": 18700.0,
+  "principal": 230000.0,
+  "this_month": {
+   "days": [
+    "2026-12-01",
+    "2026-12-30"
+   ],
+   "received": 1400.0,
+   "to_come": 4875.0,
+   "total": 6275.0
+  },
+  "this_year": {
+   "days": [
+    "2026-06-01",
+    "2026-06-30",
+    "2026-07-30",
+    "2026-08-30",
+    "2026-09-01",
+    "2026-09-30",
+    "2026-10-30",
+    "2026-11-30",
+    "2026-12-01",
+    "2026-12-30"
+   ],
+   "received": 18700.0,
+   "to_come": 20625.0,
+   "total": 39325.0
+  },
   "without_rate": 0
  }
 }

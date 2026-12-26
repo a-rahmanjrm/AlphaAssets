@@ -121,6 +121,10 @@ fun BudgetPage(onBack: () -> Unit) {
                 stringResource(R.string.paid_so_far, Money.amount(b.totalChecked)), if (items.isEmpty()) null else pluralStringResource(R.plurals.budget_finished, items.size, done, items.size)).joinToString("\n"),
                 listOfNotNull(Act(stringResource(R.string.how_it_adds_up)) { sheet = "sum" }, Act(stringResource(R.string.new_month)) { sheet = "month" }.takeIf { items.isNotEmpty() }), if (items.isEmpty()) null else done.toFloat() / items.size)
         }
+        if (b.coming.any) {
+            item("coming title") { Title(stringResource(R.string.coming_in)) }
+            item("coming") { ComingIn(b.coming) { FreeThen(b.coming) } }
+        }
         if (items.isEmpty()) item("none") { Empty(stringResource(R.string.no_budget_items), stringResource(R.string.add_first_bill), { go(Place.Item()) }) }
         else item("needs") { Needs(items.byNeed(categories)) }
         items(items.byCategory(categories) { it.category }, key = { "group ${it.first.name}" }) { (category, some) ->

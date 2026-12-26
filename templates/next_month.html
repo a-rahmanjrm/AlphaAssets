@@ -50,6 +50,11 @@
 <h2 class="section-title">Carried over</h2>
 <div class="card row-card" id="discRow"></div>
 
+<div id="comingSection" hidden>
+  <div class="section-head"><h2 class="section-title">Interest coming in</h2><span class="section-note free-plus" id="comingTotal"></span></div>
+  <div class="card row-card" id="comingList"></div>
+</div>
+
 <div id="autoInstallments"></div>
 
 <div id="itemsList"></div>
@@ -110,6 +115,7 @@ async function loadPlan() {
   const planned = plan.items_total + plan.installments_total + plan.loans_total;
   document.getElementById("neededSub").textContent = planned <= 0 && plan.disc >= 0
     ? "Add what you'll pay next month to see it"
+    : plan.expenses_needed < 0 && plan.coming.total ? `Covered by what's left over and your interest, with ${egp(-plan.expenses_needed)} to spare`
     : plan.expenses_needed < 0 ? `Covered by what's left over, with ${egp(-plan.expenses_needed)} to spare`
     : plan.expenses_needed === 0 ? "Exactly covered by what's left over"
     : plan.split ? `Covers ${plan.donation_percent > 0 ? "donation, " : ""}${plan.life_plan ? "Life, " : ""}your planned expenses`
@@ -129,6 +135,9 @@ async function loadPlan() {
   document.getElementById("newDiscNote").textContent = plan.expected ? "After everything planned" : "Set a paycheck first";
 
   renderDisc();
+  document.getElementById("comingSection").hidden = !plan.coming.rows.length && !plan.coming.ends.length;
+  document.getElementById("comingList").innerHTML = comingRows(plan.coming);
+  document.getElementById("comingTotal").textContent = plan.coming.total ? `+${egp(plan.coming.total)}` : "";
   renderItems();
 }
 
@@ -146,7 +155,8 @@ function renderBreakdown(planned) {
   const bucket = (n, label, amount) => line(
     `→ ${n} · ${label}${amount <= 0 ? ` <small>${n < filling ? "already full" : "not reached yet"}</small>` : ""}`,
     egp(amount), "ps-indent", amount > 0 ? "" : "opacity:0.55");
-  const carry = plan.disc >= 0 ? `− ${egp(plan.disc)} left over` : `+ ${egp(-plan.disc)} short`;
+  const carry = (plan.disc >= 0 ? `− ${egp(plan.disc)} left over` : `+ ${egp(-plan.disc)} short`)
+    + (plan.coming.total ? ` − ${egp(plan.coming.total)} interest` : "");
   box.innerHTML = [
     line("Needed paycheck <small>100%</small>", egp(s.paycheck), "ps-strong"),
     ...(s.donation_percent > 0 ? [line(`Donation <small>${s.donation_percent}% of the paycheck</small>`, `−${egp(s.donation)}`)] : []),
@@ -173,6 +183,7 @@ function renderStory(planned) {
     plan.loans_total ? `Loan payments: <strong>${egp(plan.loans_total)}</strong> (added for you).` : "",
     carry > 0 ? `Left over from this month: <strong>+${egp(carry)}</strong>.`
       : carry < 0 ? `Short from this month: <strong>−${egp(-carry)}</strong>.` : "",
+    plan.coming.total ? `Interest from your certificates: <strong>+${egp(plan.coming.total)}</strong>.` : "",
     plan.split
       ? `To cover it all you need a paycheck of <strong>${egp(plan.needed)}</strong>` +
         (plan.split.donation + plan.split.life > 0

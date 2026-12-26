@@ -226,6 +226,7 @@ def load_user_and_workspace():
         try:
             _auto_bill_cards()   # opens the workspace database
             _renew_rates()
+            _add_interest()
         except Exception:
             # A database that won't open must not lock the user out of the account
             # page, where they can switch to another database or start a new one.
@@ -302,6 +303,20 @@ def _renew_rates() -> None:
     with _money_change():
         feature_currency.renew_rates(db)
     _rates_seen[key] = day
+
+
+INTEREST_SETTING = "certificate_interest_ran_on"
+
+
+def _add_interest() -> None:
+    """Interest from certificates goes into its account on its day, once a day per database."""
+    day = date.today().isoformat()
+    if db.get_setting(INTEREST_SETTING, "") == day:
+        return
+    with _money_change():
+        if db.get_setting(INTEREST_SETTING, "") != day:
+            feature_certificates.settle(db, _bank_has_interest)
+            db.set_setting(INTEREST_SETTING, day)
 
 
 def _auto_bill_cards(log_disc: bool = True) -> None:
@@ -858,6 +873,7 @@ def api_dashboard():
         "active_expenses":     disc["amount_left_necessities"],
         "disc":                disc["discretionary"],
         "disc_breakdown":      breakdown,
+        "coming":              _coming_in(disc["discretionary"]),
         "moods":               feature_moods.figures(db, disc, breakdown),
         "life":                _life_summary() if _life_plan_on() else None,
         "paycheck_account_id": _paycheck_account_id(),
@@ -1720,8 +1736,8 @@ def api_accounts_remove(account_id):
 #  user's choice). Anything older than that figure, or than the account's last
 #  balance check, is recorded as already in the balance and moves nothing.
 #  Waiting for the user: unreadable messages, numbers no account fits, foreign
-#  currency, account credits (a paycheck goes through Add paycheck) and
-#  anything the user undid.
+#  currency, account credits (a paycheck goes through Add paycheck; interest a
+#  certificate pays records itself) and anything the user undid.
 # ═══════════════════════════════════════════════════════════════════════════════
 
 class _WorkspaceLock:
@@ -1863,6 +1879,38 @@ def _sms_older_than_check(msg: dict, account: dict | None) -> bool:
     return bool(verified) and bank_sms.event_date(msg["event_at"]) < verified
 
 
+def _sms_interest(msg: dict, account: dict | None, amount: float | None = None) -> dict | None:
+    """The certificate's payment this money in is (features/certificates.py), or None."""
+    p = msg["parsed"]
+    if (msg["kind"] != "account_credit" or not account or account["kind"] != "bank" or p.get("undated")
+            or "salary" in p.get("tags", [])):
+        return None
+    amount = _sms_egp(msg) if amount is None else amount
+    return feature_certificates.match(db, account, amount, bank_sms.event_date(msg["event_at"]), msg["raw_text"])
+
+
+def _bank_figure_since(account: dict, stamp: str) -> bool:
+    """The balance follows a figure of the bank's, or one the person checked, from after *stamp*."""
+    return (db.latest_bank_figure_at(account["id"]) >= stamp[:16]
+            or (account.get("last_verified") or "") > stamp[:10])
+
+
+def _bank_has_interest(account: dict, day: str, amount: float) -> bool:
+    """Whether the balance has the interest of *day* already: it was checked after that day, a bank message
+    gave the balance after it, or one of that day gave more than the app could explain, by about that amount."""
+    if (account.get("last_verified") or "") > day:
+        return True
+    for m in db.list_bank_messages("applied", limit=300):
+        on, r = bank_sms.event_date(m["event_at"]), m["result"]
+        if on < day:
+            break                                   # newest first
+        if m["account_id"] != account["id"] or not m["balance_set"]:
+            continue
+        if on > day or round(r.get("after", 0) - r.get("before", 0) - _sms_signed_amount(m), 2) >= amount * 0.9:
+            return True
+    return False
+
+
 def _sms_waiting_reason(msg: dict) -> str:
     """Why a message can't apply on its own ('' = it can)."""
     kind, p = msg["kind"], msg["parsed"]
@@ -1892,7 +1940,7 @@ def _sms_waiting_reason(msg: dict) -> str:
         if not rate["near"]:
             return (f"In {p['currency']}. The nearest exchange rate is from {rate['rate_day']}, so check the "
                     f"amount in {unit}.")
-    if kind == "account_credit":
+    if kind == "account_credit" and not _sms_interest(msg, account):
         if "salary" in p.get("tags", []):
             return "This looks like your salary. Use Add paycheck on the dashboard, then ignore this."
         return ("Money in. If it's your paycheck, use Add paycheck on the dashboard instead, "
@@ -1939,6 +1987,9 @@ def _sms_unusual(msg: dict, account: dict | None) -> str:
     # Nothing to compare with yet: the first figure sets the balance.
     known = bool(earlier or account.get("last_verified"))
     if figure is not None:
+        due = feature_certificates.not_in_yet(db, account, bank_sms.event_date(msg["event_at"])) if what == "balance" else 0
+        if due and abs(figure - expected - due) < abs(figure - expected):
+            expected += due                     # interest that came with no message of its own
         return sms_guard.gap(figure, expected, size, what) if known else ""
     since = (date.fromisoformat(_sms_today()) - timedelta(days=sms_guard.HISTORY_DAYS)).isoformat()
     same = [_sms_egp(m) for m in earlier
@@ -2476,6 +2527,14 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
                 if not person:
                     raise SmsError("Choose the person")
         old_disc = _sms_disc()
+        interest = _sms_interest(msg, account, amount)
+        if interest and interest["payout"]:
+            # It was added before this message came. The message takes its place, so it counts once.
+            before = interest["payout"]
+            covered = bool(before["account_id"]) and _bank_figure_since(account, before["created_at"])
+            feature_certificates.take_back(db, before, moves=not covered)
+            if covered and already is None:
+                already = True
         if (already is None and p.get("bank_balance") is None and kind not in SMS_MONEY_IN
                 and ledger.already_taken_off(db, account["id"], amount, when)):
             already = True   # typed on the Spending page and taken off the balance there
@@ -2494,6 +2553,9 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
             if own_date and bank_sms.event_date(msg["event_at"]) == _sms_today():
                 db.mark_account_verified(account["id"], _sms_today())
         notes = [label]
+        if interest:
+            result["certificate"] = feature_certificates.from_message(db, interest, amount, when, msg["id"])
+            notes.append(f"interest from {result['certificate']['name']}")
         if kind == "debit_card":
             result.update(_sms_match_subscription(p.get("merchant", ""), _sms_in_main(account, amount), msg["event_at"],
                                                   p.get("currency") or unit, p.get("amount") or 0.0))
@@ -2604,6 +2666,8 @@ def _undo_sms(msg: dict) -> None:
             _sms_shift_later_figure(account, msg, -moved)
         if r.get("debt_txn_id"):
             db.delete_debt_transaction(r["debt_txn_id"])
+        if r.get("certificate"):
+            feature_certificates.message_undone(db, r["certificate"]["payout_id"])
         if r.get("sub_checked") and r.get("sub_item_id"):
             item = db.get_budget_item(r["sub_item_id"])
             if item and item["is_checked"]:
@@ -2750,7 +2814,8 @@ def _sms_find_account(parsed: dict, auto: bool) -> tuple[dict | None, dict | Non
 
 
 def _sms_can_apply(msg: dict) -> bool:
-    return msg["status"] == "pending" and msg["kind"] in SMS_AUTO_KINDS and not _sms_waiting_reason(msg)
+    return (msg["status"] == "pending" and msg["kind"] in (*SMS_AUTO_KINDS, "account_credit")
+            and not _sms_waiting_reason(msg))
 
 
 @atomic   # one save instead of dozens (slow on an old disk); a failure stores nothing, so the phone sends it again
@@ -3578,6 +3643,7 @@ def api_bank_sms_ingest():
     source = row["device"]
     at = _sms_arrival(data.get("received_at")) if source != "shortcut" else None
     _auto_bill_cards()
+    _add_interest()
     with _sms_lock:
         try:
             out = _ingest_sms(text, source, auto=True, at=at, sender=sender)
@@ -3677,6 +3743,7 @@ def api_budget():
             "to_pay": round(disc["card_statements"] + disc["amount_left_necessities"], 2),
             "discretionary": disc["discretionary"],
         },
+        "coming": _coming_in(disc["discretionary"]),
         "donation": {
             "amount": round(donation_amount, 2),
             "target": round(donation_target, 2),
@@ -4065,6 +4132,21 @@ def _next_month_installments() -> list[dict]:
     return result
 
 
+def _coming_in(disc: float) -> dict:
+    """Interest that certificates pay up to the end of the next cycle, with its day. What comes before the next
+    paycheck (*this_cycle*) joins this month's money: *free_then* is Free to spend once it is there."""
+    period = _next_month_period()
+    pay_day = _scheduled_pay_date(period)
+    until = _scheduled_pay_date(next_period(period)) - timedelta(days=1)
+    out = feature_certificates.coming(db, until)
+    for row in out["rows"]:
+        row["this_cycle"] = row["day"] < pay_day.isoformat()
+    counted = [r for r in out["rows"] if r["counts"]]
+    soon = round(sum(r["net"] for r in counted if r["this_cycle"]), 2)
+    return {**out, "until": until.isoformat(), "total": round(sum(r["net"] for r in counted), 2), "this_cycle": soon,
+            "free_then": round(disc + soon, 2) + 0.0}
+
+
 @app.route("/api/next-month")
 @one_view
 def api_next_month():
@@ -4096,7 +4178,8 @@ def _next_month_plan() -> dict:
     # DISC counts this cycle's loan payments; the next paycheck pays the month after.
     loans = [] if _next_month_period() == db.get_budget_period() else feature_loans.month_items_after(db)
     loans_total = round(sum(i["amount"] for i in loans), 2)
-    expenses_needed = round(items_total + installments_total + loans_total - disc, 2) + 0.0   # never −0
+    coming = _coming_in(disc)      # interest is no paycheck: no Life share, and only the donation the person agreed to
+    expenses_needed = round(items_total + installments_total + loans_total - disc - coming["total"], 2) + 0.0   # never −0
     # The paycheck is split before it pays expenses: donation off the top, then
     # the Life share of the rest. Gross the expenses up so the remainder covers them.
     settings = _life_settings()
@@ -4116,6 +4199,7 @@ def _next_month_plan() -> dict:
         "installments_total": installments_total,
         "loans": loans,
         "loans_total": loans_total,
+        "coming": coming,
         "period": _next_month_period(),
         "disc": disc,
         "items_total": items_total,
@@ -5871,6 +5955,7 @@ features.register_all(app, SimpleNamespace(
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
         text_in=text_in, day_in=day_in, not_found=not_found,
         fx_arrived=_fx_arrived,
+        bank_has_interest=_bank_has_interest, bank_figure_since=_bank_figure_since,   # certificates
         page_context=inject_account,   # mobile
         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
     ),

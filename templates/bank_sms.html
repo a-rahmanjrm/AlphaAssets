@@ -356,6 +356,7 @@ function effectLines(m) {
     else if (r.figure) lines.push(`${acc} set to the bank's balance: ${egp(r.before)} → ${egp(r.after)}`);
     else lines.push(`${acc}: ${egp(r.before)} → ${egp(r.after)}`);
   }
+  if (r.certificate) lines.push(`Interest from ${esc(r.certificate.name)}. It is marked as received on Certificates.`);
   if (r.self_transfer) lines.push("From your own account (the InstaPay out with the same reference).");
   if (r.person) {
     if (r.debt_existing) lines.push(`Matches the payment from ${esc(r.person.name)} you already have in Debts, so nothing new was added.`);

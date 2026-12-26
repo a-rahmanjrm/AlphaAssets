@@ -1496,7 +1496,9 @@ label { font-weight: 600; }
 .setup-step.done .setup-mark { border-color: transparent; background: var(--dashboard-positive-bg); color: var(--green); }
 .setup-step.done b { color: var(--muted); font-weight: 600; }
 .mm-ring.unset .mm-ring-chart > span { color: var(--dashboard-tertiary); }
+.coming-row { color: inherit; text-decoration: none; }
 .disc-sub { margin-top: -8px; font-size: 13px; color: var(--dashboard-secondary); }
+.disc-sub.disc-later { margin-top: 2px; }
 
 /* ── App keypad and in-app sheets (static/sheets.js) ──────────────────────
    One bottom sheet for every number field (keypad + calculator), Yes/No and text

@@ -60,6 +60,65 @@
    "upcoming": []
   }
  ],
+ "coming": {
+  "ends": [
+   {
+    "account_name": "Main Bank",
+    "amount": 80000.0,
+    "certificate_id": 3,
+    "currency": "EGP",
+    "day": "2027-01-15",
+    "name": "One year, ends soon",
+    "plan": "ask",
+    "plan_label": "Not decided yet"
+   }
+  ],
+  "free_then": 115614.61,
+  "rows": [
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2026-12-30",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1400.0,
+    "by_itself": true,
+    "certificate_id": 3,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-15",
+    "donation": 140.0,
+    "name": "One year, ends soon",
+    "net": 1260.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-30",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": true
+   }
+  ],
+  "this_cycle": 4260.0,
+  "total": 4260.0,
+  "until": "2027-02-28"
+ },
  "disc": {
   "banks": 167080.4,
   "budget_unpaid": 25802.0,
@@ -85,7 +144,7 @@
    "auto_bill_skip_period": "",
    "card_id": null,
    "card_name": "",
-   "end_date": "2027-08-11",
+   "end_date": "2027-08-12",
    "fee_amount": 500.0,
    "first_statement_period": "",
    "id": 2,
@@ -99,7 +158,7 @@
    "plan_type": "with_fees",
    "product": "Sofa set",
    "remaining_months": 10,
-   "start_date": "2026-10-11",
+   "start_date": "2026-10-12",
    "statement_paid_through": "",
    "status": "active",
    "total_amount": 9000.0
@@ -131,7 +190,7 @@
    "plan_type": "triple_zero",
    "product": "Laptop",
    "remaining_months": 8,
-   "start_date": "2026-09-16",
+   "start_date": "2026-09-17",
    "statement_paid_on": "",
    "statement_paid_through": "",
    "status": "active",

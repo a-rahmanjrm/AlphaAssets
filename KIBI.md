@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-25   **Last synced commit:** the 2026-12-25 "Short by in red, a surplus in green" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-26   **Last synced commit:** the 2026-12-26 "Interest from certificates in the balance and the plans" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -129,7 +129,7 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `transactions`: card Debit/Credit rows; `card_id` NULL = primary card.
 - `installments`: plans (`total_amount`, `fee_amount`, `months`, `monthly_amount`, `remaining_months`, `is_cc_installment`, `card_id`, `last_paid_month`, `statement_paid_through`, `auto_bill_skip_period`, `status`).
 - `statement_payments` (keyed by card txn id) and `statement_payment_covers` (per-installment `prev_paid_through` and `prebilled`, so a payment can be undone exactly).
-- `certificates` and `certificate_payouts` (`features/certificates.py`).
+- `certificates` (`auto_add` = its interest goes into the account by itself, for what is due from `auto_from` on; `donate` = the donation share comes off it) and `certificate_payouts` (`kind` interest/principal/`held` = taken back, never added by itself again; `auto`, `message_id`, `donation`), both in `features/certificates.py`.
 - `budget_items` (`is_checked`, `paid_amount`, `currency` + `foreign_amount` + `fx_rate` + `fx_own` for a price in another currency, `billing_day`, `last_auto_deducted`) and `budget_history`.
 - `next_month_items` (`is_included`).
 - `paycheck_runs` (`status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
@@ -334,6 +334,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 
 ## 12. Session Log (newest first)
 
+### 2026-12-26: Interest from certificates in the balance and the plans (web and app 2.5)
+- **Request:** the certificates "should reflect on the balance", the budget should say how much interest comes on which day, and each certificate and all together should say what they bring this month and this year. The owner's answers: automatically on the day it was bought, each month; a day the month doesn't have is the 1st; wait one day for a bank message; Free to spend now and later; the donation share only if they agree; a message one month before the end, to renew it, invest it or keep it.
+- **Changed:** `features/certificates.py` (`settle`, `match`, `coming`, `take_back`), `app.py` (`_add_interest`, `_sms_interest`, `_bank_has_interest`, `_coming_in`), `features/alerts.py`; the dashboard, budget, next month, certificates and Bank SMS pages; both dictionaries; in the app `ComingIn.kt` (new), `Certificates.kt`, `Budget.kt`, `NextMonth.kt`, `WalletScreen.kt`, `Coming` and `Brings` in `Deposits.kt`. How it works: `docs/modules/money.md`; the answers: contract section 22.
+- **Why / decisions:** this is the one amount that goes in by itself, by the owner's wish. What was due before the update is never added by itself: it may be in the balance already. A bank balance that has the interest, or a message about it, replaces the app's own entry, so it counts once. Free to spend stays what is there now; the later figure stands under it. The money that comes back at the end is shown, not counted. Interest takes no Life share, and a donation share only where it is switched on.
+- **Tested:** about 40 new server tests with a fake clock (29 February, the day of waiting, message before, after and instead, undo, donation, other currencies); the whole suite (only the known Windows failures); `:core:test`; every changed page in English, Arabic and Spanish in the browser and on a Galaxy S8 in the separate test app with invented data.
+- **Learned:** names that people type keep `translate="no"` around them on the web, or a comma in one lets half of it be translated. On a Samsung phone `input keyevent 0` types a zero; `KEYCODE_WAKEUP` keeps it awake without typing.
+
 ### 2026-12-25: "Short by" in red, a surplus in green (web and app 2.4)
 - **Request:** "if the amount is short by, highlight it with red, if it is a surplus green".
 - **Changed:** web: `freeTone()` in `static/app.js` gives the class, `--free-plus` and `--free-short` in `style.css` the color; used by the dashboard, budget, next month, month report and full report (also printed). Native app: `plus` and `short` in `Palette` (`Look.kt`), `shades.left(amount)` in `Theme.kt`; used by the Wallet's figure and its bar, "How it adds up", budget, next month, the reports and their PDF. Both prompts.
@@ -360,7 +367,7 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 ### 2026-12-25: Fourteen wishes, web and server part
 - **Request:** The user's list of 14: no "Free to spend" over a minus, cash received, savings accounts, currencies, Arabic and Spanish, tidier Bills, own bottom bar, subscriptions ticked by a charge, prices in dollars, certificates, banks overview, cards over their limit, a one-page report. Their answers: certificates ask for everything, riba wording is optional, the + stays, digits stay 0-9 in Arabic, the web gets all of it too, and bank messages must work for every bank, with sender names people add.
 - **Changed:** see `docs/modules/money.md`. Dashboard and Budget always stay in the bottom bar. A charge in another currency finds its budget item by its foreign price.
-- **Why / decisions:** exchange rates are stored on the account and renewed daily, so Free to spend stays a pure function of the database. Nothing is converted when the main currency changes. Interest from a certificate never enters a balance by itself. An uncle's interest-free loan is a person's, not a bank's.
+- **Why / decisions:** exchange rates are stored on the account and renewed daily, so Free to spend stays a pure function of the database. Nothing is converted when the main currency changes. ~~Interest from a certificate never enters a balance by itself.~~ (Changed 2026-12-26, entry above.) An uncle's interest-free loan is a person's, not a bank's.
 - **Tested:** the whole suite (only the Windows failures known before), every new page and form on a phone-sized screen in the practice server (`--more` fills it with savings, dollars, certificates and an over-limit card).
 - **Commit:** this commit.
 - **Open TODOs:** ~~the same in the native Android app, Arabic and Spanish on both~~ (done the same day, entry above).

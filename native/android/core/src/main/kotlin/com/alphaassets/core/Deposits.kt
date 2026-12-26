@@ -2,6 +2,7 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -41,24 +42,31 @@ fun cashOf(way: Map<String, Int>): BigDecimal = way.entries.sumOf { it.key.toBig
 @Serializable data class Certificates(
     val certificates: List<Certificate> = emptyList(), val totals: CertificateTotals = CertificateTotals(), val today: Day = null, val main: String = "EGP",
     /** Only for whoever sees interest as riba. */ val about: SavingsNote? = null, val accounts: List<IntoAccount> = emptyList(), val currencies: List<String> = emptyList(),
-    val payouts: List<Labeled> = emptyList(), val endings: List<Labeled> = emptyList()) {
+    val payouts: List<Labeled> = emptyList(), val endings: List<Labeled> = emptyList(), /** What a paycheck gives, and what can come off the interest too. */ val donationPercent: Amount = BigDecimal.ZERO) {
     val running get() = certificates.filter { it.runs }
 }
 /** One of the server's own choices, and what it is called. */
 @Serializable data class Labeled(val key: String, val label: String)
-@Serializable data class CertificateTotals(val principal: Amount = BigDecimal.ZERO, val interestLeft: Amount = BigDecimal.ZERO, val interestReceived: Amount = BigDecimal.ZERO)
+@Serializable data class CertificateTotals(
+    val principal: Amount = BigDecimal.ZERO, val interestLeft: Amount = BigDecimal.ZERO, val interestReceived: Amount = BigDecimal.ZERO, val thisMonth: Brings = Brings(), val thisYear: Brings = Brings())
+/** The interest of a month or a year: what came, what is still to come, and on which [days]. */
+@Serializable data class Brings(val received: Amount = BigDecimal.ZERO, val toCome: Amount = BigDecimal.ZERO, val total: Amount = BigDecimal.ZERO, val days: List<Day> = emptyList())
 @Serializable data class IntoAccount(val id: Int, val name: String, val currency: String = "EGP", /** Its messages already move the balance. */ val sms: Flag = false)
 @Serializable data class Certificate(
     val id: Int, val name: String, val bank: String = "", val number: String = "", val accountId: Int? = null, val accountName: String = "", val currency: String = "EGP", val principal: Amount,
     /** In the main currency; null without a rate. */ val inMain: Amount? = null, /** One, or one for each year. */ val rates: List<Amount> = emptyList(), val rateNow: Amount? = null, val payout: String = "monthly", val payoutLabel: String = "",
     val termMonths: Int, val startedOn: Day = null, val atMaturity: String = ASK, val atMaturityLabel: String = "", val status: String = "active", val endedOn: String = "", val note: String = "",
     val payments: List<CertificatePayment> = emptyList(), val nextPayment: CertificatePayment? = null, val maturity: Day = null, val daysLeft: Int = 0, /** Its last day has come: the person says what happened to the money. */ val matured: Flag = false,
-    val totalInterest: Amount, val interestReceived: Amount = BigDecimal.ZERO, val interestLeft: Amount = BigDecimal.ZERO, /** Payments that were due and aren't recorded. */ val overdue: Int = 0) {
+    val totalInterest: Amount, val interestReceived: Amount = BigDecimal.ZERO, val interestLeft: Amount = BigDecimal.ZERO, /** Payments that were due and aren't recorded. */ val overdue: Int = 0,
+    /** Interest is due and goes in by itself, once the bank's message had a day to come. */ val listening: Flag = false, /** Its last month: what comes next can be planned. */ val endsSoon: Flag = false,
+    val thisMonth: Brings = Brings(), val thisYear: Brings = Brings(), /** The person wants its interest in the account's balance by itself; [addsItself]: and that account can take it. */ val autoAdd: Flag = true,
+    val addsItself: Flag = false, /** The donation share comes off its interest. */ val donate: Flag = false) {
     val runs get() = status == "active"
     val renewed get() = status == "renewed"
-    companion object { const val ASK = "ask"; const val BACK = "withdraw"; const val RENEW = "renew_principal"; const val RENEW_ALL = "renew_all" }
+    companion object { const val ASK = "ask"; const val BACK = "withdraw"; const val RENEW = "renew_principal"; const val RENEW_ALL = "renew_all"; const val INVEST = "invest" }
 }
-@Serializable data class CertificatePayment(val dueOn: Day = null, val amount: Amount, val paid: Flag = false, val received: Amount? = null, val payoutId: Int? = null)
+@Serializable data class CertificatePayment(val dueOn: Day = null, val amount: Amount, val paid: Flag = false, val received: Amount? = null, val payoutId: Int? = null,
+    /** It goes into the account by itself on its day. */ val byItself: Flag = false, /** It went in that way. */ val auto: Flag = false, /** The bank's message recorded it, and only undoing that takes it back. */ val fromMessage: Flag = false)
 /** What a certificate would pay, before it is saved. */
 @Serializable data class CertificatePreview(val preview: CertificatePlan)
 @Serializable data class CertificatePlan(val payments: List<CertificatePayment> = emptyList(), val totalInterest: Amount, val maturity: Day = null)
@@ -66,18 +74,33 @@ fun cashOf(way: Map<String, Int>): BigDecimal = way.entries.sumOf { it.key.toBig
 /** A certificate while it is added or changed, by the web form's rules. [falling]: each year has its own rate. */
 @Serializable data class CertificateTerms(
     val principal: Amount? = null, val currency: String = "EGP", val start: Day = null, val months: Int? = null, val falling: Boolean = false, /** By year, from the first one. */ val rates: Map<Int, Amount> = emptyMap(),
-    val payout: String = "monthly", val account: Int? = null, val ending: String = Certificate.ASK) {
+    val payout: String = "monthly", val account: Int? = null, val ending: String = Certificate.ASK, val autoAdd: Boolean = true, val donate: Boolean = false) {
     /** How many rates there are to ask for. */
     val years: Int get() = if (falling) ((months ?: 12) + 11) / 12 else 1
     val complete: Boolean get() = (principal?.signum() ?: 0) > 0 && (months ?: 0) > 0 && (0 until years).all { it in rates }
     fun rate(year: Int, value: BigDecimal): CertificateTerms = copy(rates = rates + (year to value))
     fun body(bank: String, name: String, number: String, note: String): JsonObject = body(
         "bank" to bank.trim(), "name" to name.trim(), "principal" to principal, "currency" to currency, "started_on" to start, "term_months" to months, "rates" to (0 until years).map { rates[it] }, "payout" to payout,
-        "account_id" to account, "at_maturity" to ending, "number" to number.trim(), "note" to note.trim())
+        "account_id" to account, "at_maturity" to ending, "auto_add" to autoAdd, "donate" to donate, "number" to number.trim(), "note" to note.trim())
     companion object {
-        fun of(c: Certificate): CertificateTerms = CertificateTerms(c.principal, c.currency, c.startedOn, c.termMonths, c.rates.size > 1, c.rates.withIndex().associate { it.index to it.value }, c.payout, c.accountId, c.atMaturity)
+        fun of(c: Certificate): CertificateTerms = CertificateTerms(c.principal, c.currency, c.startedOn, c.termMonths, c.rates.size > 1, c.rates.withIndex().associate { it.index to it.value }, c.payout, c.accountId, c.atMaturity, c.autoAdd, c.donate)
     }
 }
+
+/** What certificates still pay up to the day the next paycheck's month ends, for the plans. [total]: all that counts, in the main currency; [thisCycle]: what comes before the next paycheck; [freeThen]: Free to spend with that. */
+@Serializable data class Coming(
+    val until: Day = null, val rows: List<ComingInterest> = emptyList(), val ends: List<ComingEnd> = emptyList(), val total: Amount = BigDecimal.ZERO, val thisCycle: Amount = BigDecimal.ZERO, val freeThen: Amount = BigDecimal.ZERO) {
+    val any get() = rows.isNotEmpty() || ends.isNotEmpty()
+    /** The day by which [freeThen] is true. Null when nothing comes before the next paycheck. */
+    val by: LocalDate? get() = rows.lastOrNull { it.counts && it.thisCycle }?.day
+}
+/** [donation]: the share of it the person gives; [counts]: it will be in Free to spend. */
+@Serializable data class ComingInterest(
+    val certificateId: Int, val name: String, val currency: String = "EGP", val accountName: String = "", val day: Day = null, val amount: Amount, val donation: Amount = BigDecimal.ZERO, val counts: Flag = false, val thisCycle: Flag = false) {
+    val kept: BigDecimal get() = amount - donation
+}
+/** A certificate that ends by then: its money comes back or renews, and isn't counted. */
+@Serializable data class ComingEnd(val certificateId: Int, val name: String, val currency: String = "EGP", val day: Day = null, val amount: Amount, val plan: String = Certificate.ASK, val planLabel: String = "")
 
 /** Everything there is with each bank. */
 @Serializable data class BankOverview(val main: String = "EGP", val banks: List<BankGroup> = emptyList(), val totals: OverviewTotals = OverviewTotals())

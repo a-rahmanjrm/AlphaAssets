@@ -12,7 +12,7 @@
    "code": "USD",
    "name": "US dollar",
    "rate": 49.9,
-   "rate_day": "2026-12-25",
+   "rate_day": "2026-12-26",
    "rate_from": "Central Bank of Egypt",
    "sell_rate": 50.1
   },
@@ -20,7 +20,7 @@
    "code": "EUR",
    "name": "Euro",
    "rate": 58.2,
-   "rate_day": "2026-12-25",
+   "rate_day": "2026-12-26",
    "rate_from": "Central Bank of Egypt",
    "sell_rate": 58.6
   },
@@ -36,7 +36,7 @@
    "code": "SAR",
    "name": "Saudi riyal",
    "rate": 13.3,
-   "rate_day": "2026-12-25",
+   "rate_day": "2026-12-26",
    "rate_from": "Central Bank of Egypt",
    "sell_rate": 13.36
   },

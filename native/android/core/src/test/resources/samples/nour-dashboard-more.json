@@ -1,7 +1,7 @@
 {
  "active_debt_net": -250.0,
  "active_expenses": 37359.94,
- "assets": 349000.0,
+ "assets": 429000.0,
  "banks": [
   {
    "account_number": "",
@@ -22,7 +22,7 @@
    "is_primary": true,
    "is_savings": false,
    "kind": "bank",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Main Bank",
    "product_type": "current",
@@ -33,7 +33,7 @@
   {
    "account_number": "",
    "balance": 8200.0,
-   "balance_key": "bank:f4956db55c49445aad4fdf9e775bf57b",
+   "balance_key": "bank:a26c00d630624467b2640b85a3b62d9e",
    "bank_code": null,
    "counted": 8200.0,
    "counts_in_disc": true,
@@ -49,7 +49,7 @@
    "is_primary": false,
    "is_savings": false,
    "kind": "bank",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Second Bank",
    "product_type": null,
@@ -60,7 +60,7 @@
   {
    "account_number": "100200300",
    "balance": 1200.0,
-   "balance_key": "bank:883d341acf7b4f39b40d12bc34360149",
+   "balance_key": "bank:f10bb8a648514f228fa8870765241231",
    "bank_code": null,
    "counted": 59880.0,
    "counts_in_disc": true,
@@ -76,7 +76,7 @@
    "is_primary": false,
    "is_savings": false,
    "kind": "bank",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Dollar account",
    "product_type": null,
@@ -87,7 +87,7 @@
   {
    "account_number": "",
    "balance": 45000.0,
-   "balance_key": "bank:e1f9294b19d34e27a951f915825893f4",
+   "balance_key": "bank:aa7966882e24421783e56ff2d79e181b",
    "bank_code": "nbe",
    "counted": 0.0,
    "counts_in_disc": false,
@@ -103,7 +103,7 @@
    "is_primary": false,
    "is_savings": true,
    "kind": "bank",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Savings account",
    "product_type": "savings",
@@ -124,7 +124,7 @@
    "credit_limit": 60000.0,
    "currency": "EGP",
    "cutoff_day": 0,
-   "days_to_cutoff": 27,
+   "days_to_cutoff": 26,
    "fx_own": 0,
    "fx_rate": 0.0,
    "held_installments_total": 0.0,
@@ -137,7 +137,7 @@
    "is_primary": true,
    "is_savings": 0,
    "kind": "card",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Gold Card",
    "next_cutoff": "2027-01-21",
@@ -195,14 +195,14 @@
    "account_number": "",
    "amount_on_hold": 0,
    "available": -512.1,
-   "balance_key": "card:23f0df88b2fb4281a4c15b5a450a4b7d",
+   "balance_key": "card:276f38af721343c2985e964c6763488c",
    "bank_code": null,
    "counts_in_disc": 1,
    "credit": 0.0,
    "credit_limit": 20000.0,
    "currency": "EGP",
    "cutoff_day": 5,
-   "days_to_cutoff": 11,
+   "days_to_cutoff": 10,
    "fx_own": 0,
    "fx_rate": 0.0,
    "held_installments_total": 0.0,
@@ -215,7 +215,7 @@
    "is_primary": false,
    "is_savings": 0,
    "kind": "card",
-   "last_verified": "2026-12-25",
+   "last_verified": "2026-12-26",
    "min_balance": null,
    "name": "Store Card",
    "next_cutoff": "2027-01-05",
@@ -241,7 +241,66 @@
  ],
  "cash": 1770.0,
  "cc_spent": 19885.85,
- "certificates": 150000.0,
+ "certificates": 230000.0,
+ "coming": {
+  "ends": [
+   {
+    "account_name": "Main Bank",
+    "amount": 80000.0,
+    "certificate_id": 3,
+    "currency": "EGP",
+    "day": "2027-01-15",
+    "name": "One year, ends soon",
+    "plan": "ask",
+    "plan_label": "Not decided yet"
+   }
+  ],
+  "free_then": 115614.61,
+  "rows": [
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2026-12-30",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1400.0,
+    "by_itself": true,
+    "certificate_id": 3,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-15",
+    "donation": 140.0,
+    "name": "One year, ends soon",
+    "net": 1260.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-30",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": true
+   }
+  ],
+  "this_cycle": 4260.0,
+  "total": 4260.0,
+  "until": "2027-02-28"
+ },
  "disc": 111354.61,
  "disc_breakdown": {
   "disc": 111354.61,
@@ -267,7 +326,7 @@
   "paycheck": {
    "amount": 38000.0,
    "count": 1,
-   "date": "2026-12-25"
+   "date": "2026-12-26"
   },
   "to_pay": {
    "budget": [
@@ -707,7 +766,7 @@
   },
   "enjoy": {
    "changes_on": "2027-01-01",
-   "days": 38,
+   "days": 37,
    "how": {
     "kept": [
      {
@@ -723,13 +782,13 @@
       "note": "It can only be spent with that card"
      },
      {
-      "amount": 1300.0,
+      "amount": 1200.0,
       "key": "treat",
       "label": "To set aside for Weekend in Dahab",
       "note": "Its share until pay day, so it's ready on time"
      },
      {
-      "amount": 4180.0,
+      "amount": 4070.0,
       "key": "goals",
       "label": "To set aside for your other dated goals",
       "note": "Their share until pay day"
@@ -757,16 +816,16 @@
      "amount": 4000.0,
      "end": "2026-12-31",
      "left": 0,
-     "per_day": 17.86
+     "per_day": 20.83
     },
-    "pool_raw": 85992.48,
-    "share": 2266.25,
+    "pool_raw": 86202.48,
+    "share": 2333.18,
     "spent_today": 125.0,
     "start": 111354.61
    },
    "next_pay": "2027-02-01",
    "pay_day_set": true,
-   "pool": 85992.48,
+   "pool": 86202.48,
    "state": "used",
    "step": null,
    "text": "You enjoyed EGP 125 today, and the EGP 4,000 you allowed yourself for wants is used up.",
@@ -774,7 +833,7 @@
    "treat": {
     "cost": 7000.0,
     "name": "Weekend in Dahab",
-    "planned_date": "2027-03-05",
+    "planned_date": "2027-03-06",
     "saved": 2500.0
    }
   },

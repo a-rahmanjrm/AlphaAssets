@@ -11,6 +11,31 @@ const egp = (n) => money(n);
 /** The class of a figure that says what is left over or missing: green, red, and none at zero. */
 const freeTone = (n) => (n > 0 ? "free-plus" : n < 0 ? "free-short" : "");
 
+/** Interest still to come from certificates, and the ones that end, as rows for the plans ("coming" in the answers). */
+const comingRows = (c) => c.rows.map(r => `
+    <a class="list-item row-pad coming-row" href="/certificates"><div class="list-item-body"><div class="list-item-title">Interest from <span translate="no">${esc(r.name)}</span></div>
+      <div class="list-item-sub">${[shortDay(r.day), r.account_name && `into ${esc(r.account_name)}`, r.donation && `${money(r.donation, r.currency)} of it to give`,
+        !r.counts && "not in Free to spend"].filter(Boolean).join(" · ")}</div></div>
+      <div class="list-item-right"><div class="row-amount ${r.counts ? "free-plus" : ""}">+${money(r.amount - r.donation, r.currency)}</div></div></a>`).join("")
+  + c.ends.map(e => `
+    <a class="list-item row-pad coming-row" href="/certificates"><div class="list-item-body"><div class="list-item-title"><span translate="no">${esc(e.name)}</span> ends</div>
+      <div class="list-item-sub">${[shortDay(e.day), esc(e.plan_label), "not counted"].join(" · ")}</div></div>
+      <div class="list-item-right"><div class="row-amount muted">${money(e.amount, e.currency)}</div></div></a>`).join("");
+/** The last row under them: Free to spend once the interest before the next paycheck is there. */
+const comingThen = (c) => {
+  const last = c.rows.filter(r => r.counts && r.this_cycle).pop();
+  return !last ? "" : `<div class="list-item row-pad"><div class="list-item-body"><div class="list-item-title">Free to spend then</div>
+      <div class="list-item-sub">With the interest coming by ${shortDay(last.day)}</div></div>
+      <div class="list-item-right"><div class="row-amount ${freeTone(c.free_then)}">${egp(c.free_then)}</div></div></div>`;
+};
+/** What Free to spend will be once the interest before the next paycheck is there. "" when none comes. */
+const freeLater = (c) => {
+  const last = c.rows.filter(r => r.counts && r.this_cycle).pop();
+  const sum = (n) => egp(n).replace(" ", "\u00a0");        // EGP stays with its amount at the end of a line
+  return !last ? "" : c.free_then < 0 ? `With the interest coming by ${shortDay(last.day)}: short by ${sum(-c.free_then)}`
+    : `With the interest coming by ${shortDay(last.day)}: ${sum(c.free_then)}`;
+};
+
 // Small helpers for every page. On window (not const), so a page that still has its
 // own copy under the same name keeps working.
 Object.assign(window, {

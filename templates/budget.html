@@ -28,6 +28,12 @@
   <div id="discEq" hidden style="margin:6px 0 8px"></div>
 </div>
 
+<!-- Interest that certificates still pay -->
+<div id="comingSection" hidden>
+  <div class="section-head"><h2 class="section-title">Coming in</h2></div>
+  <div class="card row-card" id="comingList"></div>
+</div>
+
 <div class="bg-views" id="viewBar" role="group" aria-label="How to show the items" hidden>
   <button type="button" class="chip-btn" data-view="cards">Cards</button>
   <button type="button" class="chip-btn" data-view="closed">Collapsed</button>
@@ -172,6 +178,8 @@ async function loadBudget() {
   renderInstallments();
   renderDonation();
   renderDiscEquation();
+  $("comingSection").hidden = !data.coming.rows.length && !data.coming.ends.length;
+  $("comingList").innerHTML = comingRows(data.coming) + comingThen(data.coming);
 }
 
 async function loadCycleSettings() {

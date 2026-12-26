@@ -1,6 +1,7 @@
 package com.alphaassets.wfa.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -14,16 +15,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Answers
+import com.alphaassets.core.Brings
 import com.alphaassets.core.Certificate
 import com.alphaassets.core.CertificatePayment
 import com.alphaassets.core.CertificatePreview
@@ -34,6 +38,7 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
+import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
@@ -64,6 +69,26 @@ private fun aDay(day: LocalDate?): String = day?.let { days.short(it, LocalWalle
 @Composable
 fun worth(currency: String, inMain: BigDecimal?): String = if (currency == Money.main || currency.isEmpty() || inMain == null) "" else stringResource(R.string.about_amount, Money.egp(inMain))
 
+/** What a month or a year brings, and how much of it is still to come. */
+@Composable
+private fun brings(b: Brings, say: (BigDecimal) -> String): Pair<String, String> = when {
+    b.total.signum() == 0 -> "–" to stringResource(R.string.cd_nothing_due)
+    b.toCome.signum() == 0 -> say(b.total) to stringResource(R.string.received)
+    b.received.signum() > 0 -> say(b.total) to stringResource(R.string.cd_part_received, say(b.received), say(b.toCome))
+    b.days.size == 1 -> say(b.total) to stringResource(R.string.cd_on_day, aDay(b.days[0]))
+    else -> say(b.total) to pluralStringResource(R.plurals.cd_to_come, b.days.size, b.days.size)
+}
+
+/** This month and this year, each on its own line. */
+@Composable
+private fun MonthAndYear(month: Brings, year: Brings, say: (BigDecimal) -> String) {
+    brings(month, say).let { (sum, note) -> Fact(stringResource(R.string.this_month), sum, note) }
+    brings(year, say).let { (sum, note) -> Fact(stringResource(R.string.this_year), sum, note) }
+}
+
+/** What can be planned for the money before a certificate ends. */
+private val plans = listOf(Certificate.RENEW to R.string.cd_plan_renew, Certificate.INVEST to R.string.cd_plan_invest, Certificate.BACK to R.string.cd_plan_keep)
+
 /** What the person should know or do now. Empty: nothing. */
 @Composable
 private fun waits(c: Certificate): String {
@@ -72,6 +97,11 @@ private fun waits(c: Certificate): String {
         !c.runs -> ""
         c.matured -> stringResource(R.string.cd_ended_say, aDay(c.maturity))
         c.overdue > 0 && next != null -> pluralStringResource(R.plurals.cd_payments_due, c.overdue, c.overdue, Money.of(c.currency, next.amount), aDay(next.dueOn))
+        c.listening -> stringResource(R.string.cd_listening)
+        c.endsSoon -> {
+            val plan = if (c.atMaturity == Certificate.RENEW_ALL) R.string.cd_plan_renew_with else plans.find { it.first == c.atMaturity }?.second
+            if (plan == null) stringResource(R.string.cd_ends_ask, aDay(c.maturity), Money.of(c.currency, c.principal)) else stringResource(R.string.cd_ends_plan, aDay(c.maturity), stringResource(plan))
+        }
         else -> ""
     }
 }
@@ -90,6 +120,7 @@ fun CertificatesPage(onBack: () -> Unit) {
         if (running.isNotEmpty()) item("card") {
             BigCard(stringResource(R.string.in_certificates), Icons.certificate, all.totals.principal, stringResource(R.string.cd_interest_brief, Money.amount(all.totals.interestLeft)) + "\n" + stringResource(R.string.not_in_free))
         }
+        if (running.isNotEmpty()) item("brings") { Panel(Modifier.fillMaxWidth()) { MonthAndYear(all.totals.thisMonth, all.totals.thisYear, Money::amount) } }
         items(running, key = { it.id }) { OneCertificate(it, Modifier.animateItem()) { go(Place.Certificate(it.id)) } }
         if (over.isNotEmpty()) item("over") { Title(stringResource(R.string.ended)) }
         items(over, key = { it.id }) { OneCertificate(it, Modifier.animateItem()) { go(Place.Certificate(it.id)) } }
@@ -99,10 +130,21 @@ fun CertificatesPage(onBack: () -> Unit) {
 
 @Composable
 private fun OneCertificate(c: Certificate, modifier: Modifier, onOpen: () -> Unit) = Column(modifier) {
-    val next = c.nextPayment
-    val sub = if (c.runs) listOfNotNull(c.bank.ifEmpty { null }, stringResource(R.string.a_year_rate, rates(c)), next?.let { stringResource(R.string.cd_next, Money.of(c.currency, it.amount), aDay(it.dueOn)) }, stringResource(R.string.ends_on, aDay(c.maturity))).joinToString("\n")
-    else listOf(c.bank, over(c)).filter { it.isNotEmpty() }.joinToString("\n")
-    Item(c.name, sub, Money.of(c.currency, c.principal), onClick = onOpen, small = worth(c.currency, c.inMain), lines = 6)
+    val amount = Money.of(c.currency, c.principal)
+    if (!c.runs) Item(c.name, listOf(c.bank, over(c)).filter { it.isNotEmpty() }.joinToString("\n"), amount, onClick = onOpen, small = worth(c.currency, c.inMain), lines = 6)
+    else Panel(Modifier.fillMaxWidth(), onClick = onOpen) {
+        val main = worth(c.currency, c.inMain)
+        Beside({
+            Column(horizontalAlignment = Alignment.End) {
+                Words(amount, 15, 700, line = 20, lines = 1)
+                if (main.isNotEmpty()) Words(main, 13, 500, shades.sub, line = 18, align = TextAlign.End)
+            }
+        }, Modifier.fillMaxWidth()) { Words(c.name, 15, 700, line = 20, lines = 2) }
+        Gap(2)
+        for (line in listOfNotNull(listOf(c.bank, stringResource(R.string.a_year_rate, rates(c)), stringResource(R.string.ends_on, aDay(c.maturity))).filter { it.isNotEmpty() }.joinToString(" · "),
+            c.nextPayment?.let { stringResource(R.string.cd_next, Money.of(c.currency, it.amount), aDay(it.dueOn)) }, stringResource(R.string.cd_month_year, Money.of(c.currency, c.thisMonth.total), Money.of(c.currency, c.thisYear.total))))
+            Words(line, 13, 500, shades.sub, line = 19)
+    }
     val waits = waits(c)
     if (waits.isNotEmpty()) { Gap(6); Notice(waits, Icons.bell, onOpen) }
 }
@@ -145,14 +187,27 @@ fun CertificatePage(id: Int, onBack: () -> Unit) {
                 listOf(worth(c.currency, c.inMain), if (c.runs) stringResource(R.string.not_in_free) else over(c)).filter { it.isNotEmpty() }.joinToString("\n"), acts,
                 if (c.runs && c.totalInterest.signum() > 0) (c.interestReceived.toFloat() / c.totalInterest.toFloat()).coerceIn(0f, 1f) else null)
         }
+        if (c.runs && !c.matured && c.overdue == 0 && c.listening) item("listening") { Notice(stringResource(R.string.cd_listening), Icons.clock, null, loud = false) }
+        if (c.endsSoon) item("plan") {
+            Panel(Modifier.fillMaxWidth(), PaddingValues(16.dp, 14.dp, 16.dp, 2.dp)) {      // the choices bring their own space below
+                Words(stringResource(R.string.cd_ends_ask, aDay(c.maturity), Money.of(c.currency, c.principal)), 15, 700, line = 21)
+                Gap(10)
+                val now = if (c.atMaturity == Certificate.RENEW_ALL) Certificate.RENEW else c.atMaturity      // with its interest or without it, it is renewed
+                Choices("", plans.map { (how, name) -> how to stringResource(name) }, now, fill = shades.up) { how ->
+                    if (online && !doing.busy && how != now) doing.go({ wallet.change("PUT", Paths.certificate(c.id), body("at_maturity" to how)) }) { voice.say(res.getString(R.string.saved)) }
+                }
+                if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 12.dp))
+            }
+        }
         if (c.runs && (c.matured || c.overdue > 0)) item("waits") { Notice(waits(c), Icons.bell, if (!online) null else if (c.matured) ({ go(Place.EndCertificate(c.id)) }) else ({ asked = if (c.overdue > 1) ALL_CAME else CAME })) }
         item("facts") {
             Panel(Modifier.fillMaxWidth()) {
                 if (c.runs) {
+                    MonthAndYear(c.thisMonth, c.thisYear) { Money.of(c.currency, it) }
                     Fact(stringResource(R.string.rate_a_year), rates(c))
                     Fact(stringResource(R.string.cd_paid), c.payoutLabel)
                     Fact(stringResource(R.string.cd_next_interest), c.nextPayment?.let { stringResource(R.string.amount_on_day, Money.of(c.currency, it.amount), aDay(it.dueOn)) } ?: stringResource(R.string.cd_all_received))
-                    Fact(stringResource(R.string.cd_paid_into), c.accountName.ifEmpty { stringResource(R.string.not_chosen) })
+                    Fact(stringResource(R.string.cd_paid_into), c.accountName.ifEmpty { stringResource(R.string.not_chosen) }, if (c.addsItself) stringResource(R.string.cd_by_itself) else "")
                     Fact(stringResource(R.string.ends), aDay(c.maturity), if (c.matured) "" else pluralStringResource(R.plurals.days_to_go, c.daysLeft, c.daysLeft))
                     Fact(stringResource(R.string.cd_at_the_end), c.atMaturityLabel)
                 }
@@ -185,8 +240,8 @@ fun CertificatePage(id: Int, onBack: () -> Unit) {
 @Composable
 private fun Payment(c: Certificate, p: CertificatePayment, onUndo: () -> Unit) {
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
-    Fact(aDay(p.dueOn), Money.of(c.currency, p.received.takeIf { p.paid } ?: p.amount), if (p.paid) stringResource(R.string.received) else "")
-    if (p.paid && p.payoutId != null) QuietButton(stringResource(R.string.undo), onUndo, Modifier.padding(bottom = 6.dp), Icons.undo, shades.up, enabled = online, high = 44.dp)
+    Fact(aDay(p.dueOn), Money.of(c.currency, p.received.takeIf { p.paid } ?: p.amount), if (!p.paid) "" else listOfNotNull(stringResource(R.string.received), if (p.fromMessage) stringResource(R.string.cd_from_message) else if (p.auto) stringResource(R.string.cd_by_itself) else null).joinToString(" · "))
+    if (p.paid && p.payoutId != null && !p.fromMessage) QuietButton(stringResource(R.string.undo), onUndo, Modifier.padding(bottom = 6.dp), Icons.undo, shades.up, enabled = online, high = 44.dp)
 }
 
 /** Into which balance money goes. Only accounts in the certificate's own currency can take it as it is. */
@@ -204,7 +259,7 @@ private fun InterestCame(c: Certificate, all: Certificates, onClose: () -> Unit)
     val sum = rememberSum(next.amount, Accepts(min = BigDecimal("0.01")))
     val today = wallet.today()
     var day by rememberSaveable { mutableStateOf(next.dueOn?.takeIf { it <= today } ?: today) }
-    var into by rememberSaveable { mutableStateOf<Int?>(null) }
+    var into by rememberSaveable { mutableStateOf(c.accountId.takeIf { next.byItself }) }      // where it would have gone by itself
     var dating by remember { mutableStateOf(false) }
     val said = stringResource(R.string.recorded)
     AmountSheet(stringResource(R.string.cd_interest_from, c.name), stringResource(R.string.cd_message_did), sum, stringResource(R.string.save), doing, onClose, small = true, unit = c.currency.takeIf { it != Money.main }.orEmpty(), extras = {
@@ -229,32 +284,33 @@ private fun Ending(c: Certificate, all: Certificates, onBack: () -> Unit) {
     val online by wallet.online.collectAsStateWithLifecycle()
     val doing = rememberDoing()
     fun whole(how: String) = if (how == Certificate.RENEW_ALL) c.principal + c.interestLeft else c.principal
-    var how by rememberSaveable { mutableStateOf(if (c.matured && c.atMaturity in listOf(Certificate.RENEW, Certificate.RENEW_ALL)) c.atMaturity else Certificate.BACK) }
+    var how by rememberSaveable { mutableStateOf(if (c.atMaturity == Certificate.INVEST || c.matured && c.atMaturity in listOf(Certificate.RENEW, Certificate.RENEW_ALL)) c.atMaturity else Certificate.BACK) }
     var amount by rememberSaveable { mutableStateOf(whole(how).toPlainString()) }
     var into by rememberSaveable { mutableStateOf<Int?>(null) }
     var rate by rememberSaveable { mutableStateOf(c.rates.lastOrNull()?.toPlainString().orEmpty()) }
     var months by rememberSaveable { mutableStateOf(c.termMonths) }
     var asked by rememberSaveable { mutableStateOf("") }
-    val back = how == Certificate.BACK
+    val renews = how == Certificate.RENEW || how == Certificate.RENEW_ALL
     val unit = c.currency.takeIf { it != Money.main }.orEmpty()
     val said = stringResource(R.string.saved)
-    val label = stringResource(if (back) R.string.cd_came_back else R.string.cd_in_new)
+    val label = stringResource(if (renews) R.string.cd_in_new else R.string.cd_came_back)
     Page(c.name, onBack, foot = {
         Refusal(doing, Modifier.padding(top = 8.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
         Gap(8)
         MainButton(stringResource(R.string.save), {
-            val fields: JsonObject = if (back) body("how" to how, "amount" to amount.toBigDecimal(), "account_id" to into) else body("how" to how, "amount" to amount.toBigDecimal(), "rate" to rate.toBigDecimalOrNull(), "term_months" to months)
+            val fields: JsonObject = if (!renews) body("how" to how, "amount" to amount.toBigDecimal(), "account_id" to into.takeIf { how == Certificate.BACK }) else body("how" to how, "amount" to amount.toBigDecimal(), "rate" to rate.toBigDecimalOrNull(), "term_months" to months)
             doing.go({ wallet.change("POST", "${Paths.certificate(c.id)}/end", fields) }) { voice.say(said); onBack() }
-        }, enabled = online && (back || rate.isNotEmpty()), busy = doing.busy)
+        }, enabled = online && (!renews || rate.isNotEmpty()), busy = doing.busy)
         Gap(12)
     }) {
-        if (c.matured) Choices(stringResource(R.string.cd_what_happened), listOf(Certificate.BACK to stringResource(R.string.cd_back_to_me), Certificate.RENEW to stringResource(R.string.cd_renewed_without), Certificate.RENEW_ALL to stringResource(R.string.cd_renewed_with)), how) { how = it; amount = whole(it).toPlainString() }
-        else Words(stringResource(R.string.cd_early_text), 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21)
+        val ways = listOf(Certificate.BACK to R.string.cd_back_to_me, Certificate.INVEST to R.string.cd_went_to_savings) + if (c.matured) listOf(Certificate.RENEW to R.string.cd_renewed_without, Certificate.RENEW_ALL to R.string.cd_renewed_with) else emptyList()
+        Choices(stringResource(R.string.cd_what_happened), ways.map { (what, name) -> what to stringResource(name) }, how) { if (whole(it).compareTo(whole(how)) != 0) amount = whole(it).toPlainString(); how = it }
+        if (!c.matured) Words(stringResource(R.string.cd_early_text), 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21)
         Pick(label, Money.of(c.currency, amount.toBigDecimal()), { asked = "amount" }, Modifier.fillMaxWidth())
         Gap(12)
-        if (back) Into(all, c.currency, into, row = false) { into = it }
-        else Two({ Pick(stringResource(R.string.cd_new_rate), if (rate.isEmpty()) "" else "${Money.plain(rate.toBigDecimal())}%", { asked = "rate" }, it) }, { Pick(stringResource(R.string.cd_new_length), "$months", { asked = "months" }, it) })
+        if (how == Certificate.BACK) Into(all, c.currency, into, row = false) { into = it }
+        else if (renews) Two({ Pick(stringResource(R.string.cd_new_rate), if (rate.isEmpty()) "" else "${Money.plain(rate.toBigDecimal())}%", { asked = "rate" }, it) }, { Pick(stringResource(R.string.cd_new_length), "$months", { asked = "months" }, it) })
         Gap(16)
     }
     val close = { asked = "" }
@@ -323,6 +379,10 @@ private fun Terms(c: Certificate?, all: Certificates, onBack: () -> Unit) {
         Pick(stringResource(R.string.cd_paid), all.payouts.find { it.key == terms.payout }?.label.orEmpty(), { asked = "payout" }, Modifier.fillMaxWidth())
         Gap(8)
         Pick(stringResource(R.string.cd_which_account), all.accounts.find { it.id == terms.account }?.name ?: stringResource(R.string.not_decided), { asked = "account" }, Modifier.fillMaxWidth())
+        all.accounts.find { it.id == terms.account && it.currency == terms.currency }?.let { account ->
+            Gap(4); ToggleRow(stringResource(R.string.cd_auto), terms.autoAdd, { terms = terms.copy(autoAdd = it) }, sub = stringResource(if (account.sms) R.string.cd_auto_waits else R.string.cd_auto_day))
+        }
+        if (all.donationPercent.signum() > 0) ToggleRow(stringResource(R.string.cd_donate, Money.plain(all.donationPercent)), terms.donate, { terms = terms.copy(donate = it) }, sub = stringResource(R.string.cd_donate_sub))
         Gap(8)
         Pick(stringResource(R.string.cd_when_it_ends), all.endings.find { it.key == terms.ending }?.label.orEmpty(), { asked = "ending" }, Modifier.fillMaxWidth())
         Gap(8)

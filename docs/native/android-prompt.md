@@ -507,7 +507,8 @@ How it looks is in section 8. What it holds:
 - **Free to spend:** the figure (green, or red as "Short by"), a sentence on whether the month is covered, and what is set aside
   (`disc_breakdown.to_pay.total`). A tap opens "How it adds up": what you have, what is still to pay by category, what
   comes with the next paycheck and isn't counted yet, and the last line "Enjoy the rest" or "You're short by". Take the
-  wording from `renderDiscExplain()`.
+  wording from `renderDiscExplain()`. When certificates still pay interest before the next paycheck, one line more says what
+  the figure will be with it, and by which day (`coming`, contract section 22). The big figure stays today's.
 - **What needs attention:** `moods.attention` (title, text, tap opens `href`) and each card's `warning`, the first one
   shown, "+2" for the others. Then the changes that wait to be sent.
 - **The cards** and their buttons.
@@ -555,7 +556,8 @@ their blocks say goes to the page it belongs to; here is where it comes from (`t
 ### Budget · `budget.html` · `GET /api/budget`
 Still to pay and Paid this cycle, a bar of needs/wants/savings, Free to spend, category filters. A card per category:
 item, amount, day, a switch, and a menu (pay a part, edit, delete). Parts paid show "2,100.00 of 5,200.00". Below, not
-editable here: card statements, installments, the donation. Add item: suggestions from the category's `presets`,
+editable here: card statements, installments, the donation. **Coming in:** each interest payment with its day and account,
+certificates that end (shown, not counted), and Free to spend then (`coming`). Add item: suggestions from the category's `presets`,
 amount, day, "Subscription". **New month:** "Mark all unpaid" now, or by itself on a day (0 = off). On opening, call
 `check-auto-reset`; when it says it reset, tell them.
 
@@ -587,8 +589,8 @@ a fixed amount, preview first: "1,000 + 1,500 left over = 2,500").
 ### Next month · `next_month.html` · `GET /api/next-month`
 One sentence, then **Paycheck you need** and the expected one. "Try another salary"
 (`GET /api/paycheck/split?amount=`, nothing is saved).
-The list with switches, what is carried over, automatic loans and installments, "Copy from Budget", and how the
-paycheck splits.
+The list with switches, what is carried over, the interest that comes until then, automatic loans and installments, "Copy
+from Budget", and how the paycheck splits.
 
 ### Life / Savings · `life.html` · `GET /api/life`, or `/api/savings` without the Life plan
 The waterfall in three steps with where it stands now, the backup fund ("off record"), savings, paychecks with their

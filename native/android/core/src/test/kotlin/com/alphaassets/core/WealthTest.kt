@@ -67,6 +67,7 @@ class WealthTest {
             assertEquals(c.bank, out["bank"]!!.jsonPrimitive.content)
             assertEquals(c.rates.map { it.toPlainString() }, out["rates"]!!.jsonArray.map { it.jsonPrimitive.content })
             assertEquals(c.startedOn.toString(), out["started_on"]!!.jsonPrimitive.content)
+            assertEquals("${c.autoAdd} ${c.donate}", "${out["auto_add"]} ${out["donate"]}")
         }
         val new = CertificateTerms(d("1000"), months = 30, falling = true)
         assertEquals(3, new.years)
@@ -110,7 +111,7 @@ class WealthTest {
 
     @Test fun `certificates tell what is due, what came and how they end`() {
         val all = sample<Certificates>("nour-certificates")
-        assertEquals(2, all.running.size)
+        assertEquals(3, all.running.size)
         assertTrue(all.about!!.links.isNotEmpty())
         val falling = all.certificates.single { it.rates.size > 1 }
         falling.interestReceived.eq("3300")
@@ -124,6 +125,42 @@ class WealthTest {
         assertEquals(12, plan.payments.size)
         plan.totalInterest.eq("10000")
         assertEquals(LocalDate.of(2027, 1, 15), plan.maturity)
+    }
+
+    @Test fun `each certificate and all together say what this month and this year bring`() {
+        val all = sample<Certificates>("nour-certificates")
+        for ((sum, one) in listOf<Pair<Brings, (Certificate) -> Brings>>(all.totals.thisMonth to { it.thisMonth }, all.totals.thisYear to { it.thisYear })) {
+            assertEquals(0, sum.total.compareTo(all.certificates.sumOf { one(it).total }))
+            assertEquals(0, sum.total.compareTo(sum.received + sum.toCome))
+        }
+        val ending = all.certificates.single { it.endsSoon }
+        assertTrue(ending.donate && ending.addsItself)
+        ending.thisMonth.received.eq("1400"); ending.thisMonth.toCome.eq("0")
+        assertTrue(ending.thisMonth.days.isEmpty())
+        assertTrue(ending.payments.last().byItself && !ending.payments.first().auto)
+        assertFalse(all.certificates.single { it.rates.size > 1 }.addsItself)       // no account was chosen
+        all.donationPercent.eq("10")
+        assertTrue(all.endings.any { it.key == Certificate.INVEST })
+    }
+
+    @Test fun `interest that is coming is in the plans, less what is given of it`() {
+        for (coming in listOf(sample<Budget>("nour-budget-more").coming, sample<Dashboard>("nour-dashboard-more").coming)) {
+            assertEquals(LocalDate.of(2027, 1, 30), coming.by)
+            assertEquals(0, coming.total.compareTo(coming.rows.sumOf { it.kept }))
+            coming.rows.single { it.donation.signum() > 0 }.kept.eq("1260")
+            coming.ends.single().let { it.amount.eq("80000"); assertEquals(Certificate.ASK, it.plan) }
+        }
+        val board = sample<Dashboard>("nour-dashboard-more")
+        assertEquals(0, board.coming.freeThen.compareTo(board.disc + board.coming.thisCycle))
+        val next = sample<NextMonth>("nour-next-month-more")
+        assertEquals(0, next.expensesNeeded.compareTo(next.planned - next.disc - next.coming.total))
+        assertFalse(sample<Dashboard>("nour-dashboard").coming.any)                   // an older server says nothing of it
+        assertNull(Coming().by)
+    }
+
+    @Test fun `a bank message that brought interest says so`() {
+        val message = Answers.decodeFromString<Message>("""{"id": 1, "kind": "account_credit", "status": "applied", "amount": 1500, "account_name": "Main Bank", "result": {"before": 100, "after": 1600, "certificate": {"id": 3, "name": "Three years", "due_on": "2026-12-30", "payout_id": 7}}}""")
+        assertEquals(listOf(Line(Say.INTEREST, listOf("Three years"))), message.effects(emptyList()).filter { it.say == Say.INTEREST })
     }
 
     @Test fun `each bank with everything there is with it`() {
@@ -146,7 +183,7 @@ class WealthTest {
         assertEquals(r.bills.count, r.bills.rows.size)
         assertEquals(0, r.donation.left.compareTo(r.donation.target - r.donation.given))
         for (plan in r.installments.rows) assertEquals(plan.name, 0, plan.original.compareTo(plan.paid + plan.left))
-        assertEquals(2, r.certificates.rows.size)
+        assertEquals(3, r.certificates.rows.size)
         assertTrue(r.people.iOwe.any { it.uid == null })              // an interest-free loan is owed to a person, not to a bank
     }
 

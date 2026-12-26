@@ -402,8 +402,12 @@ def _check_minimum(snap: Snap):
 def _check_certificates(snap: Snap):
     for c in certificates.coming_up(snap.db):
         money = f"{c['currency']} {c['amount']:,.2f}"
-        say = {"matures": (f"{c['name']} ends on {_dmy(c['day'])}", f"{money} comes back or renews then. Decide before it does."),
+        plans = {"withdraw": "keep it for yourself", "invest": "invest it", "renew_all": "renew it with its interest", "renew_principal": "renew it without its interest"}
+        decide = (f"Your plan for the {money}: {plans[c['plan']]}. You can still change it." if c["plan"] in plans
+                  else f"Plan now what happens to the {money}: renew it, invest it, or keep it for yourself.")
+        say = {"matures": (f"{c['name']} ends on {_dmy(c['day'])}", decide),
                "matured": (f"{c['name']} has ended", f"Say what happened to the {money}: did it come back, or renew?"),
+               "added": (f"{c['name']}: interest is in your balance", f"{money} was added to {c['account_name']} for {_dmy(c['day'])}. If the bank paid something else, take it back there."),
                "payment": (f"{c['name']}: interest payment was due", f"About {money} on {_dmy(c['day'])}. Record it once it is in your account.")}[c["kind"]]
         yield {"key": f"certificate-{c['kind']}:{c['id']}", "period": c["day"], "level": "warning" if c["kind"] == "matured" else "info",
                "title": say[0], "text": say[1], "href": "/certificates"}

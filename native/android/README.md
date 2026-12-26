@@ -4,13 +4,14 @@ The native app, in Kotlin and Jetpack Compose. No web page is shown anywhere in 
 [`android/`](../../android/), which puts the web pages in a frame. Until then both can be installed side by side: this
 one is called "AlphaAssets new".
 
-| Step | What | State (2026-12-25) |
+| Step | What | State (2026-12-26) |
 |---|---|---|
 | 1 | Server part: [`features/mobile.py`](../../features/mobile.py), [server-part.md](../../docs/native/server-part.md) | live |
 | 2 | Wallet, Bills, Add spending, Bank messages, Month report, and everything around them: accounts, two-step sign-in, databases, colors, app lock, unsent changes, the full copy | built, tried on a virtual phone |
 | 3 | Reading bank SMS on the phone | built, tried on a virtual phone |
 | 4 | All the other pages: debts, donations, installments, accounts, credit cards, budget, next month, paychecks, savings and the Life plan, goals, spending, alerts, the log, loans, the wedding planner, the whole report (also as a PDF, a table or all data), account and people, sharing databases, the first steps of a new one and the lists for a spreadsheet. And what the phone tells by itself: the bills of the day and new alerts | built, tried on a virtual phone |
 | 4b | The fourteen wishes of 2026-12-25: other currencies, savings accounts, cash received, certificates, my banks, the full report on one page, budget prices in another currency, Bills in three views, two bottom buttons of one's own, riba wording as a choice, bank sender names, Arabic and Spanish | built, tried on a Galaxy S8 with invented data |
+| 4c | 2.5 (2026-12-26): interest from certificates in the balance by itself, in Wallet, Budget and Next month before it comes, this month and this year for each certificate, and what to do with one that ends | built, tried on a Galaxy S8 with invented data |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on

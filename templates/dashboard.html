@@ -39,6 +39,7 @@
       <div class="disc-value" id="mDisc">—</div>
     </div>
     <p class="disc-sub" id="discSub"></p>
+    <p class="disc-sub disc-later" id="discLater" hidden></p>
     <div class="mm-flows" id="mmFlows"></div>
     <button type="button" class="mm-link" id="discToggle" aria-expanded="false" aria-controls="discExplain">See how it adds up</button>
     <div class="disc-explain" id="discExplain" aria-live="polite"></div>
@@ -258,6 +259,9 @@ async function loadDashboard() {
     discEl.textContent = dashboardAmount(Math.abs(d.disc));
     discEl.className   = `disc-value ${freeTone(d.disc)}`;
     renderDiscExplain(d.disc_breakdown);
+    const later = document.getElementById("discLater");
+    later.textContent = freeLater(d.coming);
+    later.hidden = !later.textContent;
 
     const cards = d.cards.filter(c => !c.unused);
     const warned = cards.filter(c => c.warning);

@@ -108,6 +108,10 @@ fun NextMonthPage(onBack: () -> Unit) {
             val over = n.disc.signum() >= 0
             Item(stringResource(if (over) R.string.left_over else R.string.short_now), stringResource(if (over) R.string.left_over_text else R.string.short_now_text), plus(n.disc))
         }
+        if (n.coming.any) {
+            item("coming title") { Title(stringResource(R.string.coming_interest)) }
+            item("coming") { ComingIn(n.coming) { if (n.coming.total.signum() > 0) Fact(stringResource(R.string.total), plus(n.coming.total), strong = true, color = shades.plus) } }
+        }
         if (n.loans.isNotEmpty()) {
             item("loans title") { Title(stringResource(R.string.loan_payments)) }
             item("loans") { Panel(Modifier.fillMaxWidth()) { n.loans.forEach { Fact(it.name, Money.amount(it.amount)) }; Added(n.loansTotal) } }
@@ -157,7 +161,7 @@ private fun monthOf(n: NextMonth): String = n.period?.let { days.month(it, Local
 @Composable
 private fun covers(n: NextMonth): String = when {
     n.planned.signum() <= 0 && n.disc.signum() >= 0 -> stringResource(R.string.covers_nothing)
-    n.expensesNeeded.signum() < 0 -> stringResource(R.string.covers_spare, Money.egp(n.expensesNeeded.negate()))
+    n.expensesNeeded.signum() < 0 -> stringResource(if (n.coming.total.signum() > 0) R.string.covers_spare_interest else R.string.covers_spare, Money.egp(n.expensesNeeded.negate()))
     n.expensesNeeded.signum() == 0 -> stringResource(R.string.covers_exactly)
     n.split == null -> stringResource(R.string.covers_expenses)
     else -> stringResource(when { n.donationPercent.signum() > 0 && n.lifePlan -> R.string.covers_all; n.donationPercent.signum() > 0 -> R.string.covers_donation; n.lifePlan -> R.string.covers_life; else -> R.string.covers_expenses })
@@ -171,6 +175,7 @@ private fun story(n: NextMonth): String = listOfNotNull(
     if (n.installmentsTotal.signum() > 0) stringResource(R.string.story_installments, Money.egp(n.installmentsTotal)) else null,
     if (n.loansTotal.signum() > 0) stringResource(R.string.story_loans, Money.egp(n.loansTotal)) else null,
     when (n.disc.signum()) { 1 -> stringResource(R.string.story_left, Money.egp(n.disc)); -1 -> stringResource(R.string.story_short, Money.egp(n.disc.negate())); else -> null },
+    if (n.coming.total.signum() > 0) stringResource(R.string.story_interest, Money.egp(n.coming.total)) else null,
     n.split?.let { s ->
         val first = s.donation + s.life
         val need = stringResource(R.string.story_needed, Money.egp(n.needed))
@@ -198,7 +203,10 @@ private fun WhereItGoes(n: NextMonth, s: Split) = Panel(Modifier.fillMaxWidth())
         bucket(2, stringResource(R.string.bucket_backup, 2, Money.plain(s.before.maxMultiple) + "×"), s.toBackupMax)
         bucket(3, stringResource(R.string.bucket_savings), s.toSavings)
     }
-    Fact(stringResource(R.string.expenses), Money.amount(n.expensesNeeded), if (n.disc.signum() >= 0) stringResource(R.string.planned_less, Money.amount(n.planned), Money.amount(n.disc)) else stringResource(R.string.planned_more, Money.amount(n.planned), Money.amount(n.disc.negate())), strong = true)
+    val (over, comes) = (n.disc.signum() >= 0) to (n.coming.total.signum() > 0)
+    val parts = listOf(n.planned, n.disc.abs()) + if (comes) listOf(n.coming.total) else emptyList()
+    Fact(stringResource(R.string.expenses), Money.amount(n.expensesNeeded), stringResource(when { over && comes -> R.string.planned_less_interest; over -> R.string.planned_less; comes -> R.string.planned_more_interest; else -> R.string.planned_more },
+        *parts.map(Money::amount).toTypedArray()), strong = true)
 }
 
 /** What another salary would leave. Nothing is saved. */

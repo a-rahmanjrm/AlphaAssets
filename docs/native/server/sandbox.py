@@ -262,6 +262,8 @@ def more(wfa) -> None:
                                "term_months": 36, "rates": [18], "payout": "monthly", "account_id": main_bank, "at_maturity": "ask"})
     send("/api/certificates", {"name": "Falling rate", "bank": "NBE", "principal": 50000, "currency": "EGP", "started_on": bought(13),
                                "term_months": 36, "rates": [27, 22, 17], "payout": "quarterly", "at_maturity": "withdraw"})
+    send("/api/certificates", {"name": "One year, ends soon", "bank": "Banque Misr", "principal": 80000, "currency": "EGP", "started_on": (today - dt.timedelta(days=345)).isoformat(),
+                               "term_months": 12, "rates": [21], "payout": "monthly", "account_id": main_bank, "at_maturity": "ask", "past_received": True, "donate": True})
     send("/api/budget", {"category": "Subscriptions", "description": "Claude", "currency": "USD", "foreign_amount": 20, "billing_day": 22,
                          "is_subscription": True})
     send("/api/bank-sms/paste", {"text": f"Your credit card #3333 was charged for EGP 149.99 at SAMPLE BILL on {today:%d/%m/%y} at 02:20. "

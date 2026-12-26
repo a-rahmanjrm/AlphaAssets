@@ -326,7 +326,7 @@ What the fixed values are:
     is_primary: b, kind, last_verified: date|"", min_balance: n|null, name, product_type: text|null,
     sms_digits, terms_json, unused: b
   }],
-  cards: [CardState + {unused: b}], cash: n, cc_spent: n, disc: n, disc_breakdown: Breakdown,
+  cards: [CardState + {unused: b}], cash: n, cc_spent: n, disc: n, disc_breakdown: Breakdown, coming: Coming,     (section 22)
   life: {max_multiple: n, min_multiple: n, multiple: n, paycheck: n, ready_to_invest: b, stage}|null,
   moods: {
     attention: [{href, level, text, title}],
@@ -569,7 +569,8 @@ the bank's published figures for one product.
     last_auto_deducted, paid_amount: n,
     currency: text|"", foreign_amount: n, fx_rate: n, fx_own: i     (a price in another currency: section 22)
   }],
-  total_all: n, total_checked: n, total_unchecked: n
+  total_all: n, total_checked: n, total_unchecked: n,
+  coming: Coming     (interest from certificates: section 22)
 }
 ```
 
@@ -597,7 +598,7 @@ the bank's published figures for one product.
   installments: [{amount: n, card_name, id: i, on_card: b, product}], installments_total: n,
   items: [{amount: n, category, description, id: i, is_included: i, replaced_by_auto: b, replaced_by_split: b}],
   items_total: n, life_percent: n, life_plan: b, loans: [{amount: n, id: i, name}], loans_total: n,
-  needed: n, new_disc: n, period: month, split: Split|null
+  needed: n, new_disc: n, period: month, split: Split|null, coming: Coming     (section 22)
 }
 ```
 
@@ -1218,12 +1219,28 @@ one. `amount` stays in the main currency and follows the rate until it is paid. 
 **Free to spend below zero** (`disc`, `free`): say what is missing ("Short by", in red), never "Free to spend" over a minus. **A card over
 its limit** has an available credit below zero and `over_limit: true` in the overview: show the minus.
 
+**`coming`** (in `GET /api/dashboard`, `/api/budget` and `/api/next-month`): the interest that certificates still pay, for the plans. It may be missing on an older server.
+
+```
+Coming = {
+  until: date, total: n, this_cycle: n, free_then: n,
+  rows: [{certificate_id: i, name, account_name, currency, day: date, amount: n, donation: n, net: n|null, by_itself: b, counts: b, this_cycle: b}],
+  ends: [{certificate_id: i, name, account_name, currency, day: date, amount: n, plan, plan_label}]
+}
+```
+
+`amount` and `donation` (the share the person gives) are in the row's `currency`; `net` is what is left of it in the main one. `counts: false` =
+it won't be in Free to spend: no exchange rate, or an account that is kept out of it. `total` is every row that counts, `this_cycle` those before the next paycheck,
+`free_then` Free to spend with these. **Free to spend now stays the big figure;** say the later one under it, with its day. `ends` is money that comes back or
+renews: show it, never count it. In next month's answer `expenses_needed` is less by `total` already.
+
 **`GET /api/certificates`**
 
 ```
 {
   ok: b, today: date, main, riba_view: b, about: {links: [{label, url}], text}|null,
-  certificates: [Certificate], totals: {count: i, principal: n, interest_received: n, interest_left: n, without_rate: i},
+  certificates: [Certificate], donation_percent: n,
+  totals: {count: i, principal: n, interest_received: n, interest_left: n, without_rate: i, this_month: Brings, this_year: Brings},
   accounts: [{id: i, name, currency, sms: b}], currencies: [text], payouts: [{key, label}], endings: [{key, label}]
 }
 Certificate = {
@@ -1231,21 +1248,29 @@ Certificate = {
   payout, payout_label, term_months: i, started_on: date, maturity: date, days_left: i, matured: b, status, ended_on,
   at_maturity, at_maturity_label, note, renewed_from: i|null, created_at: stamp, payments: [Payment], next_payment: Payment|null,
   overdue: i, payouts: [the ones that came], total_interest: n, interest_received: n, interest_left: n,
-  in_main: n|null, received_in_main: n|null, left_in_main: n|null
+  in_main: n|null, received_in_main: n|null, left_in_main: n|null,
+  auto_add: b, adds_itself: b, waits_a_day: b, donate: b, listening: b, ends_soon: b, this_month: Brings, this_year: Brings
 }
-Payment = {due_on: date, amount: n, paid: b, payout_id: i|null, received: n|null}
+Payment = {due_on: date, amount: n, paid: b, payout_id: i|null, received: n|null, by_itself: b, auto: b, from_message: b}
+Brings = {received: n, to_come: n, total: n, days: [date still to come]}
 ```
+
+**Interest goes into the account by itself** on its day, when `adds_itself` (`auto_add` is on, and an account in the same currency is chosen).
+With `waits_a_day` that account gets bank messages: the server waits one day for the bank's own message, and `listening` is true on that day.
+`overdue` counts only the payments the person has to record. A payment with `auto` was added by itself, one with `from_message` was recorded by a bank
+message: take that back on the message, not here. `ends_soon` = its last month: ask what comes next, and send `PUT {at_maturity}`
+(`renew_principal`, `invest` or `withdraw`).
 
 `rates` has one rate, or one for each year. `about` is a checked religious text: show it whole and unchanged, or not at all.
 `sms: true` = that account's balance follows the bank's messages, so suggest not to raise it here as well.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/certificates` | `{name, bank, number, account_id, currency, principal, rate or rates, payout, term_months: i, started_on, at_maturity, note}`; `past_received: true` = the interest due until today came already; `preview: true` saves nothing | `{ok, id}` or `{ok, preview}` |
-| `PUT /api/certificates/{id}`, `DELETE` | the same fields; deleting leaves balances as they are | `{ok}` |
+| `POST /api/certificates` | `{name, bank, number, account_id, currency, principal, rate or rates, payout, term_months: i, started_on, at_maturity, note, auto_add: b, donate: b}`; `past_received: true` = the interest due until today came already; `preview: true` saves nothing | `{ok, id}` or `{ok, preview}` |
+| `PUT /api/certificates/{id}`, `DELETE` | the same fields, only what changes; deleting leaves balances as they are | `{ok}` |
 | `POST /api/certificates/{id}/payout` | `{amount, day, due_on, account_id, note}`: interest that came. An `account_id` also raises that balance. `{all_due: true}` records every one that was due and moves no balance | `{ok, recorded?: i}` |
-| `DELETE /api/certificates/payouts/{payout_id}` | takes one back, the balance too | `{ok}` |
-| `POST /api/certificates/{id}/end` | `{how: "withdraw"\|"renew_all"\|"renew_principal", amount, day, account_id, rate or rates, term_months}`; renewing makes a new certificate | `{ok, id: i\|null}` |
+| `DELETE /api/certificates/payouts/{payout_id}` | takes one back, the balance too; it doesn't go in by itself again | `{ok}` |
+| `POST /api/certificates/{id}/end` | `{how: "withdraw"\|"invest"\|"renew_all"\|"renew_principal", amount, day, account_id, rate or rates, term_months}`; renewing makes a new certificate, `invest` raises the savings of the Life page | `{ok, id: i\|null}` |
 
 **`GET /api/overview/banks`** (not `GET /api/banks`, the bank list): everything by bank, most money first.
 

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Attention
 import com.alphaassets.core.Breakdown
+import com.alphaassets.core.Coming
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.FirstSteps
 import com.alphaassets.core.Held
@@ -142,7 +143,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             val about = cards.find { it.key == sheet.substringAfter(' ') }
             val close = { sheet = "" }
             when (sheet.substringBefore(' ')) {
-                HOW -> HowItAddsUp(d.disc, d.discBreakdown, close)
+                HOW -> HowItAddsUp(d.disc, d.discBreakdown, d.coming, close)
                 ATTENTION -> Notes(notes, close)
                 MOVES -> about?.let { Movements(it.name, spending.value?.of(it).orEmpty(), close, unsent = unsent(it)) }
                 BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS && it.id == null) SavingsBalance(it.amount, close) else NewBalance(it, close) }
@@ -220,6 +221,8 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
             Words(stringResource(if (short) R.string.month_short else R.string.month_covered), 14, 600, shades.sub, Modifier.padding(end = 12.dp), line = 19)
             if (aside.signum() > 0) Words(stringResource(R.string.set_aside, Money.amount(aside)), 14, 600, shades.sub, line = 19)
         }
+        val later = laterFree(d.coming)
+        if (later.isNotEmpty()) Words(later, 14, 600, shades.sub, Modifier.padding(top = 2.dp), line = 19)
         Gap(fit(8, 12))
     }
 }
@@ -339,7 +342,7 @@ fun Movements(title: String, moves: List<Spent>, onClose: () -> Unit, sub: Strin
 
 /** "How it adds up", with the web page's own sentences: what there is, what is still to pay, and what is left. */
 @Composable
-private fun HowItAddsUp(free: BigDecimal, b: Breakdown, onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.how_it_adds_up)) {
+private fun HowItAddsUp(free: BigDecimal, b: Breakdown, coming: Coming, onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.how_it_adds_up)) {
     fun BigDecimal?.some() = this != null && signum() != 0
     val pay = b.paycheck
     if (pay.amount.some()) {
@@ -380,6 +383,7 @@ private fun HowItAddsUp(free: BigDecimal, b: Breakdown, onClose: () -> Unit) = S
         Figure(free.abs(), 34, 18, color = shades.left(free), tight = -3f)
         if (free.signum() >= 0) Words(stringResource(R.string.taken_care_of), 14, 500, shades.sub, line = 20)
     }
+    if (coming.by != null) { Title(stringResource(R.string.coming_in)); ComingIn(coming) { FreeThen(coming) } }
     Gap(8)
 }
 

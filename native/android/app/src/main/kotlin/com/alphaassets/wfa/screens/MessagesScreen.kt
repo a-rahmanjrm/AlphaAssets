@@ -445,7 +445,7 @@ private fun sentence(line: Line): String {
         Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_self; Say.DEBT_WAS_THERE -> R.string.say_debt_there; Say.PAID_BACK -> R.string.say_paid_back
         Say.IN_DEBTS -> R.string.say_in_debts; Say.OWED_NOTHING -> R.string.say_owed_nothing; Say.HOLDER_WAS_THERE -> R.string.say_holder_there; Say.HOLDER_ADDED -> R.string.say_holder_added
         Say.HOLDER_TAKEN -> R.string.say_holder_taken; Say.BILL_PAID -> R.string.say_bill_paid; Say.BILL_WAS_PAID -> R.string.say_bill_was_paid; Say.BILL_UPDATED -> R.string.say_bill_updated
-        Say.BILL_DAY_DIFFERS -> R.string.say_bill_day; Say.BILL_DIFFERS -> R.string.say_bill_differs; Say.CASH_OUT -> R.string.say_cash_out; Say.READER_DIFFERS -> R.string.say_reader_differs
+        Say.BILL_DAY_DIFFERS -> R.string.say_bill_day; Say.BILL_DIFFERS -> R.string.say_bill_differs; Say.CASH_OUT -> R.string.say_cash_out; Say.READER_DIFFERS -> R.string.say_reader_differs; Say.INTEREST -> R.string.say_interest
     }, *words.toTypedArray())
 }
 

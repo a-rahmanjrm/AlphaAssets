@@ -12,7 +12,15 @@ Added 2026-12-25. Code: `money_words.py`, `features/currency.py`, `certificates.
 
 **Cash received.** POST `/api/dashboard/cash/add {denominations, note}` joins what was counted; `/api/dashboard/cash` still replaces it. Notes of each currency: `currency.CURRENCIES`.
 
-**Certificates.** Never in Free to spend; money comes in only when the person says the interest came, and a balance moves only when they pick the account. `schedule()` works out the dates (month ends stay month ends) and the parts always add up to the whole. `past_received: true` when adding, or `{"all_due": true}` on `/payout`, records the ones already due without touching a balance.
+**Certificates.** The money in them is never in Free to spend. `schedule()` works out the dates (a month without that day gives the 1st of the one after) and the parts always add up to the whole. `past_received: true` when adding, or `{"all_due": true}` on `/payout`, records the ones already due without touching a balance.
+
+- **Interest goes into its account by itself** (since 2026-12-26, the owner's wish; the one exception to "the person types every amount"). `settle()` runs once a day per database (`app._add_interest`, setting `certificate_interest_ran_on`), after messages came in, and when a certificate is saved. Only with an account chosen, in the certificate's currency, and `auto_add` on. Only what is due from `auto_from` on: the day it was added, changed or switched on, or the day of the update. An earlier payment may be in the balance already, so the person is asked.
+- **An account with bank messages waits until the next day.** The bank's message then records the payment itself (`match()`: 2 days early to 4 days late, within 15% of the amount when it speaks of interest, 1% when it doesn't). If a balance of the bank's already has it, it is recorded without moving anything (`app._sms_interest`, `_bank_has_interest`), so nothing counts twice. A message that comes after the app added it takes the app's own entry back first.
+- **Taking one back** leaves a payout row of kind `held`: that payment never goes in by itself again. One that a message recorded is undone on the Bank SMS page.
+- **Donation share** (`donate`, off until switched on): the paycheck's percentage of each payment joins what is still to give, when it comes. In the plans it is off the interest already.
+- **The plans.** `coming(db, until)` lists the interest up to the end of the month that is planned next, and `app._coming_in()` adds what Free to spend will be with it. Budget, Next month (its `expenses_needed` is less by it) and the figure on the Dashboard use it. Free to spend itself only changes once the interest is there. The money that comes back at the end is shown, never counted.
+- **One month before the end** (`ends_soon`) the alerts and the page ask what comes next: renew it, invest it, keep it. `at_maturity: "invest"`, and `how: "invest"` on `/end`, which raises the savings of the Life page.
+- **This month and this year** (`this_month`, `this_year`: received, to come, total, days) for each certificate and all together, in the main currency.
 
 **My banks and the full report** only read, from the module that owns each figure. A loan from a person (`qard`) is a person's, not a bank's.
 

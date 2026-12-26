@@ -16,7 +16,7 @@
      "id": 1,
      "in_main": 99000.4,
      "is_savings": false,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "name": "Main Bank",
      "product": "Current account",
      "rate": 1.0
@@ -32,7 +32,7 @@
      "due": 8000.0,
      "hotline": "",
      "id": 2,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "limit": 60000.0,
      "name": "Gold Card",
      "over_limit": false,
@@ -47,11 +47,14 @@
      "id": 1,
      "in_main": 100000.0,
      "matured": false,
-     "maturity": "2029-05-29",
+     "maturity": "2029-05-30",
      "name": "Three years, monthly",
      "next_payment": {
       "amount": 1500.0,
-      "due_on": "2026-06-29",
+      "auto": false,
+      "by_itself": false,
+      "due_on": "2026-06-30",
+      "from_message": false,
       "paid": false,
       "payout_id": null,
       "received": null
@@ -93,7 +96,7 @@
      "id": 6,
      "in_main": 45000.0,
      "is_savings": true,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "name": "Savings account",
      "product": "Savings account",
      "rate": 1.0
@@ -108,11 +111,14 @@
      "id": 2,
      "in_main": 50000.0,
      "matured": false,
-     "maturity": "2028-11-30",
+     "maturity": "2028-12-01",
      "name": "Falling rate",
      "next_payment": {
       "amount": 3375.0,
-      "due_on": "2026-05-30",
+      "auto": false,
+      "by_itself": false,
+      "due_on": "2026-06-01",
+      "from_message": false,
       "paid": false,
       "payout_id": null,
       "received": null
@@ -131,6 +137,42 @@
    "owe": 0.0
   },
   {
+   "accounts": [],
+   "cards": [],
+   "certificates": [
+    {
+     "account_name": "Main Bank",
+     "currency": "EGP",
+     "days_left": 20,
+     "id": 3,
+     "in_main": 80000.0,
+     "matured": false,
+     "maturity": "2027-01-15",
+     "name": "One year, ends soon",
+     "next_payment": {
+      "amount": 1400.0,
+      "auto": false,
+      "by_itself": true,
+      "due_on": "2027-01-15",
+      "from_message": false,
+      "paid": false,
+      "payout_id": null,
+      "received": null
+     },
+     "payout_label": "Every month",
+     "principal": 80000.0,
+     "rate_now": 21.0
+    }
+   ],
+   "full_name": "",
+   "have": 80000.0,
+   "hotline": "",
+   "loans": [],
+   "name": "Banque Misr",
+   "name_ar": "",
+   "owe": 0.0
+  },
+  {
    "accounts": [
     {
      "account_number": "",
@@ -145,7 +187,7 @@
      "id": 3,
      "in_main": 8200.0,
      "is_savings": false,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "name": "Second Bank",
      "product": "",
      "rate": 1.0
@@ -161,7 +203,7 @@
      "id": 5,
      "in_main": 59880.0,
      "is_savings": false,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "name": "Dollar account",
      "product": "",
      "rate": 49.9
@@ -177,7 +219,7 @@
      "due": 20512.1,
      "hotline": "",
      "id": 4,
-     "last_verified": "2026-12-25",
+     "last_verified": "2026-12-26",
      "limit": 20000.0,
      "name": "Store Card",
      "over_limit": true,
@@ -201,8 +243,8 @@
   "accounts": 167080.4,
   "cards_available": 46626.25,
   "cards_owed": 33885.85,
-  "certificates": 150000.0,
-  "have": 362080.4,
+  "certificates": 230000.0,
+  "have": 442080.4,
   "loans_owed": 105441.24,
   "owe": 139327.09,
   "savings": 45000.0
