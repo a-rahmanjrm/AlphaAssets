@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "A ride is not a subscription" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "One button for the ways to show the bills" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -194,7 +194,7 @@ Add, edit or archive bank accounts and cards (limit, statement day, the numbers 
 
 ### Budget
 ![Budget](docs/kibi/screenshots/budget.png)
-Monthly checklist by category, as cards, collapsed or one list (kept per browser), with partial payments, prices in another currency, cycle info and reset settings. Rendered by `templates/budget.html`.
+Monthly checklist by category, as cards, collapsed or one list (one icon beside the categories goes round them; kept per browser), with partial payments, prices in another currency, cycle info and reset settings. Rendered by `templates/budget.html`.
 
 ### Next Month
 ![Next Month](docs/kibi/screenshots/next-month.png)
@@ -334,6 +334,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: One button for the ways to show the bills (web; the app part comes with 2.6)
+- **Request:** on Bills, one icon that switches the view, instead of the three buttons Cards, Compact and List.
+- **Changed:** `templates/budget.html` (`#viewBtn`, `VIEWS`, `nextView`), `static/style.css` (`.bg-tools`, `.bg-view`); in the app `BillView` (icon, title, `next`) and the icon beside the pencil in `BillsScreen.kt`, three icons in `Icons.kt`. The icon shows the view that is on; screen readers hear that one and the next.
+- **Tested:** all three views in three languages at 412 px and one at 1200 px in the browser; budget, page and language tests (the two known timing tests fail as before); the app builds. Not seen on a phone yet.
 
 ### 2026-12-27: A ride is not a subscription (web; the app part comes with 2.6)
 - **Request:** a ride with Uber was counted as the Uber One subscription. First of five wishes; next: one view icon on Bills, the middle +, spending from paycheck to paycheck, debts shared between users.

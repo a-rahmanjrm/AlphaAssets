@@ -304,6 +304,7 @@
     <string name="view_cards">Tarjetas</string>
     <string name="view_collapsed">Compacto</string>
     <string name="view_list">Lista</string>
+    <string name="view_is">Vista: %1$s. Toca para cambiar a: %2$s.</string>
     <string name="month_short">Este mes necesita más de lo que tienes</string>
     <string name="month_covered">Este mes está cubierto</string>
     <string name="set_aside">%s apartado</string>

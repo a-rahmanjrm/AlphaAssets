@@ -2576,6 +2576,7 @@ window.I18N = {
 "Rounded down to a whole pound": "مقرّب إلى جنيه كامل",
 "Run Immediately": "التشغيل فورًا (Run Immediately)",
 "Say yes or no": "اختر نعم أو لا",
+"Shown as {}. Tap for {}.": "العرض: {1}. اضغط للتبديل إلى: {2}.",
 "SMS access is off. Tap Start to allow it.": "الوصول إلى الرسائل متوقف. اضغط «بدء» للسماح به.",
 "SMS come from": "تأتي الرسائل من",
 "Safe until pay day, {}": "آمن حتى يوم الراتب، {1}",

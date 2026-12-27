@@ -61,7 +61,12 @@ import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 
 /** How the bills are laid out: the cards, a smaller card with only the name and amount, or one vertical list. The phone keeps what the person picked. */
-enum class BillView { CARDS, COLLAPSED, LIST }
+enum class BillView(val icon: ImageVector, val title: Int) {
+    CARDS(Icons.asCards, R.string.view_cards), COLLAPSED(Icons.asCompact, R.string.view_collapsed), LIST(Icons.asList, R.string.view_list);
+
+    /** The one a tap on the button brings. */
+    val next: BillView get() = entries[(ordinal + 1) % entries.size]
+}
 
 private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
 
@@ -97,6 +102,7 @@ fun BillsScreen() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, tight = -3f, line = 38)
                             IconButton(Icons.edit, stringResource(R.string.edit_budget), { go(Place.Budget) }, size = 20, color = shades.sub)
+                            IconButton(view.icon, stringResource(R.string.view_is, stringResource(view.title), stringResource(view.next.title)), { lay(view.next) }, size = 20, color = shades.sub)
                         }
                     }
                     if (moods != null) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
@@ -109,11 +115,6 @@ fun BillsScreen() {
                     if (present.size > 1) Row(Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                         Chip(stringResource(R.string.all_count, all.size), kind.isEmpty(), { kind = "" })
                         present.forEach { (k, name) -> Chip(stringResource(name), kind == k, { kind = k }) }
-                    }
-                    Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        Chip(stringResource(R.string.view_cards), view == BillView.CARDS, { lay(BillView.CARDS) })
-                        Chip(stringResource(R.string.view_collapsed), view == BillView.COLLAPSED, { lay(BillView.COLLAPSED) })
-                        Chip(stringResource(R.string.view_list), view == BillView.LIST, { lay(BillView.LIST) })
                     }
                     if (moods != null && all.isEmpty()) {
                         Gap(20)

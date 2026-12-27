@@ -34,12 +34,10 @@
   <div class="card row-card" id="comingList"></div>
 </div>
 
-<div class="bg-views" id="viewBar" role="group" aria-label="How to show the items" hidden>
-  <button type="button" class="chip-btn" data-view="cards">Cards</button>
-  <button type="button" class="chip-btn" data-view="closed">Collapsed</button>
-  <button type="button" class="chip-btn" data-view="list">List</button>
+<div class="bg-tools">
+  <div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
+  <button type="button" class="bg-view" id="viewBtn" hidden></button>
 </div>
-<div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
 
 <div id="itemsList"></div>
 <div class="empty" id="emptyMsg" hidden>
@@ -339,16 +337,21 @@ function renderTabs() {
 }
 
 function drawViews() {
-  $("viewBar").hidden = allItems.length < 2;
-  document.querySelectorAll("#viewBar [data-view]").forEach(b => {
-    b.classList.toggle("active", b.dataset.view === view);
-    b.setAttribute("aria-pressed", String(b.dataset.view === view));
-  });
+  const btn = $("viewBtn"), says = `Shown as ${VIEWS[view].name}. Tap for ${VIEWS[nextView()].name}.`;
+  btn.hidden = allItems.length < 2;
+  btn.title = says;
+  btn.setAttribute("aria-label", says);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${VIEWS[view].path}"/></svg>`;
 }
-$("viewBar").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-view]");
-  if (!b) return;
-  view = b.dataset.view;
+// One button that goes round: cards, collapsed, list. It shows the view that is on.
+const VIEWS = {
+  cards: { name: "Cards", path: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
+  closed: { name: "Collapsed", path: "M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" },
+  list: { name: "List", path: "M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01" },
+};
+const nextView = () => { const all = Object.keys(VIEWS); return all[(all.indexOf(view) + 1) % all.length]; };
+$("viewBtn").addEventListener("click", () => {
+  view = nextView();
   localStorage.setItem("budget-view", view);
   groupOpen.clear();
   renderItems();

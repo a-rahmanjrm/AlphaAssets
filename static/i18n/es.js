@@ -2566,6 +2566,7 @@ window.I18N = {
 "Rounded down to a whole pound": "Redondeado a la libra entera",
 "Run Immediately": "Ejecutar inmediatamente (Run Immediately)",
 "Say yes or no": "Responde sí o no",
+"Shown as {}. Tap for {}.": "Vista: {1}. Toca para cambiar a: {2}.",
 "SMS access is off. Tap Start to allow it.": "El acceso a SMS está desactivado. Toca Empezar para permitirlo.",
 "SMS come from": "Los SMS llegan de",
 "Safe until pay day, {}": "Seguro hasta el día de cobro, {1}",

@@ -322,6 +322,7 @@
     <string name="view_cards">بطاقات</string>
     <string name="view_collapsed">مختصر</string>
     <string name="view_list">قائمة</string>
+    <string name="view_is">العرض: %1$s. اضغط للتبديل إلى: %2$s.</string>
     <string name="month_short">هذا الشهر يحتاج أكثر مما لديك</string>
     <string name="month_covered">هذا الشهر مغطّى</string>
     <string name="set_aside">%s محجوزة</string>

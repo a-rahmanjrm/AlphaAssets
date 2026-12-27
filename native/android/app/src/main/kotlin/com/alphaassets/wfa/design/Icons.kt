@@ -44,6 +44,10 @@ object Icons {
     val up = icon("M5 15l7-7 7 7")
     val back = icon("M20 12H5M11 5l-7 7 7 7", true)
     val del = icon("M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1zM12 9.5l5 5M17 9.5l-5 5")
+    /** The three ways the bills are laid out. */
+    val asCards = icon("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")
+    val asCompact = icon("M4 5h7v3H4zM13 5h7v3h-7zM4 10.5h7v3H4zM13 10.5h7v3h-7zM4 16h7v3H4zM13 16h7v3h-7z")
+    val asList = icon("M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01", true)
     val clock = icon("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0zM12 7v5l3.5 2")
     val edit = icon("M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4")
     val cash = icon("M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2zM9.4 12a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0zM6 9.5v5M18 9.5v5")
