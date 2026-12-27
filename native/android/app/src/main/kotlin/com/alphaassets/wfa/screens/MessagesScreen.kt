@@ -380,7 +380,7 @@ private fun Done(m: Message, look: CardShades, all: BankMessages, onOpen: () -> 
             m.accountName.isNotEmpty() -> stringResource(R.string.recorded_on, m.accountName)
             else -> stringResource(R.string.recorded_dot)
         }, 14, 600, look.sub, line = 19)
-        if (lines.any { it.fix != null }) Words(stringResource(R.string.has_a_question), 14, 700, look.ink, Modifier.padding(top = 4.dp), line = 19)
+        if (lines.any { it.asks }) Words(stringResource(R.string.has_a_question), 14, 700, look.ink, Modifier.padding(top = 4.dp), line = 19)
     }
 }
 

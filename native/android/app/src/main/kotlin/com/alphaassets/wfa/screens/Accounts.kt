@@ -80,7 +80,7 @@ fun AccountsPage(onBack: () -> Unit) {
     var taken by remember { mutableStateOf<TakenFee?>(null) }
     val banks = shown.value?.banks.orEmpty().filterNot { it.unused }
     val cards = shown.value?.cards.orEmpty().filterNot { it.unused }
-    ListPage(stringResource(R.string.accounts), shown, listOf(Paths.ACCOUNTS, Paths.BANK_FEES), onBack) {
+    ListPage(stringResource(R.string.accounts), shown, listOf(Paths.ACCOUNTS, Paths.BANK_FEES), onBack, { Plus(stringResource(R.string.add_bank_account)) { go(Place.Account(card = false)) } }) {
         item("banks") { Title(stringResource(R.string.bank_accounts)) }
         if (banks.isEmpty()) item("no bank") { Words(stringResource(R.string.no_bank_account), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
         items(banks, key = { it.id }) { One(it, it.balance, listOf(about(it), worth(it.currency, it.inMain), if (it.countsInDisc) "" else stringResource(R.string.not_in_free)).filter { line -> line.isNotEmpty() }.joinToString("\n"), it.belowMin?.text.orEmpty(), Modifier.animateItem()) { go(Place.Bank(it.id)) } }

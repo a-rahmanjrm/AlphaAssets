@@ -44,7 +44,7 @@ fun BanksPage(onBack: () -> Unit) {
     val go = LocalGo.current
     val shown = known<BankOverview>(Paths.OVERVIEW_BANKS)
     val edit = { go(Place.Accounts) }
-    ListPage(stringResource(R.string.my_banks), shown, listOf(Paths.OVERVIEW_BANKS), onBack, { IconButton(Icons.edit, stringResource(R.string.edit_accounts), edit) }) {
+    ListPage(stringResource(R.string.my_banks), shown, listOf(Paths.OVERVIEW_BANKS), onBack, { IconButton(Icons.edit, stringResource(R.string.edit_accounts), edit); Plus(stringResource(R.string.add_bank_account)) { go(Place.Account(card = false, pick = true)) } }) {
         val all = shown.value ?: return@ListPage
         if (all.banks.isEmpty()) { item("none") { Empty(stringResource(R.string.no_banks_yet), stringResource(R.string.accounts), edit) }; return@ListPage }
         item("card") { BigCard(stringResource(R.string.with_your_banks), Icons.bank, all.totals.have, stringResource(R.string.owed_to_banks_brief, Money.amount(all.totals.owe))) }

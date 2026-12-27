@@ -98,7 +98,7 @@ fun AlertsPage(first: String, onBack: () -> Unit) {
     var later by rememberSaveable { mutableStateOf<Int?>(null) }
     var early by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(shown.at, shown.loading) { if (shown.failure == null && !shown.loading) shown.value?.let { wallet.unread(it.alerts.count { one -> !one.read }); wallet.reminders.seen(it) } }
-    ListPage(stringResource(R.string.alerts), shown, listOf(Paths.ALERTS), onBack, { if (tab == LIMITS && a != null) Plus(stringResource(R.string.add_a_limit)) { go(Place.LimitForm()) } },
+    ListPage(stringResource(R.string.alerts), shown, listOf(Paths.ALERTS), onBack, { Plus(stringResource(R.string.add_a_limit)) { go(Place.LimitForm()) } },
         head = { Strip(TABS.map { (key, name) -> key to stringResource(name) }, tab) { tab = it } }) {
         if (a == null) return@ListPage
         if (doing.problem != null) item("refusal") { Refusal(doing) }

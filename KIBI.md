@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "One button for the ways to show the bills" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "The plus adds what the open page is about" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -334,6 +334,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: The plus adds what the open page is about (app, comes with 2.6)
+- **Request:** the + in the middle of the bar should act as the + of the page that is open: on Donations a donation, not the general adding page.
+- **Changed:** `Pages.kt`: the bar moved from the main screens to above all pages and stays on every page with a list (`Place.listed`), also when it was opened from the menu. `Plus(says, onClick)` in `Lists.kt` draws nothing any more: it tells the bar what its + does while that page is open (`Pluses`, `LocalPlus`). Bills, Life, Accounts and My banks got one; Alerts has it on every tab. Also `Line.asks` in `Messages.kt`: a bill that was simply marked paid no longer says "Something here needs a look".
+- **Why / decisions:** Wallet, Messages, Reports, Full report and Log have nothing of their own to add, so there it adds spending. Pages about one thing (a person, a loan, a card) and forms have no bar: their own buttons stand there.
+- **Tested:** `:core:test`; on the Galaxy S8 in a separate test app with invented data: the + on Bills, Debts, Donations, Goals, Life, Marriage, Alerts, Spending, Budget and Next month, tabs tapped from inside a page, the end of a list above the bar, the three views of Bills, both Uber cases. Not tried by hand: Loans, Installments, Certificates, Accounts, My banks, Full report.
+- **Learned:** a page that adds things needs a `Plus` and a line in `Place.listed`, else its + adds spending. The S8's screen goes off after 15 seconds; `KEYCODE_WAKEUP` every few seconds keeps it on without changing a setting.
 
 ### 2026-12-27: One button for the ways to show the bills (web; the app part comes with 2.6)
 - **Request:** on Bills, one icon that switches the view, instead of the three buttons Cards, Compact and List.

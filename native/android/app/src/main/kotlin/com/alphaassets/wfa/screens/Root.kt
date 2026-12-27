@@ -109,7 +109,7 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
 /** What was just done, with Undo where there is one. On the main screens it is at the top: at the bottom it would lie on the open card's buttons just when they are needed. On the other pages it is above the page's own buttons. */
 @Composable
 private fun BoxScope.Notices(voice: Voice) {
-    val lift by animateIntAsState(if (voice.low) LocalFeet.current.high else 0, label = "notice")
+    val lift by animateIntAsState(if (voice.low) LocalFeet.current.run { high + bar } else 0, label = "notice")
     SnackbarHost(voice.host, Modifier.align(if (voice.low) Alignment.BottomCenter else Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).offset { IntOffset(0, -lift) }.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 600.dp)) { said ->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = stringResource(R.string.close)) { said.dismiss() }.background(shades.up).border(1.5.dp, shades.edge, RoundedCornerShape(16.dp)).heightIn(56.dp)
             .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

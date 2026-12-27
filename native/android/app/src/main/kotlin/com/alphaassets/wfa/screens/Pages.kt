@@ -2,6 +2,7 @@ package com.alphaassets.wfa.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -14,8 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,6 +78,7 @@ import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Badge
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.LocalAsTab
+import com.alphaassets.wfa.design.LocalFeet
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.UpTo
@@ -213,6 +216,13 @@ fun lead(href: String): Place? {
     }
 }
 
+/** The pages with a list. They keep the bar, and its + adds what the list is about. */
+private val Place.listed get() = when (this) {
+    Place.Debts, Place.Installments, Place.Donations, Place.Budget, Place.NextMonth, Place.Life, Place.Goals, is Place.Spending, is Place.Alerts,
+    Place.Log, Place.Loans, Place.Marriage, Place.Accounts, Place.Certificates, Place.Banks, Place.FullReport -> true
+    else -> false
+}
+
 private val stackSaver = Saver<SnapshotStateList<Place>, String>({ Json.encodeToString(it.toList()) }, { Json.decodeFromString<List<Place>>(it).toMutableStateList() })
 
 /** The app of someone who is signed in. */
@@ -224,26 +234,52 @@ fun Pages(session: Session) {
     val voice = LocalVoice.current
     val go: (Place) -> Unit = { voice.hush(); if (it is Place.Main) door.tab = it.tab else if (stack.last() != it) stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    LaunchedEffect(door.tab) { if (door.tab != null) while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    var tab by rememberSaveable { mutableStateOf(Tab.WALLET) }
+    var front by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(door.tab) { door.tab?.let { tab = it; while (stack.size > 1) stack.removeAt(stack.lastIndex); door.tab = null } }
     LaunchedEffect(door.page) { door.page?.let { go(it); door.page = null } }
     val over = stack.size > 1
     DisposableEffect(over) { voice.low = over; onDispose { voice.low = false } }
+    val top = stack.last()
+    val barred = !over || top.listed
+    val feet = LocalFeet.current
+    val high = with(LocalDensity.current) { 78.dp.roundToPx() }
+    DisposableEffect(barred, high) { feet.bar = if (barred) high else 0; onDispose { feet.bar = 0 } }
+    val pluses = remember { Pluses() }
     NewMonth(now)
     // Another main currency writes every amount on the screen anew.
     key(known<Dashboard>(Paths.DASHBOARD).value?.mainCurrency ?: Money.main) { CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
-        NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg), onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
-            NavEntry(place) {
-                Open(place, now, back)
+        Box(Modifier.fillMaxSize()) {
+            NavDisplay(stack, Modifier.fillMaxSize().background(shades.bg).semantics { isTraversalGroup = true }, onBack = back, transitionSpec = { forward() }, popTransitionSpec = { backward() }, predictivePopTransitionSpec = { backward() }) { place ->
+                NavEntry(place) {
+                    when {
+                        place == Place.Home || place is Place.Main -> Home(now, tab, { tab = it }, front, { front = it }, pluses)
+                        place.listed -> CompositionLocalProvider(LocalPlus provides (place to pluses)) { AboveBar { Open(place, now, back) } }
+                        else -> Open(place, now, back)
+                    }
+                }
+            }
+            // It stays where it is while the pages over it change.
+            AnimatedVisibility(barred, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
+                val open = if (over) Tab.entries.find { it.page == top } else tab
+                Bar(open, pluses[if (over) top else tab], { voice.hush(); if (over) go(Place.Main(it)) else tab = it }) { act -> if (barred) { voice.hush(); act?.act?.invoke() ?: go(Place.Add(front)) } }
             }
         }
     } }
+}
+
+/** Room for a page that ends above the bar, with its own buttons still in sight. */
+@Composable
+private fun AboveBar(content: @Composable () -> Unit) {
+    val room = barRoom() - 30.dp
+    Box(Modifier.fillMaxSize().padding(bottom = room).consumeWindowInsets(PaddingValues(bottom = room))) { content() }
 }
 
 /** The page behind a place. */
 @Composable
 private fun Open(place: Place, now: Session, back: () -> Unit) {
     when (place) {
-        Place.Home, is Place.Main -> Home(now)
+        Place.Home, is Place.Main -> {}                      // the main screens: see Home
         is Place.Add -> AddSpending(place.from, back)
         is Place.AddDebt -> AddDebt(place.uid, back)
         Place.AddDonation -> AddDonation(back)
@@ -337,31 +373,25 @@ enum class Tab(val icon: ImageVector, val title: Int, val page: Place? = null) {
     INSTALLMENTS(Icons.installment, R.string.installments, Place.Installments), LOANS(Icons.loan, R.string.loans, Place.Loans), GOALS(Icons.goal, R.string.goals, Place.Goals), DONATIONS(Icons.donation, R.string.donations, Place.Donations), ALERTS(Icons.bell, R.string.alerts, Place.Alerts())
 }
 
-/** The four main screens and the + between them. */
+/** The four main screens. [front]: the card at the front of the wallet. */
 @Composable
-private fun Home(session: Session) {
-    val go = LocalGo.current
-    val voice = LocalVoice.current
-    var tab by rememberSaveable { mutableStateOf(Tab.WALLET) }
-    var front by rememberSaveable { mutableStateOf("") }
+private fun Home(session: Session, tab: Tab, onTab: (Tab) -> Unit, front: String, onFront: (String) -> Unit, pluses: Pluses) {
     val kept = rememberSaveableStateHolder()
-    val door = LocalDoor.current
-    LaunchedEffect(door.tab) { door.tab?.let { tab = it; door.tab = null } }
-    BackHandler(tab != Tab.WALLET) { tab = Tab.WALLET }
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().semantics { isTraversalGroup = true }) {
+    BackHandler(tab != Tab.WALLET) { onTab(Tab.WALLET) }
+    Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
+        Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
             kept.SaveableStateProvider(tab.name) {
-                when (tab) {
-                    Tab.WALLET -> WalletScreen(front, { front = it }) { tab = Tab.MESSAGES }
-                    Tab.BILLS -> BillsScreen()
-                    Tab.MESSAGES -> MessagesScreen()
-                    Tab.REPORTS -> ReportScreen()
-                    // Any other page ends above the bar, with its own buttons still in sight.
-                    else -> Box(Modifier.fillMaxSize().padding(bottom = barRoom() - 30.dp).consumeWindowInsets(WindowInsets.navigationBars)) { CompositionLocalProvider(LocalAsTab provides true) { Open(tab.page!!, session) { tab = Tab.WALLET } } }
+                CompositionLocalProvider(LocalPlus provides (tab to pluses)) {
+                    when (tab) {
+                        Tab.WALLET -> WalletScreen(front, onFront) { onTab(Tab.MESSAGES) }
+                        Tab.BILLS -> BillsScreen()
+                        Tab.MESSAGES -> MessagesScreen()
+                        Tab.REPORTS -> ReportScreen()
+                        else -> AboveBar { CompositionLocalProvider(LocalAsTab provides true) { Open(tab.page!!, session) { onTab(Tab.WALLET) } } }
+                    }
                 }
             }
         }
-        Bar(tab, { voice.hush(); tab = it }) { voice.hush(); go(Place.Add(front)) }
     }
 }
 
@@ -369,14 +399,15 @@ private fun Home(session: Session) {
 @Composable
 fun barRoom(): Dp = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+/** The bar at the bottom. [tab]: the one that is open, null on a page that isn't in the bar. [plus]: what the + adds here, spending when the page has nothing of its own to add. */
 @Composable
-private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
+private fun Bar(tab: Tab?, plus: Pluses.One?, onTab: (Tab) -> Unit, onAdd: (Pluses.One?) -> Unit) {
     val waiting = messagesWaiting()
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
     val own = settings.tabs()
     // Five places share one row, and each has its icon.
     UpTo(1.3f) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), Alignment.TopCenter) {
+        Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp).background(shades.panel).navigationBarsPadding().heightIn(66.dp), Arrangement.Center, Alignment.CenterVertically) {
                 Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
                     One(Tab.WALLET, tab, onTab); One(Tab.BILLS, tab, onTab)
@@ -384,16 +415,16 @@ private fun BoxScope.Bar(tab: Tab, onTab: (Tab) -> Unit, onAdd: () -> Unit) {
                     own.forEach { One(it, tab, onTab, if (it == Tab.MESSAGES) waiting else 0) }
                 }
             }
-            val says = stringResource(R.string.add_spending)
+            val says = plus?.says ?: stringResource(R.string.add_spending)
             Box(Modifier.size(76.dp).offset(y = (-6).dp).clip(RoundedCornerShape(28.dp)).background(shades.bg), Alignment.Center) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(shades.accent).clickable(role = Role.Button, onClick = onAdd).semantics { contentDescription = says }, Alignment.Center) { Sign(Icons.plus, 28, shades.onAccent) }
+                Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(shades.accent).clickable(role = Role.Button) { onAdd(plus) }.semantics { contentDescription = says }, Alignment.Center) { Sign(Icons.plus, 28, shades.onAccent) }
             }
         }
     }
 }
 
 @Composable
-private fun RowScope.One(tab: Tab, open: Tab, onTab: (Tab) -> Unit, badge: Int = 0) {
+private fun RowScope.One(tab: Tab, open: Tab?, onTab: (Tab) -> Unit, badge: Int = 0) {
     val on = tab == open
     val waits = if (badge > 0) stringResource(R.string.waiting_count, badge) else ""
     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab) { onTab(tab) }

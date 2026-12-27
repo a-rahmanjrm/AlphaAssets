@@ -481,6 +481,8 @@ class Feet {
     private val all = mutableStateMapOf<Any, Int>()
     val high get() = all.values.maxOrNull() ?: 0
     fun put(page: Any, high: Int) { if (high > 0) all[page] = high else all.remove(page) }
+    /** How much the bar takes under all of that. */
+    var bar by mutableIntStateOf(0)
 }
 val LocalFeet = staticCompositionLocalOf { Feet() }
 

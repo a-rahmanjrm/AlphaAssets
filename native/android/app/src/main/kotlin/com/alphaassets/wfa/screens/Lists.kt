@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -25,11 +23,15 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,7 +42,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -100,10 +101,29 @@ fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> 
     }
 }
 
-/** The + of a page. */
+/** What the + in the bar does on each page that has the bar under it. */
+class Pluses {
+    class One(val says: String, val act: () -> Unit)
+    private val all = mutableStateMapOf<Any, One>()
+    operator fun get(page: Any) = all[page]
+    fun put(page: Any, one: One) { all[page] = one }
+    /** Only its own: the page may be open again already. */
+    fun drop(page: Any, one: One) { if (all[page] === one) all.remove(page) }
+}
+
+/** The page's name in [Pluses]. Null: the page has no bar under it, so it has no + either. */
+val LocalPlus = compositionLocalOf<Pair<Any, Pluses>?> { null }
+
+/** What the + in the bar does while this page is open. It draws nothing. [Place.listed] says which pages have the bar. */
 @Composable
-fun Plus(says: String, onClick: () -> Unit) = Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = says }, Alignment.Center) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.accent), Alignment.Center) { Sign(Icons.plus, 22, shades.onAccent) }
+fun Plus(says: String, onClick: () -> Unit) {
+    val (page, all) = LocalPlus.current ?: return
+    val act by rememberUpdatedState(onClick)
+    DisposableEffect(page, all, says) {
+        val one = Pluses.One(says) { act() }
+        all.put(page, one)
+        onDispose { all.drop(page, one) }
+    }
 }
 
 /** Which month a page is about, between the arrows to the ones around it. [year]: it goes from year to year. */

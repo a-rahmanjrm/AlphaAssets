@@ -92,6 +92,7 @@ fun BillsScreen() {
     val moods = d?.moods
     val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, ticks.all)
     val shown = all.filter { kind.isEmpty() || it.kind == kind }
+    Plus(stringResource(R.string.add_budget_item)) { go(Place.Item()) }
     Pull(listOf(Paths.DASHBOARD, Paths.BUDGET)) {
         val one = LocalDensity.current.fontScale > 1.5f || view == BillView.LIST
         LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(if (one) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()),

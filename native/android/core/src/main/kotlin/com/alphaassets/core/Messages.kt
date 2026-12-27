@@ -122,7 +122,10 @@ enum class Say {
 enum class Fix { REAL_AMOUNT, USE_BANK_FIGURE, UPDATE_BILL, IT_IS_RIGHT, PAID_THIS_BILL, NOT_THIS_BILL }
 
 /** [other]: a second answer next to [fix]. */
-data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fix? = null, val other: Fix? = null)
+data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fix? = null, val other: Fix? = null) {
+    /** It waits for the person. A bill that was simply marked paid doesn't, though it can be taken back. */
+    val asks: Boolean get() = fix != null && say != Say.BILL_PAID && say != Say.BILL_WAS_PAID
+}
 
 fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
     val r = result

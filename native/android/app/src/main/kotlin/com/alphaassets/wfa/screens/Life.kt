@@ -96,7 +96,7 @@ fun LifePage(onBack: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf("") }
     val today = LocalWallet.current.today()
     val (addPaycheck, addAsset) = stringResource(R.string.add_paycheck) to stringResource(R.string.add_asset)
-    ListPage(stringResource(if (plan) R.string.life else R.string.savings), shown, listOf(Paths.LIFE), onBack) {
+    ListPage(stringResource(if (plan) R.string.life else R.string.savings), shown, listOf(Paths.LIFE), onBack, { Plus(addPaycheck) { go(Place.Paycheck()) } }) {
         val l = shown.value ?: return@ListPage
         val p = l.position
         if (l.lifePlan) {
