@@ -1,5 +1,6 @@
 """How the person is paid, and the month from one paycheck to the next (features/paydays.py)."""
 import importlib
+import re
 
 import pytest
 
@@ -370,6 +371,22 @@ def test_changing_the_list_keeps_what_was_recorded(a, now):
     a.put("/api/paydays", {"times": "once", "day": 7})
     assert a.get("/api/life")["settings"]["pay_day"] == 7
     assert len(a.get("/api/paydays")["sources"]) == 2              # kept for when it is several again
+
+
+def test_the_menu_says_how_many_paychecks_and_which_is_the_main_one(fresh, now):
+    def said():
+        page = fresh.http.get("/dashboard").get_data(as_text=True)
+        entry = page.split('href="/paydays" class="nav-sheet-item"')[1].split("</a>")[0]
+        return re.findall(r"<small>(.*?)</small>", entry)
+    assert said() == ["Day 1 of each month"]      # the settings form saves its day with everything else
+    fresh.db.set_setting("pay_day", "")
+    assert said() == ["Not set"]
+    fresh.put("/api/paydays", ONCE_25)
+    assert said() == ["Once a month", "Day 25 of each month"]
+    fresh.put("/api/paydays", {"times": "many", "sources": [{**SALARY, "name": "R&D <salary>"}, RENT, {"name": "Lessons"}]})
+    assert said() == ["3 paychecks", 'Main: <span translate="no">R&amp;D &lt;salary&gt;</span>']
+    fresh.put("/api/paydays", {"times": "many", "day": 10, "sources": [{**SALARY, "main": False}, RENT]})
+    assert said() == ["2 paychecks", "Day 10 of each month"]
 
 
 def test_months_opened_before_this_existed_are_known(a, now):

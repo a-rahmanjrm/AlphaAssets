@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "The app keeps debts together too (2.6)" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "Paychecks can be edited where they are used (2.6.1)" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -65,7 +65,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
-| **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
+| **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
 | Alerts, limits, "Can I buy this?" | `features/alerts.py` | One central hook |
 | Reports, score, success data | `features/reports.py`, `features/insights.py`; `docs/success-data.md` | `month_plans` can't be recomputed: never drop it |
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
@@ -187,7 +187,7 @@ Username and password sign-in; rendered by `templates/login.html`.
 
 ### Dashboard ("Money map")
 ![Dashboard](docs/kibi/screenshots/dashboard.png)
-DISC hero with the on-hand vs going-out bars and the DISC equation; tap-to-edit bank and cash tiles; card tiles; cycle rings (budget, donations, next month); installments, goals, people, and links to accounts, log and drafts. Also hosts the "Add paycheck" sheet. Rendered by `templates/dashboard.html` and `_paycheck_split.html`.
+DISC hero with the on-hand vs going-out bars and the DISC equation; tap-to-edit bank and cash tiles; card tiles; cycle rings (budget, donations, next month); installments, goals, people, and links to accounts, log and drafts. Also hosts the "Add paycheck" sheet; its "Edit or add" opens the list of paychecks (`/paydays?from=paycheck`) and comes back with what was typed. Rendered by `templates/dashboard.html` and `_paycheck_split.html`.
 
 ### Credit Cards
 ![Credit Cards](docs/kibi/screenshots/credit-card.png)
@@ -339,6 +339,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: Paychecks can be edited where they are used (web, and the app with 2.6.1)
+- **Asked:** "want edit for the multiple paychecks, or to add more". Both existed, but only behind the plan settings.
+- **Changed:** "Edit or add" next to "Which paycheck is it?" (web and app), and back to the paycheck with what was typed; `/paydays` has its own menu entry "Paychecks" with how many there are and the main one (`paydays.brief`, `_nav_facts` in `app.py`, a menu tile in the app); a pencil on every paycheck in the app's list; "Paid more than once a month?" also shows for someone who answered "once". App 2.6.1 (108).
+- **Rules:** what was typed waits in `sessionStorage` (`paycheck-waits`) and is used once: after "Back to the paycheck", Save or the browser's Back, never later. If the picked paycheck was removed, the likeliest one is picked again. Opened from the menu, Save stays on the page. A paycheck's name is never translated.
+- **Not changed:** paychecks already added keep their amounts; there is still no way to correct one, only Undo. No migration.
+- **Tests:** `test_the_menu_says_how_many_paychecks_and_which_is_the_main_one`; whole suite with only the known failures; 206 core tests against the practice server; by hand in the browser and on a Galaxy S8 in three languages.
 
 ### 2026-12-27: A debt two people keep together, in the native app (2.6)
 - **Changed:** `native/android/`: `core/Together.kt`, `screens/Together.kt`, `screens/MyNumber.kt` (new); Debts (questions on top, day to pay back, number, contacts, "Ask them to confirm", "Remind by WhatsApp"), sign-up with a number, "Your phone number" once for everyone who has none, Account and People (confirming numbers), the look every six hours also when only bills are on. Version 2.6 (107), 89 new sentences in three languages. No server change.

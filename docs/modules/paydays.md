@@ -24,6 +24,8 @@
 - An app that doesn't send `source` still works: `guess()` takes the paycheck that came to this account before, then the one with the nearest day.
 - With a donation percentage of 0, a target that was set by hand goes on when the month starts by itself.
 
+**Where to change it.** The menu ("Paychecks", with `brief(db)` under it), the plan settings, and "Edit or add" on "Add paycheck". `?from=` says where Save goes back to: `life`, `spending`, `dashboard`, `paycheck`; without it the page stays. With `paycheck`, the dashboard kept what was typed in `sessionStorage` and opens the sheet again (`resumeAfterPaydays` in dashboard.html). Changing the list never touches paychecks already recorded.
+
 **API.** docs/native/api-contract.md, sections 6 and 14. `GET /api/spending?month=` stays the calendar month, for older apps, links from alerts and reports, and the category lists of a report. `?at=` is the person's month.
 
 **For other agents.** Ask `paydays.month_of`, `months_before` or alerts' `span("month")`; don't work out a month from the 1st. Reports still have both kinds, month and cycle.

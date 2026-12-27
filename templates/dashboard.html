@@ -113,7 +113,7 @@
     <!-- Add paycheck: the paycheck drives the split, the balance is saved as typed -->
     <div id="paycheckFields" hidden>
       <div id="whichPay" hidden>
-        <div class="small muted" id="whichPayTitle">Which paycheck is it?</div>
+        <div class="pd-which"><span class="small muted" id="whichPayTitle">Which paycheck is it?</span><button type="button" class="pc-link small" data-edit-pays>Edit or add</button></div>
         <div class="pd-chips" id="whichPayChips" role="group" aria-labelledby="whichPayTitle"></div>
       </div>
       <p class="small muted paycheck-cycle" id="paycheckCycle"></p>
@@ -731,12 +731,39 @@ function renderPaycheckCycle() {
     : (all.find(s => s.id === _pc.source) || {}).shares === false
     ? "It only adds to your money: no donation share, and your budget list stays as it is."
     : `Paycheck ${c.count + 1} for ${month} (${egp(c.total)} so far). It only adds its ${LIFE_PLAN ? "donation and Life shares" : "donation share, if you set one"}; your budget list stays as it is.`;
-  if (_pc.times === "") el.insertAdjacentHTML("beforeend", ` <a href="/paydays?from=dashboard">Paid more than once a month?</a>`);
+  if (_pc.times !== "many") el.insertAdjacentHTML("beforeend", ` <button type="button" class="pc-link" data-edit-pays>Paid more than once a month?</button>`);
 }
 document.getElementById("whichPayChips").addEventListener("click", (e) => {
   const chip = e.target.closest("[data-pay]");
   if (chip && Number(chip.dataset.pay) !== _pc.source) { _pc.source = Number(chip.dataset.pay); loadPrecheck(); }
 });
+
+// The list of paychecks is a page of its own. What was typed here waits in this tab until it comes back.
+const PAYCHECK_WAITS = "paycheck-waits";
+document.getElementById("paycheckFields").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-edit-pays]")) return;
+  sessionStorage.setItem(PAYCHECK_WAITS, JSON.stringify({
+    account: _editBank.id, source: _pc.source, edits: _pc.edits, ticks: [..._pc.ticks],
+    amount: document.getElementById("payrollAmt").value,
+    paycheck: document.getElementById("paycheckAmt").value,
+    balanceAfter: document.getElementById("balanceAfter").value,
+    description: document.getElementById("payrollDesc").value,
+  }));
+  location.href = "/paydays?from=paycheck";
+});
+
+// Only right after that page, or with the browser's own Back: an old one is thrown away.
+function resumeAfterPaydays() {
+  const kept = sessionStorage.getItem(PAYCHECK_WAITS);
+  const asked = new URLSearchParams(location.search).has("paycheck");
+  const back = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+  sessionStorage.removeItem(PAYCHECK_WAITS);
+  if (asked) history.replaceState(null, "", location.pathname);
+  if (!kept || !(asked || back)) return;
+  const was = JSON.parse(kept), account = _banks.find(b => b.id === was.account);
+  if (account) openBankModal(account, { ...was, mode: "paycheck",
+    pc: { ..._pcBlank(), edits: was.edits, ticks: new Set(was.ticks), wanted: was.source } });
+}
 
 // The balance after the paycheck is typed by the user; this is only a hint.
 function updateBalanceSuggest() {
@@ -763,6 +790,10 @@ async function loadPrecheck() {
     balance: data.balance, recordedToday: data.recorded_today, loaded: true,
     times: data.times, source: data.source, sources: data.sources,
   });
+  // The one that was picked before the list was changed, when it is still there.
+  const wanted = _pc.wanted;
+  delete _pc.wanted;
+  if (wanted && wanted !== data.source && data.sources.some(s => s.id === wanted)) { _pc.source = wanted; return loadPrecheck(); }
   _pcRender();
   renderPaycheckCycle();
   updateBalanceSuggest();
@@ -1114,7 +1145,7 @@ document.getElementById("setupCard").addEventListener("click", async (e) => {
 setInterval(() => { if (!document.hidden) loadDashboard(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadDashboard(); loadSetup(); } });
 
-loadDashboard();
+loadDashboard().then(resumeAfterPaydays);
 loadSetup();
 </script>
 {% endblock %}

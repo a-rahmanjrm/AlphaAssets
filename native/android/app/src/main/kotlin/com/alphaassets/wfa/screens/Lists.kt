@@ -143,9 +143,9 @@ fun Pager(month: String, before: Boolean, after: Boolean, onBefore: () -> Unit, 
 @Composable
 fun Title(text: String) = Heading(text, 18, Modifier.padding(start = 4.dp, top = 16.dp, bottom = 2.dp), 25)
 
-/** One line of a list: what it is, what there is to know about it in up to so many [lines], and its figure. [small]: a few words under the figure. */
+/** One line of a list: what it is, what there is to know about it in up to so many [lines], and its figure. [small]: a few words under the figure. [end]: a sign after all of it. */
 @Composable
-fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, small: String = "", lines: Int = 3, start: (@Composable () -> Unit)? = null) = Row(
+fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, small: String = "", lines: Int = 3, end: (@Composable () -> Unit)? = null, start: (@Composable () -> Unit)? = null) = Row(
     modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(shades.panel).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(58.dp).padding(14.dp, 8.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     start?.invoke()
@@ -160,6 +160,7 @@ fun Item(title: String, sub: String = "", amount: String = "", modifier: Modifie
             if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18, lines = lines)
         }
     }
+    end?.invoke()
 }
 
 /** A name and its figure, in a box of several. [strong]: what the others add up to. */

@@ -2730,4 +2730,8 @@
     <string name="they_are_told">يُبلَّغ بذلك، ويقرر هو ما يفعل بقائمته.</string>
 
     <!-- What two people agree on, before anything is agreed -->
+
+    <!-- Paychecks in the menu, and the way to their list -->
+    <string name="edit_or_add">تعديل أو إضافة</string>
+    <string name="main_is">الأساسي: %s</string>
 </resources>

@@ -34,6 +34,7 @@ import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
+import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
@@ -111,7 +112,7 @@ private fun ColumnScope.Several(form: PayDays, life: Boolean, onChange: (PayDays
     if (form.sources.size < 2) Words(stringResource(R.string.two_paychecks), 14, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 8.dp), line = 20)
     form.sources.forEachIndexed { n, one ->
         val facts = listOfNotNull(if (one.day > 0) stringResource(R.string.day_of_month, one.day) else stringResource(R.string.day_changes), if (one.shares) null else stringResource(if (life) R.string.no_share else R.string.no_share_donation))
-        Item(one.name, facts.joinToString(", "), modifier = Modifier.padding(bottom = 6.dp), onClick = { onAsk("$n") })
+        Item(one.name, facts.joinToString(", "), modifier = Modifier.padding(bottom = 6.dp), onClick = { onAsk("$n") }, end = { Sign(Icons.edit, 20, shades.sub) })
     }
     QuietButton(stringResource(R.string.add_pay_source), { onAsk(ADD) }, Modifier.fillMaxWidth(), Icons.plus)
     if (form.sources.isEmpty()) return

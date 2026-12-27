@@ -476,6 +476,7 @@ def inject_account():
         "nav_items": _nav_items_for_user(),
         "nav_groups": themes.group_nav(_nav_items_for_user()),
         "nav_pins": _nav_pins_for(user),
+        "nav_facts": _nav_facts,
         "life_plan": _life_plan_on(),
         "marriage_plan": _marriage_plan_on(),
         "riba_view": feature_loans.riba_view(),
@@ -518,6 +519,11 @@ def _nav_items_for_user() -> list[tuple]:
     return [(key, href, "Savings" if key == "life" and not life else label, icon)
             for key, href, label, icon in themes.NAV_ITEMS
             if key != "marriage" or marriage]
+
+
+def _nav_facts(key: str) -> list[tuple[str, str]]:
+    """What the menu says under a page's name. Asked by the menu itself, so a page without one reads nothing."""
+    return feature_paydays.brief(db) if key == "paydays" and g.get("workspace") else []
 
 
 def _nav_pins_for(user) -> list[str]:

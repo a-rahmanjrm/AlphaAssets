@@ -736,6 +736,7 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
 .field-note { margin-top: 4px; line-height: 1.4; }
 .paycheck-cycle { margin: 0 0 10px; line-height: 1.45; }
 .paycheck-cycle:empty { display: none; }
+.pd-which { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }   /* which paycheck it is */
 
 /* Paycheck pre-check (Payroll modal) */
@@ -1159,6 +1160,7 @@ label { font-weight: 600; }
   color: var(--text); font-size: 12px; font-weight: 700; text-decoration: none; text-align: center;
 }
 .nav-sheet-item svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nav-sheet-item small { max-width: 100%; margin-top: -3px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .nav-sheet-item.active { color: var(--accent-text); border-color: var(--accent); }
 .modal .nav-sheet-title { margin-block: 16px 8px; clear: both; }
 .modal .modal-title + .nav-sheet-title { margin-top: 0; }

@@ -285,11 +285,15 @@ private fun History(name: String, all: List<Balance>, onClose: () -> Unit) = She
     Gap(8)
 }
 
-/** Once a month, day 25. Several times a month, from the day of the main one. */
+/** Once a month and its day, or how many paychecks there are and the main one. Empty: never said. */
 @Composable
-private fun howPaid(pay: PayDays): String {
+fun howPaid(pay: PayDays, between: String = ", "): String {
     val day = stringResource(R.string.day_of_month, pay.day)
-    return when (pay.times) { PayDays.ONCE -> stringResource(R.string.paid_once) + ", " + day; PayDays.MANY -> stringResource(R.string.paid_many); else -> if (pay.daySet) day else "" }
+    return when (pay.times) {
+        PayDays.ONCE -> stringResource(R.string.paid_once) + between + day
+        PayDays.MANY -> pluralStringResource(R.plurals.paychecks_count, pay.sources.size, pay.sources.size) + between + (pay.sources.find { it.main }?.let { stringResource(R.string.main_is, it.name) } ?: day)
+        else -> if (pay.daySet) day else ""
+    }
 }
 
 /** How much of each paycheck goes where, and when it comes. Each of them is saved at once. */

@@ -44,12 +44,14 @@
 </div>
 
 <button type="button" class="btn btn-primary btn-full" id="pdSave" hidden>Save</button>
+<a class="btn btn-secondary btn-full" id="pdBack" href="/dashboard?paycheck" hidden style="margin-top:8px">Back to the paycheck</a>
 {% endblock %}
 
 {% block scripts %}
 <script>
 const $ = (id) => document.getElementById(id);
-const BACK = { life: "/life", spending: "/spending", dashboard: "/dashboard" };
+const BACK = { life: "/life", spending: "/spending", dashboard: "/dashboard", paycheck: "/dashboard?paycheck" };
+const FROM = new URLSearchParams(location.search).get("from");      // none: from the menu, so the page stays
 let times = "", rows = [], give = 0;
 const blank = () => ({ id: null, name: "", day: "", shares: true, main: false });
 
@@ -129,10 +131,10 @@ $("pdSave").addEventListener("click", async (e) => {
   btn.disabled = false;
   if (!ok) return;
   toast("Saved");
-  location.href = BACK[new URLSearchParams(location.search).get("from")] || "/life";
+  if (BACK[FROM]) location.href = BACK[FROM]; else load();
 });
 
-(async () => {
+async function load() {
   const d = await call("/api/paydays");
   if (!d) return;
   give = d.give;
@@ -141,6 +143,8 @@ $("pdSave").addEventListener("click", async (e) => {
   $("pdStart").value = d.by_day ? d.day : "";
   rows = d.sources.map(s => ({ ...s, day: s.day || "" }));
   if (d.times) pick(d.times);
-})();
+}
+$("pdBack").hidden = FROM !== "paycheck";
+load();
 </script>
 {% endblock %}

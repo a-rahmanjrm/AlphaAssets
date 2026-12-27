@@ -49,6 +49,7 @@ import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
+import com.alphaassets.core.PayDays
 import com.alphaassets.core.Session
 import com.alphaassets.core.Spending
 import com.alphaassets.core.Tongue
@@ -94,6 +95,7 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val loans = known<Loans>(Paths.LOANS).value
     val certificates = known<Certificates>(Paths.CERTIFICATES).value
     val banks = known<BankOverview>(Paths.OVERVIEW_BANKS).value
+    val pays = known<PayDays>(Paths.PAYDAYS).value
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
     val bar = settings.tabs()
     return listOf(
@@ -109,6 +111,7 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.bills, R.string.budget, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Budget),
             Tile(Icons.nextMonth, R.string.next_month, o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
             if (d == null || d.life != null) Tile(Icons.shield, R.string.life, d?.life?.let { stageShort(it) }.orEmpty(), Place.Life) else Tile(Icons.category("Savings"), R.string.savings, Money.amount(d.savings ?: BigDecimal.ZERO), Place.Life),
+            Tile(Icons.paycheck, R.string.paychecks_title, pays?.let { howPaid(it, "\n").ifEmpty { stringResource(R.string.not_set) } }.orEmpty(), Place.PayDays),
             Tile(Icons.goal, R.string.goals, o?.bucket?.let { if (it.total == 0) none else stringResource(R.string.n_of_done, it.done, it.total) }.orEmpty(), Place.Goals),
             Tile(Icons.donation, R.string.donations, o?.donation?.let { if (it.target.signum() > 0) stringResource(R.string.x_of_y, Money.amount(it.given), Money.amount(it.target)) else stringResource(R.string.amount_given, Money.amount(it.given)) }.orEmpty(), Place.Donations),
             o?.marriage?.let { Tile(Icons.marriage, R.string.marriage, if (it.items > 0) stringResource(R.string.n_of_bought, it.bought, it.items) else "", Place.Marriage) }),

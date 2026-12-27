@@ -12,6 +12,10 @@ from datetime import date, timedelta
 
 from flask import jsonify, render_template
 
+NAV = ("paydays", "/paydays", "Paychecks",
+       '<rect x="2" y="7" width="20" height="13" rx="2"/><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>'
+       '<circle cx="12" cy="13.5" r="2.5"/>')
+
 TIMES_SETTING = "pay_times"        # '' = never answered | once | many
 SINCE_SETTING = "pay_since"        # the day it was answered: nothing before it starts a month by itself
 ASK_SETTING = "pay_ask"            # 'later' = the person closed the question
@@ -78,6 +82,19 @@ def by_day(db) -> bool:
 
 def find(db, source_id) -> dict | None:
     return next((s for s in sources(db) if s["id"] == source_id), None)
+
+
+def brief(db) -> list[tuple[str, str]]:
+    """What the menu says under Paychecks: how many there are, and what starts the month. The second of
+    each pair is a name the person gave, which stays as it is in every language."""
+    day = f"Day {db.get_pay_day()} of each month"
+    if times(db) == "many":
+        mine = sources(db)
+        main = next((s["name"] for s in mine if s["main"]), None)
+        return [(f"{len(mine)} paychecks", ""), ("Main:", main) if main else (day, "")]
+    if times(db) == "once":
+        return [("Once a month", ""), (day, "")]
+    return [(day if db.get_setting("pay_day", "") else "Not set", "")]
 
 
 def guess(db, account_id: int, today: date) -> dict | None:

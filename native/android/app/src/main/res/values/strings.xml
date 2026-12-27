@@ -2733,4 +2733,8 @@
     <string name="they_are_told">They are told, and decide about their own list.</string>
 
     <!-- What two people agree on, before anything is agreed -->
+
+    <!-- Paychecks in the menu, and the way to their list -->
+    <string name="edit_or_add">Edit or add</string>
+    <string name="main_is">Main: %s</string>
 </resources>

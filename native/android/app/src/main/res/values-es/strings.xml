@@ -2568,4 +2568,8 @@
     <string name="they_are_told">Se le avisa, y decide sobre su propia lista.</string>
 
     <!-- What two people agree on, before anything is agreed -->
+
+    <!-- Paychecks in the menu, and the way to their list -->
+    <string name="edit_or_add">Editar o añadir</string>
+    <string name="main_is">Principal: %s</string>
 </resources>

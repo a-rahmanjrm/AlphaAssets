@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
-  <link rel="stylesheet" href="/static/style.css?v=20261227-c">
+  <link rel="stylesheet" href="/static/style.css?v=20261227-d">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -55,6 +55,7 @@
         <a href="{{ href }}" class="nav-sheet-item" data-nav="{{ key }}">
           <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
           {{ label }}
+          {% for fact, name in nav_facts(key) %}<small>{{ fact }}{% if name %} <span translate="no">{{ name }}</span>{% endif %}</small>{% endfor %}
         </a>
         {% endfor %}
       </div>

@@ -43,6 +43,7 @@ import com.alphaassets.core.Due
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
+import com.alphaassets.core.PayDays
 import com.alphaassets.core.Readiness
 import com.alphaassets.core.Split
 import com.alphaassets.core.body
@@ -107,7 +108,9 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
     val life = LocalLifecycleOwner.current
     LaunchedEffect(bank.id, source, online, again) {
         life.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            wallet.changes.collectLatest { try { wallet.send(atOnce = true); ready = wallet.ask(Paths.readiness(bank.id, source)).read(); fresh = true; failure = null } catch (e: Failure) { failure = e.sentence(res) } }
+            wallet.changes.collectLatest { try { wallet.send(atOnce = true); ready = wallet.ask(Paths.readiness(bank.id, source)).read(); fresh = true; failure = null }
+                // The one that was picked isn't in the list any more: the likeliest one is picked again.
+                catch (e: Failure) { if (e is Failure.Refused && source != null) source = null else failure = e.sentence(res) } }
         }
     }
     val now = ready
@@ -136,6 +139,7 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
     }) {
         if (banks.size > 1) Choices(stringResource(R.string.paycheck_into), banks.map { it.id to it.name }, bank.id) { if (it != bank.id) { bankId = it; after = null } }
         if (now != null && now.sources.isNotEmpty()) Choices(stringResource(R.string.which_paycheck), now.sources.map { it.id to it.name }, source ?: now.source) { if (it != now.source) { fresh = false; source = it } }
+        if (now != null && now.sources.isNotEmpty()) { QuietButton(stringResource(R.string.edit_or_add), { go(Place.PayDays) }, Modifier.fillMaxWidth(), Icons.edit); Gap(12) }
         now?.let { Words(joins(it, d.life != null), 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21) }
         Pick(stringResource(R.string.paycheck_amount), pay?.let(Money::amount).orEmpty(), { asked = "paycheck" }, hint = "0.00", small = stringResource(if (d.life != null) R.string.paycheck_base else R.string.paycheck_base_donation))
         Gap(8)
@@ -152,7 +156,7 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
         }
         Gap(8)
         QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { asked = "note" }, Modifier.fillMaxWidth(), Icons.edit)
-        if (now?.times == "") { Gap(8); QuietButton(stringResource(R.string.paid_more_often), { go(Place.PayDays) }, Modifier.fillMaxWidth(), Icons.paycheck) }
+        if (now != null && now.times != PayDays.MANY) { Gap(8); QuietButton(stringResource(R.string.paid_more_often), { go(Place.PayDays) }, Modifier.fillMaxWidth(), Icons.paycheck) }
         failure?.takeIf { now == null }?.let {
             Gap(12)
             Problem(it)

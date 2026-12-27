@@ -14,6 +14,7 @@ one is called "AlphaAssets new".
 | 4c | 2.5 (2026-12-26): interest from certificates in the balance by itself, in Wallet, Budget and Next month before it comes, this month and this year for each certificate, and what to do with one that ends | built, tried on a Galaxy S8 with invented data |
 | 4d | 2.5.1 (2026-12-27): bank messages are offered on phones that get them but don't declare `telephony.messaging` | seen on a Realme 10 (Android 14) |
 | 4e | 2.6 (2026-12-27): the + does what the open page is about, one button for the ways to show the bills, a month from one paycheck to the next, debts two people keep together (phone numbers, contacts, a day to pay back, reminders by WhatsApp) | built, tried on a Galaxy S8 with invented data; not yet: choosing a contact, a real WhatsApp message |
+| 4f | 2.6.1 (2026-12-27): the list of paychecks is in the menu, with a pencil on each, and "Edit or add" opens it from "Add paycheck" | built, tried on a Galaxy S8 with invented data |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
