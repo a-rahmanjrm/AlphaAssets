@@ -384,6 +384,12 @@ function effectLines(m) {
         : `Budget has ${esc(r.sub_name)} at ${egp(u.amount_old)}${u.day_old ? `, day ${u.day_old}` : ""}; the bank charged ${egp(u.amount_new)} on day ${u.day_new}.`}</span>
          <button class="btn btn-secondary btn-sm" onclick="updateSub(${m.id})">Update ${esc(r.sub_name)}</button>`);
   }
+  if (r.sub_item_id && m.sub_doubt) lines.push(`<span class="sms-warn">Is this really ${esc(r.sub_name)}? Its price or day doesn’t fit.</span>
+    <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">It isn't ${esc(r.sub_name)}</button>`);
+  else if (r.sub_item_id) lines.push(`<button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">It isn't ${esc(r.sub_name)}</button>`);
+  if (r.sub_maybe) lines.push(`<span class="sms-warn">Did this pay ${esc(r.sub_maybe.name)}?</span>
+    <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, true)">Yes</button>
+    <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">No</button>`);
   if (m.tags.includes("cash")) lines.push(`Took out cash? <a href="/dashboard">Update your cash</a> so it still counts.`);
   if (m.differs) {
     lines.push(`<span class="sms-warn">The reader saw ${esc(m.differs)} here. The recorded figure is ${signedAmount(m)}.</span>
@@ -664,6 +670,12 @@ async function matchBank(id) {
   const m = smsData.applied.find(x => x.id === id);
   if (!await confirmAction(`Use the bank's figure?\nSet ${m.account_name}'s available limit to ${egp(m.check.bank_says)}. The difference is logged as a card transaction.`, { confirmText: "Use it" })) return;
   if (await call(`/api/bank-sms/${id}/match-bank`, "POST", {})) { toast("Matched"); load(); }
+}
+
+async function answerSub(id, yes) {
+  if (await call(`/api/bank-sms/${id}/subscription`, "POST", {yes})) {
+    toast(yes ? "Marked paid in the budget" : "OK, the app will remember that"); load();
+  }
 }
 
 async function updateSub(id) {

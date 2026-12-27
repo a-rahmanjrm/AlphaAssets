@@ -31,6 +31,8 @@ Hook errors are logged and never block the money action. Tests set `spending.STR
 - Unexplained card balance differences count as spending without a merchant; a later SMS "already in the balance" comes off them.
 - Deleting a budget item or a bought goal keeps its spending.
 
+- **Which bill a charge pays** (`features/bill_match.py`, one judge for bank messages, the ledger and the reader; no database in it): the bill's full name at the shop ("Uber One" at UBER *ONE), or a part of it with the bill's price within 3 days of its day. A company that also sells everyday things (Uber, Careem, Talabat, Amazon, Google Play, Apple) is never enough by its name. Close but unsure = the app asks; "It isn't X" unticks the bill, gives the tick to the real payment if there is one, and is remembered per shop and bill (setting `not_these_bills`).
+
 ## Known limits
 - A budget envelope (Food 900) ticked as a whole AND spent in several card charges is counted twice until joined with "Same as a card charge", which joins one charge only.
 - Not in the ledger: installment months, donations, bank balance edits typed by hand, rows the desktop app writes after the backfill.

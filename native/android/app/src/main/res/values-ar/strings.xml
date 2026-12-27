@@ -908,6 +908,8 @@
     <string name="use_bank_figure_text">يضبط هذا الحد المتاح لـ %1$s على %2$s. يُسجَّل الفرق كعملية بطاقة.</string>
     <string name="update_bill">تحديث الميزانية</string>
     <string name="it_is_right">هذا صحيح</string>
+    <string name="yes_it_did">نعم</string>
+    <string name="not_this_bill">ليس %1$s</string>
     <string name="the_bank">البنك</string>
     <string name="not_sent_text">ليست على الخادم بعد. تصل إليه عند توفر الاتصال.</string>
     <string name="phone_messages">رسائل البنك من هذا الهاتف</string>
@@ -1059,6 +1061,8 @@
     <string name="say_bill_updated">تم تحديث %1$s إلى %2$s، يوم %3$s.</string>
     <string name="say_bill_day">في الميزانية %1$s يوم %2$s، وخصمه البنك يوم %3$s.</string>
     <string name="say_bill_differs">في الميزانية %1$s بمبلغ %2$s، وخصم البنك %3$s يوم %4$s.</string>
+    <string name="say_bill_doubt">هل هذا فعلًا %1$s؟ السعر أو اليوم لا يطابق.</string>
+    <string name="say_bill_maybe">هل كان هذا لدفع %1$s؟</string>
     <string name="say_cash_out">سحبت نقدًا؟ حدّث النقد لديك ليظل محسوبًا.</string>
     <string name="say_reader_differs">رأى القارئ %1$s هنا. الرقم المسجّل هو %2$s.</string>
     <string name="month_before">الشهر السابق</string>

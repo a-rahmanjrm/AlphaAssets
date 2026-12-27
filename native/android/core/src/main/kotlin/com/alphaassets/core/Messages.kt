@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
     val eventAt: String = "", val receivedAt: String = "", val rawText: String = "", val reason: String = "", val askWhose: Boolean = false, val checkReading: Boolean = false,
     val choices: List<NumberChoice> = emptyList(), val digitChoices: List<String> = emptyList(), val suggestUid: String = "", val older: Boolean = false, val tags: List<String> = emptyList(),
     val bankBalance: Amount? = null, val cardAvailable: Amount? = null, val bankPreview: BankPreview? = null, val cardPreview: CardPreview? = null, val holder: Holder? = null,
-    val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", val result: Result = Result(),
+    val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", /** The bill it was matched with doesn't fit its price or day. */ val subDoubt: Boolean = false, val result: Result = Result(),
     /** The currency of the account it is about. */ val unit: String = "", /** Charged in another currency than that. An older server doesn't say. */ @SerialName("foreign") val charged: Boolean? = null) {
 
     @Serializable data class NumberChoice(val text: String, val value: Amount? = null, val balance: Boolean = false)
@@ -34,7 +34,8 @@ import kotlinx.serialization.json.JsonObject
         val availableBefore: Amount? = null, val availableAfter: Amount? = null, val pairedWith: Int? = null, val explains: Int? = null, val bankMoved: Boolean? = null, val bankId: Int? = null,
         val bankBefore: Amount? = null, val bankAfter: Amount? = null, val selfTransfer: Boolean = false, val linked: Linked? = null, val person: Payer? = null, val debtExisting: Boolean = false,
         val fromPerson: Payer? = null, val holder: Holder? = null, val holderDebtExisting: Boolean = false, val subName: String = "", val subChecked: Boolean = false,
-        val subAlreadyPaid: Boolean = false, val subUpdate: SubUpdate? = null, /** The certificate whose interest this is. */ val certificate: OfCertificate? = null)
+        val subAlreadyPaid: Boolean = false, val subItemId: Int? = null, val subUpdate: SubUpdate? = null, /** A bill this may have paid: the app asks. */ val subMaybe: Bill? = null, /** The certificate whose interest this is. */ val certificate: OfCertificate? = null)
+    @Serializable data class Bill(val id: Int, val name: String = "")
     @Serializable data class OfCertificate(val id: Int, val name: String)
     @Serializable data class Linked(val digits: String = "", val account: String = "", val why: String = "")
     @Serializable data class Payer(val name: String, val owed: Amount? = null, val auto: Boolean = false)
@@ -115,12 +116,13 @@ fun Message.bankAfter(already: Boolean): Message.BankPreview? = bankPreview?.let
 enum class Say {
     PAIRED, LINKED, AVAILABLE_MOVED, REAL_AMOUNT_USED, ESTIMATE, COUNTED_ONCE, LIMIT_HAD_IT, LIMIT_HAD_IT_SINCE, LATER_ONE_COUNTS, SET_WITH_FEE, MATCHED_BANK, FOREIGN_OPEN, BANK_DIFFERS, BANK_DIFFERS_WAITING,
     BANK_MOVED, BANK_BY_PAIR, BANK_BY_TRANSFER, STAYED, SET_TO_BANK, MOVED, SELF_TRANSFER, DEBT_WAS_THERE, PAID_BACK, IN_DEBTS, OWED_NOTHING, HOLDER_WAS_THERE, HOLDER_ADDED, HOLDER_TAKEN,
-    BILL_PAID, BILL_WAS_PAID, BILL_UPDATED, BILL_DAY_DIFFERS, BILL_DIFFERS, CASH_OUT, READER_DIFFERS, INTEREST
+    BILL_PAID, BILL_WAS_PAID, BILL_UPDATED, BILL_DAY_DIFFERS, BILL_DIFFERS, BILL_DOUBT, BILL_MAYBE, CASH_OUT, READER_DIFFERS, INTEREST
 }
 
-enum class Fix { REAL_AMOUNT, USE_BANK_FIGURE, UPDATE_BILL, IT_IS_RIGHT }
+enum class Fix { REAL_AMOUNT, USE_BANK_FIGURE, UPDATE_BILL, IT_IS_RIGHT, PAID_THIS_BILL, NOT_THIS_BILL }
 
-data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fix? = null)
+/** [other]: a second answer next to [fix]. */
+data class Line(val say: Say, val words: List<String> = emptyList(), val fix: Fix? = null, val other: Fix? = null)
 
 fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
     val r = result
@@ -158,8 +160,11 @@ fun Message.effects(accounts: List<SmsAccount>): List<Line> = buildList {
     r.person?.let { if (r.debtExisting) say(Say.DEBT_WAS_THERE, it.name) else if (it.auto) say(Say.PAID_BACK, it.name, egp(amount), egp(it.owed)) else say(Say.IN_DEBTS, it.name) }
     r.fromPerson?.let { say(Say.OWED_NOTHING, it.name) }
     r.holder?.let { if (r.holderDebtExisting) say(Say.HOLDER_WAS_THERE, it.name) else if (it.charge) say(Say.HOLDER_ADDED, it.name, it.label) else say(Say.HOLDER_TAKEN, it.name, it.label) }
-    if (r.subChecked) say(Say.BILL_PAID, r.subName)
-    if (r.subAlreadyPaid) say(Say.BILL_WAS_PAID, r.subName)
+    val notThis = Fix.NOT_THIS_BILL.takeIf { r.subItemId != null }
+    if (r.subChecked) say(Say.BILL_PAID, r.subName, fix = notThis.takeUnless { subDoubt })
+    if (r.subAlreadyPaid) say(Say.BILL_WAS_PAID, r.subName, fix = notThis.takeUnless { subDoubt })
+    if (subDoubt) say(Say.BILL_DOUBT, r.subName, fix = notThis)
+    r.subMaybe?.let { add(Line(Say.BILL_MAYBE, listOf(it.name), Fix.PAID_THIS_BILL, Fix.NOT_THIS_BILL)) }
     r.subUpdate?.let { u ->
         val (old, new) = egp(u.amountOld) to egp(u.amountNew)
         when {

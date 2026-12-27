@@ -857,6 +857,8 @@
     <string name="use_bank_figure_text">Esto pone el límite disponible de %1$s en %2$s. La diferencia se registra como un movimiento de la tarjeta.</string>
     <string name="update_bill">Actualizar el presupuesto</string>
     <string name="it_is_right">Es correcto</string>
+    <string name="yes_it_did">Sí</string>
+    <string name="not_this_bill">No es %1$s</string>
     <string name="the_bank">El banco</string>
     <string name="not_sent_text">Aún no está en tu servidor. Llegará cuando se pueda conectar.</string>
     <string name="phone_messages">Mensajes del banco de este teléfono</string>
@@ -996,6 +998,8 @@
     <string name="say_bill_updated">%1$s actualizado a %2$s, día %3$s.</string>
     <string name="say_bill_day">El presupuesto tiene %1$s el día %2$s; el banco lo cobró el día %3$s.</string>
     <string name="say_bill_differs">El presupuesto tiene %1$s en %2$s; el banco cobró %3$s el día %4$s.</string>
+    <string name="say_bill_doubt">¿Es realmente %1$s? El precio o el día no encajan.</string>
+    <string name="say_bill_maybe">¿Con esto se pagó %1$s?</string>
     <string name="say_cash_out">¿Sacaste efectivo? Actualiza tu efectivo para que siga contando.</string>
     <string name="say_reader_differs">El lector vio %1$s aquí. La cifra registrada es %2$s.</string>
     <string name="month_before">El mes anterior</string>

@@ -282,7 +282,7 @@ SmsResult = what recording it did; every field may be missing:
   {linked: {digits, account, why}, available_before: n, available_after: n, before: n, after: n, included: b, figure: b,
    verified: b, paired_with: i, explains: i, bank_moved: b, bank_id: i, bank_before: n, bank_after: n, self_transfer: b,
    person: {name, owed: n, auto: b}, debt_existing: b, from_person: {name}, holder: {name, label, charge: b},
-   holder_debt_existing: b, sub_name, sub_checked: b, sub_already_paid: b,
+   holder_debt_existing: b, sub_item_id: i, sub_name, sub_checked: b, sub_already_paid: b, sub_maybe: {id: i, name},
    sub_update: {amount_old: n, amount_new: n, day_old: i, day_new: i, done: b}, amount: n}
 Subscription = {key, name, amount: n|null, charged: n, currency, day: i, times: i, sure: b, last_at: date, last_id: i,
   last_applied: b, budget_item: i|null}
@@ -859,7 +859,8 @@ After the server part also `iphone_token`, like `token` (the Shortcut's) and `ph
 
 On a waiting message: `reason` says why it waits. `ask_whose` = ask who holds that card. `check_reading` = a new kind of
 message; show the reading and ask "Is this right?". `choices` and `digit_choices` are the numbers found in the text, for
-correcting it. `suggest_uid` = who probably sent the money. `bank_preview`, `card_preview`: what recording it changes.
+correcting it. On a recorded one, `sub_doubt` = the bill it was matched with doesn't fit its price or day; `result.sub_maybe`
+= the app asks whether it paid that bill. `suggest_uid` = who probably sent the money. `bank_preview`, `card_preview`: what recording it changes.
 
 | Call | Body | Answer |
 |---|---|---|
@@ -870,6 +871,7 @@ correcting it. `suggest_uid` = who probably sent the money. `bank_preview`, `car
 | `POST /api/bank-sms/{id}/checked` | `{}`: "I looked, the difference is fine" | `{ok}` |
 | `POST /api/bank-sms/{id}/match-bank` | `{}`: set the card to the bank's figure | `{ok}` |
 | `POST /api/bank-sms/{id}/update-subscription` | `{}`: take the new price into the budget | `{ok}` |
+| `POST /api/bank-sms/{id}/subscription` | `{yes: b}`: whether this charge paid the bill in `result.sub_maybe`; `false` also for the one it was matched with (`result.sub_item_id`): the bill is unpaid again and the app remembers it | `{ok}` |
 | `POST /api/bank-sms/{id}/real-amount` | `{amount}`: what a foreign charge really cost | `{ok}` |
 | `POST /api/bank-sms/ignore-older` | `{}`: every waiting one older than its account's last check | `{ok, ignored: i}` |
 | `POST /api/bank-sms/reader` | any of `{enabled: b, hold_unusual: b, forget: true, read_again: true}` | `{ok, reader}` |

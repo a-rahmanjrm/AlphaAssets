@@ -905,6 +905,8 @@
     <string name="use_bank_figure_text">This sets the available limit of %1$s to %2$s. The difference is logged as a card transaction.</string>
     <string name="update_bill">Update the budget</string>
     <string name="it_is_right">It’s right</string>
+    <string name="yes_it_did">Yes, it did</string>
+    <string name="not_this_bill">It isn’t %1$s</string>
     <string name="the_bank">The bank</string>
 
     <string name="not_sent_text">Not on your server yet. It goes there when it can be reached.</string>
@@ -1055,6 +1057,8 @@
     <string name="say_bill_updated">Updated %1$s to %2$s, day %3$s.</string>
     <string name="say_bill_day">Budget has %1$s on day %2$s; the bank charged it on day %3$s.</string>
     <string name="say_bill_differs">Budget has %1$s at %2$s; the bank charged %3$s on day %4$s.</string>
+    <string name="say_bill_doubt">Is this really %1$s? Its price or day doesn’t fit.</string>
+    <string name="say_bill_maybe">Did this pay %1$s?</string>
     <string name="say_cash_out">Took out cash? Update your cash so it still counts.</string>
     <string name="say_reader_differs">The reader saw %1$s here. The recorded figure is %2$s.</string>
 

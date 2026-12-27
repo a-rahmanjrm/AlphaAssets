@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "Bank messages on phones that leave out the messaging feature" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "A ride is not a subscription" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -58,6 +58,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | **Feature modules** | `features/<name>.py` (`migrate(conn)`, `register(app, ctx)`, `NAV`), `features/__init__.py` (`MODULE_NAMES`, order matters), `templates/<name>.html`, `static/features/<name>.css`, `tests/test_<name>.py`, `docs/modules/<name>.md` | New areas go here, never into `app.py`. Modules never import `app.py` |
 | Sign-up, approval, roles, sessions, reset, legal pages, export, delete account | `features/accounts_auth.py`, `auth_store.py`; `docs/modules/auth.md` | `TERMS_VERSION` bump asks everyone again |
 | Spending ledger, goals | `features/spending.py`, `features/goals.py`; `docs/modules/spending.md` | Hooks use a savepoint inside `db.transaction()`; never commit there |
+| **Which bill or subscription a charge pays** | `features/bill_match.py` (pure logic: `fit`, `rank`, `refuse`); used by `app.py` `_sms_match_subscription`, `_sms_find_subscription`, `_sms_not_this_bill` and `features/spending.py` `_bill_fits`, `not_this_bill` | One judge for all; the company's name alone never ticks a bill. Cases: `tests/test_bank_sms.py` "which bill a charge pays" |
 | Loans, compounding, payoff, riba wording | `features/loans.py`, `loan_math.py`, `loan_texts.py`; `docs/fiqh.md` | Religious text only from `docs/fiqh.md` |
 | **Currencies, savings accounts, cash received, certificates, My banks, full report, riba wording** | `money_words.py` (`CUR`), `features/currency.py`, `certificates.py`, `bank_overview.py`, `full_report.py`; `docs/modules/money.md` | Never write "EGP" for the person's own money: `CUR` everywhere |
 | **Arabic and Spanish** | `features/languages.py` (answers to the phone, language of a page), `static/i18n.js` (the pages), `static/i18n/{ar,es}.js` (dictionaries), native: `res/values-{ar,es}/strings.xml`, `Speech.kt`, `Tongue.kt`; `docs/modules/languages.md`; `tests/test_languages.py`, `test_native_languages.py` | Write English in the code. **Every new sentence needs a line in both dictionaries**, else it stays English. Religious and legal texts never without a review |
@@ -333,6 +334,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: A ride is not a subscription (web; the app part comes with 2.6)
+- **Request:** a ride with Uber was counted as the Uber One subscription. First of five wishes; next: one view icon on Bills, the middle +, spending from paycheck to paycheck, debts shared between users.
+- **Cause:** the language model had no part in it. The app itself matched by name in both directions, so "UBER TRIP" fitted "Uber One". Same for Amazon Prime, Google One, Careem Plus and Talabat Pro.
+- **Changed:** `features/bill_match.py` (new, one judge for the three places that guessed), `app.py` BANK SMS, `features/spending.py`, `POST /api/bank-sms/<id>/subscription`, the Bank SMS page, both dictionaries, the contract; in the app `Messages.kt` and `MessagesScreen.kt`. The rule: `docs/modules/spending.md`.
+- **Why / decisions:** past ticks are not changed by themselves: they are the person's records. A past one that doesn't fit gets "Is this really Uber One?" with a button that takes it back.
+- **Tested:** 25 new cases, the whole suite (only the known Windows failures, and two timing tests of the translations that also fail on the commit before while the laptop is in its silent power plan), the page in three languages in the browser, `:core:test` for the models and the app's build. The app's part was not seen on a phone yet.
+- **Learned:** timing tests fail when the suite runs in parallel; run those alone before believing them.
 
 ### 2026-12-27: Bank messages missing on the Realme (app 2.5.1)
 - **Request:** the Realme didn't have the bank SMS feature, the Galaxy S8 did.

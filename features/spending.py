@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta
 
 from flask import jsonify, render_template, request
 
+from features import bill_match
 from vault import sqlite3
 from money_words import CUR
 
@@ -68,6 +69,7 @@ READY_SETTING = "spending_backfilled"
 READY_VERSION = "1"
 CYCLE_SETTING = "spending_cycle"           # counts budget resets; a tick belongs to its cycle
 CYCLE_START_SETTING = "spending_cycle_started_at"
+NOT_BILLS_SETTING = "not_these_bills"      # what the user said a shop's charges don't pay (bill_match.refuse)
 MATCH_DAYS = 3                             # the same money recorded twice is at most this far apart
 MAX_AMOUNT = 1e9
 
@@ -325,7 +327,7 @@ MERCHANTS = {
              "te data,landline",
     "bills": "electricity,كهرباء,petrotrade,بتروتريد,natural gas,غاز,town gas,water company,مياه,"
              "fawry,فوري,masary,مصاري",
-    "subs": "netflix,نتفلكس,spotify,سبوتيفاي,anghami,انغامي,shahid,شاهد,osn,watch it,youtube,apple com bill,"
+    "subs": "uber one,careem plus,talabat pro,netflix,نتفلكس,spotify,سبوتيفاي,anghami,انغامي,shahid,شاهد,osn,watch it,youtube,apple com bill,"
             "itunes,icloud,google one,google storage,google play,amazon prime,openai,chatgpt,anthropic,"
             "claude ai,microsoft 365,playstation network,disney plus,canva,adobe,dropbox,github",
     "shopping": "amazon,امازون,noon,نون,jumia,جوميا,temu,aliexpress,btech,b tech,بي تك,raya shop,رايه,2b computer,select store,dubai phone,"
@@ -375,6 +377,11 @@ def _brand(norm: str) -> tuple[str, str]:
                 len(word) == 4 and re.search(rf" {re.escape(word)}(trip|eats|com|eg)\b", padded)):
             return word, slot
     return "", ""
+
+
+def shop_kind(merchant: str) -> tuple[str, str]:
+    """(brand, kind of shop) for bill_match.rank(), or ('', '') when the shop isn't known."""
+    return _brand(_norm(merchant))
 
 
 def merchant_key(merchant: str) -> str:
@@ -1011,6 +1018,47 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) <= 0.25 * max(a, b)
 
 
+def _said(c) -> list:
+    try:
+        said = json.loads(_setting(c, NOT_BILLS_SETTING) or "[]")
+    except ValueError:
+        said = []
+    return said if isinstance(said, list) else []
+
+
+not_these_bills = _public(_said)
+
+
+@_public
+def not_this_bill(c, item_id: int, shop: str, how_sure: int) -> None:
+    """Remember that charges at *shop* don't pay this budget item."""
+    _set_setting(c, NOT_BILLS_SETTING, json.dumps(bill_match.refuse(_said(c), item_id, shop, how_sure), ensure_ascii=False))
+
+
+@_hook
+def leave_bill(c, msg_id: int, item_id: int) -> None:
+    """The user says this message's charge didn't pay the item: each counts as what it is."""
+    link = _one(c, "SELECT * FROM spending_links WHERE child_kind = 'budget_item' AND parent_kind = 'sms'"
+                   " AND parent_ref = ? AND child_ref LIKE ?", (str(msg_id), f"{int(item_id)}:%"))
+    if link:
+        c.execute("DELETE FROM spending_links WHERE child_kind = 'budget_item' AND child_ref = ?", (link["child_ref"],))
+        _take_back(c, dict(link))
+        if link["child_ref"].partition(":")[2] == _cycle(c):
+            _sync_budget(c, int(item_id))
+    else:   # only its category came from the bill
+        _reguess(c, "sms", str(msg_id))
+
+
+def _bill_fits(c, item, charge) -> bool:
+    """Is *charge* the payment of the ticked *item*, though the figures differ a little?"""
+    price, shop = float(item["amount"]), charge["merchant"]
+    if not _close(price, charge["amount"]) or not _names_match(item["description"], shop):
+        return False
+    sure = bill_match.rank(item["description"] or "", shop, *shop_kind(shop), same=abs(price - charge["amount"]) < 0.011,
+                           close=True, apart=bill_match.days_apart(item["billing_day"], int(charge["day"][8:10])))
+    return sure >= bill_match.PRICE and sure > bill_match.refused(_said(c), item["id"], shop)
+
+
 def _find_named_charge(c, item, today: str) -> None:
     """A ticked bill whose charge is slightly different (Vodafone 300 vs 315.50)."""
     cycle = _cycle(c)
@@ -1021,7 +1069,7 @@ def _find_named_charge(c, item, today: str) -> None:
     for row in _all(c, "SELECT * FROM spending WHERE ref_kind IN ('sms', 'card_txn') AND direction = 'out'"
                        " AND day BETWEEN ? AND ? ORDER BY day DESC", (since, today)):
         row = dict(row)
-        if (_names_match(item["description"], row["merchant"]) and _close(float(item["amount"]), row["amount"])
+        if (_bill_fits(c, item, row)
                 and not _children(c, row["ref_kind"], row["ref_id"])):
             _claim_item(c, item, cycle, row)
             return
@@ -1038,8 +1086,7 @@ def _pay_named_item(c, charge: dict) -> None:
         if len(parts) != 3 or parts[1] != cycle or _link_of(c, "budget", row["ref_id"]):
             continue
         item = _one(c, "SELECT * FROM budget_items WHERE id = ?", (int(parts[0]),))
-        if (item and item["is_checked"] and _names_match(item["description"], charge["merchant"])
-                and _close(float(item["amount"]), charge["amount"])
+        if (item and item["is_checked"] and _bill_fits(c, item, charge)
                 and not _link_of(c, "budget_item", f"{item['id']}:{cycle}")):
             _claim_item(c, item, cycle, charge)
             return

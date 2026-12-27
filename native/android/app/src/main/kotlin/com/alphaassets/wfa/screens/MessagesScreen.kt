@@ -418,13 +418,14 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
         for (line in m.effects(all.accounts)) {
             Panel(Modifier.fillMaxWidth()) {
                 Words(sentence(line), 15, 500, line = 21)
-                val button = when (line.fix) { Fix.REAL_AMOUNT -> R.string.enter_real_amount; Fix.USE_BANK_FIGURE -> R.string.use_bank_figure; Fix.UPDATE_BILL -> R.string.update_bill; Fix.IT_IS_RIGHT -> R.string.it_is_right; null -> if (line.say == Say.CASH_OUT) R.string.count_cash else null }
+                val button = when (line.fix) { Fix.REAL_AMOUNT -> R.string.enter_real_amount; Fix.USE_BANK_FIGURE -> R.string.use_bank_figure; Fix.UPDATE_BILL -> R.string.update_bill; Fix.IT_IS_RIGHT -> R.string.it_is_right; Fix.PAID_THIS_BILL -> R.string.yes_it_did; Fix.NOT_THIS_BILL -> R.string.not_this_bill; null -> if (line.say == Say.CASH_OUT) R.string.count_cash else null }
                 if (button != null) {
                     Gap(8)
-                    QuietButton(stringResource(button), {
-                        when (line.fix) { Fix.REAL_AMOUNT -> typing = true; Fix.USE_BANK_FIGURE -> matching = true; Fix.UPDATE_BILL -> fix("update-subscription"); Fix.IT_IS_RIGHT -> fix("checked"); null -> { onClose(); go(Place.Count) } }
+                    QuietButton(stringResource(button, line.words.firstOrNull().orEmpty()), {
+                        when (line.fix) { Fix.REAL_AMOUNT -> typing = true; Fix.USE_BANK_FIGURE -> matching = true; Fix.UPDATE_BILL -> fix("update-subscription"); Fix.IT_IS_RIGHT -> fix("checked"); Fix.PAID_THIS_BILL -> fix("subscription", body("yes" to true)); Fix.NOT_THIS_BILL -> fix("subscription", body("yes" to false)); null -> { onClose(); go(Place.Count) } }
                     }, fill = shades.up, enabled = !doing.busy)
                 }
+                if (line.other == Fix.NOT_THIS_BILL) { Gap(8); QuietButton(stringResource(R.string.not_this_bill, line.words.first()), { fix("subscription", body("yes" to false)) }, fill = shades.up, enabled = !doing.busy) }
             }
             Gap(8)
         }
@@ -445,7 +446,7 @@ private fun sentence(line: Line): String {
         Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_self; Say.DEBT_WAS_THERE -> R.string.say_debt_there; Say.PAID_BACK -> R.string.say_paid_back
         Say.IN_DEBTS -> R.string.say_in_debts; Say.OWED_NOTHING -> R.string.say_owed_nothing; Say.HOLDER_WAS_THERE -> R.string.say_holder_there; Say.HOLDER_ADDED -> R.string.say_holder_added
         Say.HOLDER_TAKEN -> R.string.say_holder_taken; Say.BILL_PAID -> R.string.say_bill_paid; Say.BILL_WAS_PAID -> R.string.say_bill_was_paid; Say.BILL_UPDATED -> R.string.say_bill_updated
-        Say.BILL_DAY_DIFFERS -> R.string.say_bill_day; Say.BILL_DIFFERS -> R.string.say_bill_differs; Say.CASH_OUT -> R.string.say_cash_out; Say.READER_DIFFERS -> R.string.say_reader_differs; Say.INTEREST -> R.string.say_interest
+        Say.BILL_DAY_DIFFERS -> R.string.say_bill_day; Say.BILL_DIFFERS -> R.string.say_bill_differs; Say.BILL_DOUBT -> R.string.say_bill_doubt; Say.BILL_MAYBE -> R.string.say_bill_maybe; Say.CASH_OUT -> R.string.say_cash_out; Say.READER_DIFFERS -> R.string.say_reader_differs; Say.INTEREST -> R.string.say_interest
     }, *words.toTypedArray())
 }
 

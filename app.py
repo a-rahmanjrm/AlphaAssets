@@ -42,6 +42,7 @@ import bank_sms  # noqa: E402
 import features  # noqa: E402
 import llm_reader  # noqa: E402
 from features import spending as ledger  # noqa: E402
+from features import bill_match  # noqa: E402
 from features import loans as feature_loans  # noqa: E402
 from features import banks as bank_terms  # noqa: E402
 from features import accounts_auth  # noqa: E402
@@ -2033,25 +2034,7 @@ def _sms_asks_whose(parsed: dict) -> bool:
 
 # ── who and which account ───────────────────────────────────────────────────
 
-_AR_LATIN = str.maketrans({
-    "ا": "a", "أ": "a", "إ": "e", "آ": "a", "ٱ": "a", "ب": "b", "ت": "t", "ث": "s", "ج": "g",
-    "ح": "h", "خ": "kh", "د": "d", "ذ": "z", "ر": "r", "ز": "z", "س": "s", "ش": "sh", "ص": "s",
-    "ض": "d", "ط": "t", "ظ": "z", "ع": "a", "غ": "gh", "ف": "f", "ق": "k", "ك": "k", "ل": "l",
-    "م": "m", "ن": "n", "ه": "h", "ة": "a", "و": "w", "ي": "y", "ى": "a", "ئ": "e", "ؤ": "o",
-    "ء": "", "ـ": "",
-})
-
-
-def _name_keys(name: str) -> list[str]:
-    """A rough sound key per word, the same for Arabic and Latin spellings
-    (كريم, Karim, Kareem → krm; سامي, Samy → sm), so the sender name in an
-    InstaPay SMS can be matched with a person in Debts."""
-    keys = []
-    for word in re.findall(r"[a-z]+", (name or "").translate(_AR_LATIN).lower()):
-        word = word.replace("ph", "f").replace("q", "k").replace("j", "g").replace("x", "ks")
-        key = word[0] + re.sub(r"[aeiouwy]", "", word[1:])
-        keys.append(re.sub(r"(.)\1+", r"\1", key))
-    return keys
+_AR_LATIN, _name_keys = bill_match.AR_LATIN, bill_match.name_keys
 
 
 def _names_match(person_name: str, sender: str) -> bool:
@@ -2214,9 +2197,18 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str, currenc
     if reset and bank_sms.event_date(event_at) < reset:
         return {}
 
-    best = _sms_find_subscription(merchant) or _sms_find_budget_item(merchant, amount, currency, charged)
-    if best is None:
-        return {}
+    day = int(bank_sms.event_date(event_at)[8:10])
+    best, sure = _sms_find_subscription(merchant, amount, day, currency, charged)
+    if sure < bill_match.PRICE:
+        asked = best if sure == bill_match.MAYBE and not best["is_checked"] else None
+        best = _sms_find_budget_item(merchant, amount, currency, charged)
+        if best is None:
+            return {"sub_maybe": {"id": asked["id"], "name": asked["description"]}} if asked is not None else {}
+    return _sms_pay_bill(best, amount, day, currency, charged)
+
+
+def _sms_pay_bill(best, amount: float, day: int, currency: str, charged: float) -> dict:
+    """Mark the budget item *best* paid by a charge, and offer its new price or day."""
     res = {"sub_item_id": best["id"], "sub_name": best["description"] or "Subscription"}
     if best["is_checked"]:
         res["sub_already_paid"] = True
@@ -2225,7 +2217,6 @@ def _sms_match_subscription(merchant: str, amount: float, event_at: str, currenc
         db.log_budget_event(item_id=best["id"], description=best["description"] or "",
                             category=best["category"], amount=best["amount"], action="checked")
         res["sub_checked"] = True
-    day = int(bank_sms.event_date(event_at)[8:10])
     # An item priced in dollars is an estimate in the main currency: another total is only
     # the rate and the bank's fee, so it isn't a new price.
     same_price = (abs(float(best["amount"]) - amount) <= 0.005 or _sms_item_price(best, currency, charged)
@@ -2241,47 +2232,98 @@ def _sms_item_price(item, currency: str, charged: float) -> bool:
     return bool(item["currency"]) and item["currency"] == currency and abs(float(item["foreign_amount"]) - charged) <= 0.005
 
 
-def _sms_shop_fits(item_name: str, merchant: str, least: int = 3) -> int:
-    """How well a budget item's name fits a shop's name in a bank message, 0 = not at all.
-    "Netflix" fits NETFLIX.COM, and so does "نتفليكس" (by its sound)."""
-    def norm(s: str) -> str:
-        return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
-    name, key = norm(item_name), norm(merchant)
-    words = [w for w in re.split(r"[^A-Za-z0-9]+", merchant or "") if w]
-    first = norm(words[0]) if words else ""
-    if len(name) >= least:
-        return len(name) if key and (name in key or (len(first) >= 4 and first in name)) else 0
-    sounds = [k for k in _name_keys(item_name) if len(k) >= 3]
-    heard = _name_keys(merchant)
-    return len(sounds[0]) if sounds and sounds[0] in heard else 0
+def _sms_bill_rank(item, merchant: str, amount: float, day: int, currency: str = "", charged: float = 0.0) -> int:
+    """How sure it is that this charge pays that subscription (bill_match.NO to NAME)."""
+    price, other = float(item["amount"]), bool(currency) and currency != db.main_currency()
+    gap = abs(price - amount)
+    if item["currency"] and item["currency"] == currency:   # both in dollars: no rate between them
+        price, gap = float(item["foreign_amount"]), abs(float(item["foreign_amount"]) - charged)
+        other = False
+    same = gap <= (max(bill_match.FOREIGN_CLOSE * price, 0.005) if other or (item["currency"] and item["currency"] != currency) else 0.005)
+    return bill_match.rank(item["description"] or "", merchant, *ledger.shop_kind(merchant), same=same,
+                           close=gap <= bill_match.CLOSE * max(price, price + gap), apart=bill_match.days_apart(item["billing_day"], day))
 
 
 def _sms_find_budget_item(merchant: str, amount: float, currency: str = "", charged: float = 0.0):
     """An unpaid budget item (not a subscription) that this shop's charge pays: the names fit
     and the charge is the item's full price. Anything less sure is left for the person."""
-    best, fit = None, 0
+    best, fit, said = None, 0, ledger.not_these_bills(db)
     for item in db.get_all_budget_items():
         if item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS or item["is_checked"]:
             continue
         left = float(item["amount"]) - float(item["paid_amount"] or 0)
         if abs(left - amount) > 0.005 and not _sms_item_price(item, currency, charged):
             continue
-        score = _sms_shop_fits(item["description"], merchant, least=4)
-        if score > fit:
-            best, fit = item, score
-    return best
-
-
-def _sms_find_subscription(merchant: str):
-    """The Subscriptions budget item a shop's name belongs to, or None."""
-    best, fit = None, 0
-    for item in db.get_all_budget_items():
-        if not (item["is_subscription"] or item["category"] == categories.SUBSCRIPTIONS):
+        score = bill_match.fit(item["description"] or "", merchant, least=4)[0]
+        if score and bill_match.refused(said, item["id"], merchant):
             continue
-        score = _sms_shop_fits(item["description"], merchant)
         if score > fit:
             best, fit = item, score
     return best
+
+
+def _is_subscription_item(item) -> bool:
+    return bool(item["is_subscription"]) or item["category"] == categories.SUBSCRIPTIONS
+
+
+def _sms_find_subscription(merchant: str, amount: float, day: int, currency: str = "", charged: float = 0.0) -> tuple:
+    """The Subscriptions budget item this charge belongs to and how sure that is, or
+    (None, NO). A ride with Uber isn't Uber One: see features/bill_match.py."""
+    best, top, said = None, (bill_match.NO, 0), ledger.not_these_bills(db)
+    for item in db.get_all_budget_items():
+        if not _is_subscription_item(item):
+            continue
+        sure = _sms_bill_rank(item, merchant, amount, day, currency, charged)
+        if sure <= bill_match.refused(said, item["id"], merchant):
+            continue
+        here = (sure, bill_match.fit(item["description"] or "", merchant)[0])
+        if here > top:
+            best, top = item, here
+    return best, top[0]
+
+
+def _sms_charge_facts(msg: dict) -> tuple:
+    """What _sms_bill_rank() asks about a recorded charge: shop, amount, day, currency, charged."""
+    p, r = msg["parsed"], msg["result"]
+    return (p.get("merchant", ""), float(r.get("main_amount") or r.get("amount") or 0),
+            int(bank_sms.event_date(msg["event_at"])[8:10]), p.get("currency") or _sms_unit(msg), p.get("amount") or 0.0)
+
+
+def _sms_not_this_bill(msg: dict) -> None:
+    """The user says this charge doesn't pay the bill it was matched with: the bill is unpaid
+    again, a new price taken from the charge goes back, and it won't be matched like this again."""
+    r = msg["result"]
+    item_id = r.get("sub_item_id") or r["sub_maybe"]["id"]
+    item, shop = db.get_budget_item(item_id), msg["parsed"].get("merchant", "")
+    sure = _sms_bill_rank(item, *_sms_charge_facts(msg)) if item else bill_match.MAYBE
+    ledger.not_this_bill(db, item_id, shop, sure)
+    left = {k: v for k, v in r.items() if not k.startswith("sub_")}
+    offer, old_disc, waiting = r.get("sub_update") or {}, _sms_disc(), None
+    if item and offer.get("done") and (abs(float(item["amount"]) - offer["amount_new"]) < 0.005
+                                       and item["billing_day"] == offer["day_new"]):
+        db.update_budget_item(item_id, amount=offer["amount_old"], billing_day=offer["day_old"] or 0)
+    reset = db.get_setting("budget_last_reset_date", "")
+    if (item and item["is_checked"] and r.get("sub_checked")
+            and not (reset and bank_sms.event_date(msg["event_at"]) < reset)):
+        # The real payment may have come later and found the bill already marked.
+        item = db.get_budget_item(item_id)
+        waiting = next((m for m in db.list_bank_messages("applied", limit=300)
+                        if m["id"] != msg["id"] and m["result"].get("sub_item_id") == item_id
+                        and m["result"].get("sub_already_paid") and bank_sms.event_date(m["event_at"]) >= reset
+                        and _sms_bill_rank(item, *_sms_charge_facts(m)) >= bill_match.PRICE), None)
+        if waiting is None:
+            db.set_budget_item_checked(item_id, False)
+            db.log_budget_event(item_id=item_id, description=item["description"] or "",
+                                category=item["category"], amount=item["amount"], action="unchecked")
+    db.update_bank_message(msg["id"], result=left)
+    ledger.leave_bill(db, msg["id"], item_id)
+    if waiting:
+        paid = {k: v for k, v in waiting["result"].items() if k != "sub_already_paid"}
+        db.update_bank_message(waiting["id"], result={**paid, "sub_checked": True})
+    if r.get("sub_item_id"):
+        name = r.get("sub_name") or "Subscription"
+        db.log_disc_event("Budget", old_disc, _sms_disc(), f"{name}: {shop or 'this charge'} wasn't it (SMS)")
+        db.log_event("Budget", "not_this_charge", entity_name=name, description=shop, amount=r.get("amount"))
 
 
 def _sms_typed_debt(uid: str, txn_type: str, amount: float, when: str) -> int | None:
@@ -3158,10 +3200,14 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         # What read it, and what the reader added.
         "bank": p.get("bank", ""), "reader": p.get("reader", ""), "reader_state": msg.get("reader_state", ""),
         "tags": p.get("tags", []), "category": p.get("category", ""), "differs": "",
+        "sub_doubt": False,   # matched by its name alone before 2026-12-27: maybe a ride, not the subscription
         "check_reading": False, "choices": [], "digit_choices": [], "ask_whose": bool(pending and _sms_asks_whose(p)),
     }
     if msg["status"] == "applied":
         view["differs"] = (msg.get("reader") or {}).get("differs", "")
+        item = db.get_budget_item(r["sub_item_id"]) if r.get("sub_item_id") else None
+        view["sub_doubt"] = bool(item and _is_subscription_item(item)
+                                 and _sms_bill_rank(item, *_sms_charge_facts(msg)) < bill_match.PRICE)
     if pending and kind not in ("ad", "notice"):
         view["check_reading"] = (p.get("reader") in ("llm", "user") and not sms_reader.shape_known(
             db, p.get("bank", ""), p.get("shape"), kind))
@@ -3459,6 +3505,32 @@ def api_bank_sms_update_subscription(msg_id):
     return jsonify({"ok": True})
 
 
+@app.route("/api/bank-sms/<int:msg_id>/subscription", methods=["POST"])
+def api_bank_sms_subscription(msg_id):
+    """The user says whether this charge pays the subscription it was matched with, or asked about."""
+    yes = _json_object().get("yes")
+    if not isinstance(yes, bool):
+        return jsonify({"ok": False, "error": "Say yes or no"}), 400
+    with _sms_lock, _money_change():
+        msg = _sms_or_404(msg_id)
+        r = msg["result"]
+        if msg["status"] != "applied" or not (r.get("sub_maybe") or (r.get("sub_item_id") and not yes)):
+            return jsonify({"ok": False, "error": "There is nothing to answer here any more"}), 422
+        if not yes:
+            _sms_not_this_bill(msg)
+            return jsonify({"ok": True})
+        item = db.get_budget_item(r["sub_maybe"]["id"])
+        left = {k: v for k, v in r.items() if k != "sub_maybe"}
+        reset, old_disc, paid = db.get_setting("budget_last_reset_date", ""), _sms_disc(), {}
+        if item and not (reset and bank_sms.event_date(msg["event_at"]) < reset):
+            _, amount, day, currency, charged = _sms_charge_facts(msg)
+            paid = _sms_pay_bill(item, amount, day, currency, charged)
+        db.update_bank_message(msg_id, result={**left, **paid})
+        if paid:
+            db.log_disc_event("Budget", old_disc, _sms_disc(), f"{paid['sub_name']} paid (SMS)")
+    return jsonify({"ok": True})
+
+
 @app.route("/api/bank-sms/<int:msg_id>/reading", methods=["POST"])
 def api_bank_sms_reading(msg_id):
     """The user says what a waiting message is: its kind, and which number in it
@@ -3530,8 +3602,8 @@ def _sms_subscriptions() -> list[dict]:
     for sub in sms_reader.monthly_charges(db, date.fromisoformat(_sms_today())):
         if sub["key"] in hidden:
             continue
-        item = _sms_find_subscription(sub["name"])
-        out.append({**sub, "budget_item": item["description"] if item is not None else ""})
+        item, sure = _sms_find_subscription(sub["name"], float(sub["amount"] or 0), sub["day"], sub["currency"], sub["charged"])
+        out.append({**sub, "budget_item": item["description"] if sure >= bill_match.PRICE else ""})
     return out
 
 

@@ -242,6 +242,9 @@ class ModelsTest {
         assertEquals(listOf(Say.MOVED, Say.BILL_PAID, Say.BILL_DIFFERS), effects("""{"before": 5, "after": 1, "sub_checked": true, "sub_name": "Netflix",
             "sub_update": {"amount_old": 240, "amount_new": 260, "day_old": 3, "day_new": 5, "done": false}}""").map { it.say })
         assertEquals(Fix.UPDATE_BILL, effects("""{"sub_name": "Netflix", "sub_update": {"amount_old": 240, "amount_new": 240, "day_old": 3, "day_new": 5}}""").single().fix)
+        assertEquals(listOf(Line(Say.BILL_PAID, listOf("Uber One"), Fix.NOT_THIS_BILL)), effects("""{"sub_item_id": 4, "sub_checked": true, "sub_name": "Uber One"}"""))
+        assertEquals(listOf(Say.BILL_PAID to null, Say.BILL_DOUBT to Fix.NOT_THIS_BILL), effects("""{"sub_item_id": 4, "sub_checked": true, "sub_name": "Uber One"}""") { copy(subDoubt = true) }.map { it.say to it.fix })
+        assertEquals(listOf(Line(Say.BILL_MAYBE, listOf("Uber One"), Fix.PAID_THIS_BILL, Fix.NOT_THIS_BILL)), effects("""{"sub_maybe": {"id": 4, "name": "Uber One"}}"""))
         assertEquals(Say.PAID_BACK, effects("""{"person": {"name": "Sample Friend", "owed": 500, "auto": true}}""").single().say)
         assertEquals(listOf("Main Bank", "EGP\u00A09.00", "EGP\u00A04.00"), effects("""{"bank_moved": true, "bank_id": 1, "bank_before": 9, "bank_after": 4}""") { copy(kind = "card_payment") }.single().words)
         val check = cafe.copy(result = Message.Result(), check = Message.Check(BigDecimal("46000"), BigDecimal("46406.25")))

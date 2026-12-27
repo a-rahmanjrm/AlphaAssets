@@ -353,3 +353,136 @@ def test_over_the_limit_in_any_banks_words(wfa, words, left):
         shape = llm_reader.make_shape(event, text)
         again = llm_reader.match_shape(shape, text.replace("220.75", "18.00").replace("SAMPLE GROCER", "OTHER SHOP"), llm_reader.date(2026, 12, 5))
         assert (again["amount"], again["card_available"], again["merchant"]) == (18, left, "OTHER SHOP")
+
+
+# ── which bill a charge pays ─────────────────────────────────────────────────
+
+def bill(a, name="Uber One", amount=69, day=10, **extra):
+    return a.budget(amount, name, category="Subscriptions", billing_day=day, **extra)
+
+
+def paid(a, item):
+    return next(i for i in a.get("/api/budget")["items"] if i["id"] == item)["is_checked"]
+
+
+def spent_on(a, shop):
+    return next(i for i in a.get("/api/spending")["items"] if i["merchant"] == shop)
+
+
+@pytest.mark.parametrize("name,shop,amount,asks", [
+    ("Uber One", "UBER TRIP", 143, False), ("Uber One", "UBER TRIP", 75, True), ("Uber", "UBER TRIP", 143, False),
+    ("Uber One", "UBER EATS", 20, False), ("Amazon Prime", "AMAZON.EG", 1200, False),
+    ("Google One", "GOOGLE PLAY APPS", 25, False), ("Careem Plus", "CAREEM RIDE", 300, False),
+    ("Talabat Pro", "TALABAT", 260, False), ("Apple Music", "APPLE.COM/BILL", 400, False)])
+def test_using_a_shop_is_not_its_subscription(ready, name, shop, amount, asks):
+    item, free = bill(ready, name), money(ready)["disc"]
+    ingest(ready, charge(amount, shop))
+    result = newest(ready)["result"]
+    assert not paid(ready, item) and "sub_item_id" not in result and ("sub_maybe" in result) == asks
+    assert money(ready)["disc"] == free - amount          # the ride is gone, and the bill is still to pay
+    if shop not in ("GOOGLE PLAY APPS", "APPLE.COM/BILL"):   # those two sell little else
+        assert spent_on(ready, shop)["is_subscription"] is False
+
+
+@pytest.mark.parametrize("name,shop,amount", [
+    ("Uber One", "UBER *ONE MEMBERSHIP", 89), ("Uber One", "UBER", 69), ("Amazon Prime", "AMAZON PRIME", 120),
+    ("Netflix", "NETFLIX.COM", 250), ("Netflix Premium", "NETFLIX.COM", 250), ("Sample Gym Club", "SAMPLE GYM", 75)])
+def test_the_subscription_itself_is_found(ready, name, shop, amount):
+    item = bill(ready, name)
+    ingest(ready, charge(amount, shop))
+    assert paid(ready, item) and newest(ready)["result"]["sub_checked"] and not newest(ready)["sub_doubt"]
+    assert spent_on(ready, shop)["category"] == "Subscriptions"
+
+
+def test_the_right_price_on_another_day_only_asks(ready):
+    item = bill(ready, day=14)
+    ingest(ready, charge(69, "UBER TRIP"))
+    m = newest(ready)
+    assert not paid(ready, item) and m["result"]["sub_maybe"] == {"id": item, "name": "Uber One"}
+    before = money(ready)["disc"]
+    ready.post(f"/api/bank-sms/{m['id']}/subscription", {"yes": True})
+    assert paid(ready, item) and money(ready)["disc"] == before + 69
+    assert spent_on(ready, "UBER TRIP")["category"] == "Subscriptions"
+    ready.post(f"/api/bank-sms/{m['id']}/undo")
+    assert not paid(ready, item)
+    assert_disc_adds_up(ready)
+
+
+def test_no_is_remembered(ready):
+    item = bill(ready)
+    ingest(ready, charge(75, "UBER TRIP 4481"))
+    ready.post(f"/api/bank-sms/{newest(ready)['id']}/subscription", {"yes": False})
+    ingest(ready, charge(74, "UBER TRIP 9023", at="10/12/26 at 11:45"))
+    assert newest(ready)["result"].get("sub_maybe") is None and not paid(ready, item)
+    ingest(ready, charge(69, "UBER TRIP", at="10/12/26 at 11:50"))   # said about a guess, not about the exact price
+    assert paid(ready, item)
+    ready.post(f"/api/bank-sms/{newest(ready)['id']}/subscription", {"yes": False})
+    assert not paid(ready, item)
+    ingest(ready, charge(69, "UBER TRIP", at="10/12/26 at 11:55"))
+    assert not paid(ready, item)
+    ingest(ready, charge(69, "UBER *ONE", at="10/12/26 at 11:58"))   # its whole name still counts
+    assert paid(ready, item)
+    assert_disc_adds_up(ready)
+
+
+def test_a_ride_matched_by_the_old_rule_can_be_put_right(ready, monkeypatch):
+    a, item = ready, bill(ready)
+    rank = a.app.bill_match.rank
+    monkeypatch.setattr(a.app.bill_match, "rank", lambda *args, **kw: a.app.bill_match.NAME)
+    ingest(a, charge(143, "UBER TRIP"))
+    monkeypatch.setattr(a.app.bill_match, "rank", rank)
+    ride = newest(a)
+    a.post(f"/api/bank-sms/{ride['id']}/update-subscription")
+    a.put(f"/api/budget/{item}", {"billing_day": 10})
+    assert paid(a, item) and spent_on(a, "UBER TRIP")["category"] == "Subscriptions"
+    before = money(a)["disc"]
+    a.post(f"/api/bank-sms/{ride['id']}/subscription", {"yes": False})
+    row = a.get("/api/budget")["items"][0]
+    assert (row["is_checked"], row["amount"]) == (0, 69) and money(a)["disc"] == before - 69
+    assert spent_on(a, "UBER TRIP")["category"] == "Transport & Fuel"
+    assert not any(k.startswith("sub_") for k in newest(a)["result"])
+    a.post(f"/api/bank-sms/{ride['id']}/subscription", {"yes": False}, status=422)
+    assert_disc_adds_up(a)
+
+
+def test_the_real_payment_takes_over_from_the_ride(ready, monkeypatch):
+    a, item = ready, bill(ready)
+    rank = a.app.bill_match.rank
+    monkeypatch.setattr(a.app.bill_match, "rank", lambda *args, **kw: a.app.bill_match.NAME)
+    ingest(a, charge(143, "UBER TRIP", at="10/12/26 at 09:00"))
+    monkeypatch.setattr(a.app.bill_match, "rank", rank)
+    ride = newest(a)
+    assert ride["sub_doubt"] is True
+    ingest(a, charge(69, "UBER *ONE"))
+    real = newest(a)
+    assert real["result"]["sub_already_paid"]
+    before = money(a)["disc"]
+    a.post(f"/api/bank-sms/{ride['id']}/subscription", {"yes": False})
+    assert paid(a, item) and money(a)["disc"] == before
+    assert newest(a)["result"]["sub_checked"]
+    view = a.get("/api/spending")
+    assert view["total"] == 212 and view["by_category"] == {"Transport & Fuel": 143, "Subscriptions": 69}
+    a.post(f"/api/bank-sms/{real['id']}/undo")
+    assert not paid(a, item)
+    assert_disc_adds_up(a)
+
+
+def test_a_ticked_subscription_is_not_joined_with_a_ride(ready):
+    item = bill(ready)
+    ready.post(f"/api/budget/{item}/check")
+    ingest(ready, charge(75, "UBER TRIP"))
+    assert ready.get("/api/spending")["total"] == 144
+    ingest(ready, charge(69, "UBER *ONE", at="10/12/26 at 11:40"))
+    assert ready.get("/api/spending")["total"] == 144
+
+
+@pytest.mark.parametrize("answer", [None, "yes", 1])
+def test_bad_answers_about_a_bill(ready, answer):
+    bill(ready)
+    ingest(ready, charge(75, "UBER TRIP"))
+    ready.post(f"/api/bank-sms/{newest(ready)['id']}/subscription", {"yes": answer}, status=400)
+
+
+def test_nothing_to_answer(ready):
+    ingest(ready, charge(75, "SAMPLE SHOP"))
+    ready.post(f"/api/bank-sms/{newest(ready)['id']}/subscription", {"yes": True}, status=422)
