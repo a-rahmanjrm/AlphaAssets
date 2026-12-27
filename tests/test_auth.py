@@ -36,12 +36,15 @@ def A(wfa):
     return wfa.auth
 
 
+PHONE = "+20 10 0000 0005"
+
+
 def client(wfa):
     return wfa.app.test_client()
 
 
 def signup(wfa, name, password=PW, **extra):
-    form = {"username": name, "password": password, "confirm": password, "agree": "yes", **extra}
+    form = {"username": name, "password": password, "confirm": password, "agree": "yes", "phone": PHONE, **extra}
     return client(wfa).post("/signup", data=form)
 
 
@@ -111,7 +114,7 @@ def test_signup_checkbox_starts_unticked_and_is_required(wfa, A):
     box = re.search(r"<input[^>]*name=\"agree\"[^>]*>", client(wfa).get("/signup").text).group()
     assert "checked" not in box
     name = new_name()
-    form = {"username": name, "password": PW, "confirm": PW}
+    form = {"username": name, "password": PW, "confirm": PW, "phone": PHONE}
     assert "accept the privacy policy" in client(wfa).post("/signup", data=form).text
     assert A.get_user_by_name(name) is None
 
@@ -134,7 +137,7 @@ def test_weak_passwords(wfa, A, password):
 def test_password_rules_more(wfa, A):
     name = new_name()
     assert signup(wfa, name, f"my-{name}-pw").status_code == 200
-    r = client(wfa).post("/signup", data={"username": name, "password": PW, "confirm": PW + "x", "agree": "yes"})
+    r = client(wfa).post("/signup", data={"username": name, "password": PW, "confirm": PW + "x", "agree": "yes", "phone": PHONE})
     assert "not the same" in r.text and A.get_user_by_name(name) is None
 
 
@@ -717,6 +720,8 @@ def test_upgrade_from_the_old_version(sandbox, tmp_path):
         if FIRST:
             assert '/agree' in r.headers['Location']
             c.post('/agree', data=dict(agree='yes'))
+            assert '/account/phone' in c.get('/dashboard').headers['Location'], 'everyone is asked for a number once'
+            c.post('/account/phone', data=dict(phone='+20 10 0000 0005'))
         assert c.get('/dashboard').status_code == 200
         ws = c.get('/api/workspaces').json
         assert len(ws) == 5 and any(m['username'] == 'MixedCase' for m in ws[0]['members'])
@@ -860,7 +865,7 @@ def test_rewritten_device_cookie_does_not_reset_the_limit(wfa, person):
 
 
 def test_one_ipv6_network_is_one_visitor(wfa):
-    codes = [client(wfa).post("/signup", data={"username": new_name(), "password": PW, "confirm": PW, "agree": "yes"},
+    codes = [client(wfa).post("/signup", data={"username": new_name(), "password": PW, "confirm": PW, "agree": "yes", "phone": PHONE},
                               environ_base={"REMOTE_ADDR": f"2001:db8:1:1::{i:x}"}).status_code for i in range(22)]
     wfa.auth._execute("DELETE FROM users WHERE status = 'pending'")
     assert codes[-1] == 429

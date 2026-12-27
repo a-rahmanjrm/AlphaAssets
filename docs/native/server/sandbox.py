@@ -7,6 +7,7 @@
     python docs/native/server/sandbox.py --payday      # just before nour's paycheck, with figures nobody checked for a while
     python docs/native/server/sandbox.py --more        # also a savings account, one in dollars, certificates, a bill in dollars and a card over its limit (with invented rates)
     python docs/native/server/sandbox.py --months      # as if nour had used it for four months, so the reports have something to compare
+    python docs/native/server/sandbox.py --shared      # nour and sami keep debts together, with questions waiting on both sides
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
 database there, and deletes the folder when it stops. Sign in with:
@@ -28,6 +29,7 @@ from pathlib import Path
 
 PASSWORD = "sandbox-pass-9"
 LINA_KEY = "MFRGGZDFMZTWQ2LKNNWG23TPOBYXE43U"   # invented, for this practice server only
+PHONES = {"nour": "+201000000001", "sami": "+201000000002", "lina": "+201000000003"}   # invented
 SHOPS = [("Carrefour", "Groceries", 780), ("Seoudi", "Groceries", 460), ("Talabat", "Eating Out & Fun", 260),
          ("Starbucks", "Eating Out & Fun", 140), ("Uber", "Transport & Fuel", 95), ("El Ezaby Pharmacy", "Health", 320),
          ("Zara", "Clothing", 1450), ("Cinema", "Eating Out & Fun", 300)]
@@ -125,6 +127,9 @@ def fill(wfa, payday: bool = False, history: bool = False) -> None:
     assert http.post("/login", data={"username": "nour", "password": PASSWORD}).status_code == 302
     nour = wfa.auth.get_user_by_name("nour")["id"]
     wfa.auth.accept_terms(nour, wfa.accounts_auth.TERMS_VERSION)
+    wfa.auth.set_phone(nour, PHONES["nour"])
+    wfa.auth.confirm_phone(nour)
+    wfa.auth.set_meta(wfa.accounts_auth.OWNER_PHONE_SHOWN, "1")
     wfa.auth.set_life_plan(nour, True)
     if not wfa.auth.get_user(nour)["active_workspace_id"]:
         post("/api/workspaces", {"name": "Home"})
@@ -235,13 +240,38 @@ def fill(wfa, payday: bool = False, history: bool = False) -> None:
         book.set_setting("debts_verified_at", ago(30))
 
     for name in ("sami", "lina"):
-        person = wfa.auth.create_user(name, PASSWORD, terms_version=wfa.accounts_auth.TERMS_VERSION)
+        person = wfa.auth.create_user(name, PASSWORD, terms_version=wfa.accounts_auth.TERMS_VERSION, phone=PHONES[name])
+        wfa.auth.confirm_phone(person)
         wfa.auth.set_active_workspace(person, wfa._new_workspace(person, "Home"))
     wfa.auth._execute("UPDATE users SET totp_secret = ? WHERE id = ?", (LINA_KEY, person))
     if problems:
         print("These calls were refused:", *problems, sep="\n  ")
     dash = get("/api/dashboard")
     print(f"Free to spend for nour: EGP {dash['disc']:,.2f}")
+
+
+def shared(wfa) -> None:
+    """Debts nour and sami keep together: one agreed, and questions waiting on both sides."""
+    today = dt.date.today()
+
+    def sign_in(name):
+        http = wfa.app.test_client()
+        http.post("/login", data={"username": name, "password": PASSWORD})
+
+        def send(path, body=None, method="POST"):
+            r = http.open(path, method=method, json={} if body is None else body)
+            assert r.status_code == 200, (path, r.status_code, r.get_data(as_text=True)[:200])
+            return r.get_json()
+        return send
+    nour, sami = sign_in("nour"), sign_in("sami")
+    friend = nour("/api/debt-transaction", {"name": "Sami Example", "type": "Gave", "amount": 1500, "phone": "010 0000 0002", "date": (today - dt.timedelta(days=9)).isoformat(),
+                                            "due": (today + dt.timedelta(days=12)).isoformat(), "description": "Laptop repair"})["uid"]
+    nour(f"/api/persons/{friend}/connect", {"who": "sami"})
+    ask = sami("/api/debts/asks", method="GET")["asks"][0]
+    me = sami(f"/api/debts/asks/{ask['id']}", {"yes": True, "name": "Nour"})["uid"]
+    nour("/api/debt-transaction", {"uid": friend, "type": "Gave", "amount": 220, "description": "Dinner"})
+    sami(f"/api/persons/{me}/pay", {"amount": 400})
+    sami("/api/debt-transaction", {"uid": me, "type": "Gave", "amount": 2000, "description": "Concert tickets", "due": today.isoformat()})
 
 
 def more(wfa) -> None:
@@ -279,6 +309,7 @@ def main() -> None:
     ask.add_argument("--rates", action="store_true", help="with invented exchange rates")
     ask.add_argument("--payday", action="store_true", help="just before the month's paycheck")
     ask.add_argument("--months", action="store_true", help="with four months of history")
+    ask.add_argument("--shared", action="store_true", help="with debts that nour and sami keep together")
     ask.add_argument("--more", action="store_true", help="with savings, dollars, certificates and an over-limit card")
     args = ask.parse_args()
     if args.code:
@@ -296,6 +327,8 @@ def main() -> None:
             fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})
         if args.more:
             more(wfa)
+        if args.shared:
+            shared(wfa)
         host = "0.0.0.0" if args.lan else "127.0.0.1"
         print(f"Practice server: http://{host}:{args.port}   nour / {PASSWORD}   (Ctrl+C stops and deletes it)", flush=True)
         try:

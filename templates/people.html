@@ -49,12 +49,33 @@ function tags(u) {
     + (u.id === ME ? '<span class="ws-tag">you</span>' : "");
 }
 
+// The number, and the code they send from it. Both are compared by eye with the WhatsApp message.
+function number(u) {
+  if (!u.phone) return "";
+  return `<div class="list-item-sub"><span translate="no" dir="ltr">${esc(u.phone)}</span> · ${u.phone_confirmed ? "<span>confirmed</span>"
+    : `<span>not confirmed</span>${u.phone_code ? ` · <span>code</span> <strong translate="no">${esc(u.phone_code)}</strong>` : ""}`}</div>`;
+}
+
+async function approve(id) {
+  const sure = document.getElementById(`sure-${id}`);
+  if (await call(`/api/users/${id}/approve`, "POST", { phone_confirmed: Boolean(sure && sure.checked) })) toast("Approved");
+  load();
+}
+
+async function confirmNumber(id) {
+  const u = find(id);
+  if (await confirmAction(`Is ${u.phone} their number?\nSay yes when their WhatsApp message with the code ${u.phone_code} came from it.`, { confirmText: "Yes, confirm" }))
+    change(id, "phone", "Number confirmed");
+}
+
 function pendingCard(u) {
   return `<div class="card" style="margin-bottom:12px">
     <div class="list-item-title">${esc(u.username)}</div>
     <div class="list-item-sub">Signed up ${esc(u.created_at.slice(0, 16))}</div>
+    ${number(u)}
+    ${u.phone && !u.phone_confirmed ? `<label class="check-row" style="margin:6px 0 0"><input type="checkbox" id="sure-${u.id}"> Their WhatsApp message with this code came from this number</label>` : ""}
     <div class="ws-actions">
-      <button class="btn btn-primary btn-sm" onclick="change(${u.id}, 'approve', 'Approved')">Approve</button>
+      <button class="btn btn-primary btn-sm" onclick="approve(${u.id})">Approve</button>
       <button class="btn btn-secondary btn-sm" onclick="reject(${u.id})">Reject</button>
     </div></div>`;
 }
@@ -64,6 +85,7 @@ function userCard(u) {
   const actions = !u.can_manage ? "" : `<div class="ws-actions">
       ${u.role === "user" ? `<button class="btn btn-secondary btn-sm" onclick="setLimit(${u.id})">Limit</button>` : ""}
       <button class="btn btn-secondary btn-sm" onclick="resetLink(${u.id})">Reset link</button>
+      ${u.phone && !u.phone_confirmed ? `<button class="btn btn-secondary btn-sm" onclick="confirmNumber(${u.id})">Confirm number</button>` : ""}
       ${u.two_step ? `<button class="btn btn-secondary btn-sm" onclick="twoStepOff(${u.id})">Turn off two-step</button>` : ""}
       ${IS_OWNER && u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="setRole(${u.id})">${u.role === "admin" ? "Remove admin" : "Make admin"}</button>` : ""}
       ${u.status === "active" ? `<button class="btn btn-secondary btn-sm" onclick="pause(${u.id})">Pause</button>`
@@ -72,7 +94,7 @@ function userCard(u) {
     </div>`;
   return `<div class="card" style="margin-bottom:12px">
     <div class="list-item-title">${esc(u.username)} ${tags(u)}</div>
-    <div class="list-item-sub">${places} · joined ${esc(u.created_at.slice(0, 10))}</div>${actions}</div>`;
+    <div class="list-item-sub">${places} · joined ${esc(u.created_at.slice(0, 10))}</div>${number(u)}${actions}</div>`;
 }
 
 async function load() {

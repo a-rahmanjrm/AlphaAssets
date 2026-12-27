@@ -13,12 +13,13 @@ import logging
 import math
 import os
 import threading
+import time
 from datetime import date, datetime, timedelta
 
 from flask import current_app, g, jsonify, render_template, request
 
 from db_manager import cc_cutoff_day, cc_latest_closed_period, cc_remaining_balance
-from features import banks, certificates, goals, loans, paydays, spending
+from features import banks, certificates, goals, loans, paydays, shared_debts, spending
 from features.spending import InputError, json_body, json_errors, parse_amount, parse_text
 from money_words import CUR
 
@@ -61,6 +62,7 @@ AUTO = {
     "card_full": f"A card used {CARD_FULL_PERCENT}% or more",
     "interest": "A loan payment that doesn't cover its interest",
     "goals": "A goal that is behind",
+    "debts": "The day a debt is to be paid back",
     "pace": "Wants above your usual pace",
 }
 DEFAULT_PREFS = {**dict.fromkeys(AUTO, True), "due_days": 3, "ayah": True}
@@ -545,6 +547,20 @@ def _check_card_full(snap: Snap):
                    "href": "/credit-card"}
 
 
+def _check_debts(snap: Snap):
+    """On the day itself, for whoever lent it and for whoever owes it."""
+    for d in shared_debts.dues(snap.db):
+        due = date.fromisoformat(d["due"])
+        if due > snap.today:
+            break
+        late, name = due < snap.today, d["name"]
+        yield {"key": f"debt:{d['id']}", "period": d["due"], "level": "exceeded" if late else "warning",
+               "title": (f"{name} was going to pay you back by {_dmy(due)}" if late else f"{name} pays you back today") if d["owed_to_me"]
+               else f"{name} was to be paid back by {_dmy(due)}" if late else f"Pay {name} back today",
+               "text": f"{_egp(d['left'])} is still open. " + ("Did it come? Mark it on the Debts page." if d["owed_to_me"]
+                                                              else "Paid it already? Mark it on the Debts page."), "href": "/debts"}
+
+
 def _check_goals(snap: Snap):
     for goal in _all(snap.db, "SELECT * FROM bucketlist WHERE is_acquired = 0 AND planned_date != ''"):
         plan = goals.plan(goal, snap.today)
@@ -588,7 +604,7 @@ def _check_waits(snap: Snap):
 
 CHECKS = {"limits": _check_limits, "waits": _check_waits, "bills": _check_bills, "missed": _check_missed,
           "overdue": _check_overdue, "minimum": _check_minimum, "certificates": _check_certificates, "card_full": _check_card_full,
-          "interest": _check_interest, "goals": _check_goals, "pace": _check_pace}
+          "interest": _check_interest, "goals": _check_goals, "debts": _check_debts, "pace": _check_pace}
 
 
 # ── the engine ───────────────────────────────────────────────────────────────
@@ -677,8 +693,9 @@ _WORST_FIRST = "CASE level WHEN 'exceeded' THEN 0 WHEN 'warning' THEN 1 ELSE 2 E
 
 
 def unread_count(db) -> int:
+    """With the questions about shared debts (features/shared_debts.py), which wait for a person and not for a database."""
     return db._execute(f"SELECT COUNT(*) AS n FROM alerts WHERE {_OPEN} AND read_at = ''",
-                       (_stamp(datetime.now()),), fetch="one")["n"]
+                       (_stamp(datetime.now()),), fetch="one")["n"] + sum(not a["read"] for a in shared_debts.as_alerts())
 
 
 def _view(r: dict) -> dict:
@@ -688,9 +705,11 @@ def _view(r: dict) -> dict:
 
 def open_alerts(db, unread_only: bool = False, limit: int = 100) -> list[dict]:
     """Alerts that are true now and not snoozed, the most urgent first."""
-    return [_view(r) for r in _all(db, f"SELECT * FROM alerts WHERE {_OPEN}{" AND read_at = ''" if unread_only else ''}"
+    rows = [_view(r) for r in _all(db, f"SELECT * FROM alerts WHERE {_OPEN}{" AND read_at = ''" if unread_only else ''}"
                                        f" ORDER BY read_at != '', {_WORST_FIRST} LIMIT ?",
                                    (_stamp(datetime.now()), limit))]
+    asked = [a for a in shared_debts.as_alerts() if not (unread_only and a["read"])]
+    return sorted([*asked, *rows], key=lambda a: (a["read"], -LEVELS[a["level"]]))[:limit] if asked else rows
 
 
 def for_phone(db) -> list[dict]:
@@ -702,6 +721,7 @@ def for_phone(db) -> list[dict]:
     if rows:
         db._execute("UPDATE alerts SET notified_at = ? WHERE id IN (SELECT value FROM json_each(?))",
                     (now, json.dumps([r["id"] for r in rows])))
+    rows = shared_debts.for_phone() + rows
     out = [{"id": r["id"], "level": r["level"], "title": r["title"], "text": r["text"]} for r in rows[:3]]
     if len(rows) > 3:
         out[2] = {"id": 0, "level": rows[2]["level"], "title": f"{len(rows) - 2} more alerts", "text": "Open the app to see them."}
@@ -1009,7 +1029,7 @@ def register(app, ctx) -> None:
         now = _stamp(snap.now)
         return jsonify({
             "alerts": open_alerts(manager), "unread": unread_count(manager),
-            "snoozed": [_view(r) for r in _all(
+            "snoozed": shared_debts.as_alerts(snoozed=True) + [_view(r) for r in _all(
                 manager, "SELECT * FROM alerts WHERE resolved_at = '' AND snoozed_until > ? ORDER BY snoozed_until", (now,))],
             "history": [_view(r) for r in _all(
                 manager, "SELECT * FROM alerts WHERE resolved_at != '' ORDER BY resolved_at DESC, id DESC LIMIT 60")],
@@ -1038,6 +1058,8 @@ def register(app, ctx) -> None:
     @app.route("/api/alerts/<int:alert_id>/read", methods=["POST"])
     @json_errors
     def api_alerts_read(alert_id):
+        if shared_debts.mark_alert(alert_id, read_at=int(time.time())):
+            return jsonify({"ok": True})
         alert_or_error(alert_id)
         db._execute("UPDATE alerts SET read_at = ? WHERE id = ? AND read_at = ''", (_stamp(datetime.now()), alert_id))
         return jsonify({"ok": True})
@@ -1046,16 +1068,21 @@ def register(app, ctx) -> None:
     def api_alerts_read_all():
         now = _stamp(datetime.now())
         db._execute(f"UPDATE alerts SET read_at = ? WHERE {_OPEN} AND read_at = ''", (now, now))
+        for asked in shared_debts.as_alerts():
+            if not asked["read"]:
+                shared_debts.mark_alert(asked["id"], read_at=int(time.time()))
         return jsonify({"ok": True})
 
     @app.route("/api/alerts/<int:alert_id>/snooze", methods=["POST"])
     @json_errors
     def api_alerts_snooze(alert_id):
         """Hide it for some days (0 = show it again). It comes back unread if still true."""
-        alert_or_error(alert_id)
         days = json_body().get("days")
         if isinstance(days, bool) or not isinstance(days, int) or not 0 <= days <= 31:
             raise InputError("Choose up to 31 days")
+        if shared_debts.mark_alert(alert_id, quiet_until=int(time.time()) + days * 86400 if days else 0, read_at=None, told_at=None):
+            return jsonify({"ok": True})
+        alert_or_error(alert_id)
         until = _stamp(datetime.now() + timedelta(days=days)) if days else ""
         db._execute("UPDATE alerts SET snoozed_until = ?, read_at = '', notified_at = '' WHERE id = ?", (until, alert_id))
         return jsonify({"ok": True})

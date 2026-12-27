@@ -217,6 +217,7 @@ input[type="number"],
 input[type="date"],
 input[type="month"],
 input[type="password"],
+input[type="tel"],
 select,
 textarea {
   width: 100%; padding: 10px 12px;
@@ -1037,6 +1038,7 @@ tr:hover td { background: var(--surface2); }
 input[type="text"],
 input[type="number"],
 input[type="date"],
+input[type="tel"],
 select,
 textarea {
   min-height: 44px;

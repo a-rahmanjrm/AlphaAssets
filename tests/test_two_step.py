@@ -18,7 +18,7 @@ def person(wfa):
     old = wfa.auth.get_user_by_name("twostep")
     if old:
         wfa.auth.delete_user(old["id"])
-    uid = wfa.auth.create_user("twostep", PW, terms_version=wfa.accounts_auth.TERMS_VERSION)
+    uid = wfa.auth.create_user("twostep", PW, terms_version=wfa.accounts_auth.TERMS_VERSION, phone="+201000000008")
     wfa.auth.set_active_workspace(uid, wfa._new_workspace(uid, "x"))
     wfa.auth._execute("DELETE FROM throttle")
     ws = wfa.auth.list_workspaces_for(uid)[0]["id"]

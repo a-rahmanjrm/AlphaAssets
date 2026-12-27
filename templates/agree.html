@@ -10,6 +10,7 @@
     <li>The person who runs the server could technically read them.</li>
     <li>Nothing is sold, and you can download or delete your data at any time.</li>
   </ul>
+  {% if updated %}<p><strong>New:</strong> everyone has a phone number here, so two people can keep the same debt. The policy says who sees it.</p>{% endif %}
   {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
   <form method="post">
     <label class="agree-row"><input type="checkbox" name="agree" value="yes" required>

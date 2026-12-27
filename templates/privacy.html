@@ -9,7 +9,7 @@
 
   <div lang="ar" dir="rtl">
     <h2>باختصار</h2>
-    <p>بياناتك المالية، ومنها الأرصدة ونصوص رسائل البنك، محفوظة على هذا الخادم. لا نبيعها ولا نستخدمها في الإعلانات. الشخص الذي يدير الخادم يستطيع تقنيًا الاطلاع عليها، فلا تسجّل إلا إذا كنت تثق به. يمكنك في أي وقت تنزيل بياناتك أو حذف حسابك من صفحة Account. تُمحى قواعد البيانات المحذوفة نهائيًا بعد {{ deleted_keep_days }} يومًا، وقد تبقى مدة أطول في النسخ الاحتياطية.{% if carrier %} يمر الاتصال بينك وبين الخادم عبر شبكة شركة {{ carrier }}، وقد تكون أجهزتها خارج بلدك.{% endif %}</p>
+    <p>بياناتك المالية، ومنها الأرصدة ونصوص رسائل البنك، ورقم هاتفك محفوظة على هذا الخادم. من يعرف رقمك أو اسم المستخدم يستطيع أن يطلب منك تأكيد دين بينكما، ويمكنك إيقاف ذلك من صفحة Account. لا نبيعها ولا نستخدمها في الإعلانات. الشخص الذي يدير الخادم يستطيع تقنيًا الاطلاع عليها، فلا تسجّل إلا إذا كنت تثق به. يمكنك في أي وقت تنزيل بياناتك أو حذف حسابك من صفحة Account. تُمحى قواعد البيانات المحذوفة نهائيًا بعد {{ deleted_keep_days }} يومًا، وقد تبقى مدة أطول في النسخ الاحتياطية.{% if carrier %} يمر الاتصال بينك وبين الخادم عبر شبكة شركة {{ carrier }}، وقد تكون أجهزتها خارج بلدك.{% endif %}</p>
   </div>
 
   <h2>Who is responsible</h2>
@@ -17,8 +17,9 @@
 
   <h2>What is stored</h2>
   <ul>
-    <li><strong>Your account:</strong> username, your password and recovery codes in a scrambled form that can't be turned back, the secret your authenticator app shares with this server if you use two-step sign-in, your role, when you joined, how you arranged your dashboard, and which version of this page you accepted and when.</li>
-    <li><strong>What you enter:</strong> account and card balances, card and account last digits, budget, spending, debts and the names of people in them, loans, installments, donations, savings, goals and plans, the limits you set, and things you ask about or save under “Can I buy this?”.</li>
+    <li><strong>Your account:</strong> username, your phone number and whether it was confirmed, your password and recovery codes in a scrambled form that can't be turned back, the secret your authenticator app shares with this server if you use two-step sign-in, your role, when you joined, how you arranged your dashboard, and which version of this page you accepted and when.</li>
+    <li><strong>What you enter:</strong> account and card balances, card and account last digits, budget, spending, debts and the names and phone numbers of people in them, loans, installments, donations, savings, goals and plans, the limits you set, and things you ask about or save under “Can I buy this?”.</li>
+    <li><strong>Debts you keep together with someone here:</strong> who the two of you are, and for each entry you sent each other its amount, day, note, the day to pay it back and the answer.</li>
     <li><strong>What the Reports page works out:</strong> totals for each month, a progress score, and which suggestions you accepted or hid. They are kept in your own database, so later suggestions fit you better.</li>
     <li><strong>Bank SMS, if you use that feature:</strong> the full text of each message you paste or your phone sends, and what was read from it. The Android app sends only messages whose sender is a bank it knows. An iPhone Shortcut sends what you set it to send.</li>
     <li><strong>Signed-in devices:</strong> a short name such as “Chrome on Android”, and when it signed in and was last used.</li>
@@ -33,11 +34,20 @@
   <h2>Reading bank SMS</h2>
   <p>Fixed rules read the messages. {% if reader == "elsewhere" %}On this server, an AI reader may also read them. It runs on another computer that the person who runs this server chose, so the message text is sent there.{% else %}If the AI reader is switched on, it runs on this same server. Your messages are not sent to an outside AI company.{% endif %} Reading can go wrong, so check what was recorded.</p>
 
+  <h2>Your phone number</h2>
+  <ul>
+    <li>It lets people who already know you find you here, to keep a debt together. They must type your whole number or username. There is no list of people and no search by part of a name, and the number of tries is limited.</li>
+    <li>If you switch off “People can find me” on the Account page, nobody new finds you.</li>
+    <li>When you send someone a debt to confirm, they see your username, your number if it was confirmed, and the amount, day and note of that entry. They don't see your balance, your other entries or what you call them in your list.</li>
+    <li>You can show that a number is yours by sending a short code to the person who runs this server by WhatsApp. If you choose a contact from your phone, the app gets only that one contact.</li>
+    <li>A button can open WhatsApp with a message already written. Nothing is sent until you send it there. From then on WhatsApp's own privacy policy counts.</li>
+  </ul>
+
   <h2>Who can see it</h2>
   <ul>
     <li><strong>You.</strong></li>
     <li><strong>People you share a database with,</strong> after they accept. They can see and change everything in it until you remove them. Everyone in it can see the others' usernames.</li>
-    <li><strong>The person who runs the server.</strong> The app gives them and their admins no page with your figures. {% if encrypted %}The files and their backups are encrypted, so a stolen disk or copy can't be read without the key. The person who runs the server has that key, so they could still open them.{% else %}Still, the files are on their machine and the app does not encrypt them, so they could open them.{% endif %} Admins see your username, when you joined, how many databases you have, and whether your account is waiting, active or paused. They can also make a link that sets a new password for you.</li>
+    <li><strong>The person who runs the server.</strong> The app gives them and their admins no page with your figures. {% if encrypted %}The files and their backups are encrypted, so a stolen disk or copy can't be read without the key. The person who runs the server has that key, so they could still open them.{% else %}Still, the files are on their machine and the app does not encrypt them, so they could open them.{% endif %} Admins see your username, your phone number, when you joined, how many databases you have, and whether your account is waiting, active or paused. They can also make a link that sets a new password for you.</li>
     {% if carrier %}<li><strong>{{ carrier }}, the company that connects this server to the internet.</strong> Everything between you and this server, including your password and your figures, passes through its network. It arrives encrypted, is opened there, and is encrypted again on the way here. Its computers may be outside your country. It also sees your IP address.</li>{% endif %}
   </ul>
   <p>Your data is not sold, rented or given to advertisers, and there is no tracking or analytics. The pages load nothing from other sites. The server downloads the day's exchange rates from the Central Bank of Egypt and exchangerate-api.com. Nothing about you is sent with that.</p>
@@ -58,9 +68,10 @@
     <li><strong>Download</strong> all databases you own on the Account page.</li>
     <li><strong>Delete</strong> a database or your whole account on the Account page. You need your password to delete the account.</li>
     <li><strong>Stop</strong> bank SMS on the Bank SMS page, and sign out any device on the Account page.</li>
+    <li><strong>Decide who can ask you:</strong> say no to a debt, block the person, or switch off “People can find me”.</li>
     <li><strong>Ask or complain</strong> to the person who runs this server. You may also have the right to complain to the data protection authority in your country.</li>
   </ul>
-  <p>If you save other people's names, for example in debts, do it only for your own records.</p>
+  <p>If you save other people's names or numbers, for example in debts, do it only for your own records.</p>
 
   <h2>How it is protected</h2>
   <p>Passwords are never stored as you typed them, repeated wrong guesses are slowed down, you can add a code from your phone to the sign-in, and changing your password signs out your other devices. {% if request.is_secure %}The connection between you and this server is encrypted (https){% if carrier %}, with {{ carrier }} in the middle as described above{% endif %}.{% else %}<strong>You are using a connection that is not encrypted by the app (http).</strong> Use it only on a network you trust, or through a private network such as Tailscale.{% endif %} No system is perfectly safe.</p>

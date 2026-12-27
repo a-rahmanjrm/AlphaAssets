@@ -183,9 +183,10 @@ def test_the_legal_pages_reach_the_app_word_for_word(wfa, phone, page, title):
 
 def test_signing_up_in_the_app(wfa, stranger, phone):
     hello = phone.http.get("/api/mobile/welcome").get_json()
-    good = {"username": " Phone.Newcomer ", "password": NEW_PW, "terms": hello["terms_version"]}
+    good = {"username": " Phone.Newcomer ", "password": NEW_PW, "phone": "010 0000 0006", "terms": hello["terms_version"]}
     for change, said in (({"username": "a b"}, hello["username_rules"]), ({"password": "short"}, "at least 10"),
-                         ({"password": "phone.newcomer1"}, "username in your password"), ({"terms": ""}, "read and accept")):
+                         ({"password": "phone.newcomer1"}, "username in your password"), ({"terms": ""}, "read and accept"),
+                         ({"phone": ""}, "phone number is needed"), ({"phone": "0100"}, "country code")):
         r = stranger("signup", {**good, **change})
         assert r.status_code == 400 and said in r.get_json()["error"], change
     old = stranger("signup", {**good, "terms": "2020-01-01"})
@@ -197,14 +198,15 @@ def test_signing_up_in_the_app(wfa, stranger, phone):
     assert waiting.status_code == 403 and waiting.get_json()["code"] == "pending"
     person = wfa.auth.get_user_by_name(NEW)
     assert person["role"] == "user" and person["terms_version"] == hello["terms_version"]
+    assert person["phone"] == "+201000000006" and not person["phone_confirmed"]
 
 
 def test_the_web_and_the_app_share_the_sign_up_limit(wfa, stranger, phone):
     terms = phone.http.get("/api/mobile/welcome").get_json()["terms_version"]
-    body = {"username": "admin", "password": NEW_PW, "terms": terms}
+    body = {"username": "admin", "password": NEW_PW, "phone": "01000000006", "terms": terms}
     assert [stranger("signup", body).status_code for _ in range(20)] == [400] * 20
     assert stranger("signup", body).status_code == 429
-    page = wfa.app.test_client().post("/signup", data={"username": "admin", "password": NEW_PW, "confirm": NEW_PW, "agree": "yes"})
+    page = wfa.app.test_client().post("/signup", data={"username": "admin", "password": NEW_PW, "confirm": NEW_PW, "agree": "yes", "phone": "01000000006"})
     assert page.status_code == 429
 
 
@@ -242,6 +244,16 @@ def test_new_terms_are_accepted_in_the_app(wfa, phone, person):
     assert stale.status_code == 409 and mine.ask("POST", "/api/mobile/agree", {}).status_code == 409
     assert mine.ask("POST", "/api/mobile/agree", {"terms": mine.get("/api/mobile/welcome")["terms_version"]}).status_code == 200
     assert mine.get("/api/mobile/start")["user"]["username"] == name
+
+
+def test_the_app_asks_for_a_number_only_when_there_is_none(wfa, person):
+    uid, name, password = person
+    mine = Phone(wfa, name, password)
+    assert mine.get("/api/mobile/start")["phone"] == {"phone": "", "confirmed": False, "findable": True, "whatsapp": "", "shown": None}
+    assert mine.ask("GET", "/api/dashboard").status_code != 302, "an app that doesn't ask goes on working"
+    assert mine.ask("PUT", "/api/account/phone", {"phone": "hello"}).status_code == 400
+    saved = mine.ask("PUT", "/api/account/phone", {"phone": "010 0000 0077"}).get_json()
+    assert saved["phone"] == "+20 10 0000 0077" == mine.get("/api/mobile/start")["phone"]["phone"] and not saved["confirmed"]
 
 
 # ── the person's own copy and colors ─────────────────────────────────────────

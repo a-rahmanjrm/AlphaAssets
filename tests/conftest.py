@@ -90,6 +90,7 @@ def wfa(tmp_path_factory):
     assert Path(module.__file__).resolve().parent == code.resolve()
     assert Path(module.DATA_DIR).resolve() == root.resolve(), "tests must never use real data"
     _check_lock_order(module)
+    module.auth.set_phone(module.auth.get_user_by_name(ADMIN[0])["id"], "+201000000001")     # or every page would ask for it
     return module
 
 
@@ -259,6 +260,7 @@ def user(wfa, clock, new_workspace):
     if not wfa.auth.get_user_by_name(USER[0]):
         user_id = wfa.auth.create_user(*USER)   # sign-up itself: tests/test_auth.py
         wfa.auth.accept_terms(user_id, wfa.accounts_auth.TERMS_VERSION)
+        wfa.auth.set_phone(user_id, "+201000000002")
         wfa.auth.set_max_workspaces(user_id, 10_000)   # every test opens a fresh database
     new_workspace(USER[0])
     return Api(wfa, *USER)

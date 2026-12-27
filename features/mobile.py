@@ -165,6 +165,7 @@ def register(app, ctx) -> None:
         page, user, ws = helpers.page_context(), g.user, g.workspace
         return jsonify({
             "today": helpers.today(), "user": {k: user[k] for k in ("id", "username", "role")},
+            "phone": accounts_auth.phone_of(auth, user),
             "workspace": {"id": ws["id"], "name": ws["name"], "shared_by": page["shared_by"]} if ws else None,
             "workspaces": [{"id": w["id"], "name": w["name"]} for w in auth.list_workspaces_for(user["id"])],
             "theme": page["theme"], "look": json.loads(user["app_look"] or "null"),

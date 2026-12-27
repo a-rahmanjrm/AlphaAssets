@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "The app's month follows the paycheck too" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "A debt two people keep together" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -90,6 +90,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Accounts (add, edit or archive banks and cards) | `app.py` "JSON API – ACCOUNTS"; `db_manager` "ACCOUNTS"; `templates/accounts.html` | Primary `Payroll` / `Credit Card` accounts can't be removed |
 | **Card holders** (supplementary cards owed by someone) | `app.py` "JSON API – ACCOUNTS": `_parse_card_holders()`, `_holder_unclaimed()`, `_holder_backfill()`, `_save_card_holders()`; BANK SMS: `_sms_apply_holder()`, `_sms_typed_debt()`; `db_manager` "CARD HOLDERS"; `templates/accounts.html` ("Who uses each card?") | Works for any user and any bank: a holder is just (number → person). Deleting a person drops their holders |
 | Debts by person | `app.py` "JSON API – DEBTS / PERSONS"; `db_manager` "PERSONS", "DEBT TRANSACTIONS"; `templates/debts.html` | `Gave` = they owe me, `Got` = I owe them; legacy `debts` table is unused |
+| **Debts two people keep together, phone numbers, pay-back day** | `features/shared_debts.py`, `features/phones.py`, `static/features/shared_debts.js`, `features/accounts_auth.py` (`phone_gate`, `phone_of`, `whatsapp_code`); `docs/modules/shared_debts.md`; `tests/test_shared_debts.py` | Each person's database is written only in their own request. Add or delete debt rows through `_record_debt()` / `_drop_debt()`, else the other person never hears of it |
 | Donations | `app.py` "JSON API – DONATIONS" (`_start_donation_month()`, `_donation_month_defaults()`); `db_manager` "DONATIONS"; `templates/donations.html`, `templates/_donation_month.html` | |
 | Life, savings, backup, assets | `app.py` "PAYCHECK → LIFE PLAN", "SAVINGS & ASSETS"; `db_manager` "SAVINGS AND BACKUP BALANCES", "ASSETS"; `templates/life.html` | The backup fund (`Life_Backup`) is off record: never in DISC |
 | Life plan on/off switch | `app.py` `_life_plan_on()`, `_life_percent()`, `_nav_items_for_life_plan()` (next to `inject_account()`), `/api/account/life-plan`; `auth_store.set_life_plan()`; `templates/account.html` ("Life plan" section); `base.html` sets the JS const `LIFE_PLAN`; Jinja templates get `life_plan` | Off = Life share 0, Life tile and backup fund hidden, nav label "Savings" |
@@ -136,13 +137,13 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `next_month_items` (`is_included`).
 - `pay_sources` (the person's paychecks: day, main, shares) and `pay_cycles` (when each budget month really started). Settings `pay_times`, `pay_since`, `pay_ask`.
 - `paycheck_runs` (`source_id`, `is_side`, `status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
-- `persons` (3-letter `uid`, `is_archived`) and `debt_transactions` (`Gave`/`Got`); `debts` is legacy.
+- `persons` (3-letter `uid`, `is_archived`, `phone`) and `debt_transactions` (`Gave`/`Got`, `due_date` = the day to pay it back); `debts` is legacy.
 - `donations`, `bucketlist`, `assets`, `draft_transactions`.
 - `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
 - `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
 - `sent_changes`: ids of changes the phone apps sent, with the first answer, kept 7 days so that sending twice counts once.
 
-**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `app_look` = the phone app's colors, `life_plan` 0/1, default 0, `riba_view` NULL/0/1, `language`), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`; also `iphone` for the native app).
+**Auth DB (`../auth.db`)**: `users` (`is_admin`, `active_workspace_id`, `theme`, `nav_pins`, `app_look` = the phone app's colors, `life_plan` 0/1, default 0, `riba_view` NULL/0/1, `language`, `phone` + `phone_confirmed` + `phone_code`, `findable`), `debt_links` + `debt_entries` (debts two people keep together: who, and what waits for an answer), `workspaces` (`db_file` = absolute path, `owner_id`), `workspace_members` (`owner`/`member`), `user_themes`, `sms_tokens` (one per user + workspace + `device` (`shortcut` = iPhone, `android`), SHA-256 `token_hash` only, `last_used_at`; also `iphone` for the native app).
 
 ## 6. API
 All JSON lives in `app.py` under the section banner named below. Errors look like `{"error": "..."}` with 400 or 422.
@@ -159,6 +160,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST/PUT/DELETE | `/api/budget[/<id>]`, `/<id>/check`, `/<id>/pay`, `/api/budget/donation/pay`, `/reset`, `/start-cycle`, `/settings`, `/auto-reset-day`, `/check-auto-reset` | Budget checklist and cycle | BUDGET |
 | GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected` | Next-month plan | NEXT MONTH PLAN |
 | GET/POST/DELETE | `/api/persons[/<uid>]`, `/transactions`, `/archive`, `/pay`, `/settle`; `/api/debt-transaction[/<id>]` | People and debt ledger | DEBTS / PERSONS |
+| GET/POST/PUT/DELETE | `/api/people/find`, `/api/persons/<uid>/{connect,ask}`, `/api/debt-transaction/<id>/due`, `/api/debts/asks[/<id>]`, `/api/account/{phone,findable,blocked}`, `/api/users/<id>/phone` | Keeping a debt together: finding someone, asking, answering, the pay-back day, one's own number | `features/shared_debts.py`, `features/accounts_auth.py` |
 | GET/POST/DELETE | `/api/installments[/<id>]`, `/note`, `/settle`, `/pay-month`, `/unpay-month` | Installment plans | INSTALLMENTS |
 | GET/POST/DELETE | `/api/donations[/<id>]`, `/start-month`, `/target` | Donations and monthly target | DONATIONS |
 | GET/POST/DELETE | `/api/bucketlist[/<id>]`, `/toggle` | Bucket list | BUCKET LIST |
@@ -205,7 +207,7 @@ Planning copy of the budget: include or skip items, upcoming installments, and t
 
 ### Debts
 ![Debts](docs/kibi/screenshots/debts.png)
-People with net balances, Gave/Got transactions, pay or settle, archive. Rendered by `templates/debts.html`.
+People with net balances, Gave/Got transactions, pay or settle, archive, a phone number and a day to pay back. Someone who has an account here can be connected; then what they wrote waits at the top for an answer. Rendered by `templates/debts.html` and `static/features/shared_debts.js`.
 
 ### Installments
 ![Installments](docs/kibi/screenshots/installments.png)
@@ -337,6 +339,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: A debt two people keep together (web and server; the app comes with 2.6)
+- **Request:** if the other person of a debt has an account too, they get a message to confirm the amount; if not, they are easy to add from the contacts. People find each other by phone number or username. A debt has a day to be paid back, and both are reminded.
+- **Changed:** `features/shared_debts.py`, `features/phones.py` and their pages (new); the debt routes in `app.py`; phone number at sign-up and once for everyone else; People (confirming numbers), Account (number, "People can find me", blocked people); alerts; privacy policy and terms (`TERMS_VERSION` 2026-12-27, so everyone accepts them again); both dictionaries. Rules: `docs/modules/shared_debts.md`; calls: `docs/native/api-contract.md` sections 3, 9, 17, 20.
+- **Why / decisions (user, 2026-12-27):** the number is required. WhatsApp only by link, which is free: the person sends the owner a code that is already written, and the owner confirms the number; reminders open WhatsApp the same way. No paid codes, no Firebase: the app looks every 6 hours and when it opens. The number is not the account's internal id, because people change numbers. What I write counts for me at once and for the other after their yes.
+- **For the owner after the update:** type the own number once; the tick there shows it to new people, so they can confirm theirs. Then Confirm on People when a code comes.
+- **Tested:** 58 new tests; the whole suite (only the known failures: 4 + 7 on Windows, 2 timing tests); every new page in three languages in the browser at 412 px with two people who share debts. Not tried: choosing a contact in Chrome on a phone, a real WhatsApp message.
+- **Learned:** `docs/native/server/sandbox.py` runs a copy of the code: restart it to see a change. A question typed by another person goes to the app as `description`, never `note`, or the server translates it.
 
 ### 2026-12-27: A month from one paycheck to the next (web, and the app with 2.6)
 - **Request:** count spending from one paycheck to the next, for people paid once a month and for people paid several times. Ask how often and from where, and decide from that what each paycheck does to donations, the Life plan, the budget list and spending.

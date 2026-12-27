@@ -54,6 +54,7 @@ from features import fx  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
 from features import paydays as feature_paydays  # noqa: E402
+from features import shared_debts  # noqa: E402
 from features import languages  # noqa: E402
 from features.spending import InputError as _FeatureInputError, in_main  # noqa: E402
 from money_words import CUR  # noqa: E402
@@ -196,7 +197,7 @@ def load_user_and_workspace():
     unagreed = accounts_auth.terms_gate(user)
     if unagreed:
         return unagreed
-    unset = accounts_auth.two_step_gate(user, auth)
+    unset = accounts_auth.two_step_gate(user, auth) or accounts_auth.phone_gate(user)
     if unset:
         return unset
 
@@ -2716,6 +2717,7 @@ def _undo_sms(msg: dict) -> None:
             _sms_shift_later_figure(account, msg, -moved)
         if r.get("debt_txn_id"):
             db.delete_debt_transaction(r["debt_txn_id"])
+            shared_debts.after_delete(auth, g.workspace["id"], r["debt_txn_id"])
         if r.get("certificate"):
             feature_certificates.message_undone(db, r["certificate"]["payout_id"])
         if r.get("sub_checked") and r.get("sub_item_id"):
@@ -2727,6 +2729,7 @@ def _undo_sms(msg: dict) -> None:
     if r.get("holder_debt_txn_id"):
         old_disc = _sms_disc()
         db.delete_debt_transaction(r["holder_debt_txn_id"])
+        shared_debts.after_delete(auth, g.workspace["id"], r["holder_debt_txn_id"])
         holder = r.get("holder") or {}
         db.log_disc_event("Debts", old_disc, _sms_disc(),
                           f"Undid {holder.get('name', 'card holder')}'s charge on {holder.get('label', 'their card')} (SMS)")
@@ -4491,7 +4494,7 @@ def api_budget_check_auto_reset():
 def api_persons():
     include_archived = request.args.get("include_archived") == "1"
     balances = rows_to_list(db.get_all_person_balances(include_archived))
-    return jsonify(balances)
+    return jsonify(shared_debts.add_to_people(auth, db, g.workspace["id"], balances))
 
 
 def _new_uid(name: str) -> str:
@@ -4520,18 +4523,22 @@ def _person_named(name: str) -> dict | None:
     return min(matches, key=lambda p: p["is_archived"]) if matches else None
 
 
-def _add_person(full_name: str, uid: str = "") -> str:
+def _add_person(full_name: str, uid: str = "", phone: str = "") -> str:
     uid = uid or _new_uid(full_name)
     db.add_person(uid, full_name)
+    if phone:
+        db._execute("UPDATE persons SET phone = ? WHERE uid = ?", (phone, uid))
     db.log_event("Person", "added", entity_name=full_name, description=f"UID: {uid}")
     return uid
 
 
 @app.route("/api/persons", methods=["POST"])
 def api_persons_add():
-    """Add a person by name. The 3-letter uid is worked out here unless one is sent."""
+    """Add a person by name, and their phone number if it is known. The 3-letter uid is worked out
+    here unless one is sent."""
     data = body()
     full_name = text_in(data.get("full_name"), "name", TEXT_NAME, required=True)
+    phone = _from_feature(shared_debts.number_in, data.get("phone"))
     uid = text_in(data.get("uid"), "code", 3).upper()
     if uid:
         if not re.fullmatch(r"[A-Z0-9]{3}", uid):
@@ -4542,7 +4549,8 @@ def api_persons_add():
         known = _person_named(full_name)
         if known:
             raise InputError(f"{known['full_name']} is already in your list")
-    return jsonify({"ok": True, "uid": _add_person(full_name, uid), "full_name": full_name})
+    uid = _add_person(full_name, uid, phone)
+    return jsonify({"ok": True, "uid": uid, "full_name": full_name, "match": shared_debts.match_of(auth, db, uid)})
 
 
 @app.route("/api/persons/<uid>")
@@ -4561,6 +4569,7 @@ def api_person_transactions(uid):
     if not person:
         return jsonify({"ok": False, "error": "not found"}), 404
     txns = rows_to_list(db.get_debt_transactions_for(uid))
+    person["shared"] = shared_debts.of_person(auth, db, g.workspace["id"], person["uid"], txns)
     return jsonify({"person": person, "transactions": txns})
 
 
@@ -4591,6 +4600,7 @@ def api_person_delete(uid):
     for transaction in transactions:
         db.delete_debt_transaction(transaction["id"])
     db.delete_person(uid)
+    shared_debts.after_person_gone(auth, g.workspace["id"], person["uid"])
     db.remove_card_holders_for(uid)   # their cards' charges are the user's own again
     new_disc = db.get_discretionary_balance()["discretionary"]
     note = f"Deleted person {person['full_name']} ({uid.upper()}) and {len(transactions)} transaction(s)"
@@ -4612,16 +4622,18 @@ def _record_person_payment(uid: str, amount: float, action: str):
     txn_type = "Got" if balance > 0 else "Gave"
     description = "Debt settled" if action == "settled" else "Partial debt payment"
     old_disc = db.get_discretionary_balance()["discretionary"]
-    db.add_debt_transaction(
+    row = db.add_debt_transaction(
         uid=uid, txn_type=txn_type, amount=amount,
         description=description,
     )
+    asked = shared_debts.after_entry(auth, db, g.workspace["id"], person["uid"], row=row, kind="paid", gave=txn_type == "Gave",
+                                     amount=amount, day=today(), note=description)
     new_disc = db.get_discretionary_balance()["discretionary"]
     note = f"{description}: {txn_type} {CUR} {amount:,.2f}"
     db.log_disc_event(person["full_name"], old_disc, new_disc, note)
     db.log_event("Debt", action, entity_name=person["full_name"],
                  description=note, amount=amount)
-    return jsonify({"ok": True, "amount": amount})
+    return jsonify({"ok": True, "amount": amount, "asked": asked})
 
 
 @app.route("/api/persons/<uid>/pay", methods=["POST"])
@@ -4641,11 +4653,30 @@ def api_person_settle(uid):
     return _record_person_payment(uid, abs(balance), "settled")
 
 
+def _record_debt(uid: str, txn_type: str, amount: float, txn_date: str, description: str = "", due: str = "") -> int:
+    """Money that went between the user and this person, with its log. Returns the new row's id."""
+    person = db.get_person(uid)
+    if person["is_archived"]:
+        db.set_person_archived(uid, False)   # money moves again: back on the list
+    old_disc = db.get_discretionary_balance()["discretionary"]
+    row = db.add_debt_transaction(uid=uid, txn_type=txn_type,
+                                  amount=amount, txn_date=txn_date,
+                                  description=description, due_date=due)
+    new_disc = db.get_discretionary_balance()["discretionary"]
+    name = person["full_name"]
+    note = f"{txn_type} {CUR} {amount:,.2f}" + (f" — {description}" if description else "")
+    db.log_disc_event(name, old_disc, new_disc, note)
+    db.log_event("Debt", txn_type.lower(), entity_name=name,
+                 description=description, amount=amount)
+    return row
+
+
 @app.route("/api/debt-transaction", methods=["POST"])
 @atomic
 def api_debt_transaction():
     """Money given to or got from someone: *uid* for a saved person, or just *name*
-    (saved on the way when new)."""
+    (saved on the way when new, with *phone* if it is known). *due*: the day to pay it back.
+    When this person is connected (features/shared_debts.py) they are asked to confirm it."""
     data = body()
     txn_type = data.get("type")
     if txn_type not in ("Gave", "Got"):
@@ -4653,47 +4684,53 @@ def api_debt_transaction():
     amount = amount_in(data.get("amount"))
     txn_date = day_in(data.get("date"))
     description = text_in(data.get("description"), "note")
+    due = _from_feature(shared_debts.due_in, data.get("due"), txn_date)
+    phone = _from_feature(shared_debts.number_in, data.get("phone"))
     uid = text_in(data.get("uid"), "person", 3).upper()
     if not uid:
         full_name = text_in(data.get("name"), "name", TEXT_NAME, required=True)
         known = _person_named(full_name)
-        uid = known["uid"] if known else _add_person(full_name)
+        uid = known["uid"] if known else _add_person(full_name, phone=phone)
     person = row_to_dict(db.get_person(uid))
     if not person:
         return not_found("This person")
-    if person["is_archived"]:
-        db.set_person_archived(uid, False)   # money moves again: back on the list
-    old_disc = db.get_discretionary_balance()["discretionary"]
-    db.add_debt_transaction(uid=uid, txn_type=txn_type,
-                            amount=amount, txn_date=txn_date,
-                            description=description)
-    new_disc = db.get_discretionary_balance()["discretionary"]
-    name = person["full_name"]
-    note = f"{txn_type} {CUR} {amount:,.2f}" + (f" — {description}" if description else "")
-    db.log_disc_event(name, old_disc, new_disc, note)
-    db.log_event("Debt", txn_type.lower(), entity_name=name,
-                 description=description, amount=amount)
-    return jsonify({"ok": True, "uid": uid, "balance": db.get_person_balance(uid)})
+    if phone and not person["phone"]:
+        db._execute("UPDATE persons SET phone = ? WHERE uid = ?", (phone, uid))
+    gave, before = txn_type == "Gave", db.get_person_balance(uid)
+    # Less than what is open the other way is paying back, whatever button it was written with.
+    kind = "paid" if (before < 0 if gave else before > 0) and amount <= abs(before) + 0.005 else "debt"
+    row = _record_debt(uid, txn_type, amount, txn_date, description, "" if kind == "paid" else due)
+    asked = shared_debts.after_entry(auth, db, g.workspace["id"], uid, row=row, kind=kind, gave=gave, amount=amount,
+                                     day=txn_date, note=description, due="" if kind == "paid" else due)
+    return jsonify({"ok": True, "uid": uid, "id": row, "balance": db.get_person_balance(uid), "asked": asked,
+                    "match": shared_debts.match_of(auth, db, uid) if phone else None})
 
 
 @app.route("/api/debt-transaction/<int:row_id>", methods=["DELETE"])
 @atomic
 def api_debt_transaction_delete(row_id):
+    if not _drop_debt(row_id):
+        return not_found("This entry")
+    shared_debts.after_delete(auth, g.workspace["id"], row_id)
+    return jsonify({"ok": True})
+
+
+def _drop_debt(row_id: int) -> bool:
+    """Deletes one entry, with its log. False when it isn't there."""
     # Fetch before deleting so we can log it
     rows = rows_to_list(db.get_all_debt_transactions())
     txn = next((r for r in rows if r["id"] == row_id), None)
     if not txn:
-        return not_found("This entry")
+        return False
     old_disc = db.get_discretionary_balance()["discretionary"]
     db.delete_debt_transaction(row_id)
     new_disc = db.get_discretionary_balance()["discretionary"]
-    if txn:
-        name = txn.get("full_name") or txn.get("uid", "")
-        note = f"Deleted {txn['txn_type']} {CUR} {txn['amount']:,.2f} — {txn.get('description','')}"
-        db.log_disc_event(name, old_disc, new_disc, note)
-        db.log_event("Debt", "deleted", entity_name=name,
-                     description=txn.get("description", ""), amount=txn["amount"])
-    return jsonify({"ok": True})
+    name = txn.get("full_name") or txn.get("uid", "")
+    note = f"Deleted {txn['txn_type']} {CUR} {txn['amount']:,.2f} — {txn.get('description','')}"
+    db.log_disc_event(name, old_disc, new_disc, note)
+    db.log_event("Debt", "deleted", entity_name=name,
+                 description=txn.get("description", ""), amount=txn["amount"])
+    return True
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -6100,6 +6137,7 @@ features.register_all(app, SimpleNamespace(
         page_context=inject_account,   # mobile
         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
         atomic=atomic, pay_day_changed=_sync_card_hold_log,   # paydays
+        person_named=_person_named, add_person=_add_person, record_debt=_record_debt, drop_debt=_drop_debt,   # shared_debts
     ),
     files=SimpleNamespace(   # used by accounts_auth
         data_dir=DATA_DIR, main_db=DB_PATH, auth_db=AUTH_DB_PATH, secret_key=SECRET_KEY_PATH,

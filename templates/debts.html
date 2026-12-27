@@ -2,12 +2,15 @@
 {% block title %}Debts — AlphaAssets{% endblock %}
 {% block page_title %}Debts{% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20261227-a">{% endblock %}
+
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" onclick="openTxn()">+ Add</button>
 {% endblock %}
 
 {% block content %}
 
+<div id="asks"></div>
 <div class="metric-grid" id="debtTotals" hidden>
   <div class="card"><div class="card-title">Owed to you</div><div class="card-value green" id="owedToMe">—</div></div>
   <div class="card"><div class="card-title">You owe</div><div class="card-value red" id="iOwe">—</div></div>
@@ -33,6 +36,13 @@
     </div>
     <div class="chip-row" id="txnPeople" aria-label="People you know"></div>
     <div class="small muted" id="txnPersonNote" style="margin-bottom:12px" aria-live="polite"></div>
+    <div class="sd-phone" id="txnPhoneRow" style="margin-bottom:12px">
+      <div class="form-group">
+        <label for="txnPhone">Phone number <span class="muted">(optional)</span></label>
+        <input type="tel" id="txnPhone" maxlength="40" inputmode="tel" dir="ltr" autocomplete="off" placeholder="+20 10 1234 5678">
+      </div>
+      <button type="button" class="btn btn-secondary" data-contacts="add" hidden>Contacts</button>
+    </div>
     <div class="choice-row" role="radiogroup" aria-label="What happened">
       <label class="choice"><input type="radio" name="txnType" value="Gave" checked>I gave<small>They owe me</small></label>
       <label class="choice"><input type="radio" name="txnType" value="Got">I got<small>I owe them</small></label>
@@ -48,6 +58,11 @@
       </div>
     </div>
     <div class="form-group">
+      <label for="txnDue">Pay it back by <span class="muted">(optional)</span></label>
+      <input type="date" id="txnDue" aria-describedby="txnDueNote">
+      <div class="small muted field-note" id="txnDueNote">You get a reminder that morning.</div>
+    </div>
+    <div class="form-group">
       <label for="txnDesc">Note <span class="muted">(optional)</span></label>
       <input type="text" id="txnDesc" maxlength="200" placeholder="e.g. Until next month">
     </div>
@@ -59,8 +74,37 @@
 <div class="modal-overlay" id="personModal">
   <div class="modal">
     <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('personModal')">✕</button>
-    <div class="modal-title" id="personModalTitle">Transactions</div>
+    <div class="modal-title" id="personModalTitle" translate="no">Transactions</div>
+    <div id="personShared"></div>
     <div id="personTxnList"></div>
+  </div>
+</div>
+
+<!-- Their name and number -->
+<div class="modal-overlay" id="editPersonModal">
+  <div class="modal">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('editPersonModal')">✕</button>
+    <div class="modal-title">Name and number</div>
+    <div class="form-group"><label for="editName">Name</label><input type="text" id="editName" maxlength="80" autocomplete="off"></div>
+    <div class="sd-phone" style="margin-bottom:12px">
+      <div class="form-group"><label for="editPhone">Phone number <span class="muted">(optional)</span></label>
+        <input type="tel" id="editPhone" maxlength="40" inputmode="tel" dir="ltr" autocomplete="off" placeholder="+20 10 1234 5678"></div>
+      <button type="button" class="btn btn-secondary" data-contacts="edit" hidden>Contacts</button>
+    </div>
+    <p class="small muted" style="margin-bottom:12px">Only for your own list. It is used to find them here, and for a reminder by WhatsApp.</p>
+    <button class="btn btn-primary btn-full" type="button" id="savePerson">Save</button>
+  </div>
+</div>
+
+<!-- The day to pay it back -->
+<div class="modal-overlay" id="dueModal">
+  <div class="modal">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('dueModal')">✕</button>
+    <div class="modal-title">Day to pay it back</div>
+    <div class="form-group"><label for="dueDay">Day</label><input type="date" id="dueDay"></div>
+    <p class="small muted" style="margin-bottom:12px">You get a reminder that morning. If you keep this debt together, they are asked about the new day.</p>
+    <button class="btn btn-primary btn-full" type="button" id="saveDue">Save</button>
+    <button class="btn btn-secondary btn-full" type="button" id="dueNone" style="margin-top:8px">No day</button>
   </div>
 </div>
 
@@ -68,6 +112,7 @@
 
 {% block scripts %}
 <script>
+let _shownPerson = null, _rows = [];
 const $ = (id) => document.getElementById(id);
 let _people = [];      // everyone, archived too: a name typed again finds its person
 let _picked = "";      // uid of the person tapped, until the name is edited
@@ -86,6 +131,7 @@ function openTxn(uid = "") {
   $("txnAmt").value = "";
   $("txnDesc").value = "";
   $("txnDate").value = localToday();
+  $("txnPhone").value = $("txnDue").value = "";
   document.querySelector('input[name="txnType"][value="Gave"]').checked = true;
   syncPerson();
   openModal("txnModal");
@@ -98,6 +144,8 @@ function syncPerson() {
     .slice(0, 8).map(p => `<button type="button" class="chip-btn ${match === p ? "active" : ""}" data-pick="${esc(p.uid)}">${esc(p.full_name)}</button>`).join("");
   $("txnPersonNote").textContent = !typed ? "" : match
     ? `${match.full_name}: ${balanceText(match.balance)}` : "New person. They're added to your list when you save.";
+  $("txnPhoneRow").hidden = Boolean(match && (match.phone || match.user));
+  if (match?.user) $("txnPersonNote").insertAdjacentHTML("beforeend", "<br><span>They are asked to confirm it.</span>");
 }
 
 $("txnPerson").addEventListener("input", () => { _picked = ""; syncPerson(); });
@@ -120,12 +168,14 @@ $("submitTxn").addEventListener("click", async (e) => {
     uid: _picked, name, amount,
     type: document.querySelector('input[name="txnType"]:checked').value,
     description: $("txnDesc").value.trim(), date: $("txnDate").value,
+    due: $("txnDue").value, phone: $("txnPhoneRow").hidden ? "" : $("txnPhone").value.trim(),
   });
   button.disabled = false;
   if (!r) return;
   toast(`Saved. ${name}: ${balanceText(r.balance)}`);
   closeModal("txnModal");
-  loadPeople();
+  await loadPeople();
+  if (r.match && await connect(r.uid, r.match.username)) loadPeople();
 });
 
 // ─── People list ─────────────────────────────────────────────────────────────
@@ -147,7 +197,9 @@ async function loadPeople() {
     return `
       <div class="list-item row-pad">
         <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
-          <span class="list-item-title">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
+          <span class="list-item-title" translate="no">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
+          ${p.next_due ? `<div class="list-item-sub">Due ${dueDay(p.next_due.day)}</div>` : ""}
+          ${p.user?.waiting ? `<div class="list-item-sub">Waiting for their answer</div>` : ""}
         </button>
         <div class="list-item-right">
           <div class="row-amount ${settled ? "muted" : balance > 0 ? "tone-good" : "tone-bad"}">${fmtAmount(Math.abs(balance))}</div>
@@ -162,6 +214,7 @@ async function loadPeople() {
         ])}
       </div>`;
   }).join("");
+  await loadAsks();
 }
 
 $("showArchivedPeople").addEventListener("change", loadPeople);
@@ -218,14 +271,23 @@ $("peopleList").addEventListener("click", async (e) => {
 async function openPerson(uid) {
   const data = await call(`/api/persons/${encodeURIComponent(uid)}/transactions`);
   if (!data) return;
+  const person = personOf(data.person.uid), balance = parseFloat(person?.balance || 0);
+  _shownPerson = data.person.uid;
+  _rows = data.transactions;
   $("personModalTitle").textContent = data.person.full_name;
+  $("personShared").innerHTML = person ? sharedBox(person, data.person.shared) : "";
   $("personTxnList").innerHTML = data.transactions.length
-    ? data.transactions.map(t => recordRow({
-        title: t.txn_type === "Gave" ? "You gave" : "You got",
-        sub: [`${shortDay(t.txn_date)} ${String(t.txn_date).slice(0, 4)}`, t.description].filter(Boolean).join(" · "),
-        amount: fmtAmount(t.amount), tone: t.txn_type === "Gave" ? "good" : "bad",
-        menu: rowMenu("this entry", t.id, [{ act: "delete", label: "Delete", icon: "delete" }]),
-      })).join("")
+    ? data.transactions.map(t => {
+        return recordRow({
+          title: t.txn_type === "Gave" ? "You gave" : "You got",
+          sub: [`${shortDay(t.txn_date)} ${String(t.txn_date).slice(0, 4)}`, t.description, t.due_date && `Due ${dueDay(t.due_date)}`].filter(Boolean).join(" · "),
+          amount: fmtAmount(t.amount), tone: t.txn_type === "Gave" ? "good" : "bad",
+          amountSub: t.due_ask ? "New day: waiting for them" : SHARED_TAGS[t.shared],
+          menu: rowMenu("this entry", t.id, [
+            (t.txn_type === "Gave" ? balance > 0.005 : balance < -0.005) && { act: "due", label: t.due_date ? "Change the day" : "Day to pay it back", icon: "edit" },
+            { act: "delete", label: "Delete", icon: "delete" }]),
+        });
+      }).join("")
     : '<div class="empty">Nothing recorded yet.</div>';
   openModal("personModal");
 }
@@ -233,12 +295,24 @@ async function openPerson(uid) {
 $("personTxnList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
-  if (!await confirmAction("Delete this entry?", { confirmText: "Delete", danger: true })) return;
+  const row = _rows.find(t => String(t.id) === btn.dataset.row);
+  if (btn.dataset.act === "due") { openDue(row, _shownPerson); return; }
+  const told = row?.shared === "agreed" ? "\nThey are told, and decide about their own list." : "";
+  if (!await confirmAction(`Delete this entry?${told}`, { confirmText: "Delete", danger: true })) return;
   if (await call(`/api/debt-transaction/${btn.dataset.row}`, "DELETE")) toast("Deleted");
   closeModal("personModal");
   loadPeople();
 });
 
-loadPeople();
+$("personShared").addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-do]");
+  if (!button) return;
+  const uid = _shownPerson;
+  if (!await personAction(uid, button.dataset.do)) return;
+  await loadPeople();
+  openPerson(uid);
+});
 </script>
+<script src="/static/features/shared_debts.js?v=20261227-a"></script>
+<script>loadPeople();</script>
 {% endblock %}

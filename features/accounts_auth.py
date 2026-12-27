@@ -30,11 +30,12 @@ from werkzeug.serving import WSGIRequestHandler
 import two_step
 import vault
 from auth_store import TERMS_OPERATOR
+from features import phones, shared_debts
 from vault import sqlite3
 
 # Change this when privacy.html or terms.html changes in a way people should know
 # about: everyone is asked to accept again before they carry on.
-TERMS_VERSION = "2026-12-22"
+TERMS_VERSION = "2026-12-27"
 # The company whose network carries visitors to this server (deploy/go-public.sh
 # sets it). The privacy page names it, and everyone accepts again once.
 CARRIER = os.environ.get("WFA_CARRIER", "").strip()
@@ -42,6 +43,7 @@ if CARRIER:
     TERMS_VERSION += f", through {CARRIER}"
 
 DELETED_KEEP_DAYS = 30
+OWNER_PHONE_SHOWN = "owner_phone_shown"    # new people see the owner's number, to confirm theirs by WhatsApp
 MAX_PENDING = 200               # stops a flood of sign-ups filling the server
 PUBLIC_ENDPOINTS = {"login", "login_code", "signup", "forgot", "reset_link", "privacy", "terms",
                     "api_mobile_welcome", "api_mobile_login", "api_mobile_signup", "api_mobile_forgot", "api_mobile_reset"}
@@ -256,6 +258,37 @@ def two_step_gate(user, auth):
         return jsonify({"ok": False, "code": "two_step_setup",
                         "error": "Please open the app again and set up two-step sign-in"}), 409
     return redirect(url_for("account_two_step"))
+
+
+PHONE_FREE_ENDPOINTS = TWO_STEP_FREE_ENDPOINTS | {"account_phone"}
+
+
+def phone_gate(user):
+    """Everyone has a phone number: whoever has none yet is asked for it once, on the next page they
+    open. Only pages ask. An app that doesn't know the question must go on saving what is entered."""
+    if user["phone"] or request.endpoint in PHONE_FREE_ENDPOINTS or request.path.startswith("/api/") or request.method != "GET":
+        return None
+    return redirect(url_for("account_phone", next=request.full_path.rstrip("?")))
+
+
+def whatsapp_code(auth, user) -> str:
+    """A link that opens WhatsApp at the owner with this person's code written, so that the owner
+    sees which number it comes from. "" when there is nothing to confirm, or the owner doesn't
+    show their number."""
+    if not user["phone"] or user["phone_confirmed"] or auth.get_meta(OWNER_PHONE_SHOWN, "0") != "1":
+        return ""
+    owner = auth.owner()
+    if not owner or not owner["phone"]:
+        return ""
+    return phones.whatsapp(owner["phone"], f"AlphaAssets: my code is {user['phone_code']} ({user['username']})")
+
+
+def phone_of(auth, user) -> dict:
+    """What a page or the app needs to know about this person's own number. *shown* is only the owner's:
+    whether new people see it."""
+    return {"phone": phones.show(user["phone"]), "confirmed": bool(user["phone_confirmed"]), "findable": bool(user["findable"]),
+            "whatsapp": whatsapp_code(auth, user),
+            "shown": auth.get_meta(OWNER_PHONE_SHOWN, "0") == "1" if user["role"] == "owner" else None}
 
 
 # ── Small helpers ────────────────────────────────────────────────────────────
@@ -477,7 +510,7 @@ def register(app, ctx) -> None:
             return page(error="Wrong username or password")
         auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
         if user["status"] != "active":   # only said after the right password
-            return page(waiting=user["status"])
+            return page(waiting=user["status"], whatsapp=whatsapp_code(auth, user) if user["status"] == "pending" else "")
         if user["totp_secret"]:
             session.clear()
             session["half"] = [user["id"], int(time.time()), half_mark(user)]
@@ -533,7 +566,8 @@ def register(app, ctx) -> None:
             return _error("Wrong username or password", 401)
         auth.throttle_success([rules[0][0]], [key for key, *_ in rules[1:]])
         if user["status"] != "active":
-            return jsonify({"ok": False, "error": "This account isn't active yet", "code": user["status"]}), 403
+            return jsonify({"ok": False, "error": "This account isn't active yet", "code": user["status"],
+                            "whatsapp": whatsapp_code(auth, user) if user["status"] == "pending" else ""}), 403
         if user["totp_secret"]:
             code, key = _text(data, "code")[:40].strip(), f"code:{user['id']}"   # the web page's count too
             if not code:
@@ -563,10 +597,13 @@ def register(app, ctx) -> None:
 
     # ── getting an account ──
 
-    def ask_for_account(username: str, password: str, again: str, agreed: bool):
+    def ask_for_account(username: str, password: str, again: str, agreed: bool, phone: str):
         """Sign-up, for the page and the app: (recovery codes, None), or (None, what is
         wrong: a sentence, or a ready answer for too many tries)."""
         problem = username_problem(username) or new_password_problem(username, password, again)
+        number = phones.parse(phone)
+        if not problem and not number:
+            problem = phones.RULE if phone.strip() else "Your phone number is needed"
         if not problem and not agreed:
             problem = "Please read and accept the privacy policy and terms to continue"
         if problem:
@@ -580,7 +617,7 @@ def register(app, ctx) -> None:
         try:
             if username in RESERVED_NAMES:
                 raise sqlite3.IntegrityError
-            user_id = auth.create_user(username, password, status="pending", terms_version=TERMS_VERSION)
+            user_id = auth.create_user(username, password, status="pending", terms_version=TERMS_VERSION, phone=number)
         except sqlite3.IntegrityError:
             return None, "That username isn't available. Please choose another one."
         auth.log(username, "signed up")
@@ -592,10 +629,12 @@ def register(app, ctx) -> None:
             return render_template("signup.html")
         form = request.form
         username = _text(form, "username").strip().lower()
-        codes, problem = ask_for_account(username, _text(form, "password"), _text(form, "confirm"), form.get("agree") == "yes")
+        codes, problem = ask_for_account(username, _text(form, "password"), _text(form, "confirm"), form.get("agree") == "yes",
+                                         _text(form, "phone"))
         if problem and not isinstance(problem, str):
             return problem
-        return render_template("signup.html", error=problem, created=username if codes else None, codes=codes)
+        return render_template("signup.html", error=problem, created=username if codes else None, codes=codes,
+                               whatsapp=whatsapp_code(auth, auth.get_user_by_name(username)) if codes else "")
 
     def other_terms_shown():
         """The app sends the version it showed. None if that is the current one."""
@@ -612,10 +651,11 @@ def register(app, ctx) -> None:
         refused = other_terms_shown() if accepted else None
         if refused:
             return refused
-        codes, problem = ask_for_account(username, password, password, accepted)
+        codes, problem = ask_for_account(username, password, password, accepted, _text(data, "phone"))
         if problem:
             return _error(problem) if isinstance(problem, str) else problem
-        return jsonify({"ok": True, "username": username, "codes": codes})
+        return jsonify({"ok": True, "username": username, "codes": codes,
+                        "whatsapp": whatsapp_code(auth, auth.get_user_by_name(username))})
 
     @app.route("/api/mobile/agree", methods=["POST"])
     def api_mobile_agree():
@@ -751,8 +791,66 @@ def register(app, ctx) -> None:
         limit = auth.workspace_limit(g.user)
         return render_template(
             "account.html", ws_owned=len(auth.workspaces_owned_by(g.user["id"])), ws_limit=limit,
-            recovery_left=auth.recovery_codes_left(g.user["id"]),
+            recovery_left=auth.recovery_codes_left(g.user["id"]), phone=phones.show(g.user["phone"]), whatsapp=whatsapp_code(auth, g.user),
             pending_users=auth.pending_count() if g.user["is_admin"] else 0)
+
+    # ── my phone number ──
+
+    def save_phone(text: str, shown=None):
+        """None when the number is saved, else what is wrong: a sentence, or a ready answer for too many tries."""
+        number = phones.parse(text, g.user["phone"] or "")
+        if not number:
+            return phones.RULE
+        wait = auth.throttle([(f"phone:{g.user['id']}", 10, 60, 3600, 3600)])
+        if wait:
+            return too_many(wait)
+        auth.set_phone(g.user["id"], number)
+        if g.user["role"] == "owner":        # runs the server: there is nobody who could check it
+            other = auth.confirm_phone(g.user["id"])
+            if other:
+                return f"This number is already confirmed for {other}"
+            if isinstance(shown, bool):
+                auth.set_meta(OWNER_PHONE_SHOWN, str(int(shown)))
+        return None
+
+    @app.route("/account/phone", methods=["GET", "POST"])
+    def account_phone():
+        error = None
+        if request.method == "POST":
+            error = save_phone(_text(request.form, "phone"), request.form.get("show") == "yes")
+            if error is None:
+                user = auth.get_user(g.user["id"])
+                link = whatsapp_code(auth, user)
+                if not link:
+                    return redirect(safe_next(request.args.get("next")))
+                return render_template("phone.html", saved=phones.show(user["phone"]), whatsapp=link,
+                                       next=safe_next(request.args.get("next")))
+            if not isinstance(error, str):
+                return error
+        return render_template("phone.html", error=error, phone=phones.show(g.user["phone"]),
+                               shown=auth.get_meta(OWNER_PHONE_SHOWN, "0") == "1" or not g.user["phone"])
+
+    @app.route("/api/account/phone", methods=["PUT"])
+    def api_account_phone():
+        data = _body()
+        problem = save_phone(_text(data, "phone"), data.get("show"))
+        if problem:
+            return _error(problem) if isinstance(problem, str) else problem
+        user = auth.get_user(g.user["id"])
+        return jsonify({"ok": True, **phone_of(auth, user)})
+
+    @app.route("/api/account/phone")
+    def api_account_phone_get():
+        """For the app, and for the owner's switch: whether new people see the number."""
+        return jsonify(phone_of(auth, g.user))
+
+    @app.route("/api/account/findable", methods=["PUT"])
+    def api_account_findable():
+        on = _body().get("on")
+        if not isinstance(on, bool):
+            return _error("Choose yes or no")
+        auth.set_findable(g.user["id"], on)
+        return jsonify({"ok": True})
 
     @app.route("/api/account/password", methods=["POST"])
     def api_account_password():
@@ -844,6 +942,8 @@ def register(app, ctx) -> None:
         owned = auth.workspaces_owned_by(user["id"])
         about = {
             "username": user["username"], "role": user["role"], "joined": user["created_at"],
+            "phone": user["phone"], "phone_confirmed": bool(user["phone_confirmed"]), "can_be_found": bool(user["findable"]),
+            "shared_debts": shared_debts.everything(auth, user["id"]),
             "terms_version": user["terms_version"], "terms_accepted_at": user["terms_accepted_at"],
             "theme": user["theme"], "bottom_bar": json.loads(user["nav_pins"] or "null"),
             "app_colors": json.loads(user["app_look"] or "null"),
@@ -965,13 +1065,32 @@ def register(app, ctx) -> None:
     def api_users():
         if g.user["role"] not in ("owner", "admin"):
             return _error("Admin only", 403)
-        users = [{**dict(u), "limit": auth.workspace_limit(u), "can_manage": may_manage(u)}
+        users = [{**dict(u), "phone": phones.show(u["phone"]), "limit": auth.workspace_limit(u), "can_manage": may_manage(u)}
                  for u in auth.list_users()]
         return jsonify(users)
 
+    def confirm_number(target):
+        """None when the number is confirmed, else a refusal."""
+        if not target["phone"]:
+            return _error("They haven't given a number yet")
+        other = auth.confirm_phone(target["id"])
+        if other:
+            return _error(f"This number is already confirmed for {other}")
+        auth.log(g.user["username"], "confirmed the number of", target["username"])
+        return None
+
+    @app.route("/api/users/<int:user_id>/phone", methods=["POST"])
+    def api_users_phone(user_id):
+        """The person's WhatsApp message with their code came from the number they typed."""
+        target, refused = managed(user_id)
+        return refused or confirm_number(target) or jsonify({"ok": True})
+
     @app.route("/api/users/<int:user_id>/approve", methods=["POST"])
     def api_users_approve(user_id):
+        """phone_confirmed: true when their code came by WhatsApp from their number."""
         target, refused = managed(user_id)
+        if not refused and _body().get("phone_confirmed") is True:
+            refused = confirm_number(target)
         if refused:
             return refused
         if not auth.set_status(user_id, "pending", "active"):

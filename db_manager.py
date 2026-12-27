@@ -454,6 +454,8 @@ class DatabaseManager:
             conn.execute(
                 "ALTER TABLE persons ADD COLUMN is_archived INTEGER NOT NULL DEFAULT 0"
             )
+        if "phone" not in existing_person_cols:      # with its country code, see features/phones.py
+            conn.execute("ALTER TABLE persons ADD COLUMN phone TEXT NOT NULL DEFAULT ''")
             conn.commit()
 
         if "disc_log" not in existing_tables:
@@ -520,6 +522,8 @@ class DatabaseManager:
             conn.execute(
                 "ALTER TABLE debt_transactions ADD COLUMN description TEXT"
             )
+        if "due_date" not in existing_debt_cols:     # the day to pay it back, '' = none
+            conn.execute("ALTER TABLE debt_transactions ADD COLUMN due_date TEXT NOT NULL DEFAULT ''")
         conn.commit()
 
         # ── budget_history migration: add table to existing DBs ──────────────
@@ -1673,6 +1677,7 @@ class DatabaseManager:
         amount: float,
         txn_date: str | None = None,
         description: str | None = None,
+        due_date: str = "",
     ) -> int:
         """
         Insert a new debt transaction.
@@ -1683,8 +1688,8 @@ class DatabaseManager:
         """
         txn_date = txn_date or str(date.today())
         row_id = self._execute(
-            "INSERT INTO debt_transactions (uid, txn_type, amount, txn_date, description) VALUES (?, ?, ?, ?, ?)",
-            (uid.upper().strip(), txn_type, amount, txn_date, description or ""),
+            "INSERT INTO debt_transactions (uid, txn_type, amount, txn_date, description, due_date) VALUES (?, ?, ?, ?, ?, ?)",
+            (uid.upper().strip(), txn_type, amount, txn_date, description or "", due_date),
         )
         ledger.sync_transfers(self, amount, txn_date)
         return row_id
@@ -1692,7 +1697,7 @@ class DatabaseManager:
     def get_all_debt_transactions(self) -> list[sqlite3.Row]:
         return self._execute(
             """
-            SELECT dt.id, dt.uid, p.full_name, dt.txn_type, dt.amount, dt.txn_date, dt.description
+            SELECT dt.id, dt.uid, p.full_name, dt.txn_type, dt.amount, dt.txn_date, dt.description, dt.due_date
             FROM   debt_transactions dt
             JOIN   persons p ON p.uid = dt.uid
             ORDER  BY dt.txn_date DESC, dt.id DESC
@@ -1754,6 +1759,7 @@ class DatabaseManager:
                 p.uid,
                 p.full_name,
                 p.is_archived,
+                p.phone,
                 COALESCE(SUM(CASE WHEN dt.txn_type = 'Gave' THEN  dt.amount ELSE 0 END), 0)
               - COALESCE(SUM(CASE WHEN dt.txn_type = 'Got'  THEN  dt.amount ELSE 0 END), 0)
               AS balance

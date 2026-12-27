@@ -246,8 +246,57 @@ class AuthStore:
                 target  TEXT    NOT NULL DEFAULT ''
             )""",
             "CREATE TABLE IF NOT EXISTS auth_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            # Two people who keep the same debts (features/shared_debts.py). Side a asked first.
+            # b_ws and b_uid are empty until b said yes to something. blocked_by: 'a' or 'b'.
+            """CREATE TABLE IF NOT EXISTS debt_links (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                a_user      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                a_ws        INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+                a_uid       TEXT    NOT NULL,
+                b_user      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                b_ws        INTEGER REFERENCES workspaces(id) ON DELETE CASCADE,
+                b_uid       TEXT,
+                blocked_by  TEXT    NOT NULL DEFAULT '',
+                created_at  INTEGER NOT NULL
+            )""",
+            # One amount between them. a_amount and b_amount: what it counts for on each side, in that
+            # side's own currency, empty while it doesn't count there. ask: what one side (ask_by) waits
+            # for the other to answer: new | delete | due | declined | due_no, or '' for nothing.
+            """CREATE TABLE IF NOT EXISTS debt_entries (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                link_id     INTEGER NOT NULL REFERENCES debt_links(id) ON DELETE CASCADE,
+                giver       TEXT    NOT NULL,
+                kind        TEXT    NOT NULL,
+                amount      REAL    NOT NULL,
+                currency    TEXT    NOT NULL,
+                day         TEXT    NOT NULL,
+                note        TEXT    NOT NULL DEFAULT '',
+                due         TEXT    NOT NULL DEFAULT '',
+                a_row       INTEGER,
+                b_row       INTEGER,
+                a_amount    REAL,
+                b_amount    REAL,
+                state       TEXT    NOT NULL DEFAULT 'waiting',
+                ask         TEXT    NOT NULL DEFAULT '',
+                ask_by      TEXT    NOT NULL DEFAULT '',
+                ask_due     TEXT    NOT NULL DEFAULT '',
+                asked_at    INTEGER NOT NULL,
+                read_at     INTEGER,
+                told_at     INTEGER,
+                quiet_until INTEGER NOT NULL DEFAULT 0
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_debt_links_a ON debt_links(a_ws, a_uid)",
+            "CREATE INDEX IF NOT EXISTS idx_debt_links_b ON debt_links(b_user)",
+            "CREATE INDEX IF NOT EXISTS idx_debt_entries_link ON debt_entries(link_id)",
         ):
             conn.execute(statement)
+        # Phone numbers (features/phones.py). phone_code: what the person sends by WhatsApp to show that
+        # the number is theirs. Only confirmed numbers find people, so nobody can sit on someone else's.
+        for name, ddl in (("phone", "TEXT"), ("phone_confirmed", "INTEGER NOT NULL DEFAULT 0"), ("phone_code", "TEXT"),
+                          ("findable", "INTEGER NOT NULL DEFAULT 1")):
+            if name not in user_cols:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {ddl}")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS one_phone ON users(phone) WHERE phone_confirmed = 1")
         # Two-step sign-in: the secret in use, one being set up, and the last code's time step.
         for name, kind in (("totp_secret", "TEXT"), ("totp_pending", "TEXT"), ("totp_step", "INTEGER NOT NULL DEFAULT 0")):
             if name not in user_cols:
@@ -313,14 +362,47 @@ class AuthStore:
         return self._execute("SELECT COUNT(*) AS n FROM users", fetch="one")["n"]
 
     def create_user(self, username: str, password: str, status: str = "active",
-                    terms_version: str | None = None) -> int:
+                    terms_version: str | None = None, phone: str = "") -> int:
         """Always an ordinary user: only set_role() makes admins."""
-        return self._execute(
+        user_id = self._execute(
             "INSERT INTO users (username, password_hash, is_admin, role, status,"
             "                   terms_version, terms_accepted_at)"
             " VALUES (?, ?, 0, 'user', ?, ?, CASE WHEN ? IS NULL THEN NULL ELSE DATETIME('now', 'localtime') END)",
             (username, generate_password_hash(password), status, terms_version, terms_version),
         )
+        if phone:
+            self.set_phone(user_id, phone)
+        return user_id
+
+    # A number is confirmed by an admin who got its code by WhatsApp. The owner has nobody to ask.
+
+    def set_phone(self, user_id: int, phone: str) -> None:
+        """Another number needs a new confirmation. The same one again changes nothing."""
+        self._execute(
+            "UPDATE users SET phone = ?, phone_confirmed = 0, phone_code = ? WHERE id = ? AND phone IS NOT ?",
+            (phone, f"{secrets.randbelow(900000) + 100000}", user_id, phone))
+
+    def confirm_phone(self, user_id: int) -> str | None:
+        """None when it is done, else the name of who already has this number."""
+        with self._transaction() as conn:
+            other = conn.execute("SELECT o.username FROM users u JOIN users o ON o.phone = u.phone AND o.id != u.id"
+                                 " WHERE u.id = ? AND o.phone_confirmed = 1", (user_id,)).fetchone()
+            if not other:
+                conn.execute("UPDATE users SET phone_confirmed = 1, phone_code = NULL WHERE id = ? AND phone IS NOT NULL",
+                             (user_id,))
+        return other["username"] if other else None
+
+    def set_findable(self, user_id: int, on: bool) -> None:
+        self._execute("UPDATE users SET findable = ? WHERE id = ?", (int(on), user_id))
+
+    def owner(self) -> sqlite3.Row | None:
+        return self._execute("SELECT * FROM users WHERE role = 'owner'", fetch="one")
+
+    def find_person(self, who: str, phone: str) -> sqlite3.Row | None:
+        """An active person who can be found: by username, or by a number that is confirmed as theirs."""
+        return self._execute(
+            "SELECT * FROM users WHERE status = 'active' AND findable = 1"
+            " AND (username = ? OR (phone = ? AND phone_confirmed = 1)) LIMIT 1", (who, phone or None), fetch="one")
 
     def get_user(self, user_id: int) -> sqlite3.Row | None:
         return self._execute("SELECT * FROM users WHERE id = ?", (user_id,), fetch="one")
@@ -350,7 +432,7 @@ class AuthStore:
         return self._execute(
             """
             SELECT u.id, u.username, u.is_admin, u.role, u.status, u.max_workspaces, u.created_at,
-                   u.totp_secret IS NOT NULL AS two_step,
+                   u.totp_secret IS NOT NULL AS two_step, u.phone, u.phone_confirmed, u.phone_code,
                    (SELECT COUNT(*) FROM workspaces w WHERE w.owner_id = u.id) AS owned
               FROM users u
              ORDER BY u.status = 'pending' DESC, u.username
@@ -605,6 +687,9 @@ class AuthStore:
         return self._execute("SELECT at, actor, action, target FROM auth_log ORDER BY id DESC LIMIT ?",
                              (limit,), fetch="all")
 
+    def set_meta(self, key: str, value: str) -> None:
+        self._execute("INSERT OR REPLACE INTO auth_meta (key, value) VALUES (?, ?)", (key, value))
+
     def get_meta(self, key: str, default: str) -> str:
         """The stored value, storing *default* the first time."""
         self._execute("INSERT OR IGNORE INTO auth_meta (key, value) VALUES (?, ?)", (key, default))
@@ -770,6 +855,9 @@ class AuthStore:
             "WHERE id = ? AND active_workspace_id = ?",
             (user_id, workspace_id),
         )
+        # What others write there from now on isn't said in this person's name any more.
+        self._execute("DELETE FROM debt_links WHERE (a_user = ? AND a_ws = ?) OR (b_user = ? AND b_ws = ?)",
+                      (user_id, workspace_id, user_id, workspace_id))
         # Or their phone's SMS link would work again if they are invited back.
         self._execute("DELETE FROM sms_tokens WHERE user_id = ? AND workspace_id = ?", (user_id, workspace_id))
 

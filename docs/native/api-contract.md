@@ -95,7 +95,10 @@ Block = {kind: "heading"|"text"|"item", rtl: b, parts: [{text, bold: b}]}
 
 The blocks are the web pages' own words, in order. `rtl` ones are Arabic. `contact` may be empty.
 
-**`POST /api/mobile/signup`** `{username, password, terms}` → `{ok, username, codes: [text × 8]}`. `terms` is the
+**`POST /api/mobile/signup`** `{username, password, terms, phone}` → `{ok, username, codes: [text × 8], whatsapp}`. `phone` is
+required since 2026-12-27: with the country code, or as it is written in Egypt; 400 says how when it can't be read. `whatsapp`
+is a link that opens WhatsApp at the owner with this person's code already written, so the owner sees that the number is theirs;
+empty when the owner doesn't show a number. Older servers leave it out and ignore `phone`. `terms` is the
 `terms_version` the person read and accepted; 409 `terms` when there is a newer one. The recovery codes are shown once.
 The account then waits for approval: signing in answers 403 `pending` until someone approves it.
 
@@ -111,7 +114,7 @@ device and stop the keys that send bank SMS.
 - 401: wrong name or password. **401 with `code: "two_step"`:** the password was right, and this account uses two-step
   sign-in. Ask for the 6 numbers from the authenticator app, or one recovery code, and send everything again with it as
   `code`. Each code works once.
-- 403 with `code` (`pending`, `suspended`), 429.
+- 403 with `code` (`pending`, `suspended`), 429. `pending` also has `whatsapp`, as at sign-up.
 
 **`POST /api/mobile/logout`** `{}` → `{ok: b}`
 
@@ -123,6 +126,7 @@ newest.
 ```
 {
   today: date, user: {id: i, username, role},
+  phone: {phone, confirmed: b, findable: b, whatsapp, shown: b|null},
   workspace: {id: i, name, shared_by}|null, workspaces: [{id: i, name}],
   theme: {c1, c2, c3, ink, mode, ref}, look: Look|null, life_plan: b, marriage_plan: b,
   riba_view: b, riba_asked: b, language: "en"|"ar"|"es"|null, main_currency,
@@ -136,7 +140,9 @@ for "today", not the phone's. `two_step.must`: this account has to use it (the o
 a public server), so after turning it off the next call asks to set it up again. `theme` is the web pages' theme.
 `riba_view`: this person sees bank interest as riba; `riba_asked: false` = never asked (section 22). `language` is their choice
 for the web pages, null when they never chose. `main_currency` names every total. A server from before 2026-12-25 leaves these
-four out: true, true, null and `EGP`.
+four out: true, true, null and `EGP`. `phone` (since 2026-12-27; no field at all from an older server) is the person's own
+number, `""` when they never gave one: ask for it then, before the first screen (`PUT /api/account/phone`, section 20). `shown`
+is the owner's switch, null for everyone else.
 
 **`PUT /api/mobile/look`** `Look` → `{ok, look: Look}`: the app's colors this person chose, for all their devices.
 `Look = {set: "blue"|"green"|"mono"}` or `{set: "own", colors: [text × 2 or 3]}`: cards, buttons and, if they like, the
@@ -641,27 +647,71 @@ the bank's published figures for one product.
 
 ## 9. Debts (people)
 
-`GET /api/persons` → `[{balance: n, full_name, is_archived: i, uid}]`. A positive balance is owed **to** the person using the app.
+`GET /api/persons` → `[{balance: n, full_name, is_archived: i, uid, phone, phone_shown, user: {username, waiting: i}|null,
+next_due: {day: date, amount: n, owed_to_me: b}|null}]`. A positive balance is owed **to** the person using the app. `phone` is
+`+201012345678` or empty, `phone_shown` the same with spaces. `user`: the account this person is connected with; `waiting` = what
+that person hasn't answered yet.
 `GET /api/persons/{uid}` and `GET /api/persons/{uid}/transactions`:
 
 ```
 {
-  person: {full_name, is_archived: i, uid},
-  transactions: [{amount: n, description, id: i, txn_date: date, txn_type, uid}]
+  person: {full_name, is_archived: i, uid, phone, phone_shown, shared: Shared|null},
+  transactions: [{
+    amount: n, description, id: i, txn_date: date, txn_type, uid, due_date: date|"",
+    shared: ""|"waiting"|"agreed"|"declined"|"closed", due_ask: date|""
+  }]
 }
+Shared = {username, phone, agreed: n, waiting: n, rest: n}
 ```
+
+`shared` is there while the person is connected. `agreed`: what both have, `waiting`: what the other hasn't answered, `rest`: what
+they were never asked about; the sum is the balance. A row's `shared` is empty when it was never sent; `closed` = the other took it
+off their list. `due_ask` = the new day the other is asked about. Older servers leave out everything about phones, days and sharing.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/persons` | `{full_name}` | `{ok, uid, full_name}` |
-| `POST /api/debt-transaction` | `{uid, type: "Gave"\|"Got", amount, date, description}`; `name` instead of `uid` adds a new person | `{ok, uid, balance: n}` |
+| `POST /api/persons` | `{full_name, phone?}` | `{ok, uid, full_name, match: {username}\|null}` |
+| `PUT /api/persons/{uid}` | `{full_name?, phone?}`; `phone: ""` takes it away | `{ok, person}` |
+| `POST /api/debt-transaction` | `{uid, type: "Gave"\|"Got", amount, date, description, due?}`; `name` (and `phone?`) instead of `uid` adds a new person | `{ok, uid, id: i, balance: n, asked, match: {username}\|null}` |
+| `PUT /api/debt-transaction/{id}/due` | `{due: date\|""}`: the day to pay it back | `{ok, due}` |
 | `DELETE /api/debt-transaction/{id}` | | `{ok}` |
 | `POST /api/persons/{uid}/pay` | `{amount}`: paid back a part | `{ok, amount: n}` |
 | `POST /api/persons/{uid}/settle` | `{}`: all of it | `{ok, amount: n}` |
 | `POST /api/persons/{uid}/archive` | `{archived: b}` | `{ok, archived: b}` |
 | `DELETE /api/persons/{uid}` | deletes their whole history | `{ok}` |
+| `POST /api/people/find` | `{who}`: a username or a number, exact only | `{ok, found: {username, confirmed: b}\|null}`; 429 after many tries |
+| `POST /api/persons/{uid}/connect` | `{who: username}` | `{ok, username, asked: b}` |
+| `POST /api/persons/{uid}/ask` | `{}`: ask about `shared.rest` | `{ok, asked: b}` |
+| `DELETE /api/persons/{uid}/connect` | both keep their own list | `{ok}` |
 
-`Gave` = I gave them money, they owe me. `Got` = I got money, I owe them.
+`Gave` = I gave them money, they owe me. `Got` = I got money, I owe them. `asked` (also from `pay` and `settle`): `"asked"` = the other person is
+asked to confirm it, `"agreed"` = it answered a question of theirs, `""` = not connected. `match` (`{username}`) = someone here has this number: offer to connect.
+
+**Debts two people keep together** ([how it works](../modules/shared_debts.md)). `GET /api/debts/asks`: what waits for this person's answer.
+
+```
+{asks: [{
+  id: i, ask: "new"|"declined"|"delete"|"due"|"due_no", from, phone, text, detail, description,
+  kind: "debt"|"paid"|"rest", amount: n, currency, i_gave: b, day: date, due: date|"", ask_due: date|"",
+  person: {uid, full_name, sure: b}|null, workspace: {id: i, name, open: b}|null,
+  own_amount: b, my_currency, has_row: b, there: b, first: b
+}]}
+```
+
+Show `text`, and `detail` and `description` (typed by the other person: never translated) under it. The buttons:
+
+| `ask` | yes | no |
+|---|---|---|
+| `new` | That's right: it is added to my list | They are told. With `block: true` also no more questions from them (offer it when `first`) |
+| `declined`, `delete` | Delete mine too (only OK when not `has_row`) | Keep mine |
+| `due` | Use that day | Keep my day |
+| `due_no` | OK | |
+
+`POST /api/debts/asks/{id}` `{yes: b, uid?, name?, have?: b, amount?: n, block?: b}` → `{ok, uid?, full_name?, balance?: n}`. For a `new` one
+where `person.sure` is false, ask who it is in their list: `uid`, or `name` for someone new. `there` = the same money seems to be in
+their list already: tick "It's in my list already" (`have`), which adds nothing. `own_amount` = their main currency is another one:
+ask how much it is in `my_currency` (`amount`). Refusals: 404 `gone`; 409 `other_database` with `workspace: {id, name}` (send it with
+that `X-Workspace`; also when `workspace.open` is false); 409 `same_database`.
 
 ## 10. Installments
 
@@ -978,6 +1028,8 @@ that is still to come, is refused. Only the newest entry of a loan can be undone
 ## 17. Alerts
 
 `GET /api/alerts/unread` → `{alerts: [Alert], top: Alert|null, unread: i}`: light enough for a check in the background.
+Questions about shared debts (section 9) are among the alerts, with an id over 1,000,000,000 and `href` `/debts`; reading and
+snoozing them works like any other. They leave the list when they are answered.
 
 **`GET /api/alerts`**
 
@@ -998,7 +1050,7 @@ that is still to come, is refused. Only the newest entry of a loan can be undone
   }],
   now: stamp,
   prefs: {
-    ayah: b, bills: b, card_full: b, due_days: i, goals: b, interest: b, minimum: b, missed: b,
+    ayah: b, bills: b, card_full: b, debts: b, due_days: i, goals: b, interest: b, minimum: b, missed: b,
     overdue: b, pace: b
   },
   snoozed: [Alert], suggestions: [{amount: n, key, kind, label, period, target, why}], unread: i,
@@ -1178,6 +1230,10 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 | `POST /api/account/two-step/confirm` | `{code}` from the authenticator app; turns it on and signs out other devices | `{ok, codes: [text × 8]}`: recovery codes, shown once |
 | `POST /api/account/two-step/off` | `{password, code}`; a recovery code works too | `{ok}` |
 | `POST /api/account/delete` | `{password}`; the owner can't | `{ok, next}` |
+| `GET /api/account/phone` | | the `phone` of `start` (section 3) |
+| `PUT /api/account/phone` | `{phone, show?: b}`; `show`: only the owner's switch, whether new people see the number | `{ok}` + the same. A new number has to be confirmed again |
+| `PUT /api/account/findable` | `{on: b}`: whether others find this person by number or username | `{ok}` |
+| `GET /api/account/blocked`, `DELETE /api/account/blocked/{id}` | people whose questions were stopped | `[{id: i, username}]`, `{ok}` |
 
 **Databases.** `GET /api/workspaces`, `GET /api/invites`:
 
@@ -1207,7 +1263,7 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 ```
 [{
   can_manage: b, created_at: stamp, id: i, is_admin: i, limit: i|null, max_workspaces: i, owned: i, role,
-  status, username, two_step: i
+  status, username, two_step: i, phone, phone_confirmed: i, phone_code
 }]
 ```
 
@@ -1217,7 +1273,8 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 
 `role`: `owner` `admin` `user`. `status`: `pending` `active` `suspended`. `two_step`: 1 = uses it.
 `POST /api/users/{id}/approve`, `/reject`, `/suspend`, `/restore` `{}`; `PUT …/limit {max_workspaces}`;
-`POST …/role {role, password}`; `POST …/reset-link {password}` → `{ok, url}` (one day); `DELETE /api/users/{id} {password}`.
+`approve` also takes `{phone_confirmed: true}`, and `POST …/phone {}` does the same later: their WhatsApp message with `phone_code`
+came from that number. `POST …/role {role, password}`; `POST …/reset-link {password}` → `{ok, url}` (one day); `DELETE /api/users/{id} {password}`.
 `POST /api/users/{id}/two-step-off {password}`: for someone who lost their phone and codes; signs them out everywhere.
 `PUT /api/users/two-step {on: b}`: everyone must use it; only the owner may.
 

@@ -135,6 +135,18 @@
   </p>
 </div>
 
+<!-- Phone number: how people who know the person find them -->
+<div class="section-title" id="phone-number">Phone number</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-value" style="font-size:1.1rem" dir="ltr" translate="no">{{ phone }}</div>
+  <p class="account-note">{% if current_user.phone_confirmed %}Confirmed. People who know this number or your username can ask you to share a debt.{% else %}Not confirmed yet. Until then people find you by your username only.{% endif %}</p>
+  {% if whatsapp %}{% include "_whatsapp_code.html" %}{% endif %}
+  <a class="btn btn-secondary btn-full" style="margin-top:10px" href="/account/phone">Change number</a>
+  <label class="check-row" style="margin-top:12px"><input type="checkbox" id="findable" {% if current_user.findable %}checked{% endif %} onchange="saveFindable(this)"> People can find me</label>
+  <p class="small muted">Off: nobody new can ask you to share a debt. The ones you share already go on.</p>
+  <div id="blockedList"></div>
+</div>
+
 <!-- Security -->
 <div class="section-title">Change password</div>
 <form class="card" style="margin-bottom:16px" onsubmit="event.preventDefault(); changePassword()">
@@ -363,6 +375,21 @@ async function answerInvite(id, answer) {
   loadWorkspaces();
 }
 
+async function saveFindable(box) {
+  if (await call("/api/account/findable", "PUT", { on: box.checked })) toast("Saved"); else box.checked = !box.checked;
+}
+
+async function loadBlocked() {
+  const blocked = await call("/api/account/blocked") || [];
+  document.getElementById("blockedList").innerHTML = blocked.length ? `<div class="card-title" style="margin-top:12px">Blocked</div>` + blocked.map(b => `
+    <div class="member-row"><span translate="no">${esc(b.username)}</span>
+      <button class="btn btn-secondary btn-sm" onclick="unblock(${b.id})">Unblock</button></div>`).join("") : "";
+}
+
+async function unblock(id) {
+  if (await call(`/api/account/blocked/${id}`, "DELETE")) loadBlocked();
+}
+
 async function loadSessions() {
   const sessions = await call("/api/account/sessions") || [];
   const when = (t) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -528,6 +555,7 @@ async function saveLifePlan(box) {
 loadWorkspaces();
 loadInvites();
 loadSessions();
+loadBlocked();
 loadThemes();
 refreshThemeForm();
 refreshPins();

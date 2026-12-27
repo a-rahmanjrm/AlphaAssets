@@ -18,6 +18,7 @@ GREEDY = {
     "role": "owner", "is_admin": True, "status": "active", "max_workspaces": 50, "terms_version": "x",
     "username": "admin", "password": "wrong-password-1", "name": "Taken over", "amount": 1, "target": 1,
     "day": 1, "enabled": True, "text": "hello", "theme": "preset:midnight", "pins": [], "mood": "calm",
+    "yes": True, "who": "walk.victim", "phone": "+201000000009", "phone_confirmed": True, "due": "2027-01-01", "on": True,
 }
 
 
@@ -53,7 +54,7 @@ def make(wfa, name, status="active", terms=True):
     if old:
         auth.delete_user(old["id"])
     uid = auth.create_user(name, PW, status=status,
-                           terms_version=wfa.accounts_auth.TERMS_VERSION if terms else None)
+                           terms_version=wfa.accounts_auth.TERMS_VERSION if terms else None, phone="+201000000007")
     ws = wfa._new_workspace(uid, name if name == "walk.mallory" else f"{MARK} {name}")
     auth.set_active_workspace(uid, ws)
     return uid, ws

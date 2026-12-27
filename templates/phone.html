@@ -1,0 +1,27 @@
+{% extends "_auth_base.html" %}
+{% block title %}Your phone number — AlphaAssets{% endblock %}
+
+{% block content %}
+<div class="card auth-card">
+  {% if saved %}
+  <div class="section-title" style="margin-top:0">Your number is saved</div>
+  <p><strong dir="ltr" translate="no">{{ saved }}</strong></p>
+  {% include "_whatsapp_code.html" %}
+  <a class="btn btn-secondary btn-full" style="margin-top:10px" href="{{ next }}">Continue</a>
+  <p class="account-note" style="margin-top:14px">You can also do this later, on your Account page. Until then people find you by your username only.</p>
+  {% else %}
+  <div class="section-title" style="margin-top:0">Your phone number</div>
+  <p>{% if phone %}Type the number people know you by.{% else %}New: when you lend money to someone who is here too, or borrow from them, you can both keep the same debt. For that everyone needs a phone number. You are asked only once.{% endif %}</p>
+  {% if error %}<div class="auth-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post">
+    {% with phone_value = request.form.get("phone") or phone %}{% include "_phone_field.html" %}{% endwith %}
+    {% if current_user.role == "owner" %}
+    <label class="agree-row"><input type="checkbox" name="show" value="yes" {% if shown %}checked{% endif %}>
+      <span>New people see my number after they sign up, so they can confirm theirs to me by WhatsApp</span></label>
+    {% endif %}
+    <button type="submit" class="btn btn-primary btn-full">Save</button>
+  </form>
+  <div class="auth-links">{% if phone %}<a href="/account">Back</a>{% endif %}<a href="/privacy">Privacy policy</a></div>
+  {% endif %}
+</div>
+{% endblock %}
