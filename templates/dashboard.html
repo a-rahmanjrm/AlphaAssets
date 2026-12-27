@@ -112,6 +112,10 @@
 
     <!-- Add paycheck: the paycheck drives the split, the balance is saved as typed -->
     <div id="paycheckFields" hidden>
+      <div id="whichPay" hidden>
+        <div class="small muted" id="whichPayTitle">Which paycheck is it?</div>
+        <div class="pd-chips" id="whichPayChips" role="group" aria-labelledby="whichPayTitle"></div>
+      </div>
       <p class="small muted paycheck-cycle" id="paycheckCycle"></p>
       <div class="form-group">
         <label for="paycheckAmt">Paycheck amount ({{ CUR }})</label>
@@ -174,24 +178,6 @@
   </div>
 </div>
 
-<!-- ── PAY DAY MODAL (first steps) ─────────────────────────────────────────── -->
-<div class="modal-overlay" id="paydayModal">
-  <div class="modal">
-    <button class="modal-close" aria-label="Close" onclick="closeModal('paydayModal')">✕</button>
-    <div class="modal-title">Your pay day</div>
-    <div class="form-group">
-      <label for="payDayInput">Day of the month you're usually paid</label>
-      <input type="number" id="payDayInput" data-unit="" min="1" max="31" step="1" placeholder="e.g. 25">
-    </div>
-    <div class="form-group">
-      <label for="payGiveInput">Set aside for donation from each paycheck <span class="muted">(optional)</span></label>
-      <input type="number" id="payGiveInput" data-unit="%" min="0" max="100" step="0.5" value="0">
-      <div class="small muted field-note">Leave 0 to decide later. You can change both in {{ "Life" if life_plan else "Savings" }} → Paycheck settings.</div>
-    </div>
-    <button class="btn btn-primary btn-full" id="savePayDay">Save</button>
-  </div>
-</div>
-
 <!-- ── CC AVAILABLE BALANCE MODAL ─────────────────────────────────────────── -->
 <div class="modal-overlay" id="ccBalModal">
   <div class="modal">
@@ -223,7 +209,7 @@
 {% block scripts %}
 {% include "_paycheck_split.html" %}
 {% include "_cash_in.html" %}
-<script src="/static/features/moods.js?v=20261225-c"></script>
+<script src="/static/features/moods.js?v=20261227-a"></script>
 <script>
 let DENOMS = [];             // the main currency's notes and coins, largest first
 let cashData   = {};
@@ -734,13 +720,23 @@ function _pcRender() {
 // Which budget cycle this paycheck joins, and what applying it will do.
 function renderPaycheckCycle() {
   const el = document.getElementById("paycheckCycle");
-  const c = _pc.cycle;
+  const c = _pc.cycle, all = _pc.sources || [];
+  document.getElementById("whichPay").hidden = !all.length;
+  document.getElementById("whichPayChips").innerHTML = all.map(s =>
+    `<button type="button" class="chip-btn${s.id === _pc.source ? " active" : ""}" data-pay="${s.id}" aria-pressed="${s.id === _pc.source}" translate="no">${esc(s.name)}</button>`).join("");
   if (!c) { el.textContent = ""; return; }
   const month = monthLabel(c.period);
   el.textContent = c.first
     ? `First paycheck for ${month}: it starts the new budget month (every budget item unticked) and a new donation month.`
+    : (all.find(s => s.id === _pc.source) || {}).shares === false
+    ? "It only adds to your money: no donation share, and your budget list stays as it is."
     : `Paycheck ${c.count + 1} for ${month} (${egp(c.total)} so far). It only adds its ${LIFE_PLAN ? "donation and Life shares" : "donation share, if you set one"}; your budget list stays as it is.`;
+  if (_pc.times === "") el.insertAdjacentHTML("beforeend", ` <a href="/paydays?from=dashboard">Paid more than once a month?</a>`);
 }
+document.getElementById("whichPayChips").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-pay]");
+  if (chip && Number(chip.dataset.pay) !== _pc.source) { _pc.source = Number(chip.dataset.pay); loadPrecheck(); }
+});
 
 // The balance after the paycheck is typed by the user; this is only a hint.
 function updateBalanceSuggest() {
@@ -760,11 +756,12 @@ function updateBalanceSuggest() {
 async function loadPrecheck() {
   _pc.loaded = false;
   _pcRefreshStatus();
-  const data = await call(`/api/paycheck/readiness?account_id=${_editBank.id}`);
+  const data = await call(`/api/paycheck/readiness?account_id=${_editBank.id}${_pc.source ? `&source=${_pc.source}` : ""}`);
   if (!data) return;
   Object.assign(_pc, {
     rows: data.rows, freshDays: data.fresh_days, cycle: data.cycle,
     balance: data.balance, recordedToday: data.recorded_today, loaded: true,
+    times: data.times, source: data.source, sources: data.sources,
   });
   _pcRender();
   renderPaycheckCycle();
@@ -877,6 +874,7 @@ document.getElementById("savePayroll").addEventListener("click", async (e) => {
     if (isNaN(after) || after < 0) { toast("Enter the balance after the paycheck", true); return; }
     body = { mode: "paycheck", account_id: _editBank.id, description,
              paycheck_amount: amount, balance_after: after };
+    if (_pc.source) body.source = _pc.source;
     if (_pc.rows.length) body.precheck = collectPrecheck();
     if (_pc.recordedToday) {
       if (!await confirmAction(SAME_DAY_PROMPT)) return;
@@ -1110,18 +1108,6 @@ document.getElementById("setupCard").addEventListener("click", async (e) => {
   }
   const step = e.target.closest("[data-setup]")?.dataset.setup;
   if (step === "cash") { _resumePaycheck = null; openCashModal(); }
-  if (step === "payday") openModal("paydayModal");
-});
-
-document.getElementById("savePayDay").addEventListener("click", async () => {
-  const day = parseInt(document.getElementById("payDayInput").value);
-  if (!(day >= 1 && day <= 31)) { toast("Enter a day from 1 to 31", true); return; }
-  const give = parseFloat(document.getElementById("payGiveInput").value) || 0;
-  if (!await call("/api/life/settings", "POST", { pay_day: day, paycheck_donation_percent: give })) return;
-  toast(`Pay day saved: day ${day}`);
-  closeModal("paydayModal");
-  loadSetup();
-  loadDashboard();
 });
 
 // ─── Refresh: every minute while the page is on screen, and on coming back ───

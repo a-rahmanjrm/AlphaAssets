@@ -53,6 +53,7 @@ from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
+from features import paydays as feature_paydays  # noqa: E402
 from features import languages  # noqa: E402
 from features.spending import InputError as _FeatureInputError, in_main  # noqa: E402
 from money_words import CUR  # noqa: E402
@@ -226,6 +227,7 @@ def load_user_and_workspace():
             return jsonify({"ok": False, "error": "Another change is still being saved. Try again."}), 503
         try:
             _auto_bill_cards()   # opens the workspace database
+            _start_month_on_its_day()
             _renew_rates()
             _add_interest()
         except Exception:
@@ -1056,10 +1058,12 @@ def api_update_payroll():
     except (TypeError, ValueError, OverflowError):
         return jsonify({"error": "Enter the paycheck amount and the balance after it"}), 400
     _from_feature(in_main, db, account)
+    source = _pay_source(data.get("source"), account)
     if db.has_paycheck_recorded_on(account["id"], today()) and not data.get("confirm_same_day"):
         return jsonify({"error": "A paycheck was already added today.", "same_day": True}), 422
 
-    cycle = _cycle_paychecks()
+    side = feature_paydays.is_side(db, source)
+    cycle = _cycle_paychecks(side)
     if cycle["first"]:
         # The cycle's first paycheck: every DISC input must be current first, so
         # the "before" snapshot is a true picture of what was left from last month.
@@ -1076,7 +1080,8 @@ def api_update_payroll():
 
     disc_before = db.get_discretionary_balance()
     before = db.get_disc_breakdown()
-    run_id = db.add_paycheck_run(account["id"], paycheck_amount, before["disc"], before)
+    run_id = db.add_paycheck_run(account["id"], paycheck_amount, before["disc"], before,
+                                 source["id"] if source else None, side)
     db.set_account_balance(account, balance_after)
     db.mark_account_verified(account["id"])
 
@@ -1088,6 +1093,8 @@ def api_update_payroll():
         note += f" · next card bill {CUR} {released:,.2f} now counted"
     if description:
         note = f"{description} · {note}"
+    if source:
+        note = f"{source['name']} · {note}"
     db.log_disc_event(account["name"], disc_before["discretionary"], disc_after["discretionary"], note)
     db.log_event("Paycheck", "added", entity_name=account["name"], description=note,
                  amount=paycheck_amount)
@@ -1097,7 +1104,8 @@ def api_update_payroll():
         "paycheck_detected": True,
         "run_id": run_id,
         "paycheck_amount": paycheck_amount,
-        "split": _paycheck_split_preview(paycheck_amount, cycle),
+        "split": _paycheck_split_preview(paycheck_amount, cycle, not source or source["shares"]),
+        "source": source["id"] if source else None,
     })
 
 
@@ -4058,6 +4066,8 @@ def _tick_if_fully_paid(row_id: int) -> bool:
 PAYCHECK_NEXT_MONTH_DAY = 15
 # The day-of-month auto-reset is skipped this many days after a paycheck reset.
 PAYCHECK_AUTO_RESET_GRACE_DAYS = 20
+# A paycheck up to this many days before the pay day is that pay day's, whatever came before it.
+PAYCHECK_EARLY_DAYS = 7
 
 
 def _scheduled_pay_date(period: str) -> date:
@@ -4074,7 +4084,8 @@ def _paycheck_cycle_period(on: date | None = None) -> str:
 
     It is the cycle of the scheduled pay day nearest to that date, so paychecks
     that come early, late or in blocks around the pay day all land in the same
-    cycle. It never runs behind the current cycle.
+    cycle. It never runs behind the current cycle, and money that comes soon after the
+    paycheck that opened a month, long before the next pay day, belongs to that month.
     """
     day = on or date.today()
     period = day.strftime("%Y-%m")
@@ -4082,17 +4093,35 @@ def _paycheck_cycle_period(on: date | None = None) -> str:
     # only adds donation and Life instead of starting a new budget month.
     candidates = [prev_period(period), period, next_period(period), next_period(next_period(period))]
     nearest = min(candidates, key=lambda p: abs((_scheduled_pay_date(p) - day).days))
-    return max(nearest, db.get_budget_period())
+    current, last = db.get_budget_period(), feature_paydays.last_opening(db)
+    if (nearest > current and last and 0 <= (day - last).days < feature_paydays.SAME_CYCLE_DAYS
+            and (_scheduled_pay_date(nearest) - day).days > PAYCHECK_EARLY_DAYS):
+        return current
+    return max(nearest, current)
 
 
-def _cycle_paychecks() -> dict:
+def _pay_source(value, account: dict) -> dict | None:
+    """Which of the person's paychecks this is: the one they chose, else the likeliest.
+    None for someone who is paid once a month."""
+    if feature_paydays.times(db) != "many":
+        return None
+    if value in (None, ""):
+        return feature_paydays.guess(db, account["id"], date.today())
+    source = feature_paydays.find(db, whole_in(value, "paycheck", 1, 10**9))
+    if source is None:
+        raise InputError("That paycheck isn't in your list any more. Choose another")
+    return source
+
+
+def _cycle_paychecks(side: bool = False) -> dict:
     """The budget cycle a paycheck received today pays for, and the paychecks
-    already applied to it. The first paycheck of a cycle opens it."""
-    period = _paycheck_cycle_period()
+    already applied to it. The first paycheck of a cycle opens it; a *side* one
+    (one of several, not the main one) never does."""
+    period = db.get_budget_period() if side else _paycheck_cycle_period()
     runs = db.get_cycle_paycheck_runs(period)
     return {
         "period": period,
-        "first": not runs,
+        "first": not side and not feature_paydays.opened(db, period),
         "count": len(runs),
         "total": round(sum(float(r["paycheck_amount"]) for r in runs), 2),
     }
@@ -4130,16 +4159,41 @@ def api_budget_reset():
     return jsonify({"ok": True})
 
 
-def _start_budget_cycle() -> dict:
+def _start_budget_cycle(run: dict | None = None, day: date | None = None) -> dict:
     """Start a new budget cycle after a paycheck: uncheck everything and open
-    the cycle month's installments, even before the calendar month begins."""
-    period = _paycheck_cycle_period()
+    the cycle month's installments, even before the calendar month begins.
+    *run*: the paycheck that opens it. *day*: it starts by itself, on the day the person chose."""
+    period = _paycheck_cycle_period(day)
     reset_count = _reset_budget_items()
     db.set_setting("budget_cycle_period", period)
-    db.set_setting("budget_last_paycheck_date", date.today().isoformat())
+    db.set_setting("budget_last_paycheck_date", "" if day else date.today().isoformat())
+    if run:
+        feature_paydays.note_start(db, period, date.fromisoformat(run["created_at"][:10]), "run", run["id"])
+    elif day:
+        feature_paydays.note_start(db, period, day, "day")
     db.log_event("Budget", "paycheck_cycle",
                  description=f"Cycle {period}: {reset_count} items unchecked")
     return {"period": period, "reset_count": reset_count}
+
+
+def _start_month_on_its_day() -> None:
+    """For someone with several paychecks and no main one: the month starts on the day they
+    chose, at the first visit from then on. Each paycheck then adds its shares to it."""
+    if not feature_paydays.start_due(db, date.today()):
+        return
+    with _money_change():
+        due = feature_paydays.start_due(db, date.today())
+        if not due:
+            return
+        old_disc = disc_now()
+        cycle = _start_budget_cycle(day=due)
+        percent = _life_settings()["paycheck_donation_percent"]
+        if percent > 0:   # the month's paychecks bring their shares one by one
+            _start_donation_month("percent", 0.0, percent=percent)
+        else:             # a target the person set by hand goes on
+            _start_donation_month("fixed", round(_float_setting("donation_base_target"), 2))
+        db.log_disc_event("Budget", old_disc, disc_now(),
+                          f"New budget month {cycle['period']}: {cycle['reset_count']} item(s) unpaid again")
 
 
 @app.route("/api/budget/start-cycle", methods=["POST"])
@@ -4159,7 +4213,7 @@ def _next_month_period() -> str:
     """The budget cycle the next paycheck pays for: this cycle while its paycheck
     is still to come (before its pay day, none applied yet), otherwise the next."""
     period = db.get_budget_period()
-    if date.today() < _scheduled_pay_date(period) and not db.get_cycle_paycheck_runs(period):
+    if date.today() < _scheduled_pay_date(period) and not feature_paydays.opened(db, period):
         return period
     return next_period(period)
 
@@ -4386,6 +4440,8 @@ def api_budget_set_auto_reset():
 @atomic
 def api_budget_check_auto_reset():
     """Check if auto-reset should happen and perform it if needed."""
+    if feature_paydays.by_day(db):
+        return jsonify({"reset_performed": False, "reason": "The month starts on the day chosen for the paychecks"})
     auto_reset_day_str = db.get_setting("budget_auto_reset_day", "0")
     try:
         auto_reset_day = int(auto_reset_day_str)
@@ -5077,19 +5133,21 @@ def _life_position(backup: float, savings: float, paycheck: float, settings: dic
     }
 
 
-def _paycheck_split(paycheck: float, income: float | None = None) -> dict:
+def _paycheck_split(paycheck: float, income: float | None = None, shares: bool = True) -> dict:
     """The waterfall for a paycheck of *paycheck*: the single source of the math.
 
     *income* is what the Life targets are multiples of: this cycle's paychecks
     together, this one included (default: this paycheck). A small second block
-    then doesn't shrink the backup targets.
+    then doesn't shrink the backup targets. *shares* False: a paycheck the person
+    keeps out of donation and Life.
     """
     settings = _life_settings()
-    life_percent = _life_percent(settings)
+    life_percent = _life_percent(settings) if shares else 0.0
+    donation_percent = settings["paycheck_donation_percent"] if shares else 0.0
     income = paycheck if income is None else income
     backup = db.get_latest_backup_balance()
     savings = db.get_latest_savings_balance()
-    donation = round(paycheck * settings["paycheck_donation_percent"] / 100, 2)
+    donation = round(paycheck * donation_percent / 100, 2)
     rest = round(paycheck - donation, 2)
     life = round(rest * life_percent / 100, 2)
     before = _life_position(backup, savings, income, settings)
@@ -5098,9 +5156,10 @@ def _paycheck_split(paycheck: float, income: float | None = None) -> dict:
     to_backup_min = round(min(to_backup, max(before["backup_min"] - backup, 0.0)), 2)
     return {
         "paycheck": round(paycheck, 2),
-        "donation_percent": settings["paycheck_donation_percent"],
+        "donation_percent": donation_percent,
         "life_percent": life_percent,
         "life_plan": _life_plan_on(),
+        "shares": shares,
         "donation": donation,
         "rest": rest,
         "life": life,
@@ -5115,10 +5174,10 @@ def _paycheck_split(paycheck: float, income: float | None = None) -> dict:
     }
 
 
-def _paycheck_split_preview(paycheck: float, cycle: dict | None = None) -> dict:
+def _paycheck_split_preview(paycheck: float, cycle: dict | None = None, shares: bool = True) -> dict:
     """The split a paycheck would get if applied now, with the cycle it joins."""
     cycle = cycle or _cycle_paychecks()
-    return {**_paycheck_split(paycheck, income=cycle["total"] + paycheck), "cycle": cycle}
+    return {**_paycheck_split(paycheck, income=cycle["total"] + paycheck, shares=shares), "cycle": cycle}
 
 
 def _life_summary() -> dict:
@@ -5241,10 +5300,15 @@ def _readiness_blockers(account: dict, confirmed: set[str]) -> list[str]:
 @one_view
 def api_paycheck_readiness():
     """What the Add paycheck form needs: the pre-check rows (asked only for the
-    cycle's first paycheck), the cycle so far, and the balance for the suggestion."""
+    cycle's first paycheck), the cycle so far, and the balance for the suggestion.
+    *source*: which of several paychecks it is; the answer says which one was taken."""
     account = get_account_or_404(request.args.get("account_id"), "bank")
-    cycle = _cycle_paychecks()
+    source = _pay_source(request.args.get("source"), account)
+    cycle = _cycle_paychecks(feature_paydays.is_side(db, source))
     return jsonify({
+        "times": feature_paydays.times(db),
+        "source": source["id"] if source else None,
+        "sources": feature_paydays.sources(db) if source else [],
         "rows": _paycheck_readiness(account) if cycle["first"] else [],
         "fresh_days": int(_life_settings()["paycheck_fresh_days"]),
         "cycle": cycle,
@@ -5261,7 +5325,10 @@ def api_paycheck_split():
             raise ValueError
     except (TypeError, ValueError):
         return jsonify({"error": "Invalid amount"}), 400
-    return jsonify(_paycheck_split_preview(amount))
+    run = _paycheck_run_or_none(request.args.get("run_id"))
+    if not run:
+        return jsonify(_paycheck_split_preview(amount))
+    return jsonify(_paycheck_split_preview(amount, _cycle_paychecks(bool(run["is_side"])), feature_paydays.run_shares(db, run)))
 
 
 def _paycheck_run_or_none(run_id) -> dict | None:
@@ -5305,17 +5372,17 @@ def api_paycheck_apply():
         return jsonify({"error": "The paycheck account no longer exists"}), 400
 
     settings = _life_settings()
-    cycle_so_far = _cycle_paychecks()
+    cycle_so_far = _cycle_paychecks(bool(run["is_side"]))
     cycle_total = round(cycle_so_far["total"] + paycheck, 2)
-    split = _paycheck_split(paycheck, income=cycle_total)
+    split = _paycheck_split(paycheck, income=cycle_total, shares=feature_paydays.run_shares(db, run))
     restore = {key: db.get_setting(key, "") for key in PAYCHECK_RESTORE_KEYS}
     old_disc = db.get_discretionary_balance()["discretionary"]
 
     if cycle_so_far["first"]:
-        cycle = _start_budget_cycle()
+        cycle = _start_budget_cycle(run)
         donation = _start_donation_month("percent", split["donation"],
                                          percent=settings["paycheck_donation_percent"],
-                                         income=paycheck)
+                                         income=cycle_total)
     else:
         cycle = {"period": cycle_so_far["period"], "reset_count": 0,
                  "additional": True, "number": cycle_so_far["count"] + 1}
@@ -5390,6 +5457,7 @@ def api_paycheck_undo(run_id):
     for key, value in (split.get("restore") or {}).items():
         db.set_setting(key, value)
     db.set_paycheck_run_status(run_id, "undone")
+    feature_paydays.forget_start(db, run_id)
 
     disc_after = db.get_discretionary_balance()
     new_disc = disc_after["discretionary"]
@@ -5418,7 +5486,8 @@ def api_life():
         "savings_history": rows_to_list(db.get_savings_history()),
         "savings_accounts": [{k: b[k] for k in ("id", "name", "currency", "balance", "in_main", "counts_in_disc")}
                              for b in bank_summaries() if b["is_savings"]],
-        "runs": db.get_paycheck_runs(),
+        "runs": feature_paydays.with_names(db, db.get_paycheck_runs()),
+        "pay": feature_paydays.as_json(db, date.today()),
         "undo_run_id": latest["id"] if latest else None,
         "assets": rows_to_list(db.get_all_assets()),
         "total_assets": db.get_total_asset_value(),
@@ -6030,6 +6099,7 @@ features.register_all(app, SimpleNamespace(
         bank_has_interest=_bank_has_interest, bank_figure_since=_bank_figure_since,   # certificates
         page_context=inject_account,   # mobile
         next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
+        atomic=atomic, pay_day_changed=_sync_card_hold_log,   # paydays
     ),
     files=SimpleNamespace(   # used by accounts_auth
         data_dir=DATA_DIR, main_db=DB_PATH, auth_db=AUTH_DB_PATH, secret_key=SECRET_KEY_PATH,

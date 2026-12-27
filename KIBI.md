@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "The plus adds what the open page is about" commit on `main`   **Branch:** main
+**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "A month from one paycheck to the next" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -65,6 +65,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
+| **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
 | Alerts, limits, "Can I buy this?" | `features/alerts.py` | One central hook |
 | Reports, score, success data | `features/reports.py`, `features/insights.py`; `docs/success-data.md` | `month_plans` can't be recomputed: never drop it |
 | Dashboard moods | `features/moods.py`, `static/features/moods.js` | Same figures in every mood |
@@ -133,7 +134,8 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `certificates` (`auto_add` = its interest goes into the account by itself, for what is due from `auto_from` on; `donate` = the donation share comes off it) and `certificate_payouts` (`kind` interest/principal/`held` = taken back, never added by itself again; `auto`, `message_id`, `donation`), both in `features/certificates.py`.
 - `budget_items` (`is_checked`, `paid_amount`, `currency` + `foreign_amount` + `fx_rate` + `fx_own` for a price in another currency, `billing_day`, `last_auto_deducted`) and `budget_history`.
 - `next_month_items` (`is_included`).
-- `paycheck_runs` (`status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
+- `pay_sources` (the person's paychecks: day, main, shares) and `pay_cycles` (when each budget month really started). Settings `pay_times`, `pay_since`, `pay_ask`.
+- `paycheck_runs` (`source_id`, `is_side`, `status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
 - `persons` (3-letter `uid`, `is_archived`) and `debt_transactions` (`Gave`/`Got`); `debts` is legacy.
 - `donations`, `bucketlist`, `assets`, `draft_transactions`.
 - `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
@@ -150,6 +152,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET | `/`, `/dashboard`, `/credit-card`, `/accounts`, `/budget`, `/next-month`, `/debts`, `/installments`, `/donations`, `/bucket-list` (Goals), `/life`, `/marriage`, `/disc-log`, `/account` | Render pages (`/savings-assets` and `/net-worth` redirect to `/life`) | PAGE ROUTES |
 | GET/POST | `/api/dashboard`, `/api/dashboard/cc-balance`, `/api/dashboard/payroll`, `/api/dashboard/cash` | Dashboard data; set a bank, card or cash balance; add a paycheck | DASHBOARD |
 | GET/POST | `/api/paycheck/readiness`, `/api/paycheck/split`, `/api/paycheck/apply`, `/api/paycheck/<id>/skip`, `/api/paycheck/<id>/undo` | Paycheck pre-check, split preview, apply, skip, undo | PAYCHECK → LIFE PLAN |
+| GET/PUT/POST | `/api/paydays`, `/api/paydays/later` | How the person is paid; "don't ask now" | `features/paydays.py` |
 | GET/POST | `/api/life`, `/api/life/backup`, `/api/life/settings` | Life waterfall, backup fund, plan settings | PAYCHECK → LIFE PLAN |
 | GET/POST/DELETE | `/api/cc/transactions`, `/api/cc/balance`, `/api/cc/transaction`, `/api/cc/pay-statement`, `/api/cc/transaction/<id>` | Card transactions, pay a statement, undo | CREDIT CARD |
 | GET/POST/PUT/DELETE | `/api/accounts[/<id>]` | Bank and card accounts. GET adds `holders` and `unclaimed` (count/total per number) to each account, plus active `persons`. POST/PUT take `holders: [{digits, uid, label, backfill}]` (sent = replace; a number without a uid is the user's own) and return `backfilled: {count, total}` | ACCOUNTS |
@@ -218,7 +221,7 @@ Goals with cost and acquired toggle. Rendered by `templates/bucket_list.html`.
 
 ### Life
 ![Life](docs/kibi/screenshots/life.png)
-Paycheck waterfall (backup 3× → 6× → savings target), off-record backup fund, savings balance and history, paycheck runs, assets, plan settings. With the user's Life plan off (the default) it is titled "Savings" and shows only savings, paycheck runs, assets and "Paycheck settings" (donation %, freshness, pay day); the screenshot shows the Life plan on. Rendered by `templates/life.html`.
+Paycheck waterfall (backup 3× → 6× → savings target), off-record backup fund, savings balance and history, paycheck runs, assets, plan settings. With the user's Life plan off (the default) it is titled "Savings" and shows only savings, paycheck runs, assets and "Paycheck settings" (donation %, freshness, a link to `/paydays`); the screenshot shows the Life plan on. Rendered by `templates/life.html`.
 
 ### Marriage Planner
 ![Marriage](docs/kibi/screenshots/marriage.png)
@@ -243,7 +246,7 @@ Wallet (each bank, card and cash as a card, attention rows always on top, the be
 - **Domain rules (important):**
   - DISC has one formula, `get_discretionary_balance()`. Never compute it elsewhere, and keep `get_disc_breakdown()` adding up to it.
   - Any action that moves DISC logs it: take `old_disc`, make the change, then call `log_disc_event(entity, old, new, note)`. Use `log_event(...)` for the general audit trail.
-  - **The user enters real amounts.** Never derive money from balance differences (for example, paycheck = new balance − old). Ask for the figure and show calculations only as suggestions. Support several paychecks per cycle. Time rules follow the `pay_day` setting, not fixed calendar days.
+  - **The user enters real amounts.** Never derive money from balance differences (for example, paycheck = new balance − old). Ask for the figure and show calculations only as suggestions. Support several paychecks per cycle. Time rules follow the paycheck (`features/paydays.py`), not fixed calendar days.
   - Card installment months are counted once, in their card's statement, never in Active Expenses.
   - The Life backup fund is off record and must stay out of DISC and all totals.
   - **Bank SMS:** the bank's figures are real, so messages apply without asking. On 2026-12-20 the user said: "auto apply, don't wait for my approvals". Rules:
@@ -334,6 +337,14 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2026-12-27: A month from one paycheck to the next (web; the app part comes with 2.6)
+- **Request:** count spending from one paycheck to the next, for people paid once a month and for people paid several times. Ask how often and from where, and decide from that what each paycheck does to donations, the Life plan, the budget list and spending.
+- **Changed:** new page `/paydays` ("How you're paid") and `features/paydays.py`; Spending, limits and pace follow the person's month; "Which paycheck is it?" when one is added; the first step "Set your pay day" became "Say how you're paid". Details and rules: `docs/modules/paydays.md`; the calls: `docs/native/api-contract.md`.
+- **Why / decisions (user, 2026-12-27):** with several paychecks only the main one starts the month and unticks the bills, the others add their donation and Life shares, and Spending shows "Since your last paycheck". Without a main one the month starts on a chosen day. Nothing changes for anyone before they answer; Spending asks once.
+- **Fixed on the way:** a second paycheck in the middle of a month opened the next month when the pay day was from the 15th on. A paycheck within 20 days of the one that opened the month now joins it.
+- **Tested:** 40 new tests; the whole suite (only the known failures: 4 + 7 on Windows, 2 timing tests); in the browser in three languages: once, several with a main one, a chosen day, a late paycheck, a second paycheck with its split, an empty database.
+- **Learned:** `LIFE_PLAN` is already declared in `base.html`; a second `const` stops the page's whole script. A chosen day has to decide alone, else the month after a paycheck is 44 days long.
 
 ### 2026-12-27: The plus adds what the open page is about (app, comes with 2.6)
 - **Request:** the + in the middle of the bar should act as the + of the page that is open: on Donations a donation, not the general adding page.

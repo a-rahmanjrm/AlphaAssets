@@ -79,7 +79,7 @@ async function _psRefresh() {
     apply.disabled = true;
     return;
   }
-  const s = await call(`/api/paycheck/split?amount=${encodeURIComponent(amount)}`);
+  const s = await call(`/api/paycheck/split?amount=${encodeURIComponent(amount)}&run_id=${_ps.runId}`);
   if (s) { _psRender(s); apply.disabled = false; }
 }
 

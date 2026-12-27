@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from flask import current_app, g, jsonify, render_template, request
 
 from db_manager import cc_cutoff_day, cc_latest_closed_period, cc_remaining_balance
-from features import banks, certificates, goals, loans, spending
+from features import banks, certificates, goals, loans, paydays, spending
 from features.spending import InputError, json_body, json_errors, parse_amount, parse_text
 from money_words import CUR
 
@@ -169,7 +169,11 @@ def _cycle_pay_day(db, today: date) -> date:
 
 
 def span(db, period: str, today: date) -> tuple[date, date]:
-    """First and last day of the current month, week or budget cycle."""
+    """First and last day of the current month, week or budget cycle. Once the person has said how
+    they are paid, a month is a cycle: from one paycheck to the next (features/paydays.py)."""
+    if period in ("month", "cycle") and paydays.answered(db):
+        month = paydays.month_of(db, today, today)
+        return month["from"], paydays.next_pay_day(db, today) - timedelta(days=1) if month["due"] else month["until"]
     if period == "week":
         start = today - timedelta(days=(today.weekday() - WEEK_STARTS) % 7)
         return start, start + timedelta(days=6)
@@ -242,16 +246,15 @@ class Snap:
 
     @functools.cached_property
     def past_months(self) -> list[tuple[date, date]]:
-        """Up to 3 whole months before this one that have spending, newest first. The month
-        the records began in counts only if they began in its first week."""
+        """Up to 3 whole months before this one that have spending, newest first, as the person's
+        months go. The month the records began in counts only if they began in its first week."""
         row = self.db._execute("SELECT MIN(day) AS first FROM spending", fetch="one")
         if not row or not row["first"]:
             return []
         months = []
-        for back in range(1, 4):
-            period = _shift(self.month, -back)
-            start, end = _day_in(period, 1), _day_in(period, 31)
-            if row["first"] > start.replace(day=7).isoformat() or not self.totals(start, end)["by_source"]:
+        for month in paydays.months_before(self.db, self.today, 3):
+            start, end = month["from"], month["until"]
+            if row["first"] > (start + timedelta(days=6)).isoformat() or not self.totals(start, end)["by_source"]:
                 break
             months.append((start, end))
         return months
@@ -570,7 +573,7 @@ def _check_pace(snap: Snap):
     if got and got["above"] and not any(
             x["kind"] == "wants_spend" and x["is_on"] and (limit_state(snap, x) or {}).get("level") for x in snap.limits):
         start, end = span(snap.db, "month", snap.today)
-        yield {"key": "pace", "period": snap.month, "level": "info",
+        yield {"key": "pace", "period": start.isoformat()[:7], "level": "info",
                "title": f"Wants are {_egp(got['spent'] - got['usual_so_far'])} above your usual by this day",
                "text": f"{_egp(got['spent'])} so far. You are usually near {_egp(got['usual_so_far'])}. "
                        + _want_tip(snap, start, end, None), "href": "/alerts"}
@@ -712,15 +715,15 @@ def pace(snap: Snap) -> dict | None:
     than 2 whole months to compare with."""
     if len(snap.past_months) < 2:
         return None
-    first, last = snap.past_months[-1][0], snap.past_months[0][1]
-    row = snap.db._execute(
-        f"SELECT COALESCE({spending._NET}, 0) AS whole, COALESCE(SUM(CASE WHEN CAST(substr(day, 9, 2) AS INTEGER) <= ?"
-        " THEN CASE WHEN direction = 'refund' THEN -amount ELSE amount END ELSE 0 END), 0) AS so_far"
-        " FROM spending WHERE need = 'want' AND day BETWEEN ? AND ?",
-        (snap.today.day, first.isoformat(), last.isoformat()), fetch="one")
     months = len(snap.past_months)
-    whole, so_far = round(row["whole"] / months, 2), round(row["so_far"] / months, 2)
-    spent = max(snap.totals(*span(snap.db, "month", snap.today))["by_need"].get("want", 0), 0)
+    start, end = span(snap.db, "month", snap.today)
+    gone = snap.today - start
+
+    def wants(first: date, last: date) -> float:
+        return snap.totals(first, last)["by_need"].get("want", 0)
+    whole = round(sum(wants(a, b) for a, b in snap.past_months) / months, 2)
+    so_far = round(sum(wants(a, min(a + gone, b)) for a, b in snap.past_months) / months, 2)
+    spent = max(wants(start, end), 0)
     # Ahead of an ordinary month by a quarter, and by a tenth of the whole month's usual.
     above = whole > 0 and spent > so_far * 1.25 and spent - so_far >= whole * 0.1
     return {"months": months, "usual_month": whole, "usual_so_far": so_far, "spent": round(spent, 2), "above": above}

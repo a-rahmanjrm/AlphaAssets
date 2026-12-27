@@ -2268,12 +2268,14 @@ class DatabaseManager:
     # ==================================================================
 
     def add_paycheck_run(
-        self, account_id: int, paycheck_amount: float, disc_before: float, before: dict
+        self, account_id: int, paycheck_amount: float, disc_before: float, before: dict,
+        source_id: int | None = None, is_side: bool = False,
     ) -> int:
+        """*source_id*, *is_side*: which of several paychecks it is, see features/paydays.py."""
         return self._execute(
-            "INSERT INTO paycheck_runs (account_id, paycheck_amount, disc_before, before_json)"
-            " VALUES (?, ?, ?, ?)",
-            (account_id, paycheck_amount, disc_before, json.dumps(before)),
+            "INSERT INTO paycheck_runs (account_id, paycheck_amount, disc_before, before_json, source_id, is_side)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (account_id, paycheck_amount, disc_before, json.dumps(before), source_id, int(is_side)),
         )
 
     def get_paycheck_run(self, run_id: int) -> dict | None:
@@ -2318,11 +2320,12 @@ class DatabaseManager:
     def has_paycheck_since(self, day: str) -> bool:
         """True if a paycheck was recorded on or after *day* (YYYY-MM-DD) and not undone.
 
-        A recorded paycheck means the money arrived, whether or not it was split.
+        A recorded paycheck means the money arrived, whether or not it was split. One that
+        isn't the person's main paycheck pays no card bill.
         """
         row = self._execute(
             "SELECT 1 FROM paycheck_runs WHERE status IN ('pending', 'applied', 'skipped')"
-            " AND created_at >= ? LIMIT 1",
+            " AND is_side = 0 AND created_at >= ? LIMIT 1",
             (day,),
             fetch="one",
         )
@@ -2674,11 +2677,12 @@ class DatabaseManager:
             paycheck = float(self.get_setting("last_paycheck_amount", "0") or 0)
         except ValueError:
             paycheck = 0.0
+        runs = self.get_cycle_paycheck_runs(self.get_budget_period())
         return {
             "paycheck": {
                 "amount": round(paycheck, 2),   # this cycle's paychecks together
-                "date": self.get_setting("budget_last_paycheck_date", ""),
-                "count": len(self.get_cycle_paycheck_runs(self.get_budget_period())),
+                "date": runs[0]["created_at"][:10] if runs and runs[0]["is_side"] else self.get_setting("budget_last_paycheck_date", ""),
+                "count": len(runs),
             },
             "have": {
                 "banks": banks,

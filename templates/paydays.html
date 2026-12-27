@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}How you're paid — AlphaAssets{% endblock %}
+{% block page_title %}How you're paid{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/paydays.css?v=20261227-a">{% endblock %}
+
+{% block content %}
+<div class="card">
+  <p class="small muted" style="margin:0">Your month can start when your paycheck comes, not on the 1st. Spending, the budget list and monthly limits then count from one paycheck to the next.</p>
+  <div class="card-title mt16" id="pdQuestion">How often are you paid?</div>
+  <div class="pd-pick" role="group" aria-labelledby="pdQuestion">
+    <button type="button" data-times="once" aria-pressed="false">Once a month</button>
+    <button type="button" data-times="many" aria-pressed="false">Several times a month</button>
+  </div>
+</div>
+
+<div class="card" id="pdOnce" hidden>
+  <div class="form-group" style="margin:0">
+    <label for="pdDay">Day of the month you're usually paid</label>
+    <input type="number" id="pdDay" data-unit="" min="1" max="31" step="1" placeholder="e.g. 25">
+    <div class="small muted field-note">A few days early or late is fine: the month starts when you add the paycheck. A pay day from the 15th on pays for the next month.</div>
+  </div>
+</div>
+
+<div class="card" id="pdMany" hidden>
+  <div class="card-title">Your paychecks</div>
+  <div id="pdRows"></div>
+  <button type="button" class="btn btn-secondary btn-full" id="pdAdd">+ Add another</button>
+  <div class="pd-row" style="margin-top:12px">
+    <label class="pd-tick"><input type="radio" name="pdMain" id="pdNone" value=""><span>None is the main one<small>My month starts on a day I choose</small></span></label>
+    <div class="form-group pd-day" id="pdOwnDay" hidden style="margin:4px 0 0"><label for="pdStart">Day</label><input type="number" id="pdStart" data-unit="" min="1" max="31" step="1" placeholder="1"></div>
+  </div>
+</div>
+
+<div class="card" id="pdGive" hidden>
+  <div class="form-group" style="margin:0">
+    <label for="pdPercent">Set aside for donation from each paycheck <span class="muted">(optional)</span></label>
+    <input type="number" id="pdPercent" data-unit="%" min="0" max="100" step="0.5" placeholder="0">
+  </div>
+</div>
+
+<div class="card" id="pdSays" hidden>
+  <div class="card-title">What this does</div>
+  <ul class="pd-says" id="pdList"></ul>
+</div>
+
+<button type="button" class="btn btn-primary btn-full" id="pdSave" hidden>Save</button>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const $ = (id) => document.getElementById(id);
+const BACK = { life: "/life", spending: "/spending", dashboard: "/dashboard" };
+let times = "", rows = [], give = 0;
+const blank = () => ({ id: null, name: "", day: "", shares: true, main: false });
+
+function pick(value) {
+  times = value;
+  document.querySelectorAll("[data-times]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.times === times)));
+  $("pdOnce").hidden = times !== "once";
+  $("pdMany").hidden = times !== "many";
+  $("pdGive").hidden = $("pdSays").hidden = $("pdSave").hidden = !times;
+  if (times === "many" && !rows.length) rows = [{ ...blank(), day: $("pdDay").value, main: true }, blank()];
+  draw();
+}
+
+function draw() {
+  $("pdRows").innerHTML = rows.map((r, n) => `<div class="pd-row" data-row="${n}">
+    <div class="pd-names">
+      <div class="form-group"><label for="pdName${n}">Name</label><input type="text" id="pdName${n}" data-field="name" maxlength="40" value="${esc(r.name)}" placeholder="${n ? "e.g. Rent from the flat" : "e.g. Salary"}"></div>
+      <div class="form-group"><label for="pdDay${n}">Day</label><input type="number" id="pdDay${n}" data-field="day" data-unit="" min="1" max="31" step="1" value="${esc(String(r.day || ""))}" placeholder="${r.main ? "25" : "changes"}"></div>
+      ${rows.length > 2 ? `<button type="button" class="pd-remove" data-remove="${n}" aria-label="Remove">✕</button>` : ""}
+    </div>
+    <label class="pd-tick"><input type="radio" name="pdMain" value="${n}" ${r.main ? "checked" : ""}><span>The main one: it starts my month</span></label>
+    <label class="pd-tick"><input type="checkbox" data-field="shares" ${r.shares ? "checked" : ""}><span>${LIFE_PLAN ? "Takes part in donation and the Life plan" : "Takes part in donation"}</span></label>
+  </div>`).join("");
+  const none = !rows.some(r => r.main);
+  $("pdNone").checked = none;
+  $("pdOwnDay").hidden = !none;
+  says();
+}
+
+function says() {
+  if (!times) return;
+  const main = rows.find(r => r.main), day = esc($("pdStart").value || "1");
+  const lines = times === "once" ? [
+      ["Spending", "Starts again from zero when you add your paycheck."],
+      ["Budget list", "Every bill is unpaid again from that day."],
+      [LIFE_PLAN ? "Donation and Life" : "Donation", "The paycheck opens a new donation month and gives its share."],
+    ] : main ? [
+      ["Spending", "Starts again when your main paycheck comes. You also see what went out since the last paycheck, whichever it was."],
+      ["Budget list", "Only your main paycheck makes the bills unpaid again."],
+      [LIFE_PLAN ? "Donation and Life" : "Donation", "Each paycheck adds its share to the same month."],
+    ] : [
+      ["Spending", `Starts again on day ${day}, also when no paycheck comes then.`],
+      ["Budget list", `Every bill is unpaid again on day ${day}.`],
+      [LIFE_PLAN ? "Donation and Life" : "Donation", "Each paycheck adds its share to the same month."],
+    ];
+  lines.push(["Monthly limits", "Count over the same days as spending."]);
+  $("pdList").innerHTML = lines.map(([what, text]) => `<li><b>${what}</b><span>${text}</span></li>`).join("");
+}
+
+document.querySelector(".pd-pick").addEventListener("click", (e) => { const b = e.target.closest("[data-times]"); if (b) pick(b.dataset.times); });
+$("pdMany").addEventListener("input", (e) => {
+  const n = e.target.closest("[data-row]")?.dataset.row, field = e.target.dataset.field;
+  if (n !== undefined && field) rows[n][field] = field === "shares" ? e.target.checked : e.target.value;
+  says();
+});
+$("pdMany").addEventListener("change", (e) => {
+  if (e.target.name !== "pdMain") return;
+  rows.forEach((r, n) => { r.main = e.target.value === String(n); });
+  draw();
+});
+$("pdMany").addEventListener("click", (e) => {
+  const n = e.target.closest("[data-remove]")?.dataset.remove;
+  if (n === undefined) return;
+  rows.splice(Number(n), 1);
+  draw();
+});
+$("pdAdd").addEventListener("click", () => { rows.push(blank()); draw(); $(`pdName${rows.length - 1}`).focus(); });
+
+$("pdSave").addEventListener("click", async (e) => {
+  const btn = e.currentTarget, own = $("pdStart").value || "1";
+  const body = times === "once" ? { times, day: $("pdDay").value }
+    : { times, day: own, sources: rows.map(r => ({ id: r.id, name: r.name.trim(), day: Number(r.day) || 0, main: r.main, shares: r.shares })) };
+  if (times === "once" && !body.day) { toast("Enter a day from 1 to 31", true); return; }
+  btn.disabled = true;
+  const percent = Number($("pdPercent").value) || 0;
+  const ok = await call("/api/paydays", "PUT", { ...body, ...(percent !== give ? { give: percent } : {}) });
+  btn.disabled = false;
+  if (!ok) return;
+  toast("Saved");
+  location.href = BACK[new URLSearchParams(location.search).get("from")] || "/life";
+});
+
+(async () => {
+  const d = await call("/api/paydays");
+  if (!d) return;
+  give = d.give;
+  $("pdPercent").value = give || "";
+  $("pdDay").value = d.day_set || d.times ? d.day : "";
+  $("pdStart").value = d.by_day ? d.day : "";
+  rows = d.sources.map(s => ({ ...s, day: s.day || "" }));
+  if (d.times) pick(d.times);
+})();
+</script>
+{% endblock %}

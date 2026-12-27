@@ -81,6 +81,7 @@ def months(book, today, bank: int, call, get) -> None:
         split = {**get(f"/api/paycheck/split?amount={pay}"), "cycle": {"period": later(cycle, -n), "reset_count": 7}}
         put("paycheck_runs", created_at=f"{day} 10:00:00", applied_at=f"{day} 10:01:00", account_id=bank, paycheck_amount=pay, status="applied", cycle_period=later(cycle, -n),
             applied_seq=5 - n, disc_before=2100 + 350 * n, disc_after=pay - 19000, split_json=json.dumps(split))
+        book._execute("INSERT OR REPLACE INTO pay_cycles (period, how, started_on, run_id) SELECT cycle_period, 'run', ?, MAX(id) FROM paycheck_runs", (day,))
         put("balances", record_date=back(n, 26), balance_type="Savings_Account", amount=saved)
         put("donations", donation_date=back(n, 14), amount=given, description="Food bank")
         plan = [{"id": i["id"], "name": i["description"], "category": i["category"], "amount": round(i["amount"] * (1 - n / 50), 2), "billing_day": i["billing_day"], "need": need.get(i["category"], "need")} for i in items]

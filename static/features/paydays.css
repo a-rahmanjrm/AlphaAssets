@@ -1,0 +1,22 @@
+/* How you're paid (paydays.html), and what it adds to Spending and Add paycheck */
+.pd-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.pd-pick button {
+  min-height: 56px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: transparent;
+  color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
+}
+.pd-pick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pd-row { padding: 12px 0; border-top: 1px solid var(--border); }
+.pd-row:first-child { border-top: 0; padding-top: 0; }
+.pd-names { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-auto-flow: column; grid-auto-columns: 44px; gap: 8px; align-items: end; }
+.pd-names .form-group { margin: 0; }
+.pd-remove { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.pd-tick { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pd-tick input { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--accent); margin: 0; }
+.pd-tick small { display: block; font-weight: 500; color: var(--muted); }
+.pd-day { width: 96px; }
+.pd-says { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pd-says li { display: grid; gap: 1px; }
+.pd-says b { font-size: 14px; }
+.pd-says span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.pd-ask p { margin: 4px 0 12px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.pd-ask .row-2 { margin: 0; }

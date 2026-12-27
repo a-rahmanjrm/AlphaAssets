@@ -158,7 +158,7 @@ const moods = (() => {
     $("moodHow").innerHTML = `<div class="ps-table">${rows.join("")}</div>
       <p class="md-sub">It only ever takes away from Free to spend. Undated treats and your savings are not counted.
       ${e.pay_day_set ? "" : "Your pay day isn't set, so this counts to the 1st."}</p>
-      ${e.pay_day_set ? "" : `<button type="button" class="md-step" data-set-payday>Set your pay day</button>`}`;
+      ${e.pay_day_set ? "" : `<a class="md-step" href="/paydays?from=dashboard">Say how you're paid</a>`}`;
   }
   function treat(t) {
     if (!t) {
@@ -285,7 +285,6 @@ const moods = (() => {
       const item = data.moods.bills.items.find(i => i.kind === "budget" && i.id === Number(el.dataset.billPaid));
       if (item) tick(item.id, item.name, el);
     } else if ((el = on("[data-bill-undo]"))) { tick(ticked.id, null, el);
-    } else if (on("[data-set-payday]")) { openModal("paydayModal");
     } else if (on('a[href="#"][data-cash]')) { e.preventDefault();   // the dashboard opens the sheet
     } else if (on("#moodArrange")) { sheet(); openModal("moodSheet"); $("moodSheet").querySelector(".modal-close").focus();
     } else if (on("#moodReset")) {

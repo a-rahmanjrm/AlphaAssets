@@ -185,7 +185,8 @@ class Data:
             if r["day"]:
                 self.spending.append(r)
         self.runs = [{"day": _day(r["created_at"]), "amount": _num(r["paycheck_amount"]),
-                      "status": r["status"], "cycle": r.get("cycle_period") or "", "at": r.get("applied_at") or ""}
+                      "status": r["status"], "cycle": r.get("cycle_period") or "", "at": r.get("applied_at") or "",
+                      "side": bool(r.get("is_side"))}
                      for r in _rows(db, "SELECT * FROM paycheck_runs WHERE status != 'undone' ORDER BY created_at, id")]
         self.runs = [r for r in self.runs if r["day"] and r["amount"] > 0]
         self.donations = self._dated("SELECT donation_date AS day, amount FROM donations")
@@ -424,9 +425,10 @@ def _months(data: Data) -> list[dict]:
 
 def _cycles(data: Data) -> list[dict]:
     """From the first paycheck of each budget cycle to the day before the next one's."""
-    starts: dict = {}
+    starts = {r["period"]: r["started_on"] for r in _rows(data.db, "SELECT * FROM pay_cycles WHERE how = 'day'")
+              if r["started_on"] <= data.today}
     for r in data.runs:
-        if r["status"] == "applied" and len(r["cycle"]) == 7 and r["day"] <= data.today:
+        if r["status"] == "applied" and not r["side"] and len(r["cycle"]) == 7 and r["day"] <= data.today:
             starts[r["cycle"]] = min(starts.get(r["cycle"], r["day"]), r["day"])
     ordered: list = []
     for period, start in sorted(starts.items()):

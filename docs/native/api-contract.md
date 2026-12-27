@@ -254,7 +254,7 @@ LogRow = {balance_after: n, balance_before: n, description, entity, id: i, logge
 Split = {
   after: Position, before: Position, cycle: {count: i, first: b, period: month, total: n}, donation: n,
   donation_percent: n, expenses: n, income: n, life: n, life_percent: n, life_plan: b, paycheck: n,
-  rest: n, to_backup: n, to_backup_max: n, to_backup_min: n, to_savings: n
+  rest: n, shares: b, to_backup: n, to_backup_max: n, to_backup_min: n, to_savings: n
 }
 
 Holder = {account_id: i, digits, full_name, is_archived: i, label, uid}
@@ -422,14 +422,20 @@ What the fixed values are:
 
 **A paycheck** takes three calls.
 
-1. **`GET /api/paycheck/readiness?account_id=`** when "Add paycheck" opens.
+1. **`GET /api/paycheck/readiness?account_id=&source=`** when "Add paycheck" opens. `source` (optional): which of the
+person's paychecks it is, see "How the person is paid" below.
 
 ```
 {
   balance: n, cycle: {count: i, first: b, period: month, total: n}, fresh_days: i, recorded_today: b,
+  times: ""|"once"|"many", source: i|null, sources: [PaySource],
   rows: [{key, kind, id?: i, label, amount: n, verified?: date|"", status, items?: [{id: i, name, category, amount: n}]}]
 }
 ```
+
+With several paychecks (`times: "many"`) show `sources` as a choice; `source` is the one the answer is about: the one
+asked for, else the likeliest. Another choice means asking again. `cycle.first` false with a source whose `shares` is
+false: it only adds to the money.
 
 `rows` is empty unless this is the cycle's first paycheck. Row `kind`: `bank` `card` `cash` `debts` `budget` `donation`
 `installments` `loans`; its `key` is the kind, or `bank:<id>` / `card:<id>`. `status`: `ok`, `stale` (not checked in
@@ -440,7 +446,7 @@ confirmed. A card row's amount is its available credit.
 
 ```
 {mode: "paycheck", account_id: i, paycheck_amount: n, balance_after: n, description,
- confirm_same_day?: true,
+ source?: i, confirm_same_day?: true,
  precheck?: {banks: {"<id>": n}, cards: {"<id>": n}, confirmed: [row keys]}}     (only when rows weren't empty)
 ```
 
@@ -456,7 +462,27 @@ rows still open; load readiness again.
 `POST /api/paycheck/{run_id}/skip {}`. Left alone it stays pending and can be applied later from the Life or Savings
 screen. `POST /api/paycheck/{run_id}/undo {}` works for the latest applied one only (`undo_run_id` in `GET /api/life`).
 
-**`GET /api/paycheck/split?amount=`** shows a split without saving: `Split`.
+**`GET /api/paycheck/split?amount=&run_id=`** shows a split without saving: `Split`. Send `run_id` for a paycheck that
+was added: one of several may not open the month, or may not share in donation and Life (`shares: false`).
+
+**How the person is paid: `GET /api/paydays`**
+
+```
+{
+  times: ""|"once"|"many", day: i, day_set: b, by_day: b, give: n, ask: b,
+  sources: [PaySource], month: {from: date, until: date, by: "month"|"pay", due: date|""}
+}
+PaySource = {id: i, name, day: i (0: it changes), main: b, shares: b}
+```
+
+`times` is "" until they said it; until then months are the calendar's. `many`: at most one source is `main` and starts
+the month; with none, `by_day` is true and the month starts on `day`. `give`: per cent of each paycheck for donation.
+`ask`: show the question (they haven't answered and didn't put it away).
+
+| Call | Body | Answer |
+|---|---|---|
+| `PUT /api/paydays` | `{times: "once", day: i, give?: n}` or `{times: "many", day: i (used when none is main), sources: [{id?: i, name, day: i, main: b, shares: b}], give?: n}`: 2 to 12 paychecks, all of them each time | same as the GET, with `ok` |
+| `POST /api/paydays/later` | `{}`: don't ask on the Spending page | `{ok}` |
 
 ## 7. Accounts, banks and cards
 
@@ -673,11 +699,12 @@ the bank's published figures for one product.
 ```
 {
   assets: [Asset], backup_history: [{amount: n, id: i, record_date: date}], life_plan: b,
-  position: Position,
+  pay: as GET /api/paydays, position: Position,
   runs: [{
     account_id: i|null, after: Breakdown (or {}), applied_at: stamp|null, applied_seq: i,
     before: Breakdown (or {}), created_at: stamp, cycle_period: month|"", disc_after: n|null,
     disc_before: n|null, id: i, paycheck_amount: n,
+    source: name of the paycheck, "" when there is only one,
     split: Split + {
       donation_month: {base_target: n, compounded_target: n, rollover: n},
       restore: (for undo, server only: ignore),
@@ -769,7 +796,9 @@ Off until the person turns it on: `POST /api/marriage/plan {enabled: b}`. **`GET
 
 ## 14. Spending and exchange rates
 
-**`GET /api/spending?month=`**
+**`GET /api/spending?at=`** the person's own month that holds the day `at` (empty: today): from one paycheck to the next
+once they said how they are paid, the calendar's until then. **`GET /api/spending?month=`** a calendar month; the answer
+is the same without `mine` and `pay`.
 
 ```
 {
@@ -780,7 +809,11 @@ Off until the person turns it on: `POST /api/marriage/plan {enabled: b}`. **`GET
     covers: [{label, source, amount: n, kind, ref}], created_at: stamp, day: date, direction, id: i,
     is_subscription: b, label, merchant, need, note, ref_id, ref_kind, source, put_back?: b
   }],
-  month: month, prev_total: n,
+  mine?: {
+    from: date, until: date, open: b, by: "month"|"pay", before: date, prev_from: date, after: date|"", due: date|"",
+    since: {day: date, name, total: n}|null, months?: [{from: date, until: date}]
+  },
+  month: month, pay?: {times, ask: b}, prev_total: n,
   skipped: [{
     account, account_id: i|null, amount: n, bank_moved: b, can_learn: b, category,
     covers: [{label, source, amount: n, kind, ref}], created_at: stamp, day: date, direction, id: null,
@@ -792,7 +825,10 @@ Off until the person turns it on: `POST /api/marriage/plan {enabled: b}`. **`GET
 
 `source`: `card` `sms` `budget` `cash` `manual` `loan`. `direction`: `out` or `refund` (counts as minus). `need` can also be
 `unsorted`, `category` then `Uncategorised`. `covers` lists the same money recorded elsewhere (counted once). `skipped` are
-entries the person took out; `reason` says why. The month's total never includes savings, donations' target or debts.
+entries the person took out; `reason` says why. In `mine`, `before` and `after` are days to ask for the neighbours with
+`at`; the month before runs from `prev_from` to `before`. `due`: the pay day that passed without its paycheck, so the
+month goes on. `since`: spending since the last of several paychecks, when that isn't the one that opened the month.
+`months` (only in the running month): all of them, newest first, at most 60. The month's total never includes savings, donations' target or debts.
 `by_need` and `by_category` can be below zero: a month with more refunds than spending in one of them.
 
 | Call | Body | Answer |

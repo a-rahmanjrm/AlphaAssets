@@ -24,7 +24,7 @@ from datetime import date, datetime, timedelta
 
 from flask import jsonify, render_template, request
 
-from features import bill_match
+from features import bill_match, paydays
 from vault import sqlite3
 from money_words import CUR
 
@@ -1384,6 +1384,15 @@ def _month_view(c, start: str, end: str) -> dict:
     return {**_totals(c, start, end), "items": items, "skipped": skipped, "first_day": first or ""}
 
 
+def _since_paycheck(db, start: str) -> dict | None:
+    """For someone with several paychecks: what went out since the last one, when that isn't the one
+    the month started with."""
+    last = paydays.last_paycheck(db) if paydays.times(db) == "many" else None
+    if not last or last["day"] <= start:
+        return None
+    return {"day": last["day"], "name": last["name"], "total": totals(db, last["day"], date.today().isoformat())["total"]}
+
+
 @_public
 def _row_by_id(c, row_id: int):
     row = _one(c, "SELECT * FROM spending WHERE id = ?", (row_id,))
@@ -1474,16 +1483,33 @@ def register(app, ctx) -> None:
     @app.route("/api/spending")
     @json_errors
     def api_spending():
-        month, start, end = _month(request.args.get("month"))
-        view = _month_view(db, start, end)
+        """*month*: that calendar month. *at*: the person's own month that holds this day, today's when
+        it is empty (from one paycheck to the next, features/paydays.py)."""
+        at, today = request.args.get("at"), date.today()
+        if at is None:
+            month, start, end = _month(request.args.get("month"))
+            before = (date.fromisoformat(start) - timedelta(days=1)).isoformat()
+            prev_from, extra = before[:7] + "-01", {}
+        else:
+            mine = paydays.month_of(db, date.fromisoformat(parse_day(at)) if at else today, today)
+            start, end, month = mine["from"].isoformat(), mine["until"].isoformat(), mine["from"].isoformat()[:7]
+            before = (mine["from"] - timedelta(days=1)).isoformat()
+            prev_from = paydays.month_of(db, mine["from"] - timedelta(days=1), today)["from"].isoformat()
+            extra = {"mine": {"from": start, "until": end, "open": mine["open"], "by": mine["by"], "before": before, "prev_from": prev_from,
+                              "after": "" if mine["open"] else (mine["until"] + timedelta(days=1)).isoformat(),
+                              "due": mine["due"].isoformat() if mine["due"] else "",
+                              "since": _since_paycheck(db, start) if mine["open"] else None},
+                     "pay": {"times": paydays.times(db), "ask": paydays.as_json(db, today)["ask"]}}
+        view = {**_month_view(db, start, end), **extra}
+        if at is not None and mine["open"]:     # for the phone, which turns to them without a connection
+            view["mine"]["months"] = paydays.months_since(db, view["first_day"], today)
         banks = db.get_accounts("bank")
         by_id = {b["id"]: b for b in banks}
         for item in view["items"]:
             if item["bank_moved"]:
                 bank = by_id.get(item["account_id"])
                 item["put_back"] = bool(bank) and not bank_checked_since(db, bank, item["created_at"])
-        before = (date.fromisoformat(start) - timedelta(days=1)).isoformat()
-        return jsonify({**view, "month": month, "prev_total": totals(db, before[:7] + "-01", before)["total"],
+        return jsonify({**view, "month": month, "prev_total": totals(db, prev_from, before)["total"],
                         "categories": choices(db), "today": date.today().isoformat(),
                         "banks": [{"id": b["id"], "name": b["name"], "balance": round(db.get_account_balance(b), 2),
                                    "sms": bool(b["sms_digits"])} for b in banks if db.in_main_currency(b)]})

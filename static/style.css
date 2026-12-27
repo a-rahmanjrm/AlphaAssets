@@ -735,6 +735,7 @@ hr.divider { border: none; border-top: 1px solid var(--border); margin: 14px 0; 
 .field-note { margin-top: 4px; line-height: 1.4; }
 .paycheck-cycle { margin: 0 0 10px; line-height: 1.45; }
 .paycheck-cycle:empty { display: none; }
+.pd-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }   /* which paycheck it is */
 
 /* Paycheck pre-check (Payroll modal) */
 .precheck { margin: 4px 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface2); }

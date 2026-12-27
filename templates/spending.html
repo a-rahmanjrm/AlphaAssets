@@ -1,11 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Spending — AlphaAssets{% endblock %}
 {% block page_title %}Spending{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261225-b">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20261227-a"><link rel="stylesheet" href="/static/features/paydays.css?v=20261227-a">{% endblock %}
 
 {% block top_right %}<button class="btn btn-secondary btn-sm" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
 
 {% block content %}
+<div class="card pd-ask" id="askPay" hidden>
+  <div class="card-title">Does your month start with your paycheck?</div>
+  <p>Say how you're paid, and spending counts from one paycheck to the next instead of from the 1st.</p>
+  <div class="row-2"><button type="button" class="btn btn-secondary" id="askLater">Not now</button><a class="btn btn-primary" href="/paydays?from=spending">Say how</a></div>
+</div>
 <div class="sp-month">
   <button class="btn btn-secondary" id="prevMonth" aria-label="Previous month">‹</button>
   <strong id="monthName" aria-live="polite">—</strong>
@@ -16,6 +21,8 @@
   <div class="card-title">Spent</div>
   <div class="sp-total" id="spTotal">—</div>
   <div class="small muted" id="spCompare"></div>
+  <div class="small" id="spSince" hidden></div>
+  <div class="small muted" id="spDue" hidden></div>
   <div class="sp-bar" id="spBar" aria-hidden="true"></div>
   <div class="mm-legend" id="spLegend"></div>
 </div>
@@ -101,30 +108,45 @@ const $ = (id) => document.getElementById(id);
 const NEEDS = { need: "Needs", want: "Wants", unsorted: "Not sorted" };
 const SOURCES = { card: "Card", sms: "Bank message", budget: "Budget", cash: "Cash", manual: "Added by you", loan: "Loan" };
 const REASONS = { opening: "Owed before you started here", user: "You marked it as not spending" };
-let data = null, month = new URLSearchParams(location.search).get("month") || "", need = "", category = "", row = null;
+// month: a calendar month that a link asked for. at: a day in the person's own month, today's when empty.
+let data = null, month = new URLSearchParams(location.search).get("month") || "", at = "", need = "", category = "", row = null;
 
 const dayName = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const monthName = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 const moveMonth = (m, by) => { const [y, n] = m.split("-").map(Number), i = y * 12 + n - 1 + by;
   return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}`; };
+const dayShort = (d) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+/** A month's name: December 2026, or from one paycheck to the next, 25 Nov to 24 Dec. */
+const spanName = (from, until) => {
+  const [y, m] = from.split("-").map(Number), whole = from.endsWith("-01") && until === `${from.slice(0, 8)}${new Date(y, m, 0).getDate()}`;
+  return whole ? monthName(from.slice(0, 7)) : `${dayShort(from)} to ${dayShort(until)}`;
+};
 const net = (items) => items.reduce((t, i) => t + (i.direction === "refund" ? -i.amount : i.amount), 0);
 
 async function load() {
-  const got = await call(`/api/spending${month ? `?month=${encodeURIComponent(month)}` : ""}`);
+  const got = await call(`/api/spending?${month ? `month=${encodeURIComponent(month)}` : `at=${at}`}`);
   if (!got) return;
-  data = got; month = got.month;
+  data = got;
   if (category && !(category in data.by_category)) category = "";
   render();
 }
 
 function render() {
-  const thisMonth = data.today.slice(0, 7);
-  $("monthName").textContent = monthName(month);
-  $("nextMonth").disabled = month >= thisMonth;
-  $("prevMonth").disabled = !data.first_day || month <= data.first_day.slice(0, 7);
+  const thisMonth = data.today.slice(0, 7), mine = data.mine;
+  const open = mine ? mine.open : data.month >= thisMonth, first = mine ? mine.from : `${data.month}-01`;
+  $("monthName").textContent = mine ? spanName(mine.from, mine.until) : monthName(data.month);
+  $("nextMonth").disabled = open;
+  $("prevMonth").disabled = !data.first_day || first <= data.first_day;
   $("spTotal").textContent = egp(data.total);
+  const earlier = mine ? spanName(mine.prev_from, mine.before) : monthName(moveMonth(data.month, -1));
   $("spCompare").textContent = data.prev_total > 0
-    ? `${monthName(moveMonth(month, -1))}: ${egp(data.prev_total)}${month === thisMonth ? " for the whole month" : ""}` : "";
+    ? `${earlier}: ${egp(data.prev_total)}${open ? " for the whole month" : ""}` : "";
+  const since = mine && mine.since;
+  $("spSince").hidden = !since;
+  if (since) $("spSince").textContent = `Since your last paycheck, ${dayShort(since.day)}: ${egp(since.total)}`;
+  $("spDue").hidden = !(mine && mine.due);
+  if (mine && mine.due) $("spDue").innerHTML = `<a href="/dashboard">Your paycheck was due on ${dayShort(mine.due)}. This month goes on until you add it.</a>`;
+  $("askPay").hidden = !(data.pay && data.pay.ask);
 
   const parts = Object.keys(NEEDS).map(k => [k, data.by_need[k] || 0]).filter(([, v]) => v > 0);
   const sum = parts.reduce((t, [, v]) => t + v, 0);
@@ -171,8 +193,15 @@ function renderList() {
   $("skipped").innerHTML = data.skipped.map((i, n) => rowHtml({ ...i, account: REASONS[i.reason] || "" }, `data-skipped="${n}"`)).join("");
 }
 
-$("prevMonth").onclick = () => { month = moveMonth(month, -1); load(); };
-$("nextMonth").onclick = () => { month = moveMonth(month, 1); load(); };
+function turn(back) {
+  const mine = data.mine || { before: `${moveMonth(data.month, -1)}-15`, after: `${moveMonth(data.month, 1)}-15` };
+  at = back ? mine.before : mine.after;
+  month = "";
+  load();
+}
+$("prevMonth").onclick = () => turn(true);
+$("nextMonth").onclick = () => turn(false);
+$("askLater").onclick = async () => { if (await call("/api/paydays/later", "POST")) $("askPay").hidden = true; };
 $("needTabs").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-need]");
   if (!btn || !data) return;
@@ -247,7 +276,7 @@ $("saveAdd").onclick = async () => {
   if (!res) return;
   closeModal("addSheet");
   toast(res.recount_cash ? "Saved. Recount your cash when you can" : "Saved");
-  month = body.day.slice(0, 7);
+  at = body.day; month = "";
   load();
 };
 

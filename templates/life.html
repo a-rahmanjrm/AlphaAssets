@@ -112,9 +112,8 @@
     </div>
   </div>
   <div class="form-group">
-    <label for="setPayDay">Pay day (day of the month)</label>
-    <input type="number" id="setPayDay" data-unit="" step="1" min="1" max="31">
-    <div class="small muted" style="margin-top:4px">After a card statement, the next bill's installments count from your first paycheck or this day, whichever comes first. A pay day from the 15th on pays for the next month.</div>
+    <a class="btn btn-secondary btn-full" href="/paydays?from=life">How you're paid: <span id="payHow">day of the month, how often</span></a>
+    <div class="small muted" style="margin-top:4px">After a card statement, the next bill's installments count from your main paycheck or its day, whichever comes first.</div>
   </div>
   <button class="btn btn-primary btn-full" id="saveSettings">Save settings</button>
 </details>
@@ -275,7 +274,7 @@ function runHtml(run, isLatest) {
     <details class="run">
       <summary>
         <div>
-          <div class="run-title">${shortDay(run.created_at)} · ${fmtAmount(run.paycheck_amount)}</div>
+          <div class="run-title">${shortDay(run.created_at)} · ${fmtAmount(run.paycheck_amount)}${run.source ? ` · <span translate="no">${esc(run.source)}</span>` : ""}</div>
           <div class="run-sub">${later
             ? `Free to spend ${fmtAmount(run.disc_before)} → ${afterDisc}`
             : `Left from last month ${fmtAmount(run.disc_before)} → starts with ${afterDisc}`}</div>
@@ -396,10 +395,12 @@ const SETTING_INPUTS = Object.fromEntries(Object.entries({
   life_backup_max_multiple:  "setMax",
   life_invest_target:        "setInvest",
   paycheck_fresh_days:       "setFresh",
-  pay_day:                   "setPayDay",
 }).filter(([, id]) => document.getElementById(id)));
 
 function fillSettings(s) {
+  const pay = _life.pay;
+  document.getElementById("payHow").textContent = pay.times === "many" ? "several times a month"
+    : pay.times === "once" || pay.day_set ? `once a month, day ${pay.day}` : "not set yet";
   Object.entries(SETTING_INPUTS).forEach(([key, id]) => {
     document.getElementById(id).value = s[key];
   });

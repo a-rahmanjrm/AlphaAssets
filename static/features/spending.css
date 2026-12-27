@@ -50,3 +50,4 @@ details.sp-more summary { padding: 10px 0; font-size: .84rem; font-weight: 700; 
 .gl-line { display: flex; justify-content: space-between; gap: 10px; font-size: .82rem; font-variant-numeric: tabular-nums; }
 .gl-advice { margin: 6px 0 0; font-size: .82rem; }
 .gl-note { margin: 6px 0 0; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; }
+#spDue a { color: inherit; }
