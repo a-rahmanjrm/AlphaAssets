@@ -10,6 +10,7 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py used     only goals, spending and alerts after someone used them
     python native/android/tools/record_samples.py debts    only loans and the wedding plan after someone used them; needs the server with --payday
     python native/android/tools/record_samples.py months   only reports with months behind them; needs the server with --months
+    python native/android/tools/record_samples.py paydays  only the ones about several paychecks a month; needs the server with --months --payday
     python native/android/tools/record_samples.py people   only devices, shared databases and the people on the server
     python native/android/tools/record_samples.py wealth   only currencies, savings accounts, certificates, the banks together and the full report; needs the server with --more
 
@@ -20,7 +21,7 @@ import os
 import re
 import sys
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -234,6 +235,26 @@ def months():
     call("/api/mobile/logout", token, {})
 
 
+def paydays():
+    """How the person is paid: before they said it, then with three paychecks, one of them late and one just added. This changes the practice server."""
+    token = call("/api/mobile/login", body={"username": "nour", "password": PASSWORD, "device_name": "samples"})["token"]
+    bank = call("/api/accounts", token)["banks"][0]["id"]
+    keep("nour-paydays", call("/api/paydays", token))
+    keep("nour-spending-calendar", short(call("/api/spending?at=", token)))
+    late = (date.today() - timedelta(days=3)).day
+    said = call("/api/paydays", token, {"times": "many", "day": 1, "sources": [
+        {"name": "Salary", "day": late, "main": True, "shares": True}, {"name": "Flat", "day": 5, "main": False, "shares": True},
+        {"name": "Lessons", "day": 0, "main": False, "shares": False}]}, method="PUT")
+    keep("nour-paydays-many", said)
+    flat, lessons = (next(s["id"] for s in said["sources"] if s["name"] == name) for name in ("Flat", "Lessons"))
+    keep("nour-readiness-side", call(f"/api/paycheck/readiness?account_id={bank}&source={lessons}", token))
+    paid = call("/api/dashboard/payroll", token, {"mode": "paycheck", "account_id": bank, "paycheck_amount": 4000, "balance_after": 103000, "description": "", "source": lessons})
+    keep("nour-split-side", call(f"/api/paycheck/split?amount=4000&run_id={paid['run_id']}", token))
+    call("/api/paycheck/apply", token, {"run_id": paid["run_id"], "amount": 4000})
+    keep("nour-spending-paid", short(call("/api/spending?at=", token)))
+    call("/api/mobile/logout", token, {})
+
+
 def people():
     """Someone who waits for approval, someone who is paused, an admin, and a database that is shared with one and offered to another. This changes the practice server."""
     sign_in = lambda who, device: call("/api/mobile/login", body={"username": who, "password": PASSWORD, "device_name": device})["token"]
@@ -292,6 +313,9 @@ if __name__ == "__main__":
         sys.exit()
     if "months" in sys.argv:
         months()
+        sys.exit()
+    if "paydays" in sys.argv:
+        paydays()
         sys.exit()
     if "people" in sys.argv:
         people()

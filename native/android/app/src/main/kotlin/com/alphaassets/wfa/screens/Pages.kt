@@ -112,6 +112,8 @@ sealed interface Place : NavKey {
     @Serializable data class Split(val run: Int, val amount: String, val into: String = "") : Place
     @Serializable data object Life : Place
     @Serializable data object LifeSettings : Place
+    /** How the person is paid, and when their month starts. */
+    @Serializable data object PayDays : Place
     @Serializable data object AddAsset : Place
     @Serializable data object Goals : Place
     /** Adds a goal, or changes the one with [id]. [emergency]: it starts as the emergency fund the app worked out. */
@@ -199,6 +201,7 @@ fun lead(href: String): Place? {
         "accounts" -> Place.Accounts
         "next-month" -> Place.NextMonth
         "life", "savings-assets" -> Place.Life
+        "paydays" -> Place.PayDays
         "bucket-list" -> Place.Goals
         "spending" -> Place.Spending(link.asks["month"].orEmpty())
         "alerts" -> Place.Alerts(link.part)
@@ -296,6 +299,7 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.Split -> SplitPage(place.run, place.amount.toBigDecimal(), place.into, back)
         Place.Life -> LifePage(back)
         Place.LifeSettings -> LifeSettingsPage(back)
+        Place.PayDays -> PayDaysPage(back)
         Place.AddAsset -> AddAsset(back)
         Place.Goals -> GoalsPage(back)
         is Place.GoalForm -> GoalForm(place.id, place.emergency, back)

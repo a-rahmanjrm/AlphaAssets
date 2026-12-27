@@ -33,6 +33,7 @@ import com.alphaassets.core.Days
 import com.alphaassets.core.Life
 import com.alphaassets.core.LifeSettings
 import com.alphaassets.core.Money
+import com.alphaassets.core.PayDays
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Run
 import com.alphaassets.core.Standing
@@ -198,7 +199,7 @@ private fun change(run: Run): String {
 
 @Composable
 private fun OneRun(run: Run, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onOpen) {
-    Beside({ Words(Money.amount(run.paycheckAmount), 15, 700, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(Days.read(run.createdAt)?.let { days.short(it, LocalWallet.current.today()) }.orEmpty(), 15, 700, line = 21) }
+    Beside({ Words(Money.amount(run.paycheckAmount), 15, 700, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(listOf(Days.read(run.createdAt)?.let { days.short(it, LocalWallet.current.today()) }.orEmpty(), run.source).filter { it.isNotEmpty() }.joinToString(", "), 15, 700, line = 21) }
     Words(listOf(status(run), joined(run)).filter { it.isNotEmpty() }.joinToString(". "), 13, 600, if (run.applied) shades.sub else shades.word, line = 18)
     Words(change(run), 13, 500, shades.sub, line = 18)
 }
@@ -284,9 +285,17 @@ private fun History(name: String, all: List<Balance>, onClose: () -> Unit) = She
     Gap(8)
 }
 
+/** Once a month, day 25. Several times a month, from the day of the main one. */
+@Composable
+private fun howPaid(pay: PayDays): String {
+    val day = stringResource(R.string.day_of_month, pay.day)
+    return when (pay.times) { PayDays.ONCE -> stringResource(R.string.paid_once) + ", " + day; PayDays.MANY -> stringResource(R.string.paid_many); else -> if (pay.daySet) day else "" }
+}
+
 /** How much of each paycheck goes where, and when it comes. Each of them is saved at once. */
 @Composable
 fun LifeSettingsPage(onBack: () -> Unit) {
+    val go = LocalGo.current
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val res = LocalResources.current
@@ -316,7 +325,8 @@ fun LifeSettingsPage(onBack: () -> Unit) {
             one(INVEST, R.string.set_invest, if (s.lifeInvestTarget.signum() == 0) stringResource(R.string.not_set) else Money.amount(s.lifeInvestTarget))
         }
         Title(stringResource(R.string.pay_day))
-        one(PAY_DAY, R.string.pay_day, stringResource(R.string.day_of_month, s.payDay.toInt()), stringResource(R.string.pay_day_text))
+        Gap(8)
+        Pick(stringResource(R.string.how_paid), howPaid(life.pay), { go(Place.PayDays) }, hint = stringResource(R.string.not_set), small = stringResource(R.string.pay_day_text))
         one(FRESH, R.string.set_fresh, pluralStringResource(R.plurals.days_count, s.paycheckFreshDays.toInt(), s.paycheckFreshDays.toInt()), stringResource(R.string.set_fresh_text))
         Gap(24)
     }
@@ -329,7 +339,6 @@ fun LifeSettingsPage(onBack: () -> Unit) {
         LEAST -> AskNumber(stringResource(R.string.set_least), s.lifeBackupMinMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, onDone = ::set)
         FULL -> AskNumber(stringResource(R.string.set_full), s.lifeBackupMaxMultiple, close, Accepts(tiny, BigDecimal(1000)), "×", doing, onDone = ::set)
         INVEST -> AskNumber(stringResource(R.string.set_invest), s.lifeInvestTarget.takeIf { it.signum() > 0 }, close, doing = doing, onDone = ::set)
-        PAY_DAY -> OneOf(stringResource(R.string.pay_day), "", (1..31).map { it to "$it" }, s.payDay.toInt(), { asked = "" }) { set(it.toBigDecimal()) }
         FRESH -> OneOf(stringResource(R.string.set_fresh), stringResource(R.string.set_fresh_text), (0..31).map { it to "$it" }, s.paycheckFreshDays.toInt(), { asked = "" }) { set(it.toBigDecimal()) }
     }
 }
@@ -340,7 +349,6 @@ private const val LEAST = "life_backup_min_multiple"
 private const val FULL = "life_backup_max_multiple"
 private const val INVEST = "life_invest_target"
 private const val FRESH = "paycheck_fresh_days"
-private const val PAY_DAY = "pay_day"
 
 /** What people keep, and what each of it is counted in. */
 private val ASSETS = listOf("Gold" to "grams", "Silver" to "grams", "USD Cash" to "USD", "EUR Cash" to "EUR", "Real Estate" to "sqm", "Car" to "pieces", "Electronics" to "pieces")

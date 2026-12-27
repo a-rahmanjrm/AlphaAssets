@@ -31,16 +31,19 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.Share
 import com.alphaassets.core.Spending
 import com.alphaassets.core.Spent
+import com.alphaassets.core.Stretch
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.body
 import com.alphaassets.core.net
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Figure
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
+import com.alphaassets.wfa.design.Notice
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
 import com.alphaassets.wfa.design.QuietButton
@@ -56,7 +59,15 @@ import java.time.YearMonth
 @Composable
 fun categoryName(name: String): String = if (name.isEmpty() || name == Spent.NO_CATEGORY) stringResource(R.string.not_sorted) else LocalResources.current.called(name)
 
-/** Everything that was spent in a month: how much, on what, and every entry of it. [start]: which month, as 2026-11. [first]: only needs, only wants, or what isn't sorted. */
+/** 27 Nov to 26 Dec, or December when it is a month of the calendar. */
+@Composable
+private fun nameOf(month: Stretch): String {
+    val today = LocalWallet.current.today()
+    val (from, until) = (month.from ?: return "") to (month.until ?: return "")
+    return if (month.whole) days.month(YearMonth.from(from), today) else stringResource(R.string.from_to, days.short(from, today), days.short(until, today))
+}
+
+/** Everything that was spent in a month: how much, on what, and every entry of it. [start]: a month of the calendar, as 2026-11; without it the person's own months, which can go from one paycheck to the next. [first]: only needs, only wants, or what isn't sorted. */
 @Composable
 fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
     val wallet = LocalWallet.current
@@ -69,28 +80,39 @@ fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
     var oldest by rememberSaveable { mutableStateOf("") }
     var need by rememberSaveable { mutableStateOf(first) }
     var category by rememberSaveable { mutableStateOf("") }
-    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    var opened by rememberSaveable { mutableStateOf<Int?>(null) }
     var back by remember { mutableStateOf<Spent?>(null) }
     val (skipped, counts) = rememberSaveable { mutableStateOf(false) } to rememberSaveable { mutableStateOf(false) }
-    val month = (Days.month(picked) ?: now).coerceAtMost(now)
-    val path = Paths.spending(month, now)
-    val shown = known<Spending>(path)
+    val mine = start.isEmpty()
+    val current = if (mine) known<Spending>(Paths.SPENDING_NOW) else null
+    val months = current?.value?.mine?.months.orEmpty()
+    /** Which of the person's months: the first is the one that runs. A month that isn't in the list any more, because the answer to how they are paid changed, falls back to it. */
+    val at = months.indexOfFirst { it.from.toString() == picked }.coerceAtLeast(0)
+    val month = if (mine) months.getOrNull(at)?.from?.let(YearMonth::from) ?: now else (Days.month(picked) ?: now).coerceAtMost(now)
+    val open = if (mine) at == 0 else month == now
+    val path = if (!mine) Paths.spending(month, now) else if (at == 0) Paths.SPENDING_NOW else Paths.spending(months[at])
+    val shown = if (current != null && at == 0) current else known<Spending>(path)
     val s = shown.value
     LaunchedEffect(s) { s?.firstDay?.let { oldest = YearMonth.from(it).toString() } }
-    val unsent = unsent(Waiting.SPENDING).takeIf { month == now && need.isEmpty() && category.isEmpty() }.orEmpty()
+    val before = if (mine) months.getOrNull(at + 1)?.let { nameOf(it) } ?: days.month(month.minusMonths(1), today) else days.month(month.minusMonths(1), today)
+    val unsent = unsent(Waiting.SPENDING).takeIf { open && need.isEmpty() && category.isEmpty() }.orEmpty()
     ListPage(stringResource(R.string.spending), shown, listOf(path), onBack, { Plus(stringResource(R.string.add_spending)) { go(Place.Add()) } }, head = {
-        Pager(days.month(month, today), month > (Days.month(oldest) ?: month), month < now, { picked = month.minusMonths(1).toString() }, { picked = month.plusMonths(1).toString() })
+        if (mine) Pager(months.getOrNull(at)?.let { nameOf(it) } ?: days.month(now, today), months.size > at + 1, at > 0, { picked = months[at + 1].from.toString() }, { picked = months[at - 1].from.toString() })
+        else Pager(days.month(month, today), month > (Days.month(oldest) ?: month), month < now, { picked = month.minusMonths(1).toString() }, { picked = month.plusMonths(1).toString() })
     }) {
         if (s == null) return@ListPage
         val only = category.takeIf { it in s.byCategory }.orEmpty()
         val some = s.items.filter { (need.isEmpty() || it.need == need) && (only.isEmpty() || it.category == only) }
+        if (s.pay?.ask == true) item("ask") { AskHowPaid(online) }
         item("total") {
             Panel(Modifier.fillMaxWidth()) {
-                Words(stringResource(if (month == now) R.string.spent_so_far else R.string.spent), 14, 600, shades.sub, line = 19)
+                Words(stringResource(if (open) R.string.spent_so_far else R.string.spent), 14, 600, shades.sub, line = 19)
                 Figure(s.total, 38, 22, tight = -3f)
-                s.prevTotal?.takeIf { it.signum() > 0 }?.let { Words(stringResource(if (month == now) R.string.before_whole_month else R.string.before_month, days.month(month.minusMonths(1), today), Money.egp(it)), 14, 600, shades.sub, line = 19) }
+                s.prevTotal?.takeIf { it.signum() > 0 }?.let { Words(stringResource(if (open) R.string.before_whole_month else R.string.before_month, before, Money.egp(it)), 14, 600, shades.sub, line = 19) }
+                s.mine?.since?.let { since -> since.day?.let { Words(stringResource(R.string.since_paycheck, days.short(it, today), Money.egp(since.total)), 14, 600, line = 19) } }
             }
         }
+        s.mine?.due?.let { due -> item("due") { Notice(stringResource(R.string.paycheck_due, days.short(due, today)), Icons.paycheck, { go(Place.Paycheck()) }, loud = false) } }
         if (s.byNeed.values.any { it.signum() > 0 }) item("needs") { Needs(listOf("need", "want", Spent.UNSORTED).mapNotNull { key -> s.byNeed[key]?.let { Share(key, it) } }) }
         if (s.byCategory.isNotEmpty()) item("categories") {
             LazyRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -109,14 +131,14 @@ fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
         items(unsent, key = { it.key }) { Unsaved(it, Modifier.animateItem()) }
         if (some.isEmpty() && unsent.isEmpty()) item("none") {
             if (s.items.isNotEmpty()) Words(stringResource(R.string.none_with_filter), 16, 500, shades.sub, Modifier.padding(4.dp, 8.dp), line = 23)
-            else if (month == now) Empty(stringResource(R.string.nothing_spent_yet), stringResource(R.string.add_spending), { go(Place.Add()) })
+            else if (open) Empty(stringResource(R.string.nothing_spent_yet), stringResource(R.string.add_spending), { go(Place.Add()) })
             else Words(stringResource(R.string.nothing_spent), 16, 500, shades.sub, Modifier.padding(4.dp, 8.dp), line = 23)
         }
         var day: LocalDate? = null
         for (one in some) {
             val that = one.day
             if (that != null && that != day) { day = that; item("day $that") { Words(dayName(that), 14, 700, shades.sub, Modifier.padding(start = 4.dp, top = 8.dp)) } }
-            item(one.id ?: one.refId) { OneSpent(one, Modifier.animateItem()) { open = one.id } }
+            item(one.id ?: one.refId) { OneSpent(one, Modifier.animateItem()) { opened = one.id } }
         }
         if (s.skipped.isNotEmpty()) item("skipped") {
             Fold(skipped.value, { skipped.value = !skipped.value }, Modifier.padding(top = 10.dp), null, stringResource(R.string.not_counted), "", "${s.skipped.size}") {
@@ -132,8 +154,23 @@ fun SpendingPage(start: String, first: String, onBack: () -> Unit) {
             }
         }
     }
-    s?.items?.find { it.id == open && open != null }?.let { SpentSheet(it) { open = null } }
+    s?.items?.find { it.id == opened && opened != null }?.let { SpentSheet(it) { opened = null } }
     back?.let { one -> CountIt(one, online) { back = null } }
+}
+
+/** Asked once: whether the month should start with the paycheck. */
+@Composable
+private fun AskHowPaid(online: Boolean) = Panel(Modifier.fillMaxWidth()) {
+    val wallet = LocalWallet.current
+    val go = LocalGo.current
+    val doing = rememberDoing()
+    Words(stringResource(R.string.ask_paid), 16, 700, line = 22)
+    Words(stringResource(R.string.ask_paid_text), 14, 500, shades.sub, Modifier.padding(top = 2.dp, bottom = 10.dp), line = 20)
+    Refusal(doing, Modifier.padding(bottom = 10.dp))
+    Abreast {
+        QuietButton(stringResource(R.string.not_now), { doing.go({ wallet.change("POST", "${Paths.PAYDAYS}/later") }) { } }, fill = shades.up, enabled = online && !doing.busy)
+        QuietButton(stringResource(R.string.say_how), { go(Place.PayDays) }, fill = shades.accent, ink = shades.onAccent)
+    }
 }
 
 private val NAMES = mapOf(

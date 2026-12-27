@@ -1,0 +1,38 @@
+{
+ "ask": false,
+ "by_day": false,
+ "day": 24,
+ "day_set": true,
+ "give": 10.0,
+ "month": {
+  "by": "pay",
+  "due": "2026-12-24",
+  "from": "2026-11-27",
+  "until": "2026-12-27"
+ },
+ "ok": true,
+ "sources": [
+  {
+   "day": 24,
+   "id": 1,
+   "main": true,
+   "name": "Salary",
+   "shares": true
+  },
+  {
+   "day": 5,
+   "id": 2,
+   "main": false,
+   "name": "Flat",
+   "shares": true
+  },
+  {
+   "day": 0,
+   "id": 3,
+   "main": false,
+   "name": "Lessons",
+   "shares": false
+  }
+ ],
+ "times": "many"
+}

@@ -1,0 +1,37 @@
+{
+ "balance": 105840.4,
+ "cycle": {
+  "count": 1,
+  "first": false,
+  "period": "2026-12",
+  "total": 38000.0
+ },
+ "fresh_days": 2,
+ "recorded_today": false,
+ "rows": [],
+ "source": 3,
+ "sources": [
+  {
+   "day": 24,
+   "id": 1,
+   "main": true,
+   "name": "Salary",
+   "shares": true
+  },
+  {
+   "day": 5,
+   "id": 2,
+   "main": false,
+   "name": "Flat",
+   "shares": true
+  },
+  {
+   "day": 0,
+   "id": 3,
+   "main": false,
+   "name": "Lessons",
+   "shares": false
+  }
+ ],
+ "times": "many"
+}

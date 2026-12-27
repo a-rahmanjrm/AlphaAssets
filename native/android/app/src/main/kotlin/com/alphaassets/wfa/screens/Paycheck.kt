@@ -37,7 +37,6 @@ import com.alphaassets.core.Accepts
 import com.alphaassets.core.BankAccount
 import com.alphaassets.core.Check
 import com.alphaassets.core.Checked
-import com.alphaassets.core.Cycle
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Days
 import com.alphaassets.core.Due
@@ -98,15 +97,17 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
     var note by rememberSaveable { mutableStateOf("") }
     var checked by rememberSaveable(stateSaver = checkedSaver) { mutableStateOf(Checked()) }
     var asked by rememberSaveable { mutableStateOf("") }
+    /** Which of the person's paychecks it is. Null: the likeliest one, which the server picks. */
+    var source by rememberSaveable { mutableStateOf<Int?>(null) }
     /** What the server said last. It is asked again whenever the page comes back or something changed, and nothing is saved before it answered: a paycheck is added on the figures of this minute. */
     var ready by rememberSaveable(bank.id, stateSaver = readySaver) { mutableStateOf<Readiness?>(null) }
     var fresh by remember(bank.id) { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var again by remember { mutableStateOf(0) }
     val life = LocalLifecycleOwner.current
-    LaunchedEffect(bank.id, online, again) {
+    LaunchedEffect(bank.id, source, online, again) {
         life.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            wallet.changes.collectLatest { try { wallet.send(atOnce = true); ready = wallet.ask(Paths.readiness(bank.id)).read(); fresh = true; failure = null } catch (e: Failure) { failure = e.sentence(res) } }
+            wallet.changes.collectLatest { try { wallet.send(atOnce = true); ready = wallet.ask(Paths.readiness(bank.id, source)).read(); fresh = true; failure = null } catch (e: Failure) { failure = e.sentence(res) } }
         }
     }
     val now = ready
@@ -121,7 +122,7 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
         doing.go({
             try {
                 wallet.change("POST", "/api/dashboard/payroll", body("mode" to "paycheck", "account_id" to bank.id, "paycheck_amount" to pay, "balance_after" to left, "description" to note,
-                    "precheck" to if (rows.isEmpty()) null else checked.body(rows), "confirm_same_day" to anyway))
+                    "precheck" to if (rows.isEmpty()) null else checked.body(rows), "source" to now?.source, "confirm_same_day" to anyway))
             } catch (e: Failure.Refused) { if (e.answer.word("same_day") == "true") null else { again++; throw e } }                // what is still missing shows up in the list
         }) { answer -> if (answer == null) asked = "same" else { onBack(); go(Place.Split(answer.json.word("run_id").toInt(), pay.toPlainString(), bank.name)) } }
     }
@@ -134,7 +135,8 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
         Gap(12)
     }) {
         if (banks.size > 1) Choices(stringResource(R.string.paycheck_into), banks.map { it.id to it.name }, bank.id) { if (it != bank.id) { bankId = it; after = null } }
-        now?.let { Words(joins(it.cycle, d.life != null), 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21) }
+        if (now != null && now.sources.isNotEmpty()) Choices(stringResource(R.string.which_paycheck), now.sources.map { it.id to it.name }, source ?: now.source) { if (it != now.source) { fresh = false; source = it } }
+        now?.let { Words(joins(it, d.life != null), 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21) }
         Pick(stringResource(R.string.paycheck_amount), pay?.let(Money::amount).orEmpty(), { asked = "paycheck" }, hint = "0.00", small = stringResource(if (d.life != null) R.string.paycheck_base else R.string.paycheck_base_donation))
         Gap(8)
         Pick(stringResource(R.string.balance_after_paycheck), left?.let(Money::amount).orEmpty(), { asked = "after" }, hint = "0.00", small = if (now == null || pay != null) "" else stringResource(R.string.type_what_bank_shows, Money.egp(now.balance)))
@@ -150,6 +152,7 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
         }
         Gap(8)
         QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { asked = "note" }, Modifier.fillMaxWidth(), Icons.edit)
+        if (now?.times == "") { Gap(8); QuietButton(stringResource(R.string.paid_more_often), { go(Place.PayDays) }, Modifier.fillMaxWidth(), Icons.paycheck) }
         failure?.takeIf { now == null }?.let {
             Gap(12)
             Problem(it)
@@ -179,7 +182,9 @@ private fun Arrived(d: Dashboard, banks: List<BankAccount>, first: Int?, onBack:
 
 /** Which budget month a paycheck joins, and what splitting it will do. */
 @Composable
-private fun joins(c: Cycle, life: Boolean): String {
+private fun joins(ready: Readiness, life: Boolean): String {
+    val c = ready.cycle
+    if (!c.first && ready.sources.find { it.id == ready.source }?.shares == false) return stringResource(R.string.only_adds)
     val month = c.period?.let { days.month(it, LocalWallet.current.today()) }.orEmpty()
     return if (c.first) stringResource(R.string.paycheck_first, month) else stringResource(if (life) R.string.paycheck_later else R.string.paycheck_later_donation, c.count + 1, month, Money.egp(c.total))
 }
@@ -253,7 +258,7 @@ fun SplitPage(run: Int, amount: BigDecimal, into: String, onBack: () -> Unit) {
     var again by remember { mutableStateOf(0) }
     val life = LocalLifecycleOwner.current
     LaunchedEffect(paycheck, online, again) {
-        life.repeatOnLifecycle(Lifecycle.State.STARTED) { wallet.changes.collectLatest { try { shown = wallet.ask(Paths.split(paycheck)).read(); failure = null } catch (e: Failure) { failure = e.sentence(res) } } }
+        life.repeatOnLifecycle(Lifecycle.State.STARTED) { wallet.changes.collectLatest { try { shown = wallet.ask(Paths.split(paycheck, run)).read(); failure = null } catch (e: Failure) { failure = e.sentence(res) } } }
     }
     val split = shown?.takeIf { it.paycheck.compareTo(paycheck) == 0 }
     val today = wallet.today()
@@ -288,16 +293,17 @@ fun SplitPage(run: Int, amount: BigDecimal, into: String, onBack: () -> Unit) {
 @Composable
 private fun ColumnScope.Shares(s: Split) {
     val gives = s.donationPercent.signum() > 0
+    val plan = s.lifePlan && s.shares
     fun minus(amount: BigDecimal) = Money.amount(if (amount.signum() == 0) amount else amount.negate())
     val intro = if (s.later) listOfNotNull(stringResource(R.string.split_number, s.cycle!!.count + 1),
-        when { gives && s.lifePlan -> stringResource(R.string.split_later_both); gives -> stringResource(R.string.split_later_donation); s.lifePlan -> stringResource(R.string.split_later_life); else -> null },
+        when { gives && plan -> stringResource(R.string.split_later_both); gives -> stringResource(R.string.split_later_donation); plan -> stringResource(R.string.split_later_life); else -> null },
         stringResource(R.string.split_later_end)).joinToString(" ")
-    else stringResource(when { gives && s.lifePlan -> R.string.split_first_both; gives -> R.string.split_first_donation; s.lifePlan -> R.string.split_first_life; else -> R.string.split_first })
+    else stringResource(when { gives && plan -> R.string.split_first_both; gives -> R.string.split_first_donation; plan -> R.string.split_first_life; else -> R.string.split_first })
     Words(intro, 15, 500, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 21)
     Panel(Modifier.fillMaxWidth()) {
         Fact(stringResource(R.string.one_paycheck), Money.amount(s.paycheck), stringResource(R.string.whole), strong = true)
         if (gives) Fact(stringResource(R.string.donation), minus(s.donation), stringResource(if (s.later) R.string.donation_joins else R.string.donation_opens, Money.plain(s.donationPercent)))
-        if (s.lifePlan) {
+        if (plan) {
             Fact(stringResource(R.string.the_rest), Money.amount(s.rest), stringResource(R.string.new_whole))
             Fact(stringResource(R.string.life), minus(s.life), stringResource(R.string.life_share, Money.plain(s.lifePercent)))
             if (s.toBackup.signum() > 0) Fact(stringResource(R.string.to_backup), Money.amount(s.toBackup), stringResource(R.string.off_record))
@@ -305,6 +311,6 @@ private fun ColumnScope.Shares(s: Split) {
         }
         Fact(stringResource(R.string.expenses_budget), Money.amount(s.expenses), stringResource(R.string.for_monthly_items), strong = true)
     }
-    if (s.lifePlan) Words(stringResource(R.string.after_paycheck, stageText(s.after)) + if (s.later) " " + stringResource(R.string.targets_together, Money.amount(s.income)) else "", 14, 500, shades.sub, Modifier.padding(4.dp, 12.dp, 4.dp, 0.dp), line = 20)
+    if (plan) Words(stringResource(R.string.after_paycheck, stageText(s.after)) + if (s.later) " " + stringResource(R.string.targets_together, Money.amount(s.income)) else "", 14, 500, shades.sub, Modifier.padding(4.dp, 12.dp, 4.dp, 0.dp), line = 20)
     Words(stringResource(if (s.lifePlan) R.string.not_now_life else R.string.not_now_savings), 14, 500, shades.sub, Modifier.padding(4.dp, 12.dp, 4.dp, 0.dp), line = 20)
 }

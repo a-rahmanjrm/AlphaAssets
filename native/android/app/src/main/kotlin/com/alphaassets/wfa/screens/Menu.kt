@@ -90,7 +90,7 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val owed = d?.discBreakdown?.toPay?.cardOwed ?: BigDecimal.ZERO
     val none = stringResource(R.string.none_yet)
     val news by LocalWallet.current.unread.collectAsStateWithLifecycle()
-    val spent = known<Spending>(Paths.SPENDING).value?.total
+    val spent = known<Spending>(Paths.SPENDING_NOW).value?.total
     val loans = known<Loans>(Paths.LOANS).value
     val certificates = known<Certificates>(Paths.CERTIFICATES).value
     val banks = known<BankOverview>(Paths.OVERVIEW_BANKS).value

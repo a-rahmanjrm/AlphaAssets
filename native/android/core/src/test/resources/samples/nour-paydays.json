@@ -1,0 +1,15 @@
+{
+ "ask": true,
+ "by_day": false,
+ "day": 1,
+ "day_set": true,
+ "give": 10.0,
+ "month": {
+  "by": "month",
+  "due": "",
+  "from": "2026-12-01",
+  "until": "2026-12-31"
+ },
+ "sources": [],
+ "times": ""
+}
