@@ -1,0 +1,35 @@
+{
+ "asks": [
+  {
+   "amount": 220.0,
+   "ask": "new",
+   "ask_due": "",
+   "currency": "EGP",
+   "day": "2026-12-27",
+   "description": "Dinner",
+   "detail": "27 Dec",
+   "due": "",
+   "first": false,
+   "from": "nour",
+   "has_row": false,
+   "i_gave": false,
+   "id": 2,
+   "kind": "debt",
+   "my_currency": "EGP",
+   "own_amount": false,
+   "person": {
+    "full_name": "Nour",
+    "sure": true,
+    "uid": "NOU"
+   },
+   "phone": "+20 10 0000 0001",
+   "text": "They say they gave you EGP 220, so you owe it to them.",
+   "there": false,
+   "workspace": {
+    "id": 2,
+    "name": "Home",
+    "open": true
+   }
+  }
+ ]
+}

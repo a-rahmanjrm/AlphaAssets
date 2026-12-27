@@ -1,0 +1,50 @@
+{
+ "person": {
+  "full_name": "Nour",
+  "is_archived": 0,
+  "phone": "+201000000001",
+  "shared": {
+   "agreed": -1500.0,
+   "phone": "+20 10 0000 0001",
+   "rest": 0.0,
+   "username": "nour",
+   "waiting": 2400.0
+  },
+  "uid": "NOU"
+ },
+ "transactions": [
+  {
+   "amount": 2000.0,
+   "description": "Concert tickets",
+   "due_ask": "",
+   "due_date": "2026-12-27",
+   "id": 3,
+   "shared": "waiting",
+   "txn_date": "2026-12-27",
+   "txn_type": "Gave",
+   "uid": "NOU"
+  },
+  {
+   "amount": 400.0,
+   "description": "Partial debt payment",
+   "due_ask": "",
+   "due_date": "",
+   "id": 2,
+   "shared": "waiting",
+   "txn_date": "2026-12-27",
+   "txn_type": "Gave",
+   "uid": "NOU"
+  },
+  {
+   "amount": 1500.0,
+   "description": "Laptop repair",
+   "due_ask": "",
+   "due_date": "2027-01-08",
+   "id": 1,
+   "shared": "agreed",
+   "txn_date": "2026-12-18",
+   "txn_type": "Got",
+   "uid": "NOU"
+  }
+ ]
+}

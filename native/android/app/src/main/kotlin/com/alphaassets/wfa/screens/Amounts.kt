@@ -170,14 +170,14 @@ fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 30
     MainButton(button ?: stringResource(R.string.done), ::done, enabled = can, busy = doing?.busy == true)
 }
 
-/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. [past]: how many years back there may be a reason to go. [onNone]: no day is an answer too. */
+/** Which day. Days that haven't come yet can only be picked where they make sense: [later]. [past]: how many years back there may be a reason to go. [onNone]: no day is an answer too. [from]: no day before this one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, past: Int = 10, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
+fun DaySheet(day: LocalDate?, onClose: () -> Unit, later: Boolean = false, past: Int = 10, from: LocalDate? = null, onNone: (() -> Unit)? = null, onPick: (LocalDate) -> Unit) {
     val today = LocalWallet.current.today()
     fun LocalDate.stamp() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(day?.stamp(), (day ?: today).stamp(), yearRange = today.year - past..today.year + (if (later) 5 else 0), selectableDates = object : SelectableDates {
-        override fun isSelectableDate(utcTimeMillis: Long) = later || utcTimeMillis <= today.stamp()
+        override fun isSelectableDate(utcTimeMillis: Long) = (later || utcTimeMillis <= today.stamp()) && (from == null || utcTimeMillis >= from.stamp())
         override fun isSelectableYear(year: Int) = later || year <= today.year
     })
     fun pick(picked: LocalDate) { onPick(picked); onClose() }

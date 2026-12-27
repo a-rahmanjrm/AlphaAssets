@@ -4,6 +4,7 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.time.LocalDateTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -15,12 +16,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -275,7 +279,7 @@ class PracticeServerTest {
         val owner = nour()
         val name = "guest" + UUID.randomUUID().toString().take(8)
         val guest = phone()
-        guest.signUp(address, name, "first-pass-77", guest.welcome(address).termsVersion)
+        guest.signUp(address, name, "first-pass-77", guest.welcome(address).termsVersion, "010" + (10_000_000..99_999_999).random())
         assertEquals(8, guest.once.value.codes.size)
         assertEquals("This account isn't active yet", refused { guest.signIn(address, name, "first-pass-77") }?.message)
 
@@ -343,12 +347,48 @@ class PracticeServerTest {
         assertEquals("$name deleted their account", owner.now<List<UserAction>>(Paths.USER_LOG).first().let { "${it.actor} ${it.action}" })
     }
 
+    @Test fun `a debt that two people keep together`() = runBlocking<Unit> {
+        assumeTrue(address.isNotEmpty())
+        val owner = nour()
+        val name = "friend" + UUID.randomUUID().toString().take(8)
+        val number = "010" + (10_000_000..99_999_999).random()
+        val friend = phone()
+        friend.signUp(address, name, "first-pass-77", friend.welcome(address).termsVersion, number)
+        assertTrue("the owner shows their number, so the code can be sent", friend.once.value.confirm.startsWith("https://wa.me/"))
+        friend.codesSaved()
+        val waiting = owner.now<List<ServerUser>>(Paths.USERS).first { it.username == name }
+        assertTrue(waiting.phoneCode!! in friend.once.value.confirm)
+        owner.change("POST", "${Paths.USERS}/${waiting.id}/approve", body("phone_confirmed" to true))
+        friend.signIn(address, name, "first-pass-77")
+        assertTrue(friend.once.value.confirm.isEmpty() && friend.session.value!!.phone!!.confirmed)
+        if (friend.session.value!!.databases.isEmpty()) friend.newDatabase("Mine") else friend.choose(friend.session.value!!.databases[0])
+
+        val day = owner.today().plusDays(20)
+        val reply = (owner.add(Waiting.DEBT, "POST", "/api/debt-transaction", body("uid" to "", "name" to "Friend $name", "type" to GAVE, "amount" to BigDecimal("150.50"), "date" to owner.today(), "description" to "Books", "phone" to number, "due" to day.toString()), "x") as Added.Sent).reply.json
+        val uid = (reply["uid"] as JsonPrimitive).content
+        assertEquals(name, ((reply["match"] as JsonObject)["username"] as JsonPrimitive).content)
+        assertEquals(name to null, owner.find(number) to owner.find("nobody.like.this"))
+        owner.change("POST", "/api/persons/$uid/connect", body("who" to name))
+        assertEquals("150.50" to "0.00", owner.now<PersonHistory>(Paths.person(uid)).person.shared!!.let { Money.amount(it.waiting) to Money.amount(it.agreed) })
+
+        val ask = friend.now<Questions>(Paths.ASKS).asks.single()
+        assertEquals(listOf(true, true, null, "150.50"), listOf(ask.new, ask.first, ask.workspace, Money.amount(ask.amount)))
+        friend.change("POST", "${Paths.ASKS}/${ask.id}", body("yes" to true, "uid" to "", "have" to false, "amount" to null))
+        val theirs = friend.now<List<Person>>(Paths.PEOPLE).single()
+        assertEquals("they owe it now" to day, Pair("they owe it now".takeIf { theirs.balance == BigDecimal("150.50").negate() || theirs.balance.compareTo(BigDecimal("-150.50")) == 0 }, theirs.nextDue!!.day))
+        assertEquals("150.50" to "0.00", owner.now<PersonHistory>(Paths.person(uid)).person.shared!!.let { Money.amount(it.agreed) to Money.amount(it.waiting) })
+        assertTrue(friend.now<Questions>(Paths.ASKS).asks.isEmpty())
+        friend.deleteAccount("first-pass-77")
+        assertNull("nobody is there to keep it with", owner.now<PersonHistory>(Paths.person(uid)).person.shared)
+        owner.change("DELETE", "/api/persons/$uid")
+    }
+
     @Test fun `two steps, from the key to the recovery codes`() = runBlocking<Unit> {
         assumeTrue(address.isNotEmpty())
         val owner = nour()
         val name = "twostep" + UUID.randomUUID().toString().take(8)
         val w = phone()
-        w.signUp(address, name, "first-pass-77", w.welcome(address).termsVersion)
+        w.signUp(address, name, "first-pass-77", w.welcome(address).termsVersion, "010" + (10_000_000..99_999_999).random())
         w.codesSaved()
         val path = "${Paths.USERS}/${owner.now<List<ServerUser>>(Paths.USERS).first { it.username == name }.id}"
         owner.change("POST", "$path/approve")
@@ -392,6 +432,7 @@ class PracticeServerTest {
         fun heard() = told.toList().also { told.clear() }
         val ten = LocalDateTime.now().toLocalDate().atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val w = nour(now = { ten }) { told += it }
+        assumeTrue("The practice paycheck comes today. Late in a month it opens the next one, where a bill of this day is due a month later: start the server with --payday", w.now<Budget>(Paths.BUDGET).installmentPeriod == YearMonth.from(w.today()))
         val name = "Water " + UUID.randomUUID().toString().take(8)
         w.reminders.bills(true); w.reminders.morning(); w.reminders.alerts(true); w.reminders.look(); heard()
         w.reminders.bills(true)

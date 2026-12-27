@@ -13,6 +13,7 @@ server's answers change. Everything in them is invented; never point this at a r
     python native/android/tools/record_samples.py paydays  only the ones about several paychecks a month; needs the server with --months --payday
     python native/android/tools/record_samples.py people   only devices, shared databases and the people on the server
     python native/android/tools/record_samples.py wealth   only currencies, savings accounts, certificates, the banks together and the full report; needs the server with --more
+    python native/android/tools/record_samples.py shared   only debts that two people keep together; needs the server with --shared
 
 PRACTICE=http://127.0.0.1:5098 asks a practice server on another port.
 """
@@ -259,7 +260,7 @@ def people():
     """Someone who waits for approval, someone who is paused, an admin, and a database that is shared with one and offered to another. This changes the practice server."""
     sign_in = lambda who, device: call("/api/mobile/login", body={"username": who, "password": PASSWORD, "device_name": device})["token"]
     token, tablet, sami = sign_in("nour", "samples"), sign_in("nour", "Tablet"), sign_in("sami", "samples")
-    call("/api/mobile/signup", body={"username": "omar", "password": PASSWORD, "terms": call("/api/mobile/welcome")["terms_version"]})
+    call("/api/mobile/signup", body={"username": "omar", "password": PASSWORD, "phone": "010 0000 0004", "terms": call("/api/mobile/welcome")["terms_version"]})
     shop = call("/api/workspaces", token, {"name": "Shop"})["id"]
     for name in ("sami", "lina"):
         call(f"/api/workspaces/{shop}/members", token, {"username": name})
@@ -293,6 +294,21 @@ def wealth():
     call("/api/mobile/logout", token, {})
 
 
+def shared():
+    """What nour and sami each see of the debts they keep together, and someone new with a number to confirm. This changes the practice server."""
+    call("/api/mobile/signup", body={"username": "hana", "password": PASSWORD, "phone": "010 0000 0005", "terms": call("/api/mobile/welcome")["terms_version"]})
+    for who in ("nour", "sami"):
+        token = call("/api/mobile/login", body={"username": who, "password": PASSWORD, "device_name": "samples"})["token"]
+        keep(f"{who}-asks", call("/api/debts/asks", token))
+        people = call("/api/persons?include_archived=1", token)
+        keep(f"{who}-persons-shared", people)
+        keep(f"{who}-person-shared", call(f"/api/persons/{next(p['uid'] for p in people if p['user'])}/transactions", token))
+        if who == "nour":
+            keep("nour-start-number", call("/api/mobile/start", token))
+            keep("nour-users-number", call("/api/users", token))
+        call("/api/mobile/logout", token, {})
+
+
 def keep(name, answer):
     (OUT / f"{name}.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
@@ -322,6 +338,9 @@ if __name__ == "__main__":
         sys.exit()
     if "wealth" in sys.argv:
         wealth()
+        sys.exit()
+    if "shared" in sys.argv:
+        shared()
         sys.exit()
     keep("codes", codes())
     if "codes" in sys.argv:

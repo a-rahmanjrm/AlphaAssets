@@ -100,6 +100,7 @@ fun SignedOut(session: Session?) {
     var done by rememberSaveable { mutableStateOf("") }
     val once by wallet.once.collectAsStateWithLifecycle()
     val name = rememberTextFieldState(settings.username)
+    val phone = rememberTextFieldState()      // here, so it is still there after reading the terms
     fun read(what: Step) { from = step; step = what }
     BackHandler(step != Step.ADDRESS && step != Step.SIGN_IN) { step = when (step) { Step.PRIVACY, Step.TERMS -> from; Step.RESET -> Step.FORGOT; else -> Step.SIGN_IN } }
     val waits = stringResource(R.string.signup_waits)
@@ -111,6 +112,7 @@ fun SignedOut(session: Session?) {
             Beside({ QuietButton(stringResource(R.string.change), { step = Step.ADDRESS }, fill = shades.up) }, Modifier.fillMaxWidth(), middle = true) { Words(server.substringAfter("://"), 15, 600, shades.sub, lines = 2) }
             Gap(14)
             if (done.isNotEmpty()) { Problem(done); Gap(14) } else if (settings.emptied) { Problem(stringResource(R.string.started_over)); Gap(14) }
+            if (once.confirm.isNotEmpty()) { ConfirmNumber(once.confirm); Gap(14) }
             SignInForm(server, name) {
                 Gap(20)
                 QuietButton(stringResource(R.string.create_account), { done = ""; name.edit { replace(0, length, "") }; step = Step.SIGN_UP }, Modifier.fillMaxWidth())
@@ -119,7 +121,7 @@ fun SignedOut(session: Session?) {
             }
             Gap(24)
         }
-        Step.SIGN_UP -> SignUp(server, name, { read(Step.PRIVACY) }, { read(Step.TERMS) }, { step = Step.SIGN_IN })
+        Step.SIGN_UP -> SignUp(server, name, phone, { read(Step.PRIVACY) }, { read(Step.TERMS) }, { step = Step.SIGN_IN })
         Step.FORGOT -> Forgot(server, name, { step = Step.RESET }, { step = Step.SIGN_IN }) { done = saved; step = Step.SIGN_IN }
         Step.RESET -> Reset(server, { step = Step.FORGOT }) { name.edit { replace(0, length, it) }; done = saved; step = Step.SIGN_IN }
         Step.PRIVACY, Step.TERMS -> Reading(server, step == Step.PRIVACY) { step = from }
@@ -247,7 +249,7 @@ fun newPassword(first: TextFieldState, second: TextFieldState, rules: String, do
 }
 
 @Composable
-private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, onTerms: () -> Unit, onBack: () -> Unit) {
+private fun SignUp(server: String, name: TextFieldState, phone: TextFieldState, onPrivacy: () -> Unit, onTerms: () -> Unit, onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val from = LocalResources.current
     val doing = rememberDoing()
@@ -258,20 +260,22 @@ private fun SignUp(server: String, name: TextFieldState, onPrivacy: () -> Unit, 
         val terms = about?.termsVersion ?: return
         if (!agreed) { doing.problem = from.getString(R.string.agree_first); return }
         if (first.text.toString() != second.text.toString()) { doing.problem = from.getString(R.string.passwords_differ); return }
-        doing.go({ wallet.signUp(server, name.text.toString(), first.text.toString(), terms) })
+        doing.go({ wallet.signUp(server, name.text.toString(), first.text.toString(), terms, phone.text.toString()) })
     }
     Page(stringResource(R.string.create_account), onBack) {
         Words(stringResource(R.string.signup_text), 16, 500, line = 23)
         Gap(16)
         Field(name, stringResource(R.string.username), keyboard = asTyped, fills = ContentType.NewUsername, limit = 60)
         Words(about?.usernameRules.orEmpty(), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20)
+        NumberField(phone, mine = true, last = false)
+        Words(stringResource(R.string.phone_text), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20)
         newPassword(first, second, about?.passwordRules.orEmpty(), ::go)
         Gap(14)
         Agree(agreed, { agreed = it }, onPrivacy, onTerms)
         Gap(14)
         Refusal(doing)
         Gap(12)
-        MainButton(stringResource(R.string.create_account), ::go, busy = doing.busy, enabled = about != null && name.text.isNotBlank() && first.text.isNotEmpty())
+        MainButton(stringResource(R.string.create_account), ::go, busy = doing.busy, enabled = about != null && name.text.isNotBlank() && phone.text.isNotBlank() && first.text.isNotEmpty())
         Gap(24)
     }
 }

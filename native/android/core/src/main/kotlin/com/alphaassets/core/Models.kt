@@ -20,7 +20,7 @@ import kotlinx.serialization.json.intOrNull
 @Serializable data class SignedIn(val token: String, val known: String = "")
 @Serializable data class Start(
     val today: Day = null, val user: Me, val workspace: Database? = null, val workspaces: List<Database> = emptyList(), val look: SavedLook? = null,
-    val recoveryCodesLeft: Int = 0, val twoStep: TwoStep = TwoStep(), /** This person sees bank interest as riba, or never said. */ val ribaView: Boolean = true, /** They were asked. An older server doesn't ask. */ val ribaAsked: Boolean = true)
+    val recoveryCodesLeft: Int = 0, val twoStep: TwoStep = TwoStep(), /** This person sees bank interest as riba, or never said. */ val ribaView: Boolean = true, /** They were asked. An older server doesn't ask. */ val ribaAsked: Boolean = true, val phone: MyPhone? = null)
 @Serializable data class Me(val id: Int, val username: String, val role: String = "user") {
     val owner: Boolean get() = role == "owner"
     /** They approve new people and help the others. */
@@ -356,11 +356,14 @@ interface Standing {
 @Serializable data class Emergency(val enough: Flag, val months: Int = 0, val reason: String = "", val amount: Amount? = null, val monthlyNeeds: Amount? = null, val monthlyUnsorted: Amount? = null)
 
 /** Someone there is money with. */
-@Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false)
+@Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false, val shared: Together? = null)
 /** The same with how much. [balance] is above zero when they owe the person using the app. */
-@Serializable data class Person(val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false)
+@Serializable data class Person(
+    val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false, val phone: String = "", /** The same number with spaces, as people read it. */ val phoneShown: String = "",
+    /** Their account, when the two keep the debt together. */ val user: Linked? = null, val nextDue: NextDue? = null)
 @Serializable data class PersonHistory(val person: Who, val transactions: List<Lent> = emptyList())
-@Serializable data class Lent(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "") { val gave get() = txnType == GAVE }
+/** [shared]: what became of it on the other side: waiting, agreed, declined, closed, or empty when they were never asked. [dueAsk]: the new day they are asked about. */
+@Serializable data class Lent(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "", val dueDate: Day = null, val shared: String = "", val dueAsk: Day = null) { val gave get() = txnType == GAVE }
 /** I gave them money, so they owe me. */
 const val GAVE = "Gave"
 /** I got money from them, so I owe them. */

@@ -21,7 +21,7 @@ import kotlinx.serialization.Serializable
 /** An account on this server, for whoever runs it. */
 @Serializable data class ServerUser(
     val id: Int, val username: String, val role: String = "user", val status: String = "", val createdAt: String = "", /** How many databases they own, and may own. Null: as many as they like. */ val owned: Int = 0, val limit: Int? = null, val maxWorkspaces: Int = 1,
-    val twoStep: Flag = false, val canManage: Boolean = false) {
+    val twoStep: Flag = false, val canManage: Boolean = false, val phone: String? = null, val phoneConfirmed: Flag = false, /** What they send by WhatsApp to show that the number is theirs. */ val phoneCode: String? = null) {
     val waits: Boolean get() = status == "pending"
     val paused: Boolean get() = status == "suspended"
     val admin: Boolean get() = role == "admin"

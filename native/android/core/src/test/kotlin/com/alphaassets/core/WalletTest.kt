@@ -86,6 +86,7 @@ class WalletTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath + (request.url.encodedQuery?.let { "?$it" } ?: "")
                 val change = Sent(request.method, path, request.headers["X-Workspace"], request.headers["Idempotency-Key"], request.body?.utf8().orEmpty(), request.headers["Authorization"])
+                if (path == "/api/mobile/login" && "waits" in change.body) return json("""{"ok": false, "error": "This account isn't active yet", "code": "pending", "whatsapp": "https://wa.me/20?text=2"}""", 403)
                 if (path == "/api/mobile/login") return json("""{"ok": true, "token": "tok-${Json.parseToJsonElement(change.body).let { (it as JsonObject)["username"]!!.jsonPrimitive.content }}~${++logins}", "known": "mark"}""")
                 val now = line
                 if (path == "/api/mobile/start") held?.let { holding.release(); it.await(3, TimeUnit.SECONDS) }
@@ -103,7 +104,10 @@ class WalletTest {
                 }
                 if (path == "/api/account/two-step/start") return json("""{"ok": true, "secret": "ABCD EFGH", "link": "otpauth://totp/x"}""")
                 if (path == "/api/account/two-step/confirm") first = ""
-                if (path in listOf("/api/mobile/signup", "/api/account/two-step/confirm", "/api/account/recovery-codes")) return json("""{"ok": true, "codes": ["aaaa-1111", "bbbb-2222"]}""")
+                if (path == "/api/mobile/signup") return json("""{"ok": true, "codes": ["aaaa-1111", "bbbb-2222"], "whatsapp": "https://wa.me/20?text=${"010 0000 0001\"" in change.body}"}""")
+                if (path == "/api/account/phone") return json("""{"ok": true, "phone": "+20 10 0000 0001", "confirmed": false, "findable": true, "whatsapp": "https://wa.me/20?text=1", "shown": null}""")
+                if (path == "/api/account/findable") return json("""{"ok": true}""")
+                if (path in listOf("/api/account/two-step/confirm", "/api/account/recovery-codes")) return json("""{"ok": true, "codes": ["aaaa-1111", "bbbb-2222"]}""")
                 if (path.endsWith("/reset-link")) return json("""{"ok": true, "url": "https://money.example.com/reset/abc"}""")
                 if (path == "/api/account/export") return MockResponse.Builder().body("PK-everything").setHeader("Content-Type", "application/zip").build()
                 sent += change
@@ -329,9 +333,11 @@ class WalletTest {
 
     @Test fun `what is shown once stays until the person is done with it, and is never written down`() = runBlocking {
         val w = wallet()
-        w.signUp(address, "nour", "secret-pass", "1")
+        w.signUp(address, "nour", "secret-pass", "1", " 010 0000 0001 ")
         assertEquals(listOf("aaaa-1111", "bbbb-2222"), w.once.value.codes)
-        w.codesSaved(); assertEquals(Once(), w.once.value)
+        w.codesSaved(); assertEquals("the number is still to be confirmed", Once(confirm = "https://wa.me/20?text=true"), w.once.value)
+        assertTrue(runCatching { w.signIn(address, "waits", "secret-pass") }.exceptionOrNull() is Failure.Refused)
+        assertEquals("also whenever they look whether they were approved", Once(confirm = "https://wa.me/20?text=2"), w.once.value)
 
         first = Failure.TWO_STEP_SETUP
         assertTrue(runCatching { w.signIn(address, "nour", "secret-pass") }.exceptionOrNull() is Failure.Refused)
@@ -352,6 +358,15 @@ class WalletTest {
         assertEquals("omar" to "https://money.example.com/reset/abc", w.once.value.whose to w.once.value.reset)
         assertTrue(keep.written.none { "aaaa-1111" in it || "ABCD" in it || "/reset/" in it })
         w.signOut(keepWaiting = false); assertEquals(Once(), w.once.value)
+    }
+
+    @Test fun `the person's number is saved with the sign-in`() = runBlocking {
+        val w = signedIn()
+        assertNull("this server is older than numbers", w.session.value!!.phone)
+        w.savePhone(" 010 0000 0001 ")
+        assertEquals("+20 10 0000 0001" to true, w.session.value!!.phone!!.let { it.phone to it.findable })
+        w.findable(false)
+        assertEquals("+20 10 0000 0001" to false, w.session.value!!.phone!!.let { it.phone to it.findable })
     }
 
     @Test fun `an invitation that was answered is gone at once`() = runBlocking {

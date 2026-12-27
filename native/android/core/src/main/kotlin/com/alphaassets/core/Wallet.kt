@@ -31,7 +31,7 @@ data class Shown<T>(val value: T? = null, val at: Long = 0, val loading: Boolean
 
 /** What the server shows this once: it stays on the screen until the person is done with it, also when the phone is turned meanwhile. It is never written down. */
 data class Once(
-    /** Recovery codes, to be saved somewhere. */ val codes: List<String> = emptyList(), /** Two-step sign-in that is being set up: the key for the authenticator app, and the link that opens one. */ val key: String = "", val link: String = "",
+    /** Recovery codes, to be saved somewhere. */ val codes: List<String> = emptyList(), /** For an account that waits: opens WhatsApp at the owner, to show whose number it is. See [MyPhone.whatsapp]. */ val confirm: String = "", /** Two-step sign-in that is being set up: the key for the authenticator app, and the link that opens one. */ val key: String = "", val link: String = "",
     /** A link with which somebody else sets a new password, and whose account it is for. */ val reset: String = "", val whose: String = "")
 
 /** An answer that says itself when it will never change again. From then on nobody asks for it. */
@@ -152,8 +152,10 @@ class Wallet(
     suspend fun signIn(server: String, username: String, password: String, code: String? = null) {
         val name = "$KNOWN$server#${username.trim().lowercase()}"
         val known = withContext(io) { keep.read(name) }
-        val answer: SignedIn = client.send(Caller(server), "POST", "/api/mobile/login",
-            body("username" to username.trim(), "password" to password, "device_name" to device, "known" to known.orEmpty(), "code" to code.orEmpty()), null).read()
+        val answer: SignedIn = try {
+            client.send(Caller(server), "POST", "/api/mobile/login", body("username" to username.trim(), "password" to password, "device_name" to device, "known" to known.orEmpty(), "code" to code.orEmpty()), null).read()
+        } catch (e: Failure.Refused) { if (e.code == Failure.PENDING) _once.value = Once(confirm = e.answer["whatsapp"].word()); throw e }
+        _once.value = Once()
         withContext(io) { keep.write(name, answer.known) }
         val before = _session.value
         val same = before?.server == server && before.user?.username.equals(username.trim(), ignoreCase = true)
@@ -174,7 +176,7 @@ class Wallet(
             val database = start.workspaces.find { it.id == was.database?.id } ?: start.workspaces.singleOrNull()
             if (was.database != null && database?.id != was.database.id) closePages()
             _offerColors.value = offer
-            was.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, riba = start.ribaView, ribaAsked = start.ribaAsked, dayShift = today.toEpochDay() - phoneDay().toEpochDay())
+            was.copy(user = start.user, database = database, databases = start.workspaces, twoStep = start.twoStep, codesLeft = start.recoveryCodesLeft, riba = start.ribaView, ribaAsked = start.ribaAsked, phone = start.phone, dayShift = today.toEpochDay() - phoneDay().toEpochDay())
         } ?: return false
         if (_settings.value.lookUnsent) sendLook() else if (_settings.value.look != start.look) set { it.copy(look = start.look) }
         _gate.value = if (here.database == null) Gate.CHOOSE_DATABASE else null
@@ -254,6 +256,25 @@ class Wallet(
         _changes.update { it + 1 }
     }
 
+    /** The number this person is found by. [show]: the owner's switch, whether new people see theirs. */
+    suspend fun savePhone(number: String, show: Boolean? = null) {
+        val s = _session.value ?: return
+        val fields = listOfNotNull("phone" to number.trim(), show?.let { "show" to it })
+        val phone: MyPhone = call("PUT", "/api/account/phone", body(*fields.toTypedArray()), plain = true).read()
+        renew(s) { it.copy(phone = phone) }
+        _changes.update { it + 1 }
+    }
+
+    /** Whether others can find this person, by their number or their username. */
+    suspend fun findable(on: Boolean) {
+        val s = _session.value ?: return
+        call("PUT", "/api/account/findable", body("on" to on), plain = true)
+        renew(s) { it.copy(phone = it.phone?.copy(findable = on)) }
+    }
+
+    /** Is somebody here with exactly this username or number? Their username, or null: they aren't, or don't want to be found. */
+    suspend fun find(who: String): String? = ((question("/api/people/find", body("who" to who.trim())).json["found"] as? JsonObject)?.get("username")).word().ifEmpty { null }
+
     /** The app speaks another language from now on. The server's sentences on the pages are still in the old one: they are asked for again. */
     fun speaksAnew() = _changes.update { it + 1 }
 
@@ -272,7 +293,7 @@ class Wallet(
 
     /** The person has the recovery codes somewhere safe. */
     suspend fun codesSaved() {
-        _once.value = Once()
+        _once.value = Once(confirm = _once.value.confirm)
         if (_session.value != null) try { start() } catch (_: Failure) { /* the next opening asks again */ }
     }
 
@@ -287,8 +308,9 @@ class Wallet(
     }
 
     /** The new account's recovery codes are in [once] then. */
-    suspend fun signUp(server: String, username: String, password: String, terms: String) {
-        _once.value = Once(words(client.send(Caller(server), "POST", "/api/mobile/signup", body("username" to username.trim(), "password" to password, "terms" to terms), null), "codes"))
+    suspend fun signUp(server: String, username: String, password: String, terms: String, phone: String) {
+        val reply = client.send(Caller(server), "POST", "/api/mobile/signup", body("username" to username.trim(), "password" to password, "terms" to terms, "phone" to phone.trim()), null)
+        _once.value = Once(words(reply, "codes"), reply.json["whatsapp"].word())
     }
 
     suspend fun forgot(server: String, username: String, code: String, password: String) {

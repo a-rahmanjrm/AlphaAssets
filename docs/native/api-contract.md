@@ -655,7 +655,7 @@ that person hasn't answered yet.
 
 ```
 {
-  person: {full_name, is_archived: i, uid, phone, phone_shown, shared: Shared|null},
+  person: {full_name, is_archived: i, uid, phone, shared: Shared|null},
   transactions: [{
     amount: n, description, id: i, txn_date: date, txn_type, uid, due_date: date|"",
     shared: ""|"waiting"|"agreed"|"declined"|"closed", due_ask: date|""

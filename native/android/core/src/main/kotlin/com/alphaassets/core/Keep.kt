@@ -34,7 +34,7 @@ class Kept(val text: String, val etag: String?, val at: Long)
 @Serializable
 data class Session(
     val server: String, val token: String, val user: Me? = null, val database: Database? = null, val databases: List<Database> = emptyList(),
-    val twoStep: TwoStep = TwoStep(), val codesLeft: Int = 0, /** See [Start.ribaView]. */ val riba: Boolean = true, val ribaAsked: Boolean = true, /** The server's day less the phone's, so that "today" is the server's. */ val dayShift: Long = 0) {
+    val twoStep: TwoStep = TwoStep(), val codesLeft: Int = 0, /** See [Start.ribaView]. */ val riba: Boolean = true, val ribaAsked: Boolean = true, /** Null: the server is older than phone numbers. */ val phone: MyPhone? = null, /** The server's day less the phone's, so that "today" is the server's. */ val dayShift: Long = 0) {
     /** Answers and waiting changes belong to one person on one server. */
     val who: String get() = "$server#${user?.id}"
 }

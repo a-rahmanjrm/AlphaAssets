@@ -14,6 +14,8 @@ object Paths {
     const val SENDERS = "/api/bank-sms/senders"
     const val BUDGET = "/api/budget"
     const val PEOPLE = "/api/persons?include_archived=1"
+    /** What others wrote about a debt between them and this person, waiting for an answer. */
+    const val ASKS = "/api/debts/asks"
     const val INSTALLMENTS = "/api/installments"
     const val DONATIONS = "/api/donations"
     const val DONATION_MONTH = "/api/donations/start-month"
@@ -41,6 +43,7 @@ object Paths {
     const val USERS = "/api/users"
     const val USER_LOG = "/api/users/log"
     const val DEVICES = "/api/account/sessions"
+    const val BLOCKED = "/api/account/blocked"
     fun advice(id: Int) = "/api/insights/coach/$id"
     fun report(kind: String, period: String = "") = "/api/reports?kind=$kind" + if (period.isEmpty()) "" else "&period=$period"
     /** This month has the short address, whoever asks: that is the one the phone keeps. */

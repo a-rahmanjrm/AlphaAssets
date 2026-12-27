@@ -1,0 +1,39 @@
+{
+ "person": {
+  "full_name": "Sami Example",
+  "is_archived": 0,
+  "phone": "+201000000002",
+  "shared": {
+   "agreed": 1500.0,
+   "phone": "+20 10 0000 0002",
+   "rest": 0.0,
+   "username": "sami",
+   "waiting": 220.0
+  },
+  "uid": "SAE"
+ },
+ "transactions": [
+  {
+   "amount": 220.0,
+   "description": "Dinner",
+   "due_ask": "",
+   "due_date": "",
+   "id": 6,
+   "shared": "waiting",
+   "txn_date": "2026-12-27",
+   "txn_type": "Gave",
+   "uid": "SAE"
+  },
+  {
+   "amount": 1500.0,
+   "description": "Laptop repair",
+   "due_ask": "",
+   "due_date": "2027-01-08",
+   "id": 5,
+   "shared": "agreed",
+   "txn_date": "2026-12-18",
+   "txn_type": "Gave",
+   "uid": "SAE"
+  }
+ ]
+}

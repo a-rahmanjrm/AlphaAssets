@@ -1,0 +1,59 @@
+[
+ {
+  "balance": -300.0,
+  "full_name": "Ali Example",
+  "is_archived": 0,
+  "next_due": null,
+  "phone": "",
+  "phone_shown": "",
+  "uid": "ALI",
+  "user": null
+ },
+ {
+  "balance": -2400.0,
+  "full_name": "Karim Example",
+  "is_archived": 0,
+  "next_due": null,
+  "phone": "",
+  "phone_shown": "",
+  "uid": "KAR",
+  "user": null
+ },
+ {
+  "balance": 650.0,
+  "full_name": "Mona Example",
+  "is_archived": 0,
+  "next_due": null,
+  "phone": "",
+  "phone_shown": "",
+  "uid": "MON",
+  "user": null
+ },
+ {
+  "balance": 1720.0,
+  "full_name": "Sami Example",
+  "is_archived": 0,
+  "next_due": {
+   "amount": 1500.0,
+   "day": "2027-01-08",
+   "owed_to_me": true
+  },
+  "phone": "+201000000002",
+  "phone_shown": "+20 10 0000 0002",
+  "uid": "SAE",
+  "user": {
+   "username": "sami",
+   "waiting": 1
+  }
+ },
+ {
+  "balance": 1800.0,
+  "full_name": "Sample Friend",
+  "is_archived": 0,
+  "next_due": null,
+  "phone": "",
+  "phone_shown": "",
+  "uid": "SAM",
+  "user": null
+ }
+]

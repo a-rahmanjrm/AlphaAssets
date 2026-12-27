@@ -27,8 +27,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +85,9 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
                 val open = remember { arrayOf("") }                                    // whose pages are open: after a sign-out or in another database they start at the wallet again
                 val s = session
                 val locked = settings.lock && closed && canLock
+                /** Asking for the person's phone number: "" not yet, then "open", then "done" until the app is started again. */
+                var numbering by rememberSaveable(s?.who) { mutableStateOf("") }
+                val online by wallet.online.collectAsStateWithLifecycle()
                 if (s?.user != null) {
                     SideEffect { kept.removeState("signed out") }                      // the next sign-in starts with an empty form, not with what was typed here
                     val life = LocalLifecycleOwner.current
@@ -96,6 +102,7 @@ fun Root(wallet: Wallet, lock: Lock, work: CoroutineScope, canLock: Boolean, doo
                     s?.user == null -> { SideEffect { kept.removeState(open[0]) }; kept.SaveableStateProvider("signed out") { SignedOut(s) } }
                     gate == Gate.SIGN_IN_AGAIN -> SignInAgain(s)
                     gate == Gate.CHOOSE_DATABASE || s.database == null -> ChooseDatabase(s)
+                    numbering == "open" || numbering.isEmpty() && online && s.phone?.phone?.isEmpty() == true -> NumberNeeded(s, { numbering = "open" }) { numbering = "done" }
                     !settings.lockAsked && canLock -> LockOffer(unlock)
                     offerColors -> Colors(null) { work.launch { try { wallet.colorsDone() } catch (_: Failure) { /* the server doesn't know, so it is offered again */ } } }
                     else -> { val pages = "${s.who} ${s.database?.id}"; SideEffect { if (open[0] != pages) { kept.removeState(open[0]); open[0] = pages } }; kept.SaveableStateProvider(pages) { Pages(s) } }

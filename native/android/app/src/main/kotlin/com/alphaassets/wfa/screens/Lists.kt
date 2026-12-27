@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -25,6 +26,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -91,8 +93,11 @@ fun asOf(shown: Shown<*>): String? {
 @Composable
 fun ListPage(title: String, shown: Shown<*>, paths: List<String>, onBack: () -> Unit, end: @Composable RowScope.() -> Unit = {}, head: (@Composable ColumnScope.() -> Unit)? = null, content: LazyListScope.() -> Unit) = Page(title, onBack, scroll = false, end = end) {
     val from = asOf(shown)
+    val list = rememberLazyListState()
     Pull(paths) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Whoever is at the top stays there: what comes later and belongs above, such as a question, would otherwise be out of sight.
+        SideEffect { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(top = 4.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // Names that no page uses for a line of its own: the list stays with the name it showed first.
             if (head != null) item("page head") { Column(Modifier.fillMaxWidth(), content = head) }
             if (from != null) item("page from") { Words(from, 14, 600, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20) }
@@ -230,15 +235,15 @@ fun More(title: String, all: List<Option>) {
     }
 }
 
-/** One thing that was recorded, and the way to take it back. [path]: where the server deletes it. */
+/** One thing that was recorded, and the way to take it back. [path]: where the server deletes it. [more]: what else can be done with it. */
 @Composable
-fun Recorded(title: String, sub: String, path: String, delete: String, ask: String, asks: String, done: String, icon: ImageVector = Icons.trash, onClose: () -> Unit) {
+fun Recorded(title: String, sub: String, path: String, delete: String, ask: String, asks: String, done: String, icon: ImageVector = Icons.trash, more: (@Composable ColumnScope.() -> Unit)? = null, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val doing = rememberDoing()
     var sure by remember { mutableStateOf(false) }
     if (sure) Sure(ask, asks, delete, doing, onClose) { doing.go({ wallet.change("DELETE", path) }) { voice.say(done); onClose() } }
-    else Sheet(onClose, title, sub) { QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), icon, high = 54.dp) }
+    else Sheet(onClose, title, sub) { more?.invoke(this); QuietButton(delete, { sure = true }, Modifier.fillMaxWidth(), icon, high = 54.dp) }
 }
 
 /** Switches that move under the finger. Each goes back when the server says no. They hold until a new answer [from] the server is there. */

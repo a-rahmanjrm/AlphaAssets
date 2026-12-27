@@ -87,6 +87,12 @@ fun MyAccount(session: Session, onBack: () -> Unit) {
             MenuRow(Icons.phone, stringResource(R.string.devices), when (others) { null -> ""; 0 -> stringResource(R.string.only_this_phone); else -> pluralStringResource(R.plurals.this_and_others, others, others) }, { go(Place.Devices) })
         }
         Gap(8)
+        session.phone?.let { mine ->
+            Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+                MenuRow(Icons.call, stringResource(R.string.phone_number), if (mine.phone.isEmpty()) stringResource(R.string.none) else stringResource(if (mine.confirmed) R.string.number_confirmed_is else R.string.number_unconfirmed_is, number(mine.phone)), { go(Place.Number) })
+            }
+            Gap(8)
+        }
         InterestView()
         // The owner's account runs the server: it can't be deleted.
         if (!me.owner) { Gap(8); Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) { MenuRow(Icons.trash, stringResource(R.string.delete_account), onClick = { asked = GONE }) } }

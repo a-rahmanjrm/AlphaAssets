@@ -42,7 +42,7 @@ class WalletApp : Application(), HasWallet {
             launch { combine(wallet.waiting, wallet.bank.texts, wallet.bank.link) { changes, texts, link -> (if (link?.ended == false) changes + texts else changes).any { it.state == Waiting.State.WAITING } }.distinctUntilChanged().collect { if (it) SendWork.plan(this@WalletApp) } }
             launch { wallet.session.map { it?.database != null }.distinctUntilChanged().collect { if (it) CopyWork.plan(this@WalletApp) else CopyWork.stop(this@WalletApp) } }
             launch { combine(wallet.session, wallet.settings) { session, set -> (session?.database != null && set.billNotes) to (session?.database != null && set.alertNotes) }.distinctUntilChanged().collect { (bills, alerts) ->
-                if (bills) MorningWork.plan(this@WalletApp) else MorningWork.stop(this@WalletApp)
+                if (bills || alerts) MorningWork.plan(this@WalletApp) else MorningWork.stop(this@WalletApp)          // also for a debt that is due that day
                 if (alerts) LookWork.plan(this@WalletApp) else LookWork.stop(this@WalletApp)
             } }
             launch { wallet.reminders.watch() }

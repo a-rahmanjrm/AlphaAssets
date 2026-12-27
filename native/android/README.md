@@ -13,6 +13,7 @@ one is called "AlphaAssets new".
 | 4b | The fourteen wishes of 2026-12-25: other currencies, savings accounts, cash received, certificates, my banks, the full report on one page, budget prices in another currency, Bills in three views, two bottom buttons of one's own, riba wording as a choice, bank sender names, Arabic and Spanish | built, tried on a Galaxy S8 with invented data |
 | 4c | 2.5 (2026-12-26): interest from certificates in the balance by itself, in Wallet, Budget and Next month before it comes, this month and this year for each certificate, and what to do with one that ends | built, tried on a Galaxy S8 with invented data |
 | 4d | 2.5.1 (2026-12-27): bank messages are offered on phones that get them but don't declare `telephony.messaging` | seen on a Realme 10 (Android 14) |
+| 4e | 2.6 (2026-12-27): the + does what the open page is about, one button for the ways to show the bills, a month from one paycheck to the next, debts two people keep together (phone numbers, contacts, a day to pay back, reminders by WhatsApp) | built, tried on a Galaxy S8 with invented data; not yet: choosing a contact, a real WhatsApp message |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -50,16 +51,18 @@ cd native/android
   exchange rates, for the currency converter on the card page. With `--payday` it stands just before the month's
   paycheck, with figures that nobody checked for a while: that is when the app has the most to ask. With `--months`
   four months were already used, so the reports have something to compare. With `--more` it has savings, dollars,
-  certificates and a card over its limit.
+  certificates and a card over its limit. With `--shared` two people keep debts together, with questions waiting on both
+  sides.
 - With `SANDBOX=http://127.0.0.1:5099` set, `:core:test` also runs `PracticeServerTest` against it. Without it those
-  thirteen tests are skipped. They need a server that was just started, because they change its data.
+  fourteen tests are skipped. They need a server that was just started, because they change its data. Late in a month the
+  practice paycheck opens the next one; the test of the day's bills then needs `--payday` and is skipped without it.
 - `python tools/record_samples.py` records the practice server's answers for the tests again. Do it when the server's
   answers change. With `codes` it records what the server's own rule says about one-time codes, with `known` the
   answers for accounts whose bank publishes its fees (the server must run with `--rates`, and gets those accounts),
   with `payday` a whole pay day (the server must run with `--payday`, and goes through it), with `used` goals,
   spending and alerts after someone worked with them, and with `debts` loans and the wedding planner after that (the
   server must run with `--payday`). With `months` it records two reports and with `people` the accounts, invitations and
-  devices (the server must run with `--months`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
+  devices (the server must run with `--months`), with `shared` the debts two people keep together (`--shared`). `PRACTICE=http://127.0.0.1:5098` asks a server on another port.
 - What the app says about interest is the Loans page's own text, word for word. `tests/test_native_texts.py` in the
   web app's tests compares them, so a change there has to be made here too.
 - **Language:** English, Arabic and Spanish: like the phone, or the one picked in the menu
@@ -87,6 +90,7 @@ core/   Kotlin without Android, so all of it is tested on the PC
           Report    a month or a paycheck cycle looked back on, and where a chart draws its lines
           People    who is on the server, who shares what, and where this person is signed in
           Deposits  currencies, certificates, the banks together, the full report
+          Together  phone numbers, debts two people keep together, the questions between them, WhatsApp links
           Tongue    the three languages: names of days, direction
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it
@@ -96,6 +100,8 @@ data/   Android's side of it
 app/    design/ (theme, icons, parts, cards, keypad), screens/ (one file per page) and sms/ (getting messages)
           Notes           every notification, and "I paid it" on the one about a bill
           screens/MyAccount  the person: password, codes, devices. A bank account is screens/AccountPage
+          screens/MyNumber  the person's phone number, and one number picked in the phone's contacts (no permission needed)
+          screens/Together  the other person's questions, and asking them to keep a debt together
           screens/CardStack  the Wallet's cards and how they change places     Pace  whether the app moves at all
           screens/Lists   what every page with a list shares: pulled down it asks again, how old it is, delete and undo
           screens/Shared  one thing being done with the server (Doing), and what was said against it (Refusal)

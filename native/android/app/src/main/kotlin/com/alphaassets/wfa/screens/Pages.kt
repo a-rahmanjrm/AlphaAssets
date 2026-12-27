@@ -97,7 +97,8 @@ sealed interface Place : NavKey {
     @Serializable data object Count : Place
     @Serializable data object Menu : Place
     @Serializable data object Debts : Place
-    @Serializable data class Person(val uid: String) : Place
+    /** [ask]: the account that has their number, to offer keeping the debt together. */
+    @Serializable data class Person(val uid: String, val ask: String = "") : Place
     @Serializable data object Installments : Place
     @Serializable data class Plan(val id: Int) : Place
     @Serializable data object AddPlan : Place
@@ -165,8 +166,9 @@ sealed interface Place : NavKey {
     @Serializable data object Bar : Place
     @Serializable data object Databases : Place
     @Serializable data class Database(val id: Int) : Place
-    /** The person's own account on the server. The next four belong to it. */
+    /** The person's own account on the server. The next five belong to it. */
     @Serializable data object MyAccount : Place
+    @Serializable data object Number : Place
     @Serializable data object Password : Place
     @Serializable data object Codes : Place
     @Serializable data object Devices : Place
@@ -287,7 +289,7 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.AddDebt -> AddDebt(place.uid, back)
         Place.AddDonation -> AddDonation(back)
         Place.Debts -> Debts(back)
-        is Place.Person -> PersonPage(place.uid, back)
+        is Place.Person -> PersonPage(place.uid, place.ask, back)
         Place.Installments -> Installments(back)
         is Place.Plan -> PlanPage(place.id, back)
         Place.AddPlan -> AddPlan(back)
@@ -336,6 +338,7 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         Place.Databases -> ChooseDatabase(now, back)
         is Place.Database -> DatabasePage(place.id, now, back)
         Place.MyAccount -> MyAccount(now, back)
+        Place.Number -> NumberPage(now, back)
         Place.Password -> PasswordPage(now, back)
         Place.Codes -> CodesPage(now, back)
         Place.Devices -> DevicesPage(back)

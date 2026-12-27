@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -45,7 +46,7 @@ import java.math.BigDecimal
 // Who uses this server, for its owner and the admins they chose.
 
 /** What can be done with somebody's account. */
-private enum class Deed { REJECT, LIMIT, LINK, TWO_STEP, ROLE, PAUSE, DELETE }
+private enum class Deed { REJECT, NUMBER, LIMIT, LINK, TWO_STEP, ROLE, PAUSE, DELETE }
 
 @Composable
 fun PeoplePage(session: Session, onBack: () -> Unit) {
@@ -67,7 +68,7 @@ fun PeoplePage(session: Session, onBack: () -> Unit) {
         item("refused") { if (who == 0) Refusal(doing) }
         item("waiting") { Title(stringResource(R.string.waiting_for_approval)) }
         if (waiting.isEmpty()) item("nobody") { Words(stringResource(R.string.nobody_waits), 15, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 21) }
-        items(waiting, { it.id }) { person -> Newcomer(person, doing, { change("POST", "${person.id}/approve", R.string.approved) }) { who = person.id; deed = Deed.REJECT } }
+        items(waiting, { it.id }) { person -> Newcomer(person, doing, { came -> change("POST", "${person.id}/approve", R.string.approved, if (came) body("phone_confirmed" to true) else body()) }) { who = person.id; deed = Deed.REJECT } }
         item("where") { Words(stringResource(R.string.sign_up_where, session.server.substringAfter("://")), 14, 500, shades.sub, Modifier.padding(4.dp, 4.dp), line = 20) }
         item("everyone") { Title(stringResource(R.string.everyone)) }
         items(others, { it.id }) { person -> Item(person.username, about(person, person.id == session.user?.id), onClick = if (person.canManage) { { who = person.id } } else null) }
@@ -84,6 +85,7 @@ fun PeoplePage(session: Session, onBack: () -> Unit) {
     when (deed) {
         null -> OnePerson(person, owner, about(person, false), close, { change("POST", "${person.id}/restore", R.string.active_again) }, doing) { deed = it }
         Deed.REJECT -> Sure(stringResource(R.string.reject_ask, name), stringResource(R.string.reject_text), stringResource(R.string.reject), doing, close, stringResource(R.string.not_now)) { change("POST", "${person.id}/reject", R.string.rejected) }
+        Deed.NUMBER -> Sure(stringResource(R.string.is_their_number, number(person.phone)), stringResource(R.string.is_their_number_text, person.phoneCode.orEmpty()), stringResource(R.string.yes_confirm), doing, close, stringResource(R.string.not_now)) { change("POST", "${person.id}/phone", R.string.number_confirmed) }
         Deed.PAUSE -> Sure(stringResource(R.string.pause_ask, name), stringResource(R.string.pause_text), stringResource(R.string.pause), doing, close, stringResource(R.string.not_now)) { change("POST", "${person.id}/suspend", R.string.paused) }
         Deed.LIMIT -> AskNumber(stringResource(R.string.databases_for, name), person.maxWorkspaces.toBigDecimal(), close, Accepts(BigDecimal.ONE, BigDecimal(50), whole = true), stringResource(R.string.unit_databases), doing, stringResource(R.string.databases_for_text, person.owned)) {
             change("PUT", "${person.id}/limit", R.string.limit_saved, body("max_workspaces" to it.toInt()))
@@ -104,20 +106,26 @@ private fun about(person: ServerUser, me: Boolean): String {
     return listOf(
         if (me) stringResource(R.string.tag_you) else "", roleName(person.role), if (person.paused) stringResource(R.string.tag_paused) else "", if (person.twoStep) stringResource(R.string.tag_two_step) else "",
         if (most == null) pluralStringResource(R.plurals.databases_count, person.owned, person.owned) else stringResource(R.string.n_of_databases, person.owned, most),
+        if (person.phone.isNullOrEmpty()) "" else if (person.phoneConfirmed) number(person.phone) else stringResource(R.string.number_unconfirmed, number(person.phone)),
         stringResource(R.string.joined, person.since?.let { days.short(it, LocalWallet.current.today()) } ?: "–"),
     ).filter { it.isNotEmpty() }.joinToString(", ").replaceFirstChar(Char::uppercase)
 }
 
 /** Somebody who signed up and can't sign in yet. */
 @Composable
-private fun Newcomer(person: ServerUser, doing: Doing, onApprove: () -> Unit, onReject: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
+private fun Newcomer(person: ServerUser, doing: Doing, onApprove: (Boolean) -> Unit, onReject: () -> Unit) = Panel(Modifier.fillMaxWidth()) {
+    var came by rememberSaveable(person.id) { mutableStateOf(false) }
     val online by LocalWallet.current.online.collectAsStateWithLifecycle()
     Words(person.username, 17, 700, line = 23)
     Words(stringResource(R.string.signed_up_on, "${near(person.since)}, ${Days.clock(person.createdAt)}"), 14, 500, shades.sub, line = 20)
+    if (!person.phone.isNullOrEmpty() && !person.phoneConfirmed) {
+        Words(stringResource(R.string.number_and_code, number(person.phone), person.phoneCode.orEmpty()), 15, 700, Color.Unspecified, Modifier.padding(top = 6.dp), line = 21)
+        ToggleRow(stringResource(R.string.code_came), came, { came = it }, 14, 500, enabled = online && !doing.busy)
+    }
     Gap(10)
     if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
     Abreast {
-        QuietButton(stringResource(R.string.approve), onApprove, fill = shades.accent, ink = shades.onAccent, enabled = online && !doing.busy)
+        QuietButton(stringResource(R.string.approve), { onApprove(came) }, fill = shades.accent, ink = shades.onAccent, enabled = online && !doing.busy)
         QuietButton(stringResource(R.string.reject), onReject, fill = shades.up, enabled = online && !doing.busy)
     }
 }
@@ -130,6 +138,7 @@ private fun OnePerson(person: ServerUser, owner: Boolean, about: String, onClose
     Refusal(doing, Modifier.padding(bottom = 10.dp))
     if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
     if (person.paused) one(R.string.resume, Icons.restore, onResume)
+    if (!person.phone.isNullOrEmpty() && !person.phoneConfirmed) one(R.string.confirm_number, Icons.check) { onAsk(Deed.NUMBER) }
     if (person.role == "user") one(R.string.databases_allowed, Icons.base) { onAsk(Deed.LIMIT) }
     one(R.string.make_reset_link, Icons.lock) { onAsk(Deed.LINK) }
     if (person.twoStep) one(R.string.two_step_off, Icons.shield) { onAsk(Deed.TWO_STEP) }

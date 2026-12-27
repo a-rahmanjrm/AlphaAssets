@@ -1,0 +1,66 @@
+{
+ "asks": [
+  {
+   "amount": 2000.0,
+   "ask": "new",
+   "ask_due": "",
+   "currency": "EGP",
+   "day": "2026-12-27",
+   "description": "Concert tickets",
+   "detail": "27 Dec · Due 27 Dec",
+   "due": "2026-12-27",
+   "first": false,
+   "from": "sami",
+   "has_row": false,
+   "i_gave": false,
+   "id": 4,
+   "kind": "debt",
+   "my_currency": "EGP",
+   "own_amount": false,
+   "person": {
+    "full_name": "Sami Example",
+    "sure": true,
+    "uid": "SAE"
+   },
+   "phone": "+20 10 0000 0002",
+   "text": "They say they gave you EGP 2,000, so you owe it to them.",
+   "there": false,
+   "workspace": {
+    "id": 1,
+    "name": "Main",
+    "open": true
+   }
+  },
+  {
+   "amount": 400.0,
+   "ask": "new",
+   "ask_due": "",
+   "currency": "EGP",
+   "day": "2026-12-27",
+   "description": "",
+   "detail": "27 Dec",
+   "due": "",
+   "first": false,
+   "from": "sami",
+   "has_row": false,
+   "i_gave": false,
+   "id": 3,
+   "kind": "paid",
+   "my_currency": "EGP",
+   "own_amount": false,
+   "person": {
+    "full_name": "Sami Example",
+    "sure": true,
+    "uid": "SAE"
+   },
+   "phone": "+20 10 0000 0002",
+   "text": "They say they paid you back EGP 400.",
+   "there": false,
+   "workspace": {
+    "id": 1,
+    "name": "Main",
+    "open": true
+   }
+  }
+ ]
+}

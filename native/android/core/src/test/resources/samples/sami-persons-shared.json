@@ -1,0 +1,19 @@
+[
+ {
+  "balance": 900.0,
+  "full_name": "Nour",
+  "is_archived": 0,
+  "next_due": {
+   "amount": 500.0,
+   "day": "2026-12-27",
+   "owed_to_me": true
+  },
+  "phone": "+201000000001",
+  "phone_shown": "+20 10 0000 0001",
+  "uid": "NOU",
+  "user": {
+   "username": "nour",
+   "waiting": 2
+  }
+ }
+]

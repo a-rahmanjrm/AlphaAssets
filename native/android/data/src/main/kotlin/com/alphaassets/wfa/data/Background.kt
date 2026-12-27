@@ -83,6 +83,8 @@ class MorningWork(context: Context, params: WorkerParameters) : CoroutineWorker(
         val wallet = applicationContext.wallet
         wallet.ready.first { it }
         wallet.reminders.morning()
+        // A debt that is due today is one of the server's alerts. Its day is the day to hear of it, not some hour in the next six.
+        wallet.reminders.look()
         // Each morning plans the next one. A piece of work that repeats by itself would drift away from nine o'clock.
         next(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()
