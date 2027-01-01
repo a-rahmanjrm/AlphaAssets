@@ -142,7 +142,7 @@ LEGACY_NAV_KEYS = {"savings-assets": "life", "net-worth": "life"}
 # section is left out, so a new feature page needs no change here.
 NAV_GROUPS: list[tuple[str, tuple[str, ...]]] = [
     ("Money", ("dashboard", "accounts", "banks", "certificates", "credit-card", "debts", "installments", "loans", "bank-sms")),
-    ("Plan", ("budget", "next-month", "life", "savings", "paydays", "goals", "bucket-list", "donations", "marriage")),
+    ("Plan", ("budget", "next-month", "life", "metals", "savings", "paydays", "goals", "bucket-list", "donations", "marriage")),
     ("Insights", ("full-report", "reports", "spending", "insights", "alerts", "limits", "disc-log")),
     ("Settings", ("moods", "account")),
 ]

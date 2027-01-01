@@ -3,7 +3,7 @@
     python docs/native/server/sandbox.py               # http://127.0.0.1:5099
     python docs/native/server/sandbox.py --lan         # also reachable from phones on this network
     python docs/native/server/sandbox.py --code        # lina's sign-in code for now (each works once)
-    python docs/native/server/sandbox.py --rates       # with invented exchange rates; without them a foreign charge asks for its amount
+    python docs/native/server/sandbox.py --rates       # with invented exchange rates and gold prices; without them a foreign charge asks for its amount
     python docs/native/server/sandbox.py --payday      # just before nour's paycheck, with figures nobody checked for a while
     python docs/native/server/sandbox.py --more        # also a savings account, one in dollars, certificates, a bill in dollars and a card over its limit (with invented rates)
     python docs/native/server/sandbox.py --months      # as if nour had used it for four months, so the reports have something to compare
@@ -325,6 +325,9 @@ def main() -> None:
         if args.rates or args.more:
             from features import fx
             fx.store("cbe", dt.date.today().isoformat(), {"USD": [49.9, 50.1], "EUR": [58.2, 58.6], "SAR": [13.3, 13.36]})
+            from features import metals
+            for metal, usd in (("gold", 3500.0), ("silver", 42.0)):
+                metals.store(metal, {"usd": usd, "at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
         if args.more:
             more(wfa)
         if args.shared:

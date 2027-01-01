@@ -65,7 +65,7 @@
 <div class="empty" id="runsEmpty" hidden>No paychecks yet. On the dashboard, tap + Add paycheck.</div>
 
 <!-- Assets inventory (moved from Savings & Assets) -->
-<div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
+<div class="section-title" id="assets" style="display:flex;justify-content:space-between;align-items:center">
   <span>Assets · <span id="assetsTotal">—</span></span>
   <button class="btn btn-primary btn-sm" onclick="openModal('addAssetModal')">+ Asset</button>
 </div>
@@ -170,6 +170,11 @@
           <option>units</option>
         </select>
       </div>
+    </div>
+    <div class="form-group" id="assetPureRow" hidden>
+      <label for="assetPure">How pure is it?</label>
+      <select id="assetPure"></select>
+      <p class="small muted" id="assetNow" style="margin-top:4px" aria-live="polite"></p>
     </div>
     <div class="form-group">
       <label for="assetValue">Estimated Value ({{ CUR }})</label>
@@ -330,7 +335,7 @@ function renderAssets(assets, total) {
   document.getElementById("assetsTable").hidden = !assets.length;
   document.getElementById("assetsBody").innerHTML = assets.map(a => `
     <tr>
-      <td>${esc(a.asset_name)}</td>
+      <td>${esc(a.asset_name)}${a.metal && a.metal.now !== null ? `<br><a class="small muted" href="/metals">${egp(a.metal.now)} now</a>` : a.metal ? `<br><a class="small muted" href="/metals">What is it worth now?</a>` : ""}</td>
       <td>${esc(a.quantity)}</td>
       <td>${esc(a.unit)}</td>
       <td class="right">${fmtAmount(a.estimated_value_egp)}</td>
@@ -347,6 +352,24 @@ document.getElementById("assetsBody").addEventListener("click", async (e) => {
   toast("Asset deleted"); loadLife();
 });
 
+// Gold and silver: how pure, and what that much of it is worth today. The person still types the value.
+let _metals = null;
+async function showPurity() {
+  const metal = { Gold: "gold", Silver: "silver" }[document.getElementById("assetName").value], row = document.getElementById("assetPureRow");
+  const select = document.getElementById("assetPure"), now = document.getElementById("assetNow");
+  if (metal && row.hidden) document.getElementById("assetUnit").value = "grams";
+  row.hidden = !metal;
+  if (!metal) return;
+  _metals ??= await call("/api/metals");
+  if (!_metals) return;
+  const kinds = _metals.rows.filter(r => r.metal === metal);
+  if (select.dataset.metal !== metal) { select.dataset.metal = metal; select.innerHTML = kinds.map(r => `<option value="${r.purity}">${r.label}</option>`).join(""); }
+  const grams = parseFloat(document.getElementById("assetQty").value) * ({ grams: 1, kg: 1000, oz: 31.1034768 }[document.getElementById("assetUnit").value] || NaN);
+  const each = kinds.find(r => r.purity === select.value)?.gram;
+  now.textContent = grams > 0 && each ? `Worth about ${egp(grams * each)} today. ${_metals.note}.` : "";
+}
+["assetName", "assetQty", "assetUnit", "assetPure"].forEach(id => ["change", "input"].forEach(what => document.getElementById(id).addEventListener(what, showPurity)));
+
 document.getElementById("submitAsset").addEventListener("click", async () => {
   const name  = document.getElementById("assetName").value;
   const qty   = parseFloat(document.getElementById("assetQty").value);
@@ -356,6 +379,7 @@ document.getElementById("submitAsset").addEventListener("click", async () => {
     asset_name: name,
     quantity: qty,
     unit: document.getElementById("assetUnit").value,
+    purity: document.getElementById("assetPureRow").hidden ? "" : document.getElementById("assetPure").value,
     value,
     date_added: document.getElementById("assetDate").value,
   });

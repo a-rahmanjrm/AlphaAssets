@@ -64,6 +64,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | **Arabic and Spanish** | `features/languages.py` (answers to the phone, language of a page), `static/i18n.js` (the pages), `static/i18n/{ar,es}.js` (dictionaries), native: `res/values-{ar,es}/strings.xml`, `Speech.kt`, `Tongue.kt`; `docs/modules/languages.md`; `tests/test_languages.py`, `test_native_languages.py` | Write English in the code. **Every new sentence needs a line in both dictionaries**, else it stays English. Religious and legal texts never without a review |
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
+| Gold and silver prices, what one's own is worth | `features/metals.py`, `templates/metals.html`; `assets.purity`; prices in `../metal_prices.json`; tests `test_metals.py` | World price from gold-api.com in the main currency; a typed value changes only when the person taps |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
 | Alerts, limits, "Can I buy this?" | `features/alerts.py` | One central hook |
@@ -156,6 +157,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST | `/api/dashboard`, `/api/dashboard/cc-balance`, `/api/dashboard/payroll`, `/api/dashboard/cash` | Dashboard data; set a bank, card or cash balance; add a paycheck | DASHBOARD |
 | GET/POST | `/api/paycheck/readiness`, `/api/paycheck/split`, `/api/paycheck/apply`, `/api/paycheck/<id>/skip`, `/api/paycheck/<id>/undo` | Paycheck pre-check, split preview, apply, skip, undo | PAYCHECK → LIFE PLAN |
 | GET/PUT/POST | `/api/paydays`, `/api/paydays/later` | How the person is paid; "don't ask now" | `features/paydays.py` |
+| GET/PUT | `/api/metals`, `/api/metals/<id>` | Gold and silver prices; purity or value of one's own | `features/metals.py` |
 | GET/POST | `/api/life`, `/api/life/backup`, `/api/life/settings` | Life waterfall, backup fund, plan settings | PAYCHECK → LIFE PLAN |
 | GET/POST/DELETE | `/api/cc/transactions`, `/api/cc/balance`, `/api/cc/transaction`, `/api/cc/pay-statement`, `/api/cc/transaction/<id>` | Card transactions, pay a statement, undo | CREDIT CARD |
 | GET/POST/PUT/DELETE | `/api/accounts[/<id>]` | Bank and card accounts. GET adds `holders` and `unclaimed` (count/total per number) to each account, plus active `persons`. POST/PUT take `holders: [{digits, uid, label, backfill}]` (sent = replace; a number without a uid is the user's own) and return `backfilled: {count, total}` | ACCOUNTS |
@@ -344,6 +346,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Gold and silver prices (server and web; the app comes with 2.7)
+- **Asked:** gold and silver prices in the main currency; Isagha or the converted world price with the note "Egyptian shop prices may differ slightly", after comparing the two.
+- **Compared on 2027-01-01:** gold-api.com turned into EGP matches the world price Isagha itself works from, to the pound. Isagha's shop sells gold 4.5% and buys it 3.5% above that (silver about 6% and 2%). So the world price is used, with the note; Isagha isn't read.
+- **Changed:** page `/metals`, `GET /api/metals`, `PUT /api/metals/{id}`; gold and silver in Assets can say how pure they are and show what they are worth now. Asked every 3 hours, kept in `metal_prices.json`; a jump over 20% waits for a second answer.
 
 ### 2027-01-02: InstaPay asks about the debt, adds its fee, and balances wait (server and web; the app comes with 2.7)
 - **Asked:** match InstaPay transfers with people's debts, also when more was sent than owed, nothing without confirmation; the fee (0.1%, 0.5 to 20, sent only); "Hide the balance until the user confirms"; learn from earlier answers.

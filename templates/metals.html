@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Gold and silver — AlphaAssets{% endblock %}
+{% block page_title %}Gold and silver{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20261225-c">{% endblock %}
+{% block top_right %}<a class="btn btn-primary btn-sm" href="/life#assets">+ Add yours</a>{% endblock %}
+
+{% block content %}
+<div class="empty" id="mtEmpty" hidden>No price has arrived yet. The app asks for it every few hours.</div>
+<div id="mtPrices"></div>
+<div class="card wl-note" id="mtAbout" hidden></div>
+<h2 class="section-title" id="mtMineTitle" hidden>Your gold and silver</h2>
+<div id="mtMine"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let metals = null;
+const METAL = { gold: "Gold", silver: "Silver" };
+
+async function loadMetals() {
+  metals = await call("/api/metals");
+  if (!metals) return;
+  const known = metals.rows.some(r => r.gram !== null);
+  document.getElementById("mtEmpty").hidden = known;
+  document.getElementById("mtPrices").innerHTML = !known ? "" : Object.entries(METAL).map(([metal, name]) => {
+    const rows = metals.rows.filter(r => r.metal === metal && r.gram !== null);
+    return rows.length ? `<div class="card wl-card"><div class="wl-head"><div><div class="wl-name">${name}</div><div class="wl-sub">One gram</div></div></div>
+      <div class="wl-list">${rows.map(r => `<div class="wl-row"><span>${r.label}</span><span>${egp(r.gram)}</span></div>`).join("")}</div></div>` : "";
+  }).join("");
+  const o = metals.ounce, d = metals.dollar, about = document.getElementById("mtAbout");
+  about.hidden = !known;
+  if (known) about.innerHTML = `<strong>${metals.note}</strong><br>${[
+    o.gold ? `<span>Gold is ${money(o.gold.usd, "USD")} an ounce in the world market</span>` : "", o.silver ? `<span>Silver is ${money(o.silver.usd, "USD")} an ounce in the world market</span>` : "",
+    metals.main === "USD" || !d ? "" : `<span>One US dollar is ${egp(d.rate)}</span> <span>(${esc(d.source_name)}, ${shortDay(d.day)})</span>`,
+    `<span>Price of ${new Date(metals.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "")}</span> · <a href="${esc(metals.source.url)}" target="_blank" rel="noopener" translate="no">${esc(metals.source.name)}</a>`,
+  ].filter(Boolean).join("<br>")}`;
+  document.getElementById("mtMineTitle").hidden = !metals.mine.length;
+  document.getElementById("mtMine").innerHTML = metals.mine.map(a => {
+    const m = a.metal, gap = m.now === null ? 0 : Math.round((m.now - a.estimated_value_egp) * 100) / 100;
+    return `<div class="card wl-card"><div class="wl-head"><div><div class="wl-name">${esc(a.asset_name)}</div><div class="wl-sub">${+a.quantity} <span>${esc(a.unit)}</span></div></div>
+        <div class="wl-amount">${m.now === null ? "–" : egp(m.now)}<small>${m.now === null ? "" : "worth now"}</small></div></div>
+      <div class="form-group" style="margin-top:10px"><label for="pure-${a.id}">How pure is it?</label><select id="pure-${a.id}" data-pure="${a.id}"><option value="">Choose…</option>${
+        m.choices.map(c => `<option value="${c.key}" ${c.key === m.purity ? "selected" : ""}>${c.label}</option>`).join("")}</select></div>
+      <p class="wl-note">You have it down as ${egp(a.estimated_value_egp)}.</p>
+      ${m.now !== null && Math.abs(gap) >= 0.01 ? `<div class="wl-actions"><button class="btn btn-secondary btn-sm" data-take="${a.id}">Use today's worth</button></div>` : ""}</div>`;
+  }).join("");
+}
+const shortDay = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"][m - 1]} ${y}`; };
+
+document.getElementById("mtMine").addEventListener("change", async (e) => {
+  const id = e.target.dataset.pure;
+  if (id && e.target.value && await call(`/api/metals/${id}`, "PUT", { purity: e.target.value })) loadMetals();
+});
+document.getElementById("mtMine").addEventListener("click", async (e) => {
+  const id = Number(e.target.dataset.take), one = metals.mine.find(a => a.id === id);
+  if (one && await call(`/api/metals/${id}`, "PUT", { value: one.metal.now })) { toast("Value updated"); loadMetals(); }
+});
+loadMetals();
+</script>
+{% endblock %}

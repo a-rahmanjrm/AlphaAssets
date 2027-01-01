@@ -779,7 +779,8 @@ record": it is never part of Free to spend, and the log never shows its amount.
 | `POST /api/life/settings` | any of the `settings` keys | `{ok, settings}` |
 | `POST /api/life/backup` | `{amount}`: what the backup fund really holds | `{ok}` |
 | `POST /api/savings` | `{amount}`: what savings really hold | `{ok}` |
-| `POST /api/assets` | `{asset_name, quantity, unit, value}` | `{ok}` |
+| `POST /api/assets` | `{asset_name, quantity, unit, value, purity?}` | `{ok}` |
+| `PUT /api/metals/{asset id}` | `{purity}` or `{value}`: how pure this gold or silver is, or a new value for it | `{ok}` |
 | `DELETE /api/assets/{id}` | | `{ok}` |
 | `POST /api/account/life-plan` | `{enabled: b}` | `{ok, enabled}` |
 
@@ -811,6 +812,20 @@ record": it is never part of Free to spend, and the log never shows its amount.
 | `POST /api/goals/{id}/buy` | `{amount, day, paid_from: "savings"\|"bank"\|"cash"\|"card", category, account_id, take_off: b}` | `{ok, recount_cash: b}`; true = ask to count cash |
 | `POST /api/goals/{id}/unbuy` | `{}` | `{ok, note}`; show `note` when it isn't empty |
 | `DELETE /api/goals/{id}` | | `{ok}` |
+
+**`GET /api/metals`** Gold and silver today, in the main currency, and what the person's own is worth:
+
+```
+{
+  main, rows: [{metal: gold|silver, purity, label, gram: n}], ounce: {gold: n, silver: n},
+  dollar: {rate: n, day: date, source_name}|null, source, at, note, worth: n,
+  mine: [Asset + {metal: {metal, purity, choices: [{key, label}], grams: n|null, now: n|null}}]
+}
+```
+
+`purity` is a text: "24", "22", "21", "18", "14" (karat) for gold, "999", "925", "800" for silver, "" when not said yet. `rows` is empty until the first price came. An asset's typed value never
+changes by itself: offer "Use today's worth", which sends `{value}`. Show `note` under the prices. The gold and silver in
+`GET /api/life` carry the same `metal`.
 
 ## 13. Marriage planner
 

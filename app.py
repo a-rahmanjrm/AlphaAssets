@@ -52,6 +52,7 @@ import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
+from features import metals  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
 from features import paydays as feature_paydays  # noqa: E402
@@ -5628,7 +5629,7 @@ def api_life():
         "runs": feature_paydays.with_names(db, db.get_paycheck_runs()),
         "pay": feature_paydays.as_json(db, date.today()),
         "undo_run_id": latest["id"] if latest else None,
-        "assets": rows_to_list(db.get_all_assets()),
+        "assets": metals.with_worth(db, rows_to_list(db.get_all_assets())),
         "total_assets": db.get_total_asset_value(),
     })
 
@@ -5721,12 +5722,18 @@ def api_assets_add():
     except (TypeError, ValueError, OverflowError):
         raise InputError("Enter a quantity above zero") from None
     old_disc = db.get_discretionary_balance()["discretionary"]
-    db.add_asset(
+    metal = metals.metal_of({"asset_name": asset_name})
+    purity = data.get("purity") or ""      # gold and silver only; empty when nobody said
+    if purity and (not metal or purity not in [k for k, *_ in metals.KINDS[metal]]):
+        raise InputError("Choose how pure it is")
+    row = db.add_asset(
         asset_name=asset_name,
         quantity=quantity,
         unit=unit,
         estimated_value_egp=value,
     )
+    if purity:
+        db._execute("UPDATE assets SET purity = ? WHERE id = ?", (purity, row))
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("Asset Add", old_disc, new_disc, asset_name)
     db.log_event("Asset", "added", entity_name=asset_name, amount=value)
