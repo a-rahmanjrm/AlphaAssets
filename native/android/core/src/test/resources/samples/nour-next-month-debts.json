@@ -1,0 +1,293 @@
+{
+  "coming": {
+    "ends": [],
+    "free_then": 74988.71,
+    "rows": [],
+    "this_cycle": 0,
+    "total": 0,
+    "until": "2027-02-28"
+  },
+  "debts": {
+    "all": {
+      "needed": 0,
+      "new_disc": 68890.77,
+      "pay": 2700
+    },
+    "cost": 56,
+    "later": 2050,
+    "mode": "parts",
+    "owed": 2700,
+    "parts": {
+      "needed": 0,
+      "new_disc": 70884.77,
+      "pay": 706
+    },
+    "pay": 706,
+    "rows": [
+      {
+        "ahead": {
+          "cost": 170,
+          "months": 4
+        },
+        "cost": 56,
+        "due": null,
+        "fee": 20,
+        "later": 1800,
+        "monthly": 600,
+        "name": "Karim Example",
+        "owed": 2400,
+        "own": true,
+        "part": 600,
+        "pay": 656,
+        "rate": 1.5,
+        "this_month": 0,
+        "uid": "KAR"
+      },
+      {
+        "ahead": {
+          "cost": 0,
+          "months": 6
+        },
+        "cost": 0,
+        "due": null,
+        "fee": 0,
+        "later": 250,
+        "monthly": 50,
+        "name": "Ali Example",
+        "owed": 300,
+        "own": false,
+        "part": 50,
+        "pay": 50,
+        "rate": 0,
+        "this_month": 0,
+        "uid": "ALI"
+      }
+    ]
+  },
+  "disc": 74988.71,
+  "donation_percent": 10,
+  "expected": 38000,
+  "expected_source": "set",
+  "expenses_needed": -43524.77,
+  "forecast": {
+    "extra": 1910.28,
+    "fit_months": null,
+    "left": 68974.49,
+    "months": 4,
+    "rows": [
+      {
+        "aim": null,
+        "category": "Housing & Rent",
+        "extra": 0,
+        "need": "need",
+        "planned": 9000,
+        "usual": 8910
+      },
+      {
+        "aim": null,
+        "category": "Family & Kids",
+        "extra": 0,
+        "need": "need",
+        "planned": 2500,
+        "usual": 2375
+      },
+      {
+        "aim": null,
+        "category": "Groceries",
+        "extra": 0,
+        "need": "need",
+        "planned": 5200,
+        "usual": 1966.29
+      },
+      {
+        "aim": null,
+        "category": "Clothing",
+        "extra": 1574.28,
+        "need": "want",
+        "planned": 0,
+        "usual": 1574.28
+      },
+      {
+        "aim": null,
+        "category": "Eating Out & Fun",
+        "extra": 0,
+        "need": "want",
+        "planned": 1500,
+        "usual": 838.14
+      },
+      {
+        "aim": null,
+        "category": "Utility Bills",
+        "extra": 0,
+        "need": "need",
+        "planned": 850,
+        "usual": 790.5
+      },
+      {
+        "aim": null,
+        "category": "Phone & Internet",
+        "extra": 0,
+        "need": "need",
+        "planned": 620,
+        "usual": 589
+      },
+      {
+        "aim": null,
+        "category": "Health",
+        "extra": 336,
+        "need": "need",
+        "planned": 0,
+        "usual": 336
+      },
+      {
+        "aim": null,
+        "category": "Subscriptions",
+        "extra": 0,
+        "need": "want",
+        "planned": 330,
+        "usual": 313.5
+      },
+      {
+        "aim": null,
+        "category": "Transport & Fuel",
+        "extra": 0,
+        "need": "need",
+        "planned": 1800,
+        "usual": 151.32
+      }
+    ],
+    "saved": 0,
+    "short": 0,
+    "still_short": 0,
+    "usual": 17844.03
+  },
+  "installments": [
+    {
+      "amount": 950,
+      "card_name": "",
+      "id": 2,
+      "on_card": false,
+      "product": "Sofa set"
+    },
+    {
+      "amount": 2000,
+      "card_name": "Gold Card",
+      "id": 1,
+      "on_card": true,
+      "product": "Laptop"
+    }
+  ],
+  "installments_total": 2950,
+  "items": [
+    {
+      "amount": 1500,
+      "category": "Eating Out & Fun",
+      "description": "Outings",
+      "id": 1,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 2500,
+      "category": "Family & Kids",
+      "description": "Help for Parents",
+      "id": 2,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 5200,
+      "category": "Groceries",
+      "description": "Groceries",
+      "id": 3,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 9000,
+      "category": "Housing & Rent",
+      "description": "Rent",
+      "id": 4,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 620,
+      "category": "Phone & Internet",
+      "description": "Home Internet",
+      "id": 5,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 3000,
+      "category": "Savings",
+      "description": "Emergency Fund",
+      "id": 6,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 240,
+      "category": "Subscriptions",
+      "description": "Netflix",
+      "id": 7,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 90,
+      "category": "Subscriptions",
+      "description": "Spotify",
+      "id": 8,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 1800,
+      "category": "Transport & Fuel",
+      "description": "Fuel",
+      "id": 9,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    },
+    {
+      "amount": 850,
+      "category": "Utility Bills",
+      "description": "Electricity",
+      "id": 10,
+      "is_included": 1,
+      "replaced_by_auto": false,
+      "replaced_by_split": false
+    }
+  ],
+  "items_total": 24800,
+  "life_percent": 20,
+  "life_plan": true,
+  "loans": [
+    {
+      "amount": 4707.94,
+      "id": 1,
+      "name": "Car loan"
+    },
+    {
+      "amount": 1000,
+      "id": 2,
+      "name": "From uncle"
+    }
+  ],
+  "loans_total": 5707.94,
+  "needed": 0,
+  "new_disc": 70884.77,
+  "period": "2027-02",
+  "split": null
+}

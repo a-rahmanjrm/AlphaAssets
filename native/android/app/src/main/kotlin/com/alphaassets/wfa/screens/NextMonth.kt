@@ -21,6 +21,7 @@ import com.alphaassets.core.Category
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
 import com.alphaassets.core.NextMonth
+import com.alphaassets.core.Owing
 import com.alphaassets.core.Paths
 import com.alphaassets.core.PlannedItem
 import com.alphaassets.core.Split
@@ -110,6 +111,17 @@ fun NextMonthPage(onBack: () -> Unit) {
             val over = n.disc.signum() >= 0
             Item(stringResource(if (over) R.string.left_over else R.string.short_now), stringResource(if (over) R.string.left_over_text else R.string.short_now_text), plus(n.disc))
         }
+        if (!hide && n.debts.later.signum() > 0) item("later") { Item(stringResource(R.string.debts_wait), stringResource(R.string.debts_wait_text), plus(n.debts.later)) }
+        if (!hide && n.debts.rows.isNotEmpty()) {
+            item("debts title") { Title(stringResource(R.string.debts_back)) }
+            item("debts ways") { DebtWays(n, online && !doing.busy) { mode -> doing.go({ wallet.change("PUT", PLAN_DEBTS, body("mode" to mode)) }) { } } }
+            if (n.items.isNotEmpty()) item("debts refused") { Refusal(doing) }
+            items(n.debts.rows, key = { "debt ${it.uid}" }) { one -> OneDebt(one, n.debts.inParts, Modifier.animateItem()) { if (online) asked = "debt ${one.uid}" } }
+        }
+        if (!hide) {
+            item("usual title") { Title(stringResource(R.string.usually_spend)) }
+            item("usual") { Usually(n, online && !doing.busy) { months -> doing.go({ wallet.change("PUT", PLAN_DEBTS, body("mode" to Owing.PARTS, "months" to months)) }) { voice.say(res.getString(R.string.saved)) } } }
+        }
         if (n.coming.any) {
             item("coming title") { Title(stringResource(R.string.coming_interest)) }
             item("coming") { ComingIn(n.coming) { if (n.coming.total.signum() > 0) Fact(stringResource(R.string.total), plus(n.coming.total), strong = true, color = shades.plus) } }
@@ -152,6 +164,7 @@ fun NextMonthPage(onBack: () -> Unit) {
             }
         }
         "copy" -> Sure(stringResource(R.string.copy_budget_ask), stringResource(R.string.copy_budget_text), stringResource(R.string.replace), doing, close) { copy() }
+        "debt" -> n.debts.rows.find { "debt ${it.uid}" == asked }?.let { DebtSheet(it, close) }
         "item" -> items.find { "item ${it.id}" == asked }?.let { OpenItem(it, close) }
     }
 }
@@ -162,7 +175,7 @@ private fun monthOf(n: NextMonth): String = n.period?.let { days.month(it, Local
 /** What the paycheck that is needed pays for. */
 @Composable
 private fun covers(n: NextMonth): String = when {
-    n.planned.signum() <= 0 && n.disc.signum() >= 0 -> stringResource(R.string.covers_nothing)
+    n.planned.signum() <= 0 && n.carried.signum() >= 0 -> stringResource(R.string.covers_nothing)
     n.expensesNeeded.signum() < 0 -> stringResource(if (n.coming.total.signum() > 0) R.string.covers_spare_interest else R.string.covers_spare, Money.egp(n.expensesNeeded.negate()))
     n.expensesNeeded.signum() == 0 -> stringResource(R.string.covers_exactly)
     n.split == null -> stringResource(R.string.covers_expenses)
@@ -177,6 +190,8 @@ private fun story(n: NextMonth): String = listOfNotNull(
     if (n.installmentsTotal.signum() > 0) stringResource(R.string.story_installments, Money.egp(n.installmentsTotal)) else null,
     if (n.loansTotal.signum() > 0) stringResource(R.string.story_loans, Money.egp(n.loansTotal)) else null,
     when (n.disc.signum()) { 1 -> stringResource(R.string.story_left, Money.egp(n.disc)); -1 -> stringResource(R.string.story_short, Money.egp(n.disc.negate())); else -> null },
+    if (n.debts.later.signum() > 0) stringResource(R.string.story_later, Money.egp(n.debts.later)) else null,
+    if (n.debts.cost.signum() > 0) stringResource(R.string.story_cost, Money.egp(n.debts.cost)) else null,
     if (n.coming.total.signum() > 0) stringResource(R.string.story_interest, Money.egp(n.coming.total)) else null,
     n.split?.let { s ->
         val first = s.donation + s.life
@@ -205,8 +220,8 @@ private fun WhereItGoes(n: NextMonth, s: Split) = Panel(Modifier.fillMaxWidth())
         bucket(2, stringResource(R.string.bucket_backup, 2, Money.plain(s.before.maxMultiple) + "×"), s.toBackupMax)
         bucket(3, stringResource(R.string.bucket_savings), s.toSavings)
     }
-    val (over, comes) = (n.disc.signum() >= 0) to (n.coming.total.signum() > 0)
-    val parts = listOf(n.planned, n.disc.abs()) + if (comes) listOf(n.coming.total) else emptyList()
+    val (over, comes) = (n.carried.signum() >= 0) to (n.coming.total.signum() > 0)
+    val parts = listOf(n.planned, n.carried.abs()) + if (comes) listOf(n.coming.total) else emptyList()
     Fact(stringResource(R.string.expenses), Money.amount(n.expensesNeeded), stringResource(when { over && comes -> R.string.planned_less_interest; over -> R.string.planned_less; comes -> R.string.planned_more_interest; else -> R.string.planned_more },
         *parts.map(Money::amount).toTypedArray()), strong = true)
 }

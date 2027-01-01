@@ -158,8 +158,10 @@ interface Standing {
     val period: Month = null, /** What this month leaves over; below zero it is short. */ val disc: Amount, val expected: Amount, val expectedSource: String = "", val expensesNeeded: Amount, val needed: Amount, val newDisc: Amount,
     val items: List<PlannedItem> = emptyList(), val itemsTotal: Amount, val installments: List<PlannedMonth> = emptyList(), val installmentsTotal: Amount, val loans: List<Named> = emptyList(), val loansTotal: Amount,
     val donationPercent: Amount, val lifePlan: Boolean = false, /** How [needed] is shared out. Null when nothing is needed. */ val split: Split? = null,
-    /** Interest that comes until that month ends; it is off [expensesNeeded] already. */ val coming: Coming = Coming()) {
-    val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal
+    /** Interest that comes until that month ends; it is off [expensesNeeded] already. */ val coming: Coming = Coming(),
+    /** An older server leaves these two out. */ val debts: Owing = Owing(), val forecast: Forecast = Forecast()) {
+    val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal + debts.cost
+    /** What this month leaves over for the next one, which isn't asked for the debts that wait. */ val carried: BigDecimal get() = disc + debts.later
 }
 @Serializable data class PlannedItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val isIncluded: Flag = false, val replacedByAuto: Flag = false, val replacedBySplit: Flag = false) {
     val name get() = description.ifEmpty { category }
@@ -196,7 +198,7 @@ interface Standing {
     /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount, val pay: PayDays = PayDays(), /** Bank accounts that belong to the savings. */ val savingsAccounts: List<SavingsAccount> = emptyList())
 @Serializable data class SavingsAccount(val id: Int, val name: String, val currency: String = "", val balance: Amount, val inMain: Amount? = null, /** It is part of Free to spend. */ val countsInDisc: Flag = false)
 @Serializable data class Balance(val id: Int, val amount: Amount, val recordDate: Day = null)
-@Serializable data class Asset(val id: Int, val assetName: String, val quantity: Amount, val unit: String = "", val estimatedValueEgp: Amount, val dateAdded: Day = null)
+@Serializable data class Asset(val id: Int, val assetName: String, val quantity: Amount, val unit: String = "", val estimatedValueEgp: Amount, val dateAdded: Day = null, /** When it is gold or silver. */ val metal: OwnMetal? = null)
 @Serializable data class LifeSettings(
     val paycheckDonationPercent: Amount, val paycheckLifePercent: Amount, val lifeBackupMinMultiple: Amount, val lifeBackupMaxMultiple: Amount, val lifeInvestTarget: Amount, /** In days. */ val paycheckFreshDays: Amount, val payDay: Amount)
 /** A paycheck that was added. [before] and [after]: how the money stood around it. [split]: what was done with it, once something was. */

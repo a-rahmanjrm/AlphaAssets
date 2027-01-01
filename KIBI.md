@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2026-12-27   **Last synced commit:** the 2026-12-27 "Paychecks can be edited where they are used (2.6.1)" commit on `main`   **Branch:** main
+**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Gold, silver and next month's debts in the app (2.7)" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -326,6 +326,7 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - **One web process only:** the write locks, the SMS worker thread and cached connections live in the process.
 - **Public access needs HTTPS** (`WFA_HTTPS=1` behind a proxy) and a lawyer's look at `/privacy` and `/terms` (Law 151/2020).
 - **LLM on the server:** about 20 s per message. Its accuracy on real messages from other banks is unknown.
+- **Try things only in the `.test` app.** `com.alphaassets.wfa.dev` (the trial build) is the app people really use, signed in to the live server. A debug build is `com.alphaassets.wfa.test` ("AlphaAssets test"), for invented data and the practice server (`adb reverse tcp:5099 tcp:5099`); remove it afterwards.
 - **Two Android apps for now,** the old one (`com.alphaassets.wfa`) and the new trial (`com.alphaassets.wfa.dev`, "AlphaAssets new"). Only one sends the bank SMS: the server keeps one Android key per person and database, so turning it on in one ends the other's. The old app then says it was disconnected, which is right.
 - **SMS permission on Android 15 and newer:** refused to apps installed from a file until "Allow restricted settings" is picked in the app's settings (three dots). The new app shows the steps. Makers such as Realme also stop apps in the background: allow "Auto launch" and background use.
 - **Android, old app:** the 1.1 APK reads only CIB. The new sender list and alert notifications need a rebuilt APK; the current code compiles (tried in a copy, 2026-12-24). Before building, add `RECEIVE_BOOT_COMPLETED` to the manifest: `SmsLink.scheduleRetry()` uses `setPersisted(true)`, which throws without it, so the app closes when the server can't be reached (the SMS stays queued). Also in the 1.1 APK; lint reports it; not tried on a phone.
@@ -347,6 +348,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Gold, silver and next month's debts in the app (2.7)
+- **Changed:** `core/Ahead.kt` (`Owing`, `Owed`, `payBack`, `Forecast`, `Metals`, `OwnMetal`), `screens/DebtPlan.kt`, `screens/MetalsPage.kt`, `NextMonth.kt`, `Life.kt` (purity in Add asset, worth now), a menu tile, strings in three languages; version 2.7 (109). Debug builds are now `com.alphaassets.wfa.test`.
+- **Tested:** 214 core tests with the practice server; on a Galaxy S8 in the `.test` app with invented data: InstaPay out (fee, more than owed) and in (name matched), balances hidden until all was confirmed, gold with purity, both ways to pay debts, interest, a month that falls short. English only on the phone.
+- **Learned:** the trial build was installed over the app in real use on the S8 by mistake, before the server had 2.7. Nothing was entered there. The rule is now in the Conventions above.
 
 ### 2027-01-02: Next month around your debts (server and web; the app comes with 2.7)
 - **Asked:** pay all debts at once or in installments, with their fees and interest; predict spending and rework the plan around the installments. Decided: the forecast is counted from the person's own past months, not by an AI.

@@ -1,0 +1,71 @@
+package com.alphaassets.core
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import kotlinx.serialization.Serializable
+
+/** What the person owes people, as next month's plan sees it: paid at once, or in installments. Free to spend always takes off all of it. */
+@Serializable data class Owing(
+    /** [PARTS] or all at once. */ val mode: String = "all", val owed: Amount = BigDecimal.ZERO, /** What next month pays. */ val pay: Amount = BigDecimal.ZERO,
+    /** Owed, but not asked of next month. */ val later: Amount = BigDecimal.ZERO, /** Next month's fees and interest. */ val cost: Amount = BigDecimal.ZERO,
+    val all: Way? = null, val parts: Way? = null, val rows: List<Owed> = emptyList()) {
+    val inParts get() = mode == PARTS
+
+    /** What one of the two ways asks of next month, and what it leaves. */
+    @Serializable data class Way(val pay: Amount, val needed: Amount, val newDisc: Amount)
+    companion object { const val PARTS = "parts"; const val ALL = "all"; const val MOST_MONTHS = 120 }
+}
+
+/** One person who gets money back. [part]: off the debt next month, [cost]: its fees and interest, [pay]: both. [own]: the person chose this, it isn't the app's six months. */
+@Serializable data class Owed(
+    val uid: String, val name: String, val owed: Amount, val own: Boolean = false, val monthly: Amount, val fee: Amount = BigDecimal.ZERO, /** Percent a month of what is left. */ val rate: Amount = BigDecimal.ZERO,
+    /** Still to pay out of this month's money. */ val thisMonth: Amount = BigDecimal.ZERO, val part: Amount, val cost: Amount = BigDecimal.ZERO, val pay: Amount, val ahead: Ahead = Ahead(), /** Has to be back by a day. */ val due: Due? = null) {
+    @Serializable data class Ahead(val months: Int = 0, /** All fees and interest together. */ val cost: Amount = BigDecimal.ZERO)
+    @Serializable data class Due(val amount: Amount, val day: Day = null)
+    /** The day asks for more than the plan pays until then. */
+    val tooLate get() = due?.takeIf { it.amount > thisMonth + part }
+}
+
+/** How a debt goes when [monthly] is paid off it every month: the same sum as the server's (features/debt_plan.py). Null when it takes too long. */
+fun payBack(owed: BigDecimal, monthly: BigDecimal, fee: BigDecimal, rate: BigDecimal): Owed.Ahead? {
+    if (monthly.signum() <= 0) return null
+    var (left, cost, months) = Triple(owed, BigDecimal.ZERO, 0)
+    while (left.signum() > 0) {
+        if (++months > Owing.MOST_MONTHS) return null
+        cost += fee + (left * rate).movePointLeft(2).setScale(2, RoundingMode.HALF_UP)
+        left -= monthly
+    }
+    return Owed.Ahead(months, cost)
+}
+
+/** What a debt takes a month to be gone in so many [months]. */
+fun monthlyFor(owed: BigDecimal, months: Int): BigDecimal = owed.divide(BigDecimal(months), 2, RoundingMode.CEILING)
+
+/** A usual month of this person beside the plan, counted from their own closed months. [months]: how many; 0 when there are too few. */
+@Serializable data class Forecast(
+    val months: Int = 0, val usual: Amount = BigDecimal.ZERO, /** Usual, and not in the plan yet. */ val extra: Amount = BigDecimal.ZERO, /** What stays after it. Null without an expected paycheck. */ val left: Amount? = null,
+    val short: Amount = BigDecimal.ZERO, /** What the aims give. */ val saved: Amount = BigDecimal.ZERO, val stillShort: Amount = BigDecimal.ZERO, /** Over so many months the debts would fit. */ val fitMonths: Int? = null, val rows: List<Usual> = emptyList()) {
+    @Serializable data class Usual(val category: String, val usual: Amount, val planned: Amount = BigDecimal.ZERO, val extra: Amount = BigDecimal.ZERO, val need: String = "", /** What to spend on it instead. */ val aim: Amount? = null) {
+        val less get() = aim?.takeIf { it < usual.max(planned) }
+    }
+}
+
+/** Gold and silver today. */
+@Serializable data class Metals(
+    /** The currency of every price here. */ val main: String = "EGP", val rows: List<Gram> = emptyList(), val ounce: Ounces = Ounces(), val dollar: Dollar? = null, val source: Named = Named(), /** When the prices are from. */ val at: String = "", val mine: List<Asset> = emptyList()) {
+    /** [gram]: what one costs. Null until the first price came. */
+    @Serializable data class Gram(val metal: String, val purity: String, val gram: Amount? = null)
+    @Serializable data class Ounces(val gold: Ounce? = null, val silver: Ounce? = null)
+    @Serializable data class Ounce(val usd: Amount)
+    @Serializable data class Dollar(val rate: Amount, val day: Day = null, val sourceName: String = "")
+    @Serializable data class Named(val name: String = "")
+    val known get() = rows.any { it.gram != null }
+    companion object {
+        const val GOLD = "gold"
+        /** How pure each can be: gold in karats, silver in parts of a thousand. */
+        val PURE = mapOf(GOLD to listOf("24", "22", "21", "18", "14"), "silver" to listOf("999", "925", "800"))
+    }
+}
+
+/** What a piece of gold or silver is worth today. [purity]: empty until the person says it. [now]: null when it can't be known. */
+@Serializable data class OwnMetal(val metal: String, val purity: String = "", val now: Amount? = null)

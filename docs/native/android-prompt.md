@@ -699,7 +699,7 @@ well (`SmsReceiver.kt`, `SmsLink.kt`, `SmsSendJob.kt`):
 Its queue is separate from the person's own changes: neither holds the other up, and bank messages still go out when
 the sign-in has ended. WorkManager does the retries, also after a restart of the phone.
 
-While you build, debug versions of phone and watch use `applicationIdSuffix = ".dev"`, so that they sit next to the
+While you build, debug versions of phone and watch use `applicationIdSuffix = ".test"`, so that they sit next to the
 old app. Only one app may send bank messages: connecting the new one replaces the old one's key. The finished app has
 the old one's id but another key, so the old one is removed before it is installed.
 

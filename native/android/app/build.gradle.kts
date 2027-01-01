@@ -11,15 +11,15 @@ android {
         applicationId = "com.alphaassets.wfa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 108
-        versionName = "2.6.1"
+        versionCode = 109
+        versionName = "2.7"
         manifestPlaceholders["name"] = "AlphaAssets"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes {
-        // ".dev" sits next to the old app until this one replaces it.
-        debug { applicationIdSuffix = ".dev"; manifestPlaceholders["name"] = "AlphaAssets new" }
+        // ".dev" is the app people really use, next to the old one until it replaces that. ".test" is for trying things with invented data.
+        debug { applicationIdSuffix = ".test"; manifestPlaceholders["name"] = "AlphaAssets test" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

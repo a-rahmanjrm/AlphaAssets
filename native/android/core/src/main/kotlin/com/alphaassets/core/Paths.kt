@@ -27,6 +27,7 @@ object Paths {
     const val BUDGET_SETTINGS = "/api/budget/settings"
     const val NEXT_MONTH = "/api/next-month"
     const val LIFE = "/api/life"
+    const val METALS = "/api/metals"
     const val SPENDING = "/api/spending"
     /** The person's own month: from one paycheck to the next once they said how they are paid, the calendar's until then. */
     const val SPENDING_NOW = "$SPENDING?at="
@@ -64,7 +65,7 @@ object Paths {
     fun split(paycheck: BigDecimal, run: Int? = null) = "/api/paycheck/split?amount=${paycheck.toPlainString()}" + (run?.let { "&run_id=$it" } ?: "")
 
     val ALL = listOf(DASHBOARD, UNREAD, BUDGET, SPENDING, SPENDING_NOW, PAYDAYS, "/api/bank-sms", report(Report.MONTH), report(Report.CYCLE), "/api/dashboard/cash", LOANS, PEOPLE, INSTALLMENTS, DONATIONS, DONATION_MONTH,
-        ACCOUNTS, BANKS, BANK_FEES, RATES, CATEGORIES, BUDGET_SETTINGS, NEXT_MONTH, LIFE, GOALS, MARRIAGE, ALERTS, CURRENCY, CERTIFICATES, OVERVIEW_BANKS, FULL_REPORT) + LogKind.entries.map(::log)
+        ACCOUNTS, BANKS, BANK_FEES, RATES, CATEGORIES, BUDGET_SETTINGS, NEXT_MONTH, LIFE, METALS, GOALS, MARRIAGE, ALERTS, CURRENCY, CERTIFICATES, OVERVIEW_BANKS, FULL_REPORT) + LogKind.entries.map(::log)
 
     /** The pages of the single things in a list, such as one person's history, and the months before this one. Only the answer itself tells which there are. */
     fun inside(path: String, answer: Reply): List<String> = when (path) {

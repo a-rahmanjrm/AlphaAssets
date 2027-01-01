@@ -837,7 +837,7 @@ record": it is never part of Free to spend, and the log never shows its amount.
 
 ```
 {
-  main, rows: [{metal: gold|silver, purity, label, gram: n}], ounce: {gold: n, silver: n},
+  main, rows: [{metal: gold|silver, purity, label, gram: n}], ounce: {gold: {usd: n, at}|null, silver: {usd: n, at}|null},
   dollar: {rate: n, day: date, source_name}|null, source, at, note, worth: n,
   mine: [Asset + {metal: {metal, purity, choices: [{key, label}], grams: n|null, now: n|null}}]
 }

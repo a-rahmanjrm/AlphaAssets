@@ -32,6 +32,7 @@ import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Days
 import com.alphaassets.core.Life
 import com.alphaassets.core.LifeSettings
+import com.alphaassets.core.Metals
 import com.alphaassets.core.Money
 import com.alphaassets.core.PayDays
 import com.alphaassets.core.Paths
@@ -133,7 +134,7 @@ fun LifePage(onBack: () -> Unit) {
         item("assets") { Headed(stringResource(R.string.assets), addAsset) { go(Place.AddAsset) } }
         if (l.assets.isEmpty()) item("no assets") { Words(stringResource(R.string.no_assets), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
         items(l.assets, key = { "asset ${it.id}" }) { asset ->
-            Item(asset.assetName, listOfNotNull("${amountOf(asset)} ${asset.unit}".trim(), asset.dateAdded?.let { days.short(it, today) }).joinToString(", "), Money.amount(asset.estimatedValueEgp), Modifier.animateItem(), { asked = "asset ${asset.id}" })
+            Item(asset.assetName, listOfNotNull("${amountOf(asset)} ${asset.unit}".trim(), asset.dateAdded?.let { days.short(it, today) }, asset.metal?.now?.let { stringResource(R.string.worth_now, Money.amount(it)) }).joinToString(", "), Money.amount(asset.estimatedValueEgp), Modifier.animateItem(), { asked = "asset ${asset.id}" })
         }
         if (l.assets.size > 1) item("assets total") { Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 8.dp)) { Fact(stringResource(R.string.total), Money.amount(l.totalAssets), strong = true) } }
         item("settings") {
@@ -147,7 +148,8 @@ fun LifePage(onBack: () -> Unit) {
         "savings" -> if (asked == "savings") SavingsBalance(l.position.savings, close) else History(stringResource(R.string.savings), l.savingsHistory, close)
         "run" -> l.runs.find { "run ${it.id}" == asked }?.let { OpenRun(it, it.id == l.undoRunId, it == l.runs.first(), close) }
         "asset" -> l.assets.find { "asset ${it.id}" == asked }?.let {
-            Recorded(it.assetName, Money.egp(it.estimatedValueEgp), "/api/assets/${it.id}", stringResource(R.string.delete), stringResource(R.string.delete_name, it.assetName), stringResource(R.string.delete_asset_text), stringResource(R.string.deleted), onClose = close)
+            Recorded(it.assetName, Money.egp(it.estimatedValueEgp), "/api/assets/${it.id}", stringResource(R.string.delete), stringResource(R.string.delete_name, it.assetName), stringResource(R.string.delete_asset_text), stringResource(R.string.deleted),
+                more = it.metal?.let { { QuietButton(stringResource(R.string.metals), { close(); go(Place.Metals) }, Modifier.fillMaxWidth().padding(bottom = 8.dp), Icons.gold, high = 54.dp) } }, onClose = close)
         }
     }
 }
@@ -160,7 +162,7 @@ private fun Headed(title: String, says: String, onAdd: () -> Unit) = Row(Modifie
 }
 
 /** 12.5, and not 12.50: how much there is of something isn't money. */
-private fun amountOf(asset: Asset) = asset.quantity.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
+fun amountOf(asset: Asset) = asset.quantity.stripTrailingZeros().let { if (it.scale() < 0) it.setScale(0) else it }.toPlainString()
 
 /** Each paycheck fills the first of these that isn't full. */
 @Composable
@@ -374,6 +376,8 @@ fun AddAsset(onBack: () -> Unit) {
     var value by rememberSaveable { mutableStateOf<BigDecimal?>(null) }
     var typing by rememberSaveable { mutableStateOf(false) }
     val what = name.text.toString().trim()
+    var pure by rememberSaveable { mutableStateOf("") }
+    val kinds = Metals.PURE[what.lowercase()]
     val much = Money.read(quantity.text.toString())?.takeIf { it.signum() > 0 }
     val leave = leaving(what.isNotEmpty() || quantity.text.isNotEmpty() || value != null, onBack)
     Page(stringResource(R.string.add_asset), leave, Modifier.imePadding(), foot = {
@@ -381,11 +385,12 @@ fun AddAsset(onBack: () -> Unit) {
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
         Gap(8)
         MainButton(stringResource(R.string.save), {
-            doing.go({ wallet.change("POST", "/api/assets", body("asset_name" to what, "quantity" to much, "unit" to unit, "value" to value)) }) { voice.say(res.getString(R.string.asset_added)); onBack() }
+            doing.go({ wallet.change("POST", "/api/assets", body("asset_name" to what, "quantity" to much, "unit" to unit, "value" to value, *(if (kinds != null && pure in kinds) arrayOf("purity" to pure) else emptyArray()))) }) { voice.say(res.getString(R.string.asset_added)); onBack() }
         }, enabled = online && what.isNotEmpty() && much != null && value != null, busy = doing.busy)
         Gap(12)
     }) {
         Choices("", ASSETS.map { it to it.first }, ASSETS.find { it.first == what }) { name.setTextAndPlaceCursorAtEnd(it.first); unit = it.second }
+        if (kinds != null) Choices(stringResource(R.string.how_pure), kinds.map { it to purity(what.lowercase(), it) }, pure) { pure = it }
         Field(name, stringResource(R.string.what_is_it), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), limit = 80, hint = stringResource(R.string.asset_hint))
         Gap(8)
         Field(quantity, stringResource(R.string.quantity), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done), limit = 16, hint = "1")

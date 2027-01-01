@@ -1,0 +1,95 @@
+{
+  "at": "2027-01-01T22:05:28Z",
+  "dollar": {
+    "day": "2027-01-02",
+    "rate": 50,
+    "source_name": "Central Bank of Egypt"
+  },
+  "main": "EGP",
+  "mine": [
+    {
+      "asset_name": "Gold",
+      "estimated_value_egp": 128000,
+      "id": 1,
+      "metal": {
+        "choices": [
+          {
+            "key": "24",
+            "label": "24 karat"
+          },
+          {
+            "key": "22",
+            "label": "22 karat"
+          },
+          {
+            "key": "21",
+            "label": "21 karat"
+          },
+          {
+            "key": "18",
+            "label": "18 karat"
+          },
+          {
+            "key": "14",
+            "label": "14 karat"
+          }
+        ],
+        "grams": 20,
+        "metal": "gold",
+        "now": null,
+        "purity": ""
+      },
+      "quantity": 20,
+      "unit": "g"
+    }
+  ],
+  "note": "Egyptian shop prices may differ slightly",
+  "ok": true,
+  "ounce": {
+    "gold": {
+      "at": "2027-01-01T22:05:28Z",
+      "usd": 3500
+    },
+    "silver": {
+      "at": "2027-01-01T22:05:28Z",
+      "usd": 42
+    }
+  },
+  "rows": [
+    {
+      "gram": 5626.38,
+      "label": "24 karat",
+      "metal": "gold",
+      "purity": "24"
+    },
+    {
+      "gram": 4923.08,
+      "label": "21 karat",
+      "metal": "gold",
+      "purity": "21"
+    },
+    {
+      "gram": 4219.79,
+      "label": "18 karat",
+      "metal": "gold",
+      "purity": "18"
+    },
+    {
+      "gram": 67.45,
+      "label": "999",
+      "metal": "silver",
+      "purity": "999"
+    },
+    {
+      "gram": 62.45,
+      "label": "925",
+      "metal": "silver",
+      "purity": "925"
+    }
+  ],
+  "source": {
+    "name": "gold-api.com",
+    "url": "https://gold-api.com"
+  },
+  "worth": 0
+}

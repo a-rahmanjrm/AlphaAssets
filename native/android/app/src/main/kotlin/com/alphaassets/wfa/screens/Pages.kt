@@ -116,6 +116,8 @@ sealed interface Place : NavKey {
     /** How the person is paid, and when their month starts. */
     @Serializable data object PayDays : Place
     @Serializable data object AddAsset : Place
+    /** Gold and silver today. */
+    @Serializable data object Metals : Place
     @Serializable data object Goals : Place
     /** Adds a goal, or changes the one with [id]. [emergency]: it starts as the emergency fund the app worked out. */
     @Serializable data class GoalForm(val id: Int? = null, val emergency: Boolean = false) : Place
@@ -203,6 +205,7 @@ fun lead(href: String): Place? {
         "accounts" -> Place.Accounts
         "next-month" -> Place.NextMonth
         "life", "savings-assets" -> Place.Life
+        "metals" -> Place.Metals
         "paydays" -> Place.PayDays
         "bucket-list" -> Place.Goals
         "spending" -> Place.Spending(link.asks["month"].orEmpty())
@@ -223,7 +226,7 @@ fun lead(href: String): Place? {
 
 /** The pages with a list. They keep the bar, and its + adds what the list is about. */
 private val Place.listed get() = when (this) {
-    Place.Debts, Place.Installments, Place.Donations, Place.Budget, Place.NextMonth, Place.Life, Place.Goals, is Place.Spending, is Place.Alerts,
+    Place.Debts, Place.Installments, Place.Donations, Place.Budget, Place.NextMonth, Place.Life, Place.Metals, Place.Goals, is Place.Spending, is Place.Alerts,
     Place.Log, Place.Loans, Place.Marriage, Place.Accounts, Place.Certificates, Place.Banks, Place.FullReport -> true
     else -> false
 }
@@ -300,6 +303,7 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.Paycheck -> PaycheckPage(place.bank, back)
         is Place.Split -> SplitPage(place.run, place.amount.toBigDecimal(), place.into, back)
         Place.Life -> LifePage(back)
+        Place.Metals -> MetalsPage(back)
         Place.LifeSettings -> LifeSettingsPage(back)
         Place.PayDays -> PayDaysPage(back)
         Place.AddAsset -> AddAsset(back)

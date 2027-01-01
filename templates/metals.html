@@ -29,7 +29,7 @@ async function loadMetals() {
   }).join("");
   const o = metals.ounce, d = metals.dollar, about = document.getElementById("mtAbout");
   about.hidden = !known;
-  if (known) about.innerHTML = `<strong>${metals.note}</strong><br>${[
+  if (known) about.innerHTML = `<strong>${esc(metals.note)}</strong><br>${[
     o.gold ? `<span>Gold is ${money(o.gold.usd, "USD")} an ounce in the world market</span>` : "", o.silver ? `<span>Silver is ${money(o.silver.usd, "USD")} an ounce in the world market</span>` : "",
     metals.main === "USD" || !d ? "" : `<span>One US dollar is ${egp(d.rate)}</span> <span>(${esc(d.source_name)}, ${shortDay(d.day)})</span>`,
     `<span>Price of ${new Date(metals.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "")}</span> · <a href="${esc(metals.source.url)}" target="_blank" rel="noopener" translate="no">${esc(metals.source.name)}</a>`,
