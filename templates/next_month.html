@@ -55,6 +55,22 @@
   <div class="card row-card" id="comingList"></div>
 </div>
 
+<!-- What I owe people: paid at once, or in installments -->
+<div id="debtSection" data-balance hidden>
+  <div class="section-head"><h2 class="section-title">Debts you pay back</h2><span class="section-note" id="debtTotal"></span></div>
+  <div class="choice-row" role="radiogroup" aria-label="How to pay your debts" id="debtMode">
+    <label class="choice"><input type="radio" name="debtMode" value="all"><span>All at once<br><small id="debtAll"></small></span></label>
+    <label class="choice"><input type="radio" name="debtMode" value="parts"><span>In installments<br><small id="debtParts"></small></span></label>
+  </div>
+  <div class="card row-card" id="debtList"></div>
+</div>
+
+<!-- What the person usually spends, next to the plan -->
+<div id="usualSection" data-balance>
+  <div class="section-head"><h2 class="section-title">What you usually spend</h2><span class="section-note" id="usualTotal"></span></div>
+  <div class="card" id="usualCard" style="font-size:14px;line-height:1.6"></div>
+</div>
+
 <div id="autoInstallments"></div>
 
 <div id="itemsList"></div>
@@ -78,6 +94,25 @@
       <input type="number" id="itemAmt" placeholder="0.00" step="0.01" min="0">
     </div>
     <button class="btn btn-primary btn-full" type="button" id="saveItem"></button>
+  </div>
+</div>
+
+<!-- How one person is paid back -->
+<div class="modal-overlay" id="debtModal">
+  <div class="modal">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('debtModal')">✕</button>
+    <div class="modal-title"><bdi id="debtName"></bdi></div>
+    <p class="small muted" id="debtOwed"></p>
+    <div class="row-2">
+      <div class="form-group"><label for="debtMonths">Number of months</label><input type="number" id="debtMonths" data-unit="months" min="1" max="120" step="1"></div>
+      <div class="form-group"><label for="debtMonthly">Or an amount a month</label><input type="number" id="debtMonthly" min="0" step="0.01"></div>
+    </div>
+    <div class="row-2">
+      <div class="form-group"><label for="debtFee">Fee on each payment</label><input type="number" id="debtFee" min="0" step="0.01" placeholder="0"></div>
+      <div class="form-group"><label for="debtRate">Interest, % a month</label><input type="number" id="debtRate" data-unit="%" min="0" max="100" step="0.01" placeholder="0"></div>
+    </div>
+    <p class="small" id="debtPreview" style="margin-bottom:10px" aria-live="polite"></p>
+    <button class="btn btn-primary btn-full" type="button" id="saveDebt">Save</button>
   </div>
 </div>
 
@@ -112,8 +147,9 @@ async function loadPlan() {
 
   const needed = document.getElementById("neededValue");
   needed.textContent = egp(Math.max(plan.needed, 0));
-  const planned = plan.items_total + plan.installments_total + plan.loans_total;
-  document.getElementById("neededSub").textContent = planned <= 0 && plan.disc >= 0
+  const planned = plan.items_total + plan.installments_total + plan.loans_total + plan.debts.cost;
+  plan.carried = Math.round((plan.disc + plan.debts.later) * 100) / 100;     // debts that wait aren't asked of next month
+  document.getElementById("neededSub").textContent = planned <= 0 && plan.carried >= 0
     ? "Add what you'll pay next month to see it"
     : plan.expenses_needed < 0 && plan.coming.total ? `Covered by what's left over and your interest, with ${egp(-plan.expenses_needed)} to spare`
     : plan.expenses_needed < 0 ? `Covered by what's left over, with ${egp(-plan.expenses_needed)} to spare`
@@ -128,6 +164,8 @@ async function loadPlan() {
 
   renderStory(planned);
   renderAutoInstallments();
+  renderDebts();
+  renderUsual();
 
   const newDisc = document.getElementById("newDiscValue");
   newDisc.textContent = plan.expected ? fmtAmount(plan.new_disc) : "—";
@@ -155,7 +193,7 @@ function renderBreakdown(planned) {
   const bucket = (n, label, amount) => line(
     `→ ${n} · ${label}${amount <= 0 ? ` <small>${n < filling ? "already full" : "not reached yet"}</small>` : ""}`,
     egp(amount), "ps-indent", amount > 0 ? "" : "opacity:0.55");
-  const carry = (plan.disc >= 0 ? `− ${egp(plan.disc)} left over` : `+ ${egp(-plan.disc)} short`)
+  const carry = (plan.carried >= 0 ? `− ${egp(plan.carried)} left over` : `+ ${egp(-plan.carried)} short`)
     + (plan.coming.total ? ` − ${egp(plan.coming.total)} interest` : "");
   box.innerHTML = [
     line("Needed paycheck <small>100%</small>", egp(s.paycheck), "ps-strong"),
@@ -183,6 +221,8 @@ function renderStory(planned) {
     plan.loans_total ? `Loan payments: <strong>${egp(plan.loans_total)}</strong> (added for you).` : "",
     carry > 0 ? `Left over from this month: <strong>+${egp(carry)}</strong>.`
       : carry < 0 ? `Short from this month: <strong>−${egp(-carry)}</strong>.` : "",
+    plan.debts.later ? `Debts that can wait: <strong>+${egp(plan.debts.later)}</strong>.` : "",
+    plan.debts.cost ? `Fees and interest on your debts: <strong>${egp(plan.debts.cost)}</strong>.` : "",
     plan.coming.total ? `Interest from your certificates: <strong>+${egp(plan.coming.total)}</strong>.` : "",
     plan.split
       ? `To cover it all you need a paycheck of <strong>${egp(plan.needed)}</strong>` +
@@ -246,8 +286,115 @@ function renderDisc() {
       <div class="list-item-right" style="text-align:end">
         <div style="font-weight:700;color:var(--${surplus ? "green" : "red"})">${signedEgp(plan.disc)}</div>
       </div>
-    </div>`;
+    </div>${plan.debts.later ? `
+    <div class="list-item" style="padding:10px 12px">
+      <div class="list-item-body"><div class="list-item-title">Debts that can wait</div><div class="list-item-sub">Paid in the months after</div></div>
+      <div class="list-item-right" style="text-align:end"><div style="font-weight:700">+${egp(plan.debts.later)}</div></div>
+    </div>` : ""}`;
 }
+
+// ─── Debts: all at once, or in installments ─────────────────────────────────
+const parts = () => plan.debts.mode === "parts";
+
+function renderDebts() {
+  const d = plan.debts;
+  document.getElementById("debtSection").hidden = !d.rows.length;
+  if (!d.rows.length) return;
+  document.getElementById("debtTotal").textContent = `${egp(d.pay)} next month`;
+  document.querySelector(`[name=debtMode][value=${d.mode}]`).checked = true;
+  for (const [id, way] of [["debtAll", d.all], ["debtParts", d.parts]])
+    document.getElementById(id).innerHTML = `<span>${egp(way.pay)} next month</span>` + (!plan.expected ? "" :
+      `<br><span>${way.new_disc >= 0 ? `${egp(way.new_disc)} left` : `${egp(-way.new_disc)} short`}</span>`);
+  document.getElementById("debtList").innerHTML = d.rows.map(r => `
+    <div class="list-item row-pad">
+      <div class="list-item-body"><div class="list-item-title"><bdi>${esc(r.name)}</bdi></div>
+        ${[parts() ? `${egp(r.owed)} in all, ${r.ahead.months === 1 ? "1 month" : `${r.ahead.months} months`}` : "",
+           parts() && r.cost ? `${egp(r.cost)} of it is fees and interest, ${egp(r.ahead.cost)} until the end` : "",
+           parts() && r.this_month ? `${egp(r.this_month)} is still to pay this month` : "",
+           parts() && r.due && r.due.amount > r.this_month + r.part ? `${egp(r.due.amount)} has to be back by ${shortDay(r.due.day)}` : "",
+          ].filter(Boolean).map(t => `<div class="list-item-sub">${t}</div>`).join("")}</div>
+      <div class="list-item-right"><div class="row-amount">${egp(parts() ? r.pay : r.owed)}</div>
+        ${parts() ? `<button class="btn btn-secondary btn-sm" type="button" data-debt="${esc(r.uid)}">Change</button>` : ""}</div>
+    </div>`).join("");
+}
+
+document.getElementById("debtMode").addEventListener("change", async (e) => {
+  await call("/api/next-month/debts", "PUT", { mode: e.target.value });
+  loadPlan();
+});
+
+let debt = null, debtBy = "months";
+const debtNum = (id) => parseFloat(document.getElementById(id).value) || 0;
+
+document.getElementById("debtList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-debt]");
+  if (!b) return;
+  debt = plan.debts.rows.find(r => r.uid === b.dataset.debt);
+  debtBy = "monthly";
+  document.getElementById("debtName").textContent = debt.name;
+  document.getElementById("debtOwed").textContent = `You owe ${egp(debt.owed)}`;
+  document.getElementById("debtMonths").value = Math.ceil(Math.round(debt.owed * 100) / Math.round(debt.monthly * 100));
+  document.getElementById("debtMonthly").value = Math.min(debt.monthly, debt.owed);
+  document.getElementById("debtFee").value = debt.fee || "";
+  document.getElementById("debtRate").value = debt.rate || "";
+  previewDebt();
+  openModal("debtModal");
+});
+
+// The same sum as the server's ahead() in features/debt_plan.py.
+function previewDebt() {
+  const months = debtNum("debtMonths"), fee = debtNum("debtFee"), rate = debtNum("debtRate");
+  const monthly = debtBy === "months" ? (months >= 1 ? Math.ceil(Math.round(debt.owed * 100) / months) / 100 : 0) : debtNum("debtMonthly");
+  if (debtBy === "months") document.getElementById("debtMonthly").value = monthly || "";
+  else document.getElementById("debtMonths").value = monthly > 0 ? Math.ceil(Math.round(debt.owed * 100) / Math.round(monthly * 100)) : "";
+  let left = debt.owed, n = 0, cost = 0;
+  while (monthly > 0 && left > 0.005 && n < 121) { cost += fee + Math.round(left * rate) / 100; left = Math.round((left - monthly) * 100) / 100; n++; }
+  document.getElementById("debtPreview").textContent = !n ? "" : cost > 0
+    ? `First payment ${egp(Math.min(monthly, debt.owed) + fee + Math.round(debt.owed * rate) / 100)}. Fees and interest in all: ${egp(cost)}`
+    : `${egp(Math.min(monthly, debt.owed))} a month`;
+}
+for (const id of ["debtMonths", "debtMonthly", "debtFee", "debtRate"])
+  document.getElementById(id).addEventListener("input", () => {
+    if (id === "debtMonths") debtBy = "months";
+    if (id === "debtMonthly") debtBy = "monthly";
+    previewDebt();
+  });
+
+document.getElementById("saveDebt").addEventListener("click", async () => {
+  const how = debtBy === "months" ? { months: debtNum("debtMonths") } : { monthly: debtNum("debtMonthly") };
+  if (!await call("/api/next-month/debts", "PUT", { uid: debt.uid, ...how, fee: debtNum("debtFee"), rate: debtNum("debtRate") })) return;
+  toast("Saved");
+  closeModal("debtModal");
+  loadPlan();
+});
+
+// ─── What the person usually spends ─────────────────────────────────────────
+function renderUsual() {
+  const f = plan.forecast, card = document.getElementById("usualCard");
+  document.getElementById("usualTotal").textContent = f.months ? `${egp(f.usual)} a month` : "";
+  if (!f.months) { card.textContent = "After 2 full months of spending, your usual month shows here."; return; }
+  const row = (r) => `<div class="ps-line"><span><bdi>${esc(r.category)}</bdi>${
+    r.aim !== null && r.aim < Math.max(r.usual, r.planned) ? ` <small>aim for ${egp(r.aim)}</small>` : r.extra > 0 && r.planned > 0 ? ` <small>${egp(r.planned)} planned</small>` : ""
+    }</span><span>${egp(r.usual)}</span></div>`;
+  const say = [
+    `<div>From your last ${f.months} full months.</div>`,
+    f.extra > 0 ? `<div>${egp(f.extra)} of it isn’t in your plan yet.</div>` : "",
+    f.left === null ? "<div>Set the paycheck you expect to see if it fits.</div>"
+      : !f.short ? `<div><strong>It fits: about ${egp(f.left)} would be left.</strong></div>`
+      : `<div><strong>Spending as usual, you’d be about ${egp(f.short)} short.</strong></div>`,
+    f.saved > 0 ? `<div>Spend less on what you want but don’t need, and you keep ${egp(f.saved)}. The list shows what to aim for.</div>` : "",
+    f.saved > 0 && f.still_short > 0 ? `<div>You’d still be ${egp(f.still_short)} short.</div>` : "",
+    f.fit_months ? `<button class="btn btn-secondary btn-full" type="button" id="useMonths" style="margin:8px 0">Pay your debts over ${f.fit_months} months instead</button>` : "",
+  ];
+  card.innerHTML = say.join("") + `<div class="ps-table" style="margin:8px 0 0">${f.rows.slice(0, 5).map(row).join("")}</div>`
+    + (f.rows.length > 5 ? `<details><summary class="small muted">Show all</summary><div class="ps-table">${f.rows.slice(5).map(row).join("")}</div></details>` : "");
+}
+
+document.getElementById("usualCard").addEventListener("click", async (e) => {
+  if (!e.target.closest("#useMonths")) return;
+  if (await call("/api/next-month/debts", "PUT", { mode: "parts", months: plan.forecast.fit_months })) toast("Saved");
+  loadPlan();
+});
 
 function renderItems() {
   const list = document.getElementById("itemsList");

@@ -52,6 +52,7 @@ import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
+from features import debt_plan as feature_debt_plan  # noqa: E402
 from features import metals  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
@@ -4382,7 +4383,8 @@ def _coming_in(disc: float) -> dict:
 @app.route("/api/next-month")
 @one_view
 def api_next_month():
-    return jsonify(_next_month_plan())
+    plan = _next_month_plan()
+    return jsonify({**plan, "forecast": feature_debt_plan.forecast(db, plan)})
 
 
 def _next_month_plan() -> dict:
@@ -4411,7 +4413,14 @@ def _next_month_plan() -> dict:
     loans = [] if _next_month_period() == db.get_budget_period() else feature_loans.month_items_after(db)
     loans_total = round(sum(i["amount"] for i in loans), 2)
     coming = _coming_in(disc)      # interest is no paycheck: no Life share, and only the donation the person agreed to
-    expenses_needed = round(items_total + installments_total + loans_total - disc - coming["total"], 2) + 0.0   # never −0
+    # DISC takes off everything owed to people. Paid in installments, next month is asked only for its
+    # part of it, with that month's fees and interest.
+    debts = feature_debt_plan.debts(db, _next_month_period())
+    debt_totals, mode = feature_debt_plan.totals(debts), feature_debt_plan.mode(db)
+    parts = mode == "parts"
+    at_once = round(items_total + installments_total + loans_total - disc - coming["total"], 2) + 0.0   # never −0
+    in_parts = round(at_once - debt_totals["later"] + debt_totals["cost"], 2) + 0.0
+    expenses_needed = in_parts if parts else at_once
     # The paycheck is split before it pays expenses: donation off the top, then
     # the Life share of the rest. Gross the expenses up so the remainder covers them.
     settings = _life_settings()
@@ -4424,6 +4433,11 @@ def _next_month_plan() -> dict:
     else:
         needed = max(expenses_needed, 0.0)
         split = None
+
+    def option(expenses: float, pay: float) -> dict:
+        return {"pay": pay, "needed": max(round(expenses / factor, 2) if expenses > 0 and factor > 0 else expenses, 0.0),
+                "new_disc": round(expected_expenses - expenses, 2) + 0.0}
+
     expected_expenses = _paycheck_split(expected)["expenses"] if expected > 0 else 0.0
     return {
         "items": items,
@@ -4432,6 +4446,10 @@ def _next_month_plan() -> dict:
         "loans": loans,
         "loans_total": loans_total,
         "coming": coming,
+        "debts": {"mode": mode, "rows": debts, "owed": debt_totals["owed"],
+                  "pay": debt_totals["pay"] if parts else debt_totals["owed"],
+                  "later": debt_totals["later"] if parts else 0.0, "cost": debt_totals["cost"] if parts else 0.0,
+                  "all": option(at_once, debt_totals["owed"]), "parts": option(in_parts, debt_totals["pay"])},
         "period": _next_month_period(),
         "disc": disc,
         "items_total": items_total,
@@ -6244,7 +6262,7 @@ features.register_all(app, SimpleNamespace(
         fx_arrived=_fx_arrived,
         bank_has_interest=_bank_has_interest, bank_figure_since=_bank_figure_since,   # certificates
         page_context=inject_account,   # mobile
-        next_month_plan=_next_month_plan, scheduled_pay_date=_scheduled_pay_date,   # moods
+        next_month_plan=_next_month_plan, next_month_period=_next_month_period, scheduled_pay_date=_scheduled_pay_date,   # moods
         atomic=atomic, pay_day_changed=_sync_card_hold_log,   # paydays
         person_named=_person_named, add_person=_add_person, record_debt=_record_debt, drop_debt=_drop_debt,   # shared_debts
     ),

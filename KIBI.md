@@ -64,6 +64,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | **Arabic and Spanish** | `features/languages.py` (answers to the phone, language of a page), `static/i18n.js` (the pages), `static/i18n/{ar,es}.js` (dictionaries), native: `res/values-{ar,es}/strings.xml`, `Speech.kt`, `Tongue.kt`; `docs/modules/languages.md`; `tests/test_languages.py`, `test_native_languages.py` | Write English in the code. **Every new sentence needs a line in both dictionaries**, else it stays English. Religious and legal texts never without a review |
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
+| Next month's plan around debts, usual spending | `features/debt_plan.py`, `app.py` `_next_month_plan()`, `templates/next_month.html`; table `debt_plans`, setting `next_month_debts`; tests `test_debt_plan.py` | Changes the plan only, never "Free to spend"; the forecast is counted, no AI |
 | Gold and silver prices, what one's own is worth | `features/metals.py`, `templates/metals.html`; `assets.purity`; prices in `../metal_prices.json`; tests `test_metals.py` | World price from gold-api.com in the main currency; a typed value changes only when the person taps |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
@@ -162,7 +163,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST/DELETE | `/api/cc/transactions`, `/api/cc/balance`, `/api/cc/transaction`, `/api/cc/pay-statement`, `/api/cc/transaction/<id>` | Card transactions, pay a statement, undo | CREDIT CARD |
 | GET/POST/PUT/DELETE | `/api/accounts[/<id>]` | Bank and card accounts. GET adds `holders` and `unclaimed` (count/total per number) to each account, plus active `persons`. POST/PUT take `holders: [{digits, uid, label, backfill}]` (sent = replace; a number without a uid is the user's own) and return `backfilled: {count, total}` | ACCOUNTS |
 | GET/POST/PUT/DELETE | `/api/budget[/<id>]`, `/<id>/check`, `/<id>/pay`, `/api/budget/donation/pay`, `/reset`, `/start-cycle`, `/settings`, `/auto-reset-day`, `/check-auto-reset` | Budget checklist and cycle | BUDGET |
-| GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected` | Next-month plan | NEXT MONTH PLAN |
+| GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected`, `/debts` (PUT, `features/debt_plan.py`) | Next-month plan | NEXT MONTH PLAN |
 | GET/POST/DELETE | `/api/persons[/<uid>]`, `/transactions`, `/archive`, `/pay`, `/settle`; `/api/debt-transaction[/<id>]` | People and debt ledger | DEBTS / PERSONS |
 | GET/POST/PUT/DELETE | `/api/people/find`, `/api/persons/<uid>/{connect,ask}`, `/api/debt-transaction/<id>/due`, `/api/debts/asks[/<id>]`, `/api/account/{phone,findable,blocked}`, `/api/users/<id>/phone` | Keeping a debt together: finding someone, asking, answering, the pay-back day, one's own number | `features/shared_debts.py`, `features/accounts_auth.py` |
 | GET/POST/DELETE | `/api/installments[/<id>]`, `/note`, `/settle`, `/pay-month`, `/unpay-month` | Installment plans | INSTALLMENTS |
@@ -346,6 +347,11 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Next month around your debts (server and web; the app comes with 2.7)
+- **Asked:** pay all debts at once or in installments, with their fees and interest; predict spending and rework the plan around the installments. Decided: the forecast is counted from the person's own past months, not by an AI.
+- **Changed:** Next Month has "Debts you pay back" (both ways side by side; per person months or an amount, a fee on each payment, interest in % a month) and "What you usually spend" (the median of up to six closed months; where to spend less on wants, at most half; over how many months the debts would fit). Bank loans and installment plans stay automatic, with the interest and fees they had.
+- **Notes:** "Free to spend" still takes off everything owed. A debt without a plan counts as six months. Both parts are hidden while bank messages wait.
 
 ### 2027-01-02: Gold and silver prices (server and web; the app comes with 2.7)
 - **Asked:** gold and silver prices in the main currency; Isagha or the converted world price with the note "Egyptian shop prices may differ slightly", after comparing the two.

@@ -630,9 +630,28 @@ the bank's published figures for one product.
   installments: [{amount: n, card_name, id: i, on_card: b, product}], installments_total: n,
   items: [{amount: n, category, description, id: i, is_included: i, replaced_by_auto: b, replaced_by_split: b}],
   items_total: n, life_percent: n, life_plan: b, loans: [{amount: n, id: i, name}], loans_total: n,
-  needed: n, new_disc: n, period: month, split: Split|null, coming: Coming     (section 22)
+  needed: n, new_disc: n, period: month, split: Split|null, coming: Coming,     (section 22)
+  debts: {
+    mode: all|parts, owed: n, pay: n, later: n, cost: n,
+    all: {pay: n, needed: n, new_disc: n}, parts: {pay: n, needed: n, new_disc: n},
+    rows: [{uid, name, owed: n, own: b, monthly: n, fee: n, rate: n, this_month: n, part: n, cost: n, pay: n, later: n,
+            ahead: {months: i, cost: n}, due: {amount: n, day: date}|null}]
+  },
+  forecast: {
+    months: i, usual: n, extra: n, left: n|null, short: n, saved: n, still_short: n, fit_months: i|null,
+    rows: [{category, usual: n, planned: n, extra: n, need: need|want|unsorted, aim: n|null}]
+  }
 }
 ```
+
+**`debts`**: what the person owes people, for next month's plan only ("Free to spend" always takes all of it off). `mode` all =
+paid at once; parts = in installments. `later` (owed, but not asked of next month) and `cost` (next month's fees and interest)
+are in `expenses_needed` and `new_disc` already, and 0 when paid at once. A row: `part` off the debt + `cost` = `pay`;
+`this_month` is still to pay from this month's money; `own` false = nobody chose yet, so 6 months; `due` = owed back by then.
+
+**`forecast`**: a usual month, counted from the person's own closed months (`months` 0 = fewer than two, say so). `extra` isn't in
+the plan yet; `left` is what stays after it (null without an expected paycheck). When `short`, `aim` says what to spend on
+each want, `saved` what that gives, `fit_months` over how many months the debts would fit. Hide both while bank messages wait.
 
 `needed` is the paycheck that covers next month. `split` is null when nothing is needed. Items with `replaced_by_auto` or
 `replaced_by_split` are not counted: the installments, or the donation share, already cover them. Say so on the row.
@@ -643,6 +662,7 @@ the bank's published figures for one product.
 | `POST /api/next-month/{id}/toggle` | `{to: b}` | `{ok}` |
 | `DELETE /api/next-month/{id}` | | `{ok}` |
 | `POST /api/next-month/copy-budget` | `{}`: replaces the whole plan, so ask first when it isn't empty | `{ok, count}` |
+| `PUT /api/next-month/debts` | `{mode: all\|parts}`, `{months: 1–120}` for every debt, or one: `{uid, months or monthly, fee?, rate? (% a month)}` | `{ok}` |
 | `POST /api/next-month/expected` | `{amount: 0 or more}`; until one is set, the last paycheck is expected | `{ok}` |
 
 ## 9. Debts (people)
