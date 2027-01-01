@@ -9,10 +9,10 @@
 {% block content %}
 
 <!-- Next month in plain words -->
-<div class="card" id="planStory" style="margin-bottom:8px;font-size:14px;line-height:1.6"></div>
+<div class="card" data-balance id="planStory" style="margin-bottom:8px;font-size:14px;line-height:1.6"></div>
 
 <!-- Needed paycheck -->
-<div class="card">
+<div class="card" data-balance>
   <div class="card-title">Paycheck you need <span class="small muted" id="periodLabel"></span></div>
   <div class="card-value red" id="neededValue">—</div>
   <div style="font-size:12px;color:var(--muted);margin-top:2px" id="neededSub">Covers donation{{ ", Life" if life_plan }} and your planned expenses</div>
@@ -29,7 +29,7 @@
       <div class="small muted" id="expectedSource"></div>
     </div>
     <!-- What would be free to spend next month -->
-    <div>
+    <div data-balance>
       <div class="card-title">Free to spend then</div>
       <div class="card-value" id="newDiscValue">—</div>
       <div class="small muted" id="newDiscNote"></div>
@@ -47,8 +47,8 @@
 <button class="btn btn-secondary btn-full" id="copyBudgetBtn">Copy from Budget</button>
 
 <!-- What this month leaves over (or short) -->
-<h2 class="section-title">Carried over</h2>
-<div class="card row-card" id="discRow"></div>
+<h2 class="section-title" data-balance>Carried over</h2>
+<div class="card row-card" data-balance id="discRow"></div>
 
 <div id="comingSection" hidden>
   <div class="section-head"><h2 class="section-title">Interest coming in</h2><span class="section-note free-plus" id="comingTotal"></span></div>

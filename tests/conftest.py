@@ -127,6 +127,8 @@ def clock(wfa, monkeypatch):
     for module in (wfa, db_manager, bank_sms):
         monkeypatch.setattr(module, "date", FakeDate)
         monkeypatch.setattr(module, "datetime", FakeDateTime)
+    from features import spending
+    monkeypatch.setattr(spending, "date", FakeDate)
 
     # paycheck_runs.created_at is a SQLite DEFAULT (real clock): restamp it.
     original = db_manager.DatabaseManager.add_paycheck_run

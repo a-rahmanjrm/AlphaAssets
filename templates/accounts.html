@@ -110,7 +110,7 @@ async function loadAccounts() {
   const bankCard = a => `
     <div class="card" style="margin-bottom:10px">
       ${BankForm.head(a)}
-      <div class="list-item-sub">${money(a.balance, a.currency)}${a.currency === CUR ? "" : a.in_main === null ? "" : ` · about ${egp(a.in_main)}`}</div>
+      <div class="list-item-sub">${ifKnown(money(a.balance, a.currency))}${TO_CONFIRM || a.currency === CUR ? "" : a.in_main === null ? "" : ` · about ${egp(a.in_main)}`}</div>
       ${a.currency !== CUR && a.in_main === null ? `<div class="bk-low">⚠ No exchange rate for ${esc(a.currency)} yet, so it isn't counted. Type one with Edit.</div>` : ""}
       ${a.is_savings ? `<div class="list-item-sub">${a.counts_in_disc ? "Counted in Free to spend" : "Not in Free to spend"}</div>` : ""}
       ${a.account_number ? `<div class="list-item-sub">Account ${esc(a.account_number)}</div>` : ""}

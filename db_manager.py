@@ -2851,7 +2851,7 @@ class DatabaseManager:
         ids: set[int] = set()
         for row in rows:
             result = json.loads(row["result_json"] or "{}")
-            for key in ("debt_txn_id", "debt_existing", "holder_debt_txn_id", "holder_debt_existing"):
+            for key in ("debt_txn_id", "debt_extra_id", "debt_existing", "holder_debt_txn_id", "holder_debt_existing"):
                 if result.get(key):
                     ids.add(int(result[key]))
         return ids

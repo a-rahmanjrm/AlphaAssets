@@ -251,7 +251,7 @@ function paidFrom() {
   const bank = data.banks.find(b => String(b.id) === $("addFrom").value);
   $("takeOffBox").hidden = !bank;
   $("takeOff").checked = !!bank && !bank.sms;
-  if (bank) $("takeOffText").textContent = `Take it off the ${bank.name} balance (${egp(bank.balance)} now)`;
+  if (bank) $("takeOffText").textContent = `Take it off the ${bank.name} balance${TO_CONFIRM ? "" : ` (${egp(bank.balance)} now)`}`;
   $("addHelp").textContent = !bank ? "This only records it. Recount your cash on the dashboard so your balance stays right."
     : bank.sms ? "If your bank sends a message for this, it takes the money off and records it by itself."
     : "Leave it off if the balance already shows this.";

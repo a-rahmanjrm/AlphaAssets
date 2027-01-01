@@ -20,6 +20,10 @@ def instapay(amount, way="إلى", ref="4e5f6a7b", who=" من SAMY K"):
             f"{who if way == 'إلى' else ''} برقم مرجعي {ref} بتاريخ 10-12-2026 17:05")
 
 
+def move(amount, day="10 DEC 2026"):
+    return f"Your account ending with ********4444 is debited with amount EGP {amount}DR On {day} with transfer to another account."
+
+
 def waiting(api):
     return {m["id"]: m for m in api.get("/api/bank-sms")["pending"]}
 
@@ -60,18 +64,18 @@ def test_large_amount_without_a_figure(ready):
     disc = ready.disc
     assert ingest(ready, instapay("500000.00")) == "pending"
     assert ready.disc == disc and "unusually large" in newest(ready, "pending")["reason"]
-    assert ingest(ready, instapay("2000.00", ref="aaaa1111")) == "applied"
-    assert ingest(ready, instapay("9000.00", "من", ref="bbbb1111")) == "applied", "less than the account has"
+    assert ingest(ready, move("9000.00")) == "applied", "less than the account has"
+    assert ingest(ready, move("9001.00")) == "pending"
 
 
 def test_large_is_relative_to_history_and_a_held_one_stays_held(ready):
     ready.bank(200000)
     for i in range(5):
-        assert ingest(ready, instapay("2000.00", "من", ref=f"cccc111{i}")) == "applied"
-    assert ingest(ready, instapay("7000.00", "من", ref="dddd1111")) == "pending", "over 3 x 2,000"
+        assert ingest(ready, move(f"{2000 - i}.00")) == "applied"
+    assert ingest(ready, move("7000.00")) == "pending", "over 3 x 2,000"
     fake = newest(ready, "pending")["id"]
     for i, amount in enumerate(("5000.00", "6000.00")):
-        assert ingest(ready, instapay(amount, "من", ref=f"eeee111{i}")) == "applied"
+        assert ingest(ready, move(amount)) == "applied"
     ready.post("/api/bank-sms/ignore-older")
     assert fake in waiting(ready), "later payments must not make it look ordinary"
 

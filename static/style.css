@@ -1674,3 +1674,8 @@ html[lang="ar"] .pill > [lang="ar"] { display: none; }   /* the tag says it in A
 [dir="rtl"] input[type="text"], [dir="rtl"] textarea { unicode-bidi: plaintext; }
 [dir="rtl"] [lang="en"][dir="ltr"] { text-align: left; }
 [dir="rtl"] [dir="auto"]:not(textarea, [translate="no"]) { text-align: right; }   /* a name in Latin letters stays in the column */
+
+/* While a bank message waits for the person, no balance is shown (holdBalance() in app.js) */
+.balance-held [data-balance] { display: none !important; }
+.held-note small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+.held-note[hidden] { display: none; }

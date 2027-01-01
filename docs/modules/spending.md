@@ -19,6 +19,7 @@ Hook errors are logged and never block the money action. Tests set `spending.STR
 - `record(db, day=, amount=, category=, merchant=, source=, ref_kind=, ref_id=, ...)` returns the id of the row that counts it (maybe the matching charge), 0 if not spending. `remove(db, ref_kind, ref_id)`.
 - `totals(db, start, end)`: inclusive, net. by_need keys: need, want, unsorted. `daily()`: [{day, total}] for every day.
 - `goals.next_treat(db)` → {name, planned_date ('' if none is coming), cost, saved} or None. `goals.emergency_suggestion(db)`.
+- InstaPay: only the part that is no debt counts (`result.spent`); the fee is its own row, `ref_kind` `sms_fee`, category Fees & Obligations.
 - Loans: record payments with source='loan' and a stable ref; the bank SMS for the same amount within 3 days then joins it.
 
 ## Routes

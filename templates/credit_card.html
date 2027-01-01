@@ -291,7 +291,7 @@ async function openPayModal() {
   document.getElementById("payTotal").textContent = egp(_card.statement_estimate);
   document.getElementById("payAmt").value = dueNow() ? dueNow().toFixed(2) : "";
   document.getElementById("payFrom").innerHTML =
-    _banks.map(b => `<option value="${b.id}">${esc(b.name)} (${egp(b.balance)})</option>`).join("") +
+    _banks.map(b => `<option value="${b.id}">${esc(b.name)} ${TO_CONFIRM ? "" : ` (${egp(b.balance)})`}</option>`).join("") +
     `<option value="">Already took it off my bank balance</option>`;
   document.getElementById("payDate").value = localToday();
   updatePayPreview();
@@ -320,7 +320,7 @@ function updatePayPreview() {
     `Available after payment: <strong>${egp(_card.available + amount)}</strong>`,
     `Left to pay now: <strong>${egp(Math.max(total - amount, 0))}</strong>`,
     covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${monthLabel(m.period)})`).join(", ")}` : "",
-    bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
+    bank && TO_CONFIRM ? "" : bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
     left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--yellow)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
     `<span class="muted">What you're free to spend stays the same: this money was already set aside.</span>`,
   ];

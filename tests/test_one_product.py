@@ -42,7 +42,10 @@ def test_a_low_account_never_locks_other_banks_money(admin):
     assert kept == {"minimum": 900}
 
 
-def test_can_i_buy_agrees_with_you_can_enjoy(admin):
+def test_can_i_buy_agrees_with_you_can_enjoy(admin, clock, monkeypatch):
+    import db_manager
+    from features import alerts
+    monkeypatch.setattr(alerts, "datetime", db_manager.datetime)
     admin.bank(9000)
     admin.db._execute("UPDATE accounts SET min_balance = 6000 WHERE kind = 'bank'")
     enjoy = figures(admin)["enjoy"]

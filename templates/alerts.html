@@ -19,7 +19,7 @@
 </section>
 
 <section class="al-panel" id="p-buy" hidden>
-  <div class="card">
+  <div class="card" data-balance>
     <p class="al-help">See what it does to your month before you pay. Nothing is recorded.</p>
     <div class="form-group"><label for="buyAmount">Price ({{ CUR }})</label><input type="number" id="buyAmount" step="0.01" min="0" placeholder="0.00"></div>
     <div class="form-group"><label for="buyCat">Category</label><select id="buyCat"></select></div>
@@ -219,7 +219,7 @@ const toggle = (on, attr, label) => `<label class="toggle"><input type="checkbox
 function limitNote(l) {
   if (l.gone) return "This account or card is gone. You can delete the limit.";
   if (l.way === "event") return "Tells you when one unplanned purchase is above it. Bills in your budget don't count";
-  const now = l.way === "floor" ? `Now ${figure(l, l.value)}` : `${figure(l, l.value)} ${l.until ? `used, until ${day(l.until)}` : "used now"}`;
+  const now = l.value === null && TO_CONFIRM ? "Hidden" : l.way === "floor" ? `Now ${figure(l, l.value)}` : `${figure(l, l.value)} ${l.until ? `used, until ${day(l.until)}` : "used now"}`;
   return l.warn_at < 100 && l.amount > 0 ? `${now} · warns from ${figure(l, l.line)}` : now;
 }
 function renderLimits() {

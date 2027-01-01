@@ -734,6 +734,11 @@ def _transfer_reason(c, msg, amount: float, day: str) -> str:
     if _one(c, "SELECT 1 FROM statement_payments WHERE ABS(amount - ?) < 0.011 AND paid_on BETWEEN ? AND ?",
             (amount, start, end)):
         return "card payment"
+    said = result.get("about")      # the user's own answer, asked for every InstaPay transfer since 2027
+    if said == "own":
+        return "own transfer"
+    if said:
+        return _saved_reason(c, amount, start, end)
     near, until = _around(day, 1)
     for other in _all(c, "SELECT * FROM bank_messages WHERE kind IN ('instapay_in', 'account_credit')"
                          " AND status != 'ignored' AND SUBSTR(event_at, 1, 10) BETWEEN ? AND ?", (near, until)):
@@ -746,10 +751,15 @@ def _transfer_reason(c, msg, amount: float, day: str) -> str:
     for debt in _all(c, "SELECT id FROM debt_transactions WHERE txn_type = 'Gave' AND ABS(amount - ?) < 0.011"
                         " AND SUBSTR(txn_date, 1, 10) BETWEEN ? AND ?", (amount, start, end)):
         if not _one(c, "SELECT 1 FROM bank_messages WHERE status = 'applied' AND ? IN ("
-                       " json_extract(result_json, '$.debt_txn_id'), json_extract(result_json, '$.debt_existing'),"
+                       " json_extract(result_json, '$.debt_txn_id'), json_extract(result_json, '$.debt_extra_id'),"
+                       " json_extract(result_json, '$.debt_existing'),"
                        " json_extract(result_json, '$.holder_debt_txn_id'),"
                        " json_extract(result_json, '$.holder_debt_existing'))", (debt["id"],)):
             return "debt"
+    return _saved_reason(c, amount, start, end)
+
+
+def _saved_reason(c, amount: float, start: str, end: str) -> str:
     saved = [x["name"] for x in [*categories.CATEGORIES, *_own_categories(c)] if x["need"] == "save"]
     if saved and _one(c, "SELECT 1 FROM budget_history h JOIN budget_items b ON b.id = h.item_id"
                          f" WHERE h.action = 'checked' AND b.category IN ({', '.join('?' * len(saved))})"
@@ -770,7 +780,9 @@ def _sync_sms(c, msg_id: int) -> None:
     if kind in MONEY_IN_KINDS:
         _sync_transfers(c, amount, day)
         return
-    applied = msg["status"] == "applied" and amount > 0
+    _sync_instapay_fee(c, msg, result, day)
+    amount = result.get("spent", amount)      # the part of an InstaPay transfer that is no debt
+    applied = msg["status"] == "applied" and (amount > 0 or "spent" in result)
     if result.get("holder"):
         _sync_transfers(c, amount, day)   # their debt row belongs to this message now
     counts = applied and not result.get("holder")
@@ -778,7 +790,7 @@ def _sync_sms(c, msg_id: int) -> None:
         # Undone from the card page: the message stays applied, its transaction is gone.
         counts = _one(c, "SELECT 1 FROM transactions WHERE id = ?", (result["card_txn_id"],)) is not None
     if counts and kind in TRANSFER_KINDS:
-        counts = not _transfer_reason(c, msg, amount, day)
+        counts = amount > 0 and not _transfer_reason(c, msg, amount, day)
     if not counts:
         if applied and _one(c, "SELECT 1 FROM spending_skips WHERE ref_kind = 'sms' AND ref_id = ?"
                                " AND reason = 'user'", (str(msg_id),)):
@@ -802,6 +814,16 @@ def _sync_sms(c, msg_id: int) -> None:
         _card_txn(c, gap, True)
     if msg["account_id"] and kind in ("card_charge", "card_refund"):
         _sync_gaps(c, msg["account_id"])
+
+
+def _sync_instapay_fee(c, msg, result: dict, day: str) -> None:
+    """InstaPay's fee is a spend of its own: the app works it out, and no bill or typed entry is it."""
+    fee = result.get("main_fee") or 0.0
+    if msg["status"] == "applied" and fee > 0:
+        _upsert(c, day=day, amount=fee, category="Fees & Obligations", merchant="InstaPay fee", source="sms",
+                note="Worked out by the app", account_id=msg["account_id"], ref_kind="sms_fee", ref_id=msg["id"], link=False)
+    else:
+        _remove(c, "sms_fee", msg["id"])
 
 
 @_hook

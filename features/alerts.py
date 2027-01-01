@@ -212,6 +212,11 @@ class Snap:
         return self.db.get_discretionary_balance()
 
     @functools.cached_property
+    def unsure(self) -> bool:
+        """A bank message waits for the person, so balances aren't known yet and nothing is said about them."""
+        return self.db.count_pending_bank_messages() > 0
+
+    @functools.cached_property
     def banks(self) -> dict[str, dict]:
         return {str(a["id"]): {**a, "balance": self.db.get_account_balance(a)} for a in self.db.get_accounts("bank")}
 
@@ -298,6 +303,8 @@ def limit_state(snap: Snap, limit: dict) -> dict | None:
     else:
         out.update(name="One purchase", href="/spending")
         return out
+    if snap.unsure and kind in ("bank_below", "free_below"):
+        return {**out, "value": None}
     out["value"] = round(out["value"], 2)
     share = limit["warn_at"] / 100
     if spec["way"] == "floor":
@@ -327,7 +334,7 @@ def _want_tip(snap: Snap, start: date, end: date, left: float | None) -> str:
     if left is None:
         return most.strip()
     if left > 0:
-        free = snap.disc["discretionary"]   # a limit never promises money that isn't there
+        free = math.inf if snap.unsure else snap.disc["discretionary"]   # a limit never promises money that isn't there
         if free <= 0:
             return "Bills already need more than you have, so new wants can wait, even inside this limit."
         if free < left:
@@ -1151,7 +1158,10 @@ def register(app, ctx) -> None:
     @app.route("/api/alerts/can-buy", methods=["POST"])
     @json_errors
     def api_alerts_can_buy():
-        return jsonify({"ok": True, **can_buy(Snap(db._get_current_object()), *purchase(json_body()))})
+        snap, asked = Snap(db._get_current_object()), purchase(json_body())
+        if snap.unsure:
+            raise InputError("Confirm your waiting bank messages first. Until then your balance isn't known.")
+        return jsonify({"ok": True, **can_buy(snap, *asked)})
 
     @app.route("/api/alerts/waits", methods=["POST"])
     @json_errors

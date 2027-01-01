@@ -24,10 +24,22 @@ const comingRows = (c) => c.rows.map(r => `
 /** The last row under them: Free to spend once the interest before the next paycheck is there. */
 const comingThen = (c) => {
   const last = c.rows.filter(r => r.counts && r.this_cycle).pop();
-  return !last ? "" : `<div class="list-item row-pad"><div class="list-item-body"><div class="list-item-title">Free to spend then</div>
+  return !last || TO_CONFIRM ? "" : `<div class="list-item row-pad"><div class="list-item-body"><div class="list-item-title">Free to spend then</div>
       <div class="list-item-sub">With the interest coming by ${shortDay(last.day)}</div></div>
       <div class="list-item-right"><div class="row-amount ${freeTone(c.free_then)}">${egp(c.free_then)}</div></div></div>`;
 };
+/** Bank messages wait for the person: everything marked data-balance is gone until they are confirmed. */
+function holdBalance(n) {
+  window.TO_CONFIRM = n;
+  document.body.classList.toggle("balance-held", n > 0);
+  const note = document.getElementById("heldNote");
+  if (!note) return;
+  note.hidden = !n || !document.querySelector("[data-balance]");
+  note.querySelector("small").textContent = n === 1 ? "Confirm 1 bank message to see it again." : `Confirm ${n} bank messages to see it again.`;
+}
+/** A bank balance, or "Hidden" while it isn't known. */
+const ifKnown = (text) => window.TO_CONFIRM ? "Hidden" : text;
+holdBalance(window.TO_CONFIRM || 0);
 /** What Free to spend will be once the interest before the next paycheck is there. "" when none comes. */
 const freeLater = (c) => {
   const last = c.rows.filter(r => r.counts && r.this_cycle).pop();

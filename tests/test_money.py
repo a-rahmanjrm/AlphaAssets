@@ -333,6 +333,13 @@ class World:
         r = self.a.app.app.test_client().post("/api/bank-sms/ingest", json={"text": text},
                                               headers={"Authorization": f"Bearer {self.token}"})
         assert r.status_code == 200, r.get_data(as_text=True)
+        # An InstaPay transfer waits for an answer: any of them has to keep the books straight.
+        asked = self.pick("SELECT MAX(id) AS id FROM bank_messages WHERE status = 'pending' AND kind IN ('instapay_in', 'instapay_out') AND raw_text = ?", text)
+        if asked and asked["id"]:
+            person = self.pick("SELECT uid FROM persons WHERE is_archived = 0")
+            about = self.r.choice(["none", "own", "debt"] if person else ["none", "own"])
+            self.a.post(f"/api/bank-sms/{asked['id']}/apply", {"about": about, "uid": (person or {}).get("uid"), "extra": self.r.choice(["debt", "none"])})
+            return "applied"
         return strict_json(r)["status"]
 
     def do_sms(self):
@@ -399,7 +406,7 @@ class World:
         elif what == "sms again":
             msg = self.pick("SELECT id FROM bank_messages WHERE status = 'pending' AND kind != 'unknown'")
             if msg:
-                a.raw("POST", f"/api/bank-sms/{msg['id']}/apply", {"as": "money"})
+                a.raw("POST", f"/api/bank-sms/{msg['id']}/apply", {"about": "none"})
         elif what == "undo sms":
             msg = self.pick("SELECT id FROM bank_messages WHERE status = 'applied'")
             if msg:
@@ -661,8 +668,7 @@ def test_everything_at_once_loses_nothing(server):
         b.send("DELETE", f"/api/spending/{i}", {"put_back": True})
 
     def sms_out(n):
-        b.send("POST", "/api/bank-sms/ingest", {"text": f"يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 17.00 جم من حسابك المنتهي "
-                                                        f"بـ ********4444 برقم مرجعي ab{n:06x} بتاريخ {dash} 00:01"}, token)
+        b.send("POST", "/api/bank-sms/ingest", {"text": f"تم خصم مبلغ EGP 17.00 من بطاقة الخصم المباشر المنتهية بـ **5555 عند SHOP {n} في {slash} 00:01"}, token)
 
     def sms_card(n):
         b.send("POST", "/api/bank-sms/ingest", {"text": f"Your credit card ending with#1111 was charged for EGP 19.00 at "
@@ -751,8 +757,7 @@ def test_a_bank_sms_in_the_middle_isnt_lost(bank_actions, monkeypatch, name):
     """An SMS lands between reading the balance and writing it back."""
     a = bank_actions
     path, body, amount = a.bank_actions[name]
-    text = ("يرجى العلم انه تم تنفيذ تحويل لحظي بمبلغ 7.00 جم من حسابك المنتهي بـ ********4444 "
-            "برقم مرجعي 0a1b2c3d بتاريخ 10-12-2026 11:55")
+    text = "Your account ending with ********4444 is debited with amount EGP 7.00DR On 10 DEC 2026 with transfer to another account."
     sms = threading.Thread(target=lambda: a.app.app.test_client().post(
         "/api/bank-sms/ingest", json={"text": text}, headers={"Authorization": f"Bearer {a.token}"}))
     kind, me = type(a.db), threading.get_ident()

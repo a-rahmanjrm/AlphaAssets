@@ -25,3 +25,7 @@
 .rd-subs summary .card-title { margin: 0; }
 .rd-subs .list-item { flex-wrap: wrap; gap: 8px; }
 .rd-sub-actions { display: flex; gap: 6px; }
+
+.sms-about { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
+.sms-about legend { padding: 0 0 4px; font-weight: 700; }
+.sms-about select { margin-bottom: 6px; }

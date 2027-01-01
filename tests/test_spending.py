@@ -39,12 +39,18 @@ def total(api):
     return month(api)["total"]
 
 
+FEE = 0.7      # what InstaPay takes for the 700 these tests send
+
+
 def rows(api):
     return [(i["label"], i["amount"], i["source"]) for i in month(api)["items"]]
 
 
 def paste(api, text):
     api.post("/api/bank-sms/paste", {"text": text})
+    for m in api.db.list_bank_messages("pending"):
+        if m["kind"].startswith("instapay"):        # what it is about has its own tests (test_instapay.py)
+            api.post(f"/api/bank-sms/{m['id']}/apply", {"about": "none"})
     return max((m for box in ("pending", "applied", "ignored") for m in api.db.list_bank_messages(box)),
                key=lambda m: m["id"])
 
@@ -200,22 +206,20 @@ def test_typed_charge_then_its_sms(a):
     assert total(a) == 80
 
 
-def test_instapay_out_spending_debt_savings_and_own_transfer(a):
+def test_instapay_out_is_spending_unless_it_was_saved(a):
     msg = paste(a, INSTAPAY.format(a=700, day=10))
     assert msg["kind"] == "instapay_out" and msg["status"] == "applied"
-    assert total(a) == 700
-    # It was a loan to someone: recorded in Debts, so it isn't spending.
+    assert total(a) == 700 + FEE
+    # The person said it is no debt, so an entry of the same amount in Debts is another thing.
     a.post("/api/persons", {"uid": "SAM", "full_name": "Sample Person"})
     a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 700})
-    assert total(a) == 0
-    a.delete(f"/api/debt-transaction/{a.db.get_debt_transactions_for('SAM')[0]['id']}")
-    assert total(a) == 700
+    assert total(a) == 700 + FEE
     item = a.budget(700, "Monthly Savings", category="Savings")
     a.db._execute("DELETE FROM budget_history")
     a.post(f"/api/budget/{item}/check")
     a.db._execute("UPDATE budget_history SET logged_at = '2026-12-10 12:00:00'")
     a.db.update_bank_message(msg["id"], note="")
-    assert total(a) == 0
+    assert total(a) == FEE
 
 
 def test_account_debit_that_paid_the_card(a):
@@ -270,8 +274,9 @@ def test_quick_add_then_the_sms_counts_and_deducts_once(a):
                              "merchant": "Plumber", "category": "Household"})
     paste(a, INSTAPAY.format(a=700, day=10))
     m = month(a)
-    assert m["total"] == 700 and a.bank_balance() == 19300
-    assert m["items"][0]["source"] == "sms" and m["items"][0]["category"] == "Household"
+    assert m["total"] == 700 + FEE and a.bank_balance() == 19300 - FEE
+    typed = next(i for i in m["items"] if i["amount"] == 700)
+    assert typed["source"] == "sms" and typed["category"] == "Household"
 
 
 def test_quick_add_asks_about_a_charge_already_there(a):
@@ -279,9 +284,9 @@ def test_quick_add_asks_about_a_charge_already_there(a):
     bank = a.get("/api/accounts")["banks"][0]["id"]
     body = {"amount": 700, "source": "bank", "account_id": bank, "take_off": True}
     r = a.post("/api/spending", body)
-    assert r["recorded"] is False and r["same"] and a.bank_balance() == 19300
+    assert r["recorded"] is False and r["same"] and a.bank_balance() == 19300 - FEE
     a.post("/api/spending", {**body, "anyway": True})
-    assert total(a) == 1400 and a.bank_balance() == 18600
+    assert total(a) == 1400 + FEE and a.bank_balance() == 18600 - FEE
 
 
 def test_quick_add_cash_never_touches_the_count(a):

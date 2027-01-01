@@ -2,14 +2,14 @@
    every [data-block] of the dashboard in the chosen order. #}
 {% with picker_style = "bar" %}{% include "_mood_picker.html" %}{% endwith %}
 
-<div class="md-attention" id="moodAttention" role="status" hidden></div>
+<div class="md-attention" id="moodAttention" data-balance role="status" hidden></div>
 
 <section class="dashboard-section" data-block="bills" aria-labelledby="billsHeading">
   <div class="mm-section-head"><h2 class="section-title" id="billsHeading">Bills to finish</h2><span id="billsNote"></span></div>
   <div class="mm-panel" id="moodBills"></div>
 </section>
 
-<section class="mm-hero md-enjoy" data-block="enjoy" aria-labelledby="enjoyHeading">
+<section class="mm-hero md-enjoy" data-block="enjoy" data-balance aria-labelledby="enjoyHeading">
   <div id="moodEnjoy"></div>
   <details class="md-how">
     <summary>How is this worked out?</summary>
@@ -23,7 +23,7 @@
   <div class="mm-panel" id="moodDebt"></div>
 </section>
 
-<section class="dashboard-section" data-block="where" aria-labelledby="whereHeading">
+<section class="dashboard-section" data-block="where" data-balance aria-labelledby="whereHeading">
   <h2 class="section-title" id="whereHeading">Where your money is</h2>
   <div class="mm-panel md-where" id="moodWhere"></div>
 </section>

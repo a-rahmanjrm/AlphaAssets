@@ -30,7 +30,7 @@
   <section class="card setup-card" id="setupCard" data-block="setup" aria-labelledby="setupHeading" hidden></section>
 
   <!-- Free to spend (DISC in the code): the number, the money in and out behind it, and the equation one tap away -->
-  <section class="mm-hero" id="discHero" aria-label="Free to spend" data-block="free">
+  <section class="mm-hero" id="discHero" data-balance aria-label="Free to spend" data-block="free">
     <div class="disc-heading">
       <div class="disc-label" id="mDiscLabel">Free to spend</div>
     </div>
@@ -234,6 +234,7 @@ async function loadDashboard() {
     _cards = d.cards;
     _paycheckAccount = d.paycheck_account_id;
     // It refreshes by itself: only redraw when something changed.
+    holdBalance(d.to_confirm);
     const key = JSON.stringify(d);
     if (key === _overviewKey) return;
     _overviewKey = key;
@@ -366,6 +367,7 @@ function renderHand(d) {
     const foreign = b.currency && b.currency !== CUR;
     const notes = [foreign && (b.in_main === null ? "No exchange rate yet" : `about ${egp(b.in_main)}`),
                    b.is_savings && (b.counts_in_disc ? "In Free to spend" : "Not in Free to spend")].filter(Boolean);
+    if (TO_CONFIRM) return `<a class="mm-hand-tile" href="/bank-sms"><span class="mm-hand-top"><bdi>${esc(b.name)}</bdi></span><strong>Hidden</strong></a>`;
     return tile(`data-bank="${b.id}"`, b.name, foreign ? money(b.balance, b.currency) : amt(b.balance), `Update ${b.name} balance`, notes.join(" · "));
   };
   const saved = d.banks.filter(b => b.is_savings);
@@ -445,14 +447,14 @@ function renderRings(o) {
   const b = o.budget, dn = o.donation, nm = o.next_month;
   const budgetPct = b.total ? pctOf(b.paid, b.total) : null;
   const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : null;
-  const nextPct = nm.needed > 0 ? pctOf(nm.expected, nm.needed) : nm.planned ? 100 : null;
+  const nextPct = TO_CONFIRM ? null : nm.needed > 0 ? pctOf(nm.expected, nm.needed) : nm.planned ? 100 : null;
   document.getElementById("mmRings").innerHTML = [
     ring("/budget", "Budget", b.total ? `${b.paid}/${b.total}` : "–",
          !b.total ? "Add your bills" : b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
     ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "–",
          dn.target > 0 ? `${amt(dn.given)} of ${amt(dn.target)}` : "No target set", donatePct),
     ring("/next-month", "Next month", nextPct === null ? "–" : `${Math.round(nextPct)}%`,
-         nextPct === null ? "Not planned yet" : nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
+         TO_CONFIRM ? "Hidden" : nextPct === null ? "Not planned yet" : nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
   ].join("");
 }
 
@@ -542,6 +544,7 @@ document.querySelector(".dashboard-content").addEventListener("click", (e) => {
 // ─── Card tap handlers ───────────────────────────────────────────────────────
 document.getElementById("cashInBtn").addEventListener("click", () => openCashIn(() => { loadDashboard(); loadSetup(); }));
 document.getElementById("addPaycheckBtn").addEventListener("click", () => {
+  if (TO_CONFIRM) { location.href = "/bank-sms"; return; }      // the balance after it can't be known yet
   const own = _banks.filter(b => b.currency === CUR);
   const account = own.find(b => b.id === _paycheckAccount) || own.find(b => !b.is_savings) || own[0];
   if (!account) return;

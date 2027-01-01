@@ -114,9 +114,8 @@ def money(api):
 @pytest.mark.parametrize("text,bank,card", [
     (charge(300), 10000, 9700), (refund(300), 10000, 10300), (payment(300), 10000, 10300),
     (move(300), 9700, 10000), (debit_card(300, 9650), 9650, 10000), (debit_refund(300), 10300, 10000),
-    (insta_out(300), 9700, 10000), (insta_in(300), 10300, 10000), (charge(300, available=9600), 10000, 9600),
-], ids=["charge", "refund", "payment", "account debit", "debit card", "debit refund", "instapay out",
-        "instapay in", "charge with the bank's limit"])
+    (charge(300, available=9600), 10000, 9600),
+], ids=["charge", "refund", "payment", "account debit", "debit card", "debit refund", "charge with the bank's limit"])
 def test_apply_undo_reapply(ready, text, bank, card):
     a = ready
     before = money(a)
@@ -205,19 +204,11 @@ def test_money_in_pays_a_debt(ready):
     a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 500})
     before = money(a)
     ingest(a, insta_in(200))
+    a.post(f"/api/bank-sms/{newest(a, 'pending')['id']}/apply", {"about": "debt", "uid": "SAM"})
     now = money(a)
     assert (now["banks"][0], now["people"], now["disc"]) == (10200, [300], before["disc"])
     a.post(f"/api/bank-sms/{newest(a)['id']}/undo")
     assert money(a) == before
-
-
-def test_own_transfer(ready):
-    a = ready
-    b = a.post("/api/accounts", {"kind": "bank", "name": "Two", "balance": 50, "sms_digits": "6666"})
-    assert b["ok"]
-    ingest(a, insta_out(200, ref="abc123"))
-    ingest(a, insta_in(200, ref="abc123").replace("4444", "6666"))
-    assert money(a)["banks"] == [9800, 250]
 
 
 def test_card_holder_owes_the_charge(ready):
@@ -366,7 +357,7 @@ def paid(a, item):
 
 
 def spent_on(a, shop):
-    return next(i for i in a.get("/api/spending")["items"] if i["merchant"] == shop)
+    return next(i for i in a.get("/api/spending?month=2026-12")["items"] if i["merchant"] == shop)
 
 
 @pytest.mark.parametrize("name,shop,amount,asks", [
@@ -471,9 +462,9 @@ def test_a_ticked_subscription_is_not_joined_with_a_ride(ready):
     item = bill(ready)
     ready.post(f"/api/budget/{item}/check")
     ingest(ready, charge(75, "UBER TRIP"))
-    assert ready.get("/api/spending")["total"] == 144
+    assert ready.get("/api/spending?month=2026-12")["total"] == 144
     ingest(ready, charge(69, "UBER *ONE", at="10/12/26 at 11:40"))
-    assert ready.get("/api/spending")["total"] == 144
+    assert ready.get("/api/spending?month=2026-12")["total"] == 144
 
 
 @pytest.mark.parametrize("answer", [None, "yes", 1])

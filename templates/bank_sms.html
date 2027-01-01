@@ -2,7 +2,7 @@
 {% block title %}Bank SMS — AlphaAssets{% endblock %}
 {% block page_title %}Bank SMS{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20261225-b">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20270102-a">{% endblock %}
 
 {% block content %}
 
@@ -210,11 +210,12 @@ function accountOptions(kind, selected) {
 // With several accounts nothing is picked for the user: a tap on "record" must not guess whose money moved.
 const pickFirst = (kind) => smsData.accounts.filter(a => a.kind === kind).length > 1 ? '<option value="">Choose…</option>' : "";
 
+// The balance itself stays hidden while anything waits, so this only says what would change.
 function previewLine(m, pv) {
-  const name = esc(pv.bank_name || m.account_name);
-  if (pv.included) return `${name} stays at ${egp(pv.before)}: it already includes this.`;
-  if (pv.figure) return `${name}: ${egp(pv.before)} → ${egp(pv.after)} (the bank's balance in the SMS).`;
-  return `${name}: ${egp(pv.before)} → ${egp(pv.after)}`;
+  const name = esc(pv.bank_name || m.account_name), moves = Math.round(((m.fx && isForeign(m) ? m.fx.total : m.amount || 0) + (m.fee || 0)) * 100) / 100;
+  if (pv.included) return `${name} already includes this, so nothing moves.`;
+  if (pv.figure) return `${name} is set to the bank's balance in the SMS.`;
+  return `${name} goes ${m.direction === "in" ? "up" : "down"} by ${egp(moves)}.`;
 }
 
 function cardPreviewLine(m, included) {
@@ -282,15 +283,7 @@ function pendingControls(m) {
         <p class="small muted">Someone else's charges go on their debts, not on your spending. Add people on the Debts page.</p>` : ""}
     </div>`);
   }
-  if (m.kind === "instapay_in") {
-    const people = smsData.persons.map(p =>
-      `<option value="${esc(p.uid)}" ${p.uid === m.suggest_uid ? "selected" : ""}>${esc(p.full_name)}</option>`).join("");
-    parts.push(`<div class="sms-field">
-      <label class="radio-row"><input type="radio" name="as-${m.id}" value="money" ${m.suggest_uid ? "" : "checked"}> Just money in</label>
-      <label class="radio-row"><input type="radio" name="as-${m.id}" value="person" ${m.suggest_uid ? "checked" : ""} ${people ? "" : "disabled"}> From someone in Debts (they paid back, or lent it)</label>
-      ${people ? `<select id="uid-${m.id}">${people}</select>` : `<p class="small muted">Add the person on the Debts page first.</p>`}
-    </div>`);
-  }
+  if (m.suggest) parts.push(aboutBox(m));
   if (m.bank_preview) {
     const pv = m.bank_preview;
     const bankName = esc(pv.bank_name || m.account_name);
@@ -301,6 +294,64 @@ function pendingControls(m) {
     </div>`);
   }
   return parts.join("");
+}
+
+// ── What an InstaPay transfer is about: nothing counts before this is answered ──
+const ABOUT = { debt: "It's about a debt", none: "Not about a debt", own: "Between my own accounts" };
+const openDebt = (m, balance) => Math.max(m.direction === "in" ? balance : -balance, 0);
+
+function whyLine(m) {
+  const s = m.suggest, who = (smsData.persons.find(p => p.uid === s.uid) || {}).full_name || "";
+  return { reference: "Your own accounts: the other side has the same reference.",
+    name: `The sender's name fits ${who}, who owes you.`,
+    name_before: "Chosen because of what you said about this name before.",
+    amount_before: "Chosen because of what you said about this amount before.",
+    exact: m.direction === "in" ? `${who} owes you exactly this much.` : `You owe ${who} exactly this much.`,
+    settled: `Nothing is open with ${who}, so this is probably no debt.` }[s.why] || "";
+}
+
+function aboutBox(m) {
+  const s = m.suggest, order = [...s.people].sort((a, b) => (b === s.uid) - (a === s.uid));
+  const people = order.map(uid => smsData.persons.find(p => p.uid === uid)).filter(Boolean);
+  const option = (p) => `<option value="${esc(p.uid)}" ${p.uid === s.uid && s.about === "debt" ? "selected" : ""}>${esc(p.full_name)}${
+    Math.abs(p.balance) > 0.005 ? ` (${p.balance > 0 ? "owes you" : "you owe"} ${egp(Math.abs(p.balance))})` : ""}</option>`;
+  const why = whyLine(m);
+  return `<fieldset class="sms-field sms-about" onchange="aboutChanged(${m.id})">
+    <legend>${m.direction === "in" ? "Is this money about a debt?" : "Did you send this for a debt?"}</legend>
+    ${why ? `<p class="small muted">${esc(why)}</p>` : ""}
+    ${Object.entries(ABOUT).map(([key, label]) => `<label class="radio-row"><input type="radio" name="about-${m.id}" value="${key}" ${s.about === key ? "checked" : ""}
+      ${key === "debt" && !people.length ? "disabled" : ""}> ${label}</label>`).join("")}
+    ${people.length ? `<div id="who-${m.id}" ${s.about === "debt" ? "" : "hidden"}><label for="uid-${m.id}">${m.direction === "in" ? "Who sent it?" : "Who did you send it to?"}</label>
+      <select id="uid-${m.id}"><option value="">Choose…</option>${people.map(option).join("")}</select>
+      <div id="rest-${m.id}" aria-live="polite">${restBox(m, s.about === "debt" ? s.uid : "")}</div></div>`
+      : `<p class="small muted">For a debt, add the person on the Debts page first.</p>`}
+    ${m.fee ? `<p class="small muted">InstaPay's fee is ${egp(m.fee)}. The SMS doesn't say it, so the app worked it out.</p>` : ""}
+  </fieldset>`;
+}
+
+// What it does to the debt, and what is left to ask when it was more.
+function restBox(m, uid) {
+  const p = smsData.persons.find(x => x.uid === uid);
+  if (!p) return "";
+  const name = esc(p.full_name), incoming = m.direction === "in", open = openDebt(m, p.balance), left = Math.round((open - m.amount) * 100) / 100;
+  const line = (text) => `<p class="small">${text}</p>`;
+  if (m.suggest.typed.includes(uid)) return line(`It is the entry you already have in Debts for ${name}.`);
+  if (open <= 0.005) return line(incoming ? `${name} doesn't owe you, so you will owe ${name} ${egp(m.amount)}.` : `You don't owe ${name}, so ${name} will owe you ${egp(m.amount)}.`);
+  if (left >= -0.005) return line(left <= 0.005 ? `That settles it with ${name}.` : incoming ? `${name} will still owe you ${egp(left)}.` : `You will still owe ${name} ${egp(left)}.`);
+  const more = egp(-left);
+  return line(incoming ? `${name} owes you ${egp(open)}, so this is ${more} more. What is the rest?` : `You owe ${name} ${egp(open)}, so this is ${more} more. What is the rest?`) +
+    `<label class="radio-row"><input type="radio" name="extra-${m.id}" value="debt"> ${incoming ? `I owe ${name} ${more} now` : `${name} owes me ${more} now`}</label>
+     <label class="radio-row"><input type="radio" name="extra-${m.id}" value="none"> ${incoming ? "It is mine to keep" : "I gave it, it isn't a debt"}</label>`;
+}
+
+function aboutChanged(id) {
+  const m = smsData.pending.find(x => x.id === id), who = document.getElementById(`who-${id}`);
+  if (!who) return;
+  who.hidden = document.querySelector(`input[name="about-${id}"]:checked`)?.value !== "debt";
+  const uid = document.getElementById(`uid-${id}`).value, rest = document.getElementById(`rest-${id}`);
+  if (rest.dataset.uid === uid) return;      // the answer about the rest stays
+  rest.dataset.uid = uid;
+  rest.innerHTML = restBox(m, uid);
 }
 
 function togglePreview(id, included) {
@@ -347,19 +398,28 @@ function effectLines(m) {
   if (m.kind === "card_payment" && "bank_moved" in r) {
     const bank = smsData.accounts.find(a => a.id === r.bank_id);
     const bankName = esc(bank ? bank.name : "the bank");
-    if (r.bank_moved) lines.push(`${bankName}: ${egp(r.bank_before)} → ${egp(r.bank_after)}`);
+    if (r.bank_moved && TO_CONFIRM) lines.push(`${bankName}: Hidden`);
+    else if (r.bank_moved) lines.push(`${bankName}: ${egp(r.bank_before)} → ${egp(r.bank_after)}`);
     else if (m.pair) lines.push(`The money leaving ${bankName} is recorded by the transfer SMS it pairs with.`);
     else lines.push("The money leaving your bank is recorded by the bank's transfer SMS. It pairs with this one when it arrives.");
   }
   if ("before" in r && "after" in r) {
-    if (r.included) lines.push(`${acc} already included this, so it stayed at ${egp(r.before)}.`);
+    if (TO_CONFIRM) lines.push(r.included ? `${acc} already includes this, so nothing moves.` : `${acc}: Hidden`);
+    else if (r.included) lines.push(`${acc} already included this, so it stayed at ${egp(r.before)}.`);
     else if (r.figure) lines.push(`${acc} set to the bank's balance: ${egp(r.before)} → ${egp(r.after)}`);
     else lines.push(`${acc}: ${egp(r.before)} → ${egp(r.after)}`);
   }
   if (r.certificate) lines.push(`Interest from ${esc(r.certificate.name)}. It is marked as received on Certificates.`);
-  if (r.self_transfer) lines.push("From your own account (the InstaPay out with the same reference).");
+  if (r.fee) lines.push(`With InstaPay's fee of ${egp(r.fee)}, worked out by the app.`);
+  if (r.self_transfer) lines.push("Between your own accounts.");
+  if (r.about === "none") lines.push("Not about a debt.");
   if (r.person) {
-    if (r.debt_existing) lines.push(`Matches the payment from ${esc(r.person.name)} you already have in Debts, so nothing new was added.`);
+    const who = esc(r.person.name), incoming = m.direction === "in";
+    if (r.debt_existing) lines.push(`Matches the payment from ${who} you already have in Debts, so nothing new was added.`);
+    else if (r.about === "debt") {
+      if (r.debt_paid) lines.push(incoming ? `${who} paid you back ${egp(r.debt_paid)}.` : `You paid ${who} back ${egp(r.debt_paid)}.`);
+      if (r.debt_new) lines.push(incoming ? `You owe ${who} ${egp(r.debt_new)} more.` : `${who} owes you ${egp(r.debt_new)} more.`);
+    }
     else lines.push(r.person.auto
       ? `${esc(r.person.name)} paid back ${egp(m.amount)} (they owed you ${egp(r.person.owed)}). Recorded in Debts.`
       : `Recorded in Debts: from ${esc(r.person.name)}.`);
@@ -406,7 +466,7 @@ function messageCard(m) {
     body = `${m.reason ? `<div class="sms-reason">${esc(m.reason)}</div>` : ""}${pair}${pendingControls(m)}`;
     const canApply = !NOTHING.includes(m.kind);
     const both = m.kind === "card_payment" && m.pair && m.pair.status === "pending";
-    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${both ? "Apply both" : m.check_reading ? "Yes, record it" : "Apply"}</button>` : ""}
+    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${both ? "Apply both" : m.check_reading ? "Yes, record it" : m.suggest ? "Confirm" : "Apply"}</button>` : ""}
       ${m.kind === "unknown" ? `<button class="btn btn-primary btn-sm" onclick="openRead(${m.id})">Record it</button>`
         : m.choices.length ? `<button class="btn btn-secondary btn-sm" onclick="openRead(${m.id})">Not right</button>` : ""}
       <button class="btn btn-secondary btn-sm" onclick="ignoreMsg(${m.id})">Ignore</button>`;
@@ -429,6 +489,7 @@ function messageCard(m) {
 }
 
 function render() {
+  holdBalance(smsData.pending.length);
   const list = smsData[smsTab] || [];
   document.querySelectorAll("#smsTabs .tab-btn").forEach(b => {
     const n = (smsData[b.dataset.tab] || []).length;
@@ -621,9 +682,16 @@ async function applyMsg(id) {
     if (amount == null) return;
     body.amount = amount;
   }
-  if (m.kind === "instapay_in") {
-    body.as = document.querySelector(`input[name="as-${id}"]:checked`)?.value || "money";
-    if (body.as === "person") body.uid = document.getElementById(`uid-${id}`)?.value || "";
+  if (m.suggest) {
+    body.about = document.querySelector(`input[name="about-${id}"]:checked`)?.value;
+    if (!body.about) { toast("Say first whether it is about a debt", true); return; }
+    if (body.about === "debt") {
+      body.uid = document.getElementById(`uid-${id}`).value;
+      if (!body.uid) { toast("Choose the person", true); return; }
+      const rest = document.querySelectorAll(`input[name="extra-${id}"]`);
+      body.extra = [...rest].find(x => x.checked)?.value;
+      if (rest.length && !body.extra) { toast("Say what the rest is", true); return; }
+    }
   }
   const bankBox = document.getElementById(`already-${id}`);
   const cardBox = document.getElementById(`cardalready-${id}`);

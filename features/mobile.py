@@ -192,11 +192,13 @@ def register(app, ctx) -> None:
         bills, enjoy = figures.get("bills") or {}, figures.get("enjoy") or {}
         data = {
             "workspace": {"id": g.workspace["id"], "name": g.workspace["name"]},
-            "free": disc["discretionary"],
+            # No figure while a bank message waits for the person.
+            "free": None if manager.count_pending_bank_messages() else disc["discretionary"],
+            "to_confirm": manager.count_pending_bank_messages(),
             "bills": {"left": bills.get("total"), "count": bills.get("count"), "done": bills.get("done"),
                       "next": [{k: i[k] for k in ("name", "amount", "due", "overdue", "kind")}
                                for i in bills.get("items", [])[:3]]},
-            "enjoy": {k: enjoy.get(k) for k in ("state", "today", "pool", "text")},
+            "enjoy": {k: None if manager.count_pending_bank_messages() else enjoy.get(k) for k in ("state", "today", "pool", "text")},
             "alerts": {"unread": alerts.unread_count(manager),
                        "top": {k: top[0][k] for k in ("id", "level", "title")} if top else None},
             "theme": themes.resolve(g.user["theme"], auth.list_user_themes(g.user["id"])),

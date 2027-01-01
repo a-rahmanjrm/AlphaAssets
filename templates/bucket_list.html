@@ -210,7 +210,7 @@ function paidFrom() {
   const from = $("bFrom").value, bank = data.banks.find(b => String(b.id) === from);
   $("bTakeBox").hidden = !bank;
   $("bTake").checked = !!bank;
-  if (bank) $("bTakeText").textContent = `Take it off the ${bank.name} balance (${egp(bank.balance)} now)`;
+  if (bank) $("bTakeText").textContent = `Take it off the ${bank.name} balance${TO_CONFIRM ? "" : ` (${egp(bank.balance)} now)`}`;
   $("bHelp").textContent = bank ? "Untick it if the balance already shows this."
     : from === "savings" ? "Your savings go down by what it cost."
     : from === "card" ? "The card's own charge is matched to this, so it counts once. Your card balance isn't changed here."

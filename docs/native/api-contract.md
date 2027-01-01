@@ -152,14 +152,14 @@ background, each `#rrggbb`. `null` in `start` means they haven't chosen yet: use
 
 ```
 {
-  as_of: stamp, workspace: {id: i, name}, free: n,
+  as_of: stamp, workspace: {id: i, name}, free: n|null, to_confirm: i,
   bills: {left: n|null, count: i|null, done: i|null, next: [{name, amount: n, due: date|"", overdue: b, kind}]},
   enjoy: {state|null, today: n|null, pool: n|null, text|null},
   alerts: {unread: i, top: {id: i, level, title}|null}, theme: {c1, c2, c3, ink, mode, ref}
 }
 ```
 
-`next` has at most three. `count` and `done` count budget items.
+`to_confirm` above zero: bank messages wait, so `free` and everything in `enjoy` is null. Say "Hidden", never an old figure. `next` has at most three. `count` and `done` count budget items.
 
 **Switches.** `POST /api/budget/{id}/check`, `/api/next-month/{id}/toggle` and
 `/api/marriage/contributions/{id}/toggle` take `{"to": true}` or `{"to": false}`. Always send it, so that sending
@@ -322,7 +322,7 @@ What the fixed values are:
 
 ## 5. Dashboard, moods, first steps
 
-**`GET /api/dashboard`** The main screen in one call.
+**`GET /api/dashboard`** The main screen in one call. Also `to_confirm: i`: bank messages that wait (chapter 15); above zero, no balance may be shown.
 
 ```
 {
@@ -934,7 +934,7 @@ A name has up to 11 characters, a short number up to 6 digits, so a person's own
 {
   accounts: [{id: i, kind, name, sms_digits}], applied: [Message], banks: [text], hold_unusual: b,
   ignored: [Message], ingest_url, newest_event_at: stamp|"", pending: [Message],
-  persons: [{full_name, uid}], phone_token: {created_at: stamp, last_used_at: stamp|null}|null,
+  persons: [{full_name, uid, balance: n}], phone_token: {created_at: stamp, last_used_at: stamp|null}|null,
   reader: {enabled: b, learned: i, queued: i, seconds: n|null, state}, subscriptions: [Subscription],
   token: {created_at: stamp, last_used_at: stamp|null}|null
 }
@@ -946,7 +946,7 @@ After the server part also `iphone_token`, like `token` (the Shortcut's) and `ph
 On a waiting message: `reason` says why it waits. `ask_whose` = ask who holds that card. `check_reading` = a new kind of
 message; show the reading and ask "Is this right?". `choices` and `digit_choices` are the numbers found in the text, for
 correcting it. On a recorded one, `sub_doubt` = the bill it was matched with doesn't fit its price or day; `result.sub_maybe`
-= the app asks whether it paid that bill. `suggest_uid` = who probably sent the money. `bank_preview`, `card_preview`: what recording it changes.
+= the app asks whether it paid that bill. `suggest_uid` = who probably sent the money. `fee`: what InstaPay takes on top of a sent transfer. `suggest` (InstaPay only): `{about: "debt"|"none"|"own"|"", uid, why, people: [uid, the likeliest first], typed: [uid: already typed in Debts]}`; `why`: `reference` `name` `name_before` `amount_before` `exact` `settled`. `bank_preview`, `card_preview`: what recording it changes.
 
 | Call | Body | Answer |
 |---|---|---|
@@ -964,6 +964,10 @@ correcting it. On a recorded one, `sub_doubt` = the bill it was matched with doe
 | `POST /api/bank-sms/subscriptions` | `{key, hide: true}` or `{key, amount, name}` to add it to the budget | `{ok}` |
 | `POST /api/bank-sms/token` | `{device: "iphone"\|"android"\|"shortcut"}`; a new key ends that device's old one | `{ok, device, token}` |
 | `DELETE /api/bank-sms/token` | `{device}` | `{ok}` |
+
+**InstaPay, in or out: the person always says what it is about.** `apply` needs `about`: `debt` (with `uid`), `none` or `own`. `balance` above zero: they owe the user. More than is open (`balance` for money in, `-balance` for money out, when that is above zero and `uid` isn't in `typed`): also `extra`, `debt` (the rest is owed the other way) or `none`. Nothing open: it becomes a new debt. 422 says what is missing. The result has `about`, `fee`, `debt_paid`, `debt_new`, `debt_existing`, `person`.
+
+**While anything waits** (`to_confirm` in `GET /api/dashboard`, or the length of `pending`), show no bank balance, no Free to spend and nothing worked out from them.
 
 `apply` takes `{account_id, remember: b, amount, already: b}` and, when asked for: `holder_uid`, `holder_label` (whose
 card), `as: "money"|"person"` with `uid` (money in: a person paying back), `bank_id` and `bank_already` (which account paid
@@ -1074,7 +1078,7 @@ starts. `gone` = the account or category it watched isn't there any more; `value
 | `DELETE /api/alerts/limits/{id}` | | `{ok}` |
 | `POST /api/alerts/prefs` | any of `prefs`; `due_days` 1 to 14 | `{ok}` |
 | `POST /api/alerts/suggestions/dismiss` | `{key}` | `{ok}` |
-| `POST /api/alerts/can-buy` | `{amount, category}`, one of `categories`; saves nothing | below |
+| `POST /api/alerts/can-buy` | `{amount, category}`, one of `categories`; saves nothing; 422 while bank messages wait | below |
 | `POST /api/alerts/waits` | `{what, amount, category}`, one of `categories`: remind me in 24 hours | `{ok, id}` |
 | `POST /api/alerts/waits/{id}` | `{status: "bought"\|"skipped"}` | `{ok}` |
 

@@ -506,7 +506,7 @@ function bankNote() {
   const amount = paying?.mode === "settle" ? Number($("pFigure").value) + Number($("pFee").value) : Number($("pAmount").value);
   $("bankNote").textContent = !bank ? "Choose the bank first."
     : bank.sms ? "Leave off: this bank's SMS already updates the balance."
-    : $("pLower").checked ? `Leaves ${egp(bank.balance - (amount || 0))}.` : "Leave off if you already updated the balance.";
+    : $("pLower").checked ? TO_CONFIRM ? "" : `Leaves ${egp(bank.balance - (amount || 0))}.` : "Leave off if you already updated the balance.";
 }
 $("pBank").addEventListener("change", suggestBank);
 $("pLower").addEventListener("change", bankNote);
