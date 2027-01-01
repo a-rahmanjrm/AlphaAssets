@@ -69,6 +69,7 @@ import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Sum
 import com.alphaassets.core.body
+import com.alphaassets.core.recount
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Chip
@@ -402,10 +403,16 @@ fun CountCash(onBack: () -> Unit) {
     val before = known<JsonObject>("/api/dashboard/cash")
     val notes = notes().map(Money::plain)
     val counts = notes.map { note -> key(note) { rememberTextFieldState() } }
-    var filled by rememberSaveable { mutableStateOf(false) }
+    // What the phone kept may be from before the last count, so nothing is saved until the server has said what is there now.
+    val opened = rememberSaveable { System.currentTimeMillis() }
+    val fresh = before.at >= opened
+    var filled by rememberSaveable { mutableStateOf(emptyMap<String, Int>()) }
     LaunchedEffect(before.at, notes) {
-        val last = before.value
-        if (!filled && last != null) { filled = true; notes.forEachIndexed { i, note -> last.amount(note)?.toInt()?.takeIf { it > 0 }?.let { counts[i].put(it) } } }
+        val last = before.value ?: return@LaunchedEffect
+        val says = notes.associateWith { last.amount(it)?.toInt()?.coerceAtLeast(0) ?: 0 }
+        val next = recount(notes.indices.associate { notes[it] to counts[it].number() }, filled, says)
+        notes.forEachIndexed { i, note -> if (counts[i].number() != next[note]) counts[i].put(next[note] ?: 0) }
+        filled = says
     }
     val total = notes.indices.sumOf { notes[it].toBigDecimal() * counts[it].number().toBigDecimal() }
     val saved = stringResource(R.string.cash_saved)
@@ -418,7 +425,7 @@ fun CountCash(onBack: () -> Unit) {
         Gap(6)
         MainButton(stringResource(R.string.save_amount, Money.egp(total)), {
             doing.go({ wallet.change("POST", "/api/dashboard/cash", body("denominations" to notes.indices.associate { notes[it] to counts[it].number() })) }) { voice.say(saved); onBack() }
-        }, enabled = online, busy = doing.busy)
+        }, enabled = online && fresh, busy = doing.busy)
         Gap(24)
     }
 }

@@ -208,4 +208,11 @@ class WealthTest {
         assertFalse(same.foreign)
         assertEquals("USD\u00A05.00", same.money(d("5")))
     }
+
+    @Test fun `a cash count follows the newest answer, but never what was typed`() {
+        val kept = recount(mapOf("200" to 0, "50" to 0), emptyMap(), mapOf("200" to 1, "50" to 4))
+        assertEquals("what the phone kept comes first", mapOf("200" to 1, "50" to 4), kept)
+        assertEquals("then what the server has now", mapOf("200" to 13, "50" to 0), recount(kept, kept, mapOf("200" to 13)))
+        assertEquals("a note the person counted stays", mapOf("200" to 7, "50" to 9), recount(kept + ("200" to 7), kept, mapOf("200" to 13, "50" to 9)))
+    }
 }

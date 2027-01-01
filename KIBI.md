@@ -340,6 +340,12 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 
 ## 12. Session Log (newest first)
 
+### 2027-01-02: A cash count is there from the first time on (app, comes with 2.7)
+- **Asked:** "the amount only updates after the third count, when it should update after the first".
+- **Cause:** `CountCash` filled its fields once, from what the phone had kept, and ignored the server's answer that came a moment later. A saved count was seen two openings later, and saving from the old fields could take away cash that was received in between.
+- **Changed:** `recount()` in `core/Deposits.kt`: every note the person didn't touch follows the newest answer; Save waits until the server has answered since the page was opened. The web page was right already.
+- **Tested:** `WealthTest`, and a new case in `PracticeServerTest` (three counts, then cash received). Not by hand on a phone.
+
 ### 2026-12-27: Paychecks can be edited where they are used (web, and the app with 2.6.1)
 - **Asked:** "want edit for the multiple paychecks, or to add more". Both existed, but only behind the plan settings.
 - **Changed:** "Edit or add" next to "Which paycheck is it?" (web and app), and back to the paycheck with what was typed; `/paydays` has its own menu entry "Paychecks" with how many there are and the main one (`paydays.brief`, `_nav_facts` in `app.py`, a menu tile in the app); a pencil on every paycheck in the app's list; "Paid more than once a month?" also shows for someone who answered "once". App 2.6.1 (108).

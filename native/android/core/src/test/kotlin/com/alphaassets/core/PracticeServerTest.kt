@@ -72,6 +72,24 @@ class PracticeServerTest {
         assertTrue(w.waiting.value.isEmpty())
     }
 
+    /** The page opens with what the phone kept, which is from before the last count. It has to end with what the server has, from the first count on. */
+    @Test fun `every count of the cash is there when the page is opened again`() = runBlocking {
+        val w = nour()
+        val path = "/api/dashboard/cash"
+        fun read(from: JsonObject?) = mapOf("200" to (from?.get("200")?.jsonPrimitive?.int ?: 0))
+        suspend fun open(): Int {
+            val page = w.page<JsonObject>(path)
+            val kept = read(page.shown.value.value)
+            val first = recount(mapOf("200" to 0), emptyMap(), kept)
+            assertTrue(page.refresh())
+            return recount(first, kept, read(page.shown.value.value)).getValue("200")
+        }
+        open()
+        for (count in listOf(10, 20, 30)) { w.change("POST", path, body("denominations" to mapOf("200" to count))); assertEquals(count, open()) }
+        w.change("POST", Paths.CASH_ADD, body("denominations" to mapOf("200" to 3), "note" to ""))
+        assertEquals("cash that was received isn't counted away", 33, open())
+    }
+
     @Test fun `a card purchase takes its amount off once and has its category`() = runBlocking {
         assumeTrue(address.isNotEmpty())
         val w = nour()

@@ -38,6 +38,10 @@ fun cashWays(amount: BigDecimal, notes: List<BigDecimal>): List<Map<String, Int>
 /** What the notes of [way] are together. */
 fun cashOf(way: Map<String, Int>): BigDecimal = way.entries.sumOf { it.key.toBigDecimal() * it.value.toBigDecimal() }.setScale(2)
 
+/** What a cash count shows once a newer answer is there: [says] for every note the person left alone since it was [filled], and their own number for the others. */
+fun recount(shown: Map<String, Int>, filled: Map<String, Int>, says: Map<String, Int>): Map<String, Int> =
+    shown.mapValues { (note, count) -> if (count == (filled[note] ?: 0)) says[note] ?: 0 else count }
+
 /** A bank's certificates (CDs), those that run first. */
 @Serializable data class Certificates(
     val certificates: List<Certificate> = emptyList(), val totals: CertificateTotals = CertificateTotals(), val today: Day = null, val main: String = "EGP",
