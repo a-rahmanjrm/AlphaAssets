@@ -333,6 +333,7 @@ class FromBank(val banks: List<SpendingBank>, id: MutableState<Int?>, private va
         return when {
             banks.isEmpty() -> ""
             payer == null -> stringResource(if (id == null) R.string.choose_bank else R.string.no_bank_changes)
+            off && balanceHidden() -> ""
             off && amount != null -> stringResource(R.string.after_payment, payer.name, Money.egp(payer.balance - amount))
             said.value == null && payer.sms -> stringResource(R.string.bank_does_it, payer.name)
             else -> stringResource(R.string.bank_stays, payer.name)

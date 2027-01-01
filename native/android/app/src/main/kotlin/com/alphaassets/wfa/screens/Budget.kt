@@ -111,6 +111,7 @@ fun BudgetPage(onBack: () -> Unit) {
     /** Opened or closed by hand. Every other category closes once all of it is paid. */
     var turned by rememberSaveable { mutableStateOf(emptyMap<String, Boolean>()) }
     val items = shown.value?.items.orEmpty().with(ticks.all)
+    val hide = balanceHidden()
     val add = stringResource(R.string.add_budget_item)
     ListPage(stringResource(R.string.budget), shown, listOf(Paths.BUDGET, Paths.CATEGORIES), onBack, { Plus(add) { go(Place.Item()) } }) {
         val b = shown.value ?: return@ListPage
@@ -119,7 +120,7 @@ fun BudgetPage(onBack: () -> Unit) {
             val done = items.count { it.isChecked }
             BigCard(stringResource(R.string.still_to_pay_name), Icons.bills, b.disc.toPay, listOfNotNull(
                 stringResource(R.string.paid_so_far, Money.amount(b.totalChecked)), if (items.isEmpty()) null else pluralStringResource(R.plurals.budget_finished, items.size, done, items.size)).joinToString("\n"),
-                listOfNotNull(Act(stringResource(R.string.how_it_adds_up)) { sheet = "sum" }, Act(stringResource(R.string.new_month)) { sheet = "month" }.takeIf { items.isNotEmpty() }), if (items.isEmpty()) null else done.toFloat() / items.size)
+                listOfNotNull(Act(stringResource(R.string.how_it_adds_up)) { sheet = "sum" }.takeUnless { hide }, Act(stringResource(R.string.new_month)) { sheet = "month" }.takeIf { items.isNotEmpty() }), if (items.isEmpty()) null else done.toFloat() / items.size)
         }
         if (b.coming.any) {
             item("coming title") { Title(stringResource(R.string.coming_in)) }

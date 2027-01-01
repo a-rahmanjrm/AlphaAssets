@@ -50,6 +50,7 @@ fun LogPage(onBack: () -> Unit) {
     var kind by rememberSaveable { mutableStateOf(LogKind.FREE) }
     val query = rememberTextFieldState()
     val shown = known<Log>(Paths.log(kind))
+    val hide = balanceHidden()
     val log = shown.value
     val lines = remember(log, kind, res) { log?.newest(kind).orEmpty().map { line(kind, it, today, res) } }
     val asked = query.text.toString().trim()
@@ -59,6 +60,7 @@ fun LogPage(onBack: () -> Unit) {
         if (lines.isNotEmpty() || asked.isNotEmpty()) { Gap(8); Field(query, stringResource(R.string.find), keyboard = KeyboardOptions(imeAction = ImeAction.Search), limit = 60, hint = stringResource(R.string.find_hint)) }
     }) {
         if (log == null) return@ListPage
+        if (hide && kind == LogKind.FREE) { item("hidden") { HiddenNote() }; return@ListPage }
         if (found.isEmpty()) item("none") { Words(stringResource(if (asked.isEmpty()) nothing(kind) else R.string.nothing_found), 16, 500, shades.sub, Modifier.padding(4.dp, 10.dp), line = 23) }
         val months = log.monthly.associateBy { it.month }
         for ((month, some) in found.groupBy { it.day?.let(YearMonth::from) }) {

@@ -66,7 +66,12 @@ import com.alphaassets.core.Say
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.applyBody
 import com.alphaassets.core.ask
-import com.alphaassets.core.bankAfter
+import com.alphaassets.core.Moves
+import com.alphaassets.core.Settles
+import com.alphaassets.core.Who
+import com.alphaassets.core.moves
+import com.alphaassets.core.settles
+import com.alphaassets.core.start
 import com.alphaassets.core.body
 import com.alphaassets.core.effects
 import com.alphaassets.core.held
@@ -104,6 +109,21 @@ private enum class Show { ALL, WAITING, IGNORED }
 fun messagesWaiting(): Int {
     val messages = known<BankMessages>(PATH).value
     return messages?.pending?.size ?: known<Dashboard>("/api/dashboard").value?.overview?.bankSmsWaiting ?: 0
+}
+
+/** While a bank message waits for the person nobody knows the balance, so no page shows one, nor anything worked out from it. Either answer of the server is enough: what is hidden a moment too long does no harm. */
+@Composable
+fun balanceHidden(): Boolean = messagesWaiting() > 0 || (known<Dashboard>("/api/dashboard").value?.let { maxOf(it.toConfirm, it.overview.bankSmsWaiting) } ?: 0) > 0
+
+/** Says so, and opens the messages. */
+@Composable
+fun HiddenNote(modifier: Modifier = Modifier) {
+    val go = LocalGo.current
+    val count = messagesWaiting().coerceAtLeast(1)
+    Panel(modifier.fillMaxWidth(), onClick = { go(Place.Main(Tab.MESSAGES)) }) {
+        Words(stringResource(R.string.balance_is_hidden), 16, 800, line = 22)
+        Words(pluralStringResource(R.plurals.confirm_to_see, count, count), 14, 500, shades.sub, line = 20)
+    }
 }
 
 /** The bank's messages as a conversation: what the bank wrote on one side, what the app did or needs to know on the other. */
@@ -190,7 +210,7 @@ fun MessagesScreen() {
                 else if (row is Message) Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
                     Bubble(row.rawText, Days.clock(row.stamp))
                     when (row.status) {
-                        "pending" -> Question(row, given[row.id] ?: Given(), all!!, { given[row.id] = it }) { reading = row.id }
+                        "pending" -> Question(row, given[row.id] ?: row.start(), all!!, { given[row.id] = it }) { reading = row.id }
                         "applied" -> Done(row, look(row.accountId), all!!) { open = row.id }
                         else -> Ignored(row)
                     }
@@ -261,21 +281,25 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
         val more = answer.json.amount("also_applied")?.toInt() ?: 0
         if (more > 0) voice.say(res.getString(R.string.recorded_more, more))          // the conversation itself says that this one is recorded
     }
-    fun answer(with: Given) { onGiven(with); if (m.ask(with) == Ask.RECORD) record(with) }
+    fun answer(with: Given) { onGiven(with); if (!m.transfer && m.ask(with, all.persons) == Ask.RECORD) record(with) }      // a transfer also shows what it does first
     fun ignore() = doing.go({ wallet.change("POST", "$PATH/${m.id}/ignore") }) {
         voice.say(res.getString(R.string.ignored), res.getString(R.string.undo)) { doing.go({ wallet.change("POST", "$PATH/${m.id}/restore") }) }
     }
 
-    val ask = m.ask(given)
+    val ask = m.ask(given, all.persons)
+    val incoming = m.direction == "in"
+    val who = all.persons.find { it.uid == given.uid }
     Reply(shades.panel, asks = true) {
         val (title, sub) = when (ask) {
             Ask.WHICH_ACCOUNT -> (if (m.digits.isEmpty()) stringResource(if (card) R.string.which_card_is_it else R.string.which_account_is_it) else stringResource(if (card) R.string.which_card_ends else R.string.which_account_ends, m.digits)) to stringResource(R.string.pick_once)
             Ask.WHOSE_CARD -> stringResource(R.string.whose_card) to stringResource(R.string.whose_card_text)
             Ask.HOW_MUCH -> stringResource(R.string.how_much_in, m.unit.ifEmpty { Money.main }) to (m.fx?.total?.let { stringResource(R.string.our_estimate, m.money(it)) } ?: stringResource(R.string.no_rate, m.currency))
-            Ask.FROM_WHOM -> stringResource(R.string.who_sent_it) to stringResource(R.string.who_sent_it_text)
+            Ask.ABOUT_DEBT -> stringResource(if (incoming) R.string.is_money_about_debt else R.string.did_you_send_for_debt) to m.reason
+            Ask.WITH_WHOM -> stringResource(if (incoming) R.string.who_sent_it else R.string.who_got_it) to (if (all.persons.isEmpty()) stringResource(R.string.add_person_first) else "")
+            Ask.THE_REST -> stringResource(R.string.what_is_the_rest) to who?.let { stringResource(if (incoming) R.string.they_owe_so_more else R.string.you_owe_so_more, it.fullName, Money.egp(it.balance.abs()), Money.egp(m.settles(it).amount)) }.orEmpty()
             Ask.IS_IT_RIGHT -> stringResource(R.string.is_it_right) to m.reason
             Ask.WHAT_IS_IT -> stringResource(R.string.what_does_it_say) to m.reason
-            Ask.RECORD -> stringResource(R.string.record_this) to m.reason
+            Ask.RECORD -> if (m.transfer) stringResource(R.string.confirm_this) to because(m, given, who) else stringResource(R.string.record_this) to m.reason
         }
         Words(title, 16, 800, line = 22, tight = -1f, modifier = Modifier.semantics { heading() })
         if (sub.isNotEmpty()) Words(sub, 14, 500, shades.sub, line = 19)
@@ -284,7 +308,17 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
         when (ask) {
             Ask.WHICH_ACCOUNT -> Options(all.accounts.filter { it.kind == m.accountKind }.map { it.name to { answer(given.copy(account = it.id)) } }, stringResource(if (card) R.string.no_card_yet else R.string.no_account_yet), doing.busy)
             Ask.WHOSE_CARD -> Options(listOf(stringResource(R.string.me) to { answer(given.copy(holder = "")) }) + all.persons.map { it.fullName to { answer(given.copy(holder = it.uid)) } }, "", doing.busy)
-            Ask.FROM_WHOM -> Options(all.persons.sortedByDescending { it.uid == m.suggestUid }.map { it.fullName to { answer(given.copy(from = it.uid)) } } + (stringResource(R.string.just_money_in) to { answer(given.copy(moneyIn = true)) }), "", doing.busy)
+            Ask.ABOUT_DEBT -> Options(listOf(stringResource(R.string.about_a_debt) to { answer(given.copy(about = Message.DEBT)) }, stringResource(R.string.not_about_debt) to { answer(given.copy(about = Message.NO_DEBT)) },
+                stringResource(R.string.my_own_accounts) to { answer(given.copy(about = Message.OWN)) }), "", doing.busy)
+            Ask.WITH_WHOM -> {
+                val order = m.suggest?.people.orEmpty()
+                Options(all.persons.filterNot { it.isArchived }.sortedBy { p -> order.indexOf(p.uid).let { if (it < 0) order.size else it } }.map { p -> p.fullName to { answer(given.copy(uid = p.uid)) } }, "", doing.busy)
+            }
+            Ask.THE_REST -> who?.let { p ->
+                val more = Money.egp(m.settles(p).amount)
+                Options(listOf(stringResource(if (incoming) R.string.i_owe_them_now else R.string.they_owe_me_now, p.fullName, more) to { answer(given.copy(rest = Message.DEBT)) },
+                    stringResource(if (incoming) R.string.mine_to_keep else R.string.gave_no_debt) to { answer(given.copy(rest = Message.NO_DEBT)) }), "", doing.busy, wide = true)
+            }
             Ask.HOW_MUCH -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 QuietButton(stringResource(R.string.type_amount), { typing = true }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, high = 46.dp)
             }
@@ -296,7 +330,11 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
                 if (m.accountId == null) { Gap(8); Choices(stringResource(if (card) R.string.your_card else R.string.your_account), all.accounts.filter { it.kind == m.accountKind }.map { it.id to it.name }, given.account, fill = shades.up) { onGiven(given.copy(account = it)) } }
                 Effects(m, given, onGiven)
             }
-            Ask.RECORD -> Effects(m, given, onGiven)
+            Ask.RECORD -> {
+                if (m.transfer) Words(if (given.about == Message.DEBT && who != null) settled(m, who, given) else stringResource(if (given.about == Message.OWN) R.string.say_own_accounts else R.string.say_no_debt), 15, 700, line = 21)
+                if (m.fee.signum() > 0) Words(stringResource(R.string.fee_is, m.money(m.fee)), 14, 500, shades.sub, Modifier.padding(vertical = 2.dp), line = 19)
+                Effects(m, given, onGiven)
+            }
             Ask.WHAT_IS_IT -> Unit
         }
         Refusal(doing, Modifier.padding(top = 8.dp))
@@ -304,12 +342,14 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
         Abreast {
             if (ask == Ask.RECORD || ask == Ask.IS_IT_RIGHT) {
                 val both = m.kind == "card_payment" && m.pair?.status == "pending"
-                QuietButton(stringResource(if (both) R.string.record_both else if (ask == Ask.IS_IT_RIGHT) R.string.yes_record else R.string.record), { record(given) }, fill = shades.accent, ink = shades.onAccent, high = 46.dp,
+                QuietButton(stringResource(if (both) R.string.record_both else if (ask == Ask.IS_IT_RIGHT) R.string.yes_record else if (m.transfer) R.string.confirm else R.string.record), { record(given) }, fill = shades.accent, ink = shades.onAccent, high = 46.dp,
                     enabled = !doing.busy && (m.accountId != null || given.account != null))
             }
             if (ask == Ask.WHAT_IS_IT && m.choices.isNotEmpty()) QuietButton(stringResource(R.string.record_it), onRead, fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
             QuietButton(stringResource(R.string.ignore), ::ignore, fill = shades.up, high = 46.dp, enabled = !doing.busy)
         }
+        // An answer can be changed until it is confirmed, the app's own suggestion too.
+        if (m.transfer && given.about != null && ask in setOf(Ask.RECORD, Ask.WITH_WHOM, Ask.THE_REST)) { Gap(8); QuietButton(stringResource(R.string.something_else), { onGiven(given.copy(about = null, uid = null, rest = null)) }, Modifier.fillMaxWidth(), fill = shades.up, high = 46.dp, enabled = !doing.busy) }
         if (ask != Ask.WHAT_IS_IT && ask != Ask.WHICH_ACCOUNT && m.choices.isNotEmpty() && m.checkReading) { Gap(8); QuietButton(stringResource(R.string.not_right), onRead, Modifier.fillMaxWidth(), fill = shades.up, high = 46.dp) }
     }
     if (typing) {
@@ -318,12 +358,42 @@ private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Give
     }
 }
 
-/** The answers, two in a row, or one where the text is large. */
+/** Why the app thinks so, while its own suggestion is what stands there. */
+@Composable
+private fun because(m: Message, given: Given, who: Who?): String {
+    val s = m.suggest ?: return ""
+    if (given.about != s.about || given.about == Message.DEBT && given.uid != s.uid) return ""
+    return when (s.why) {
+        "reference" -> stringResource(R.string.why_reference)
+        "name" -> who?.let { stringResource(R.string.why_name, it.fullName) }
+        "name_before" -> stringResource(R.string.why_name_before)
+        "amount_before" -> stringResource(R.string.why_amount_before)
+        "exact" -> who?.let { stringResource(if (m.direction == "in") R.string.why_exact_in else R.string.why_exact_out, it.fullName) }
+        "settled" -> stringResource(R.string.why_settled)
+        else -> null
+    }.orEmpty()
+}
+
+/** What confirming it does to the debt. */
+@Composable
+private fun settled(m: Message, who: Who, given: Given): String {
+    val (how, amount) = m.settles(who)
+    val (incoming, sum) = (m.direction == "in") to Money.egp(amount)
+    return when (how) {
+        Settles.How.TYPED -> stringResource(R.string.settles_typed, who.fullName)
+        Settles.How.NEW -> stringResource(if (incoming) R.string.settles_new_in else R.string.settles_new_out, who.fullName, sum)
+        Settles.How.ALL -> stringResource(R.string.settles_all, who.fullName)
+        Settles.How.PART -> stringResource(if (incoming) R.string.settles_part_in else R.string.settles_part_out, who.fullName, sum)
+        Settles.How.MORE -> stringResource(R.string.settles_all, who.fullName) + " " + stringResource(if (given.rest == Message.DEBT) (if (incoming) R.string.i_owe_them_now else R.string.they_owe_me_now) else if (incoming) R.string.rest_is_mine else R.string.rest_is_given, who.fullName, sum) + "."
+    }
+}
+
+/** The answers, two in a row, or one where the text is large or [wide]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Options(all: List<kotlin.Pair<String, () -> Unit>>, none: String, busy: Boolean) {
+private fun Options(all: List<kotlin.Pair<String, () -> Unit>>, none: String, busy: Boolean, wide: Boolean = false) {
     if (all.isEmpty()) { Words(none, 14, 500, shades.sub, line = 20); return }
-    val two = LocalDensity.current.fontScale < 1.4f
+    val two = !wide && LocalDensity.current.fontScale < 1.4f
     FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (two) 2 else 1) {
         all.forEachIndexed { i, (name, pick) -> val look = shades.back((i % 5) + 1, 5); QuietButton(name, pick, Modifier.weight(1f), fill = look.bg, ink = look.ink, high = 46.dp, enabled = !busy) }
         if (two && all.size % 2 == 1 && all.size > 1) Box(Modifier.weight(1f))
@@ -355,8 +425,14 @@ private fun Effects(m: Message, given: Given, onGiven: (Given) -> Unit) {
     m.bankPreview?.let { preview ->
         val had = (if (payment) given.bankAlready else given.already) ?: preview.included
         val name = preview.bankName.ifEmpty { m.accountName }
-        val after = m.bankAfter(had) ?: preview
-        Words(if (had) stringResource(R.string.stays_at, name, m.money(preview.before)) else stringResource(R.string.moves_to, name, m.money(after.before), m.money(after.after)), 14, 500, line = 19)
+        // The balance itself stays hidden while anything waits, so this only says what would change.
+        val sum = m.inPounds?.let { m.money(it + m.fee) } ?: stringResource(R.string.amount_in, m.unit.ifEmpty { Money.main })
+        Words(when (m.moves(had)) {
+            Moves.HAD_IT -> stringResource(R.string.bank_includes, name)
+            Moves.SET_TO_BANK -> stringResource(R.string.bank_set, name)
+            Moves.UP -> stringResource(R.string.bank_up, name, sum)
+            Moves.DOWN -> stringResource(R.string.bank_down, name, sum)
+        }, 14, 500, line = 19)
         Already(name, had) { onGiven(if (payment) given.copy(bankAlready = it) else given.copy(already = it)) }
     }
 }
@@ -371,11 +447,12 @@ private fun stamp(text: String): String = listOfNotNull(Days.read(text)?.let(day
 @Composable
 private fun Done(m: Message, look: CardShades, all: BankMessages, onOpen: () -> Unit) {
     val lines = remember(m, all.accounts) { m.effects(all.accounts) }
+    val hide = all.pending.isNotEmpty()
     Reply(look.bg, asks = false, onClick = onOpen) {
         Beside({ Words(m.signed(), 15, 800, look.ink, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(m.title.ifEmpty { m.kindLabel }, 15, 800, look.ink, line = 21) }
         val r = m.result
         Words(when {
-            r.after != null -> stringResource(R.string.recorded_is, m.accountName, m.money(r.after!!))
+            r.after != null && !hide -> stringResource(R.string.recorded_is, m.accountName, m.money(r.after!!))
             m.left != null -> stringResource(R.string.recorded_left, m.accountName, m.money(m.left!!))
             m.accountName.isNotEmpty() -> stringResource(R.string.recorded_on, m.accountName)
             else -> stringResource(R.string.recorded_dot)
@@ -415,7 +492,7 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
     Sheet(onClose, m.title.ifEmpty { m.kindLabel }, listOf(m.kindLabel, m.accountName, stamp(m.stamp)).filter { it.isNotEmpty() }.joinToString(", ")) {
         Words(m.signed(), 30, 800, tight = -3f, line = 38)
         Gap(12)
-        for (line in m.effects(all.accounts)) {
+        for (line in m.effects(all.accounts, hide = all.pending.isNotEmpty())) {
             Panel(Modifier.fillMaxWidth()) {
                 Words(sentence(line), 15, 500, line = 21)
                 val button = when (line.fix) { Fix.REAL_AMOUNT -> R.string.enter_real_amount; Fix.USE_BANK_FIGURE -> R.string.use_bank_figure; Fix.UPDATE_BILL -> R.string.update_bill; Fix.IT_IS_RIGHT -> R.string.it_is_right; Fix.PAID_THIS_BILL -> R.string.yes_it_did; Fix.NOT_THIS_BILL -> R.string.not_this_bill; null -> if (line.say == Say.CASH_OUT) R.string.count_cash else null }
@@ -443,7 +520,8 @@ private fun sentence(line: Line): String {
         Say.COUNTED_ONCE -> R.string.say_counted_once; Say.LIMIT_HAD_IT -> R.string.say_limit_had_it; Say.LIMIT_HAD_IT_SINCE -> R.string.say_limit_had_it_since; Say.LATER_ONE_COUNTS -> R.string.say_later_one
         Say.SET_WITH_FEE -> R.string.say_set_with_fee; Say.MATCHED_BANK -> R.string.say_matched; Say.FOREIGN_OPEN -> R.string.say_foreign_open; Say.BANK_DIFFERS -> R.string.say_bank_differs
         Say.BANK_DIFFERS_WAITING -> R.string.say_bank_differs_waiting; Say.BANK_MOVED, Say.MOVED -> R.string.say_moved; Say.BANK_BY_PAIR -> R.string.say_by_pair; Say.BANK_BY_TRANSFER -> R.string.say_by_transfer
-        Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_self; Say.DEBT_WAS_THERE -> R.string.say_debt_there; Say.PAID_BACK -> R.string.say_paid_back
+        Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_own_accounts; Say.HAD_IT -> R.string.bank_includes; Say.HIDDEN -> R.string.name_hidden; Say.FEE -> R.string.say_fee; Say.NO_DEBT -> R.string.say_no_debt
+        Say.PAID_YOU -> R.string.say_paid_you; Say.YOU_PAID -> R.string.say_you_paid; Say.YOU_OWE -> R.string.say_you_owe_more; Say.OWES_YOU -> R.string.say_owes_more; Say.DEBT_WAS_THERE -> R.string.say_debt_there; Say.PAID_BACK -> R.string.say_paid_back
         Say.IN_DEBTS -> R.string.say_in_debts; Say.OWED_NOTHING -> R.string.say_owed_nothing; Say.HOLDER_WAS_THERE -> R.string.say_holder_there; Say.HOLDER_ADDED -> R.string.say_holder_added
         Say.HOLDER_TAKEN -> R.string.say_holder_taken; Say.BILL_PAID -> R.string.say_bill_paid; Say.BILL_WAS_PAID -> R.string.say_bill_was_paid; Say.BILL_UPDATED -> R.string.say_bill_updated
         Say.BILL_DAY_DIFFERS -> R.string.say_bill_day; Say.BILL_DIFFERS -> R.string.say_bill_differs; Say.BILL_DOUBT -> R.string.say_bill_doubt; Say.BILL_MAYBE -> R.string.say_bill_maybe; Say.CASH_OUT -> R.string.say_cash_out; Say.READER_DIFFERS -> R.string.say_reader_differs; Say.INTEREST -> R.string.say_interest

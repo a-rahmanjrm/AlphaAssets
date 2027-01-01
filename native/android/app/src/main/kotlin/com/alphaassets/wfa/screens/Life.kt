@@ -97,6 +97,8 @@ fun LifePage(onBack: () -> Unit) {
     var asked by rememberSaveable { mutableStateOf("") }
     val today = LocalWallet.current.today()
     val (addPaycheck, addAsset) = stringResource(R.string.add_paycheck) to stringResource(R.string.add_asset)
+    val hide = balanceHidden()
+    val hidden = stringResource(R.string.hidden)
     ListPage(stringResource(if (plan) R.string.life else R.string.savings), shown, listOf(Paths.LIFE), onBack, { Plus(addPaycheck) { go(Place.Paycheck()) } }) {
         val l = shown.value ?: return@ListPage
         val p = l.position
@@ -121,7 +123,7 @@ fun LifePage(onBack: () -> Unit) {
         }
         if (l.savingsAccounts.isNotEmpty()) item("savings accounts") { Title(stringResource(R.string.savings_accounts)) }
         items(l.savingsAccounts, key = { "account ${it.id}" }) { a ->
-            Item(a.name, listOf(worth(a.currency, a.inMain), stringResource(if (a.countsInDisc) R.string.in_free else R.string.not_in_free)).filter { it.isNotEmpty() }.joinToString(". "), Money.of(a.currency.ifEmpty { Money.main }, a.balance), Modifier.animateItem(), { go(Place.Bank(a.id)) }) { Sign(Icons.bank, 22, shades.word) }
+            Item(a.name, listOf(if (hide) "" else worth(a.currency, a.inMain), stringResource(if (a.countsInDisc) R.string.in_free else R.string.not_in_free)).filter { it.isNotEmpty() }.joinToString(". "), if (hide) hidden else Money.of(a.currency.ifEmpty { Money.main }, a.balance), Modifier.animateItem(), { go(Place.Bank(a.id)) }) { Sign(Icons.bank, 22, shades.word) }
         }
         item("goals") { QuietButton(stringResource(R.string.for_your_goals), { go(Place.Goals) }, Modifier.fillMaxWidth(), Icons.goal) }
         item("paychecks") { Headed(stringResource(R.string.paychecks_title), addPaycheck) { go(Place.Paycheck()) } }

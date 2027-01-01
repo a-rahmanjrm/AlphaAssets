@@ -130,10 +130,12 @@ fun FullReportPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
     val title = stringResource(R.string.full_report)
+    val hide = balanceHidden()
     val file = stringResource(R.string.file_report, today.toString())
     fun send() { if (whole != null) doing.go({ context.outbox.put("$file.pdf", withContext(Dispatchers.Default) { OnePage(context, title, whole.from_when, whole.sums.map { (name, sum) -> name to Money.egp(sum) }, whole.parts, (settings.look?.read() ?: Look()).day.mark.rgb).write() }) }) { context.share(it, "application/pdf") } }
-    ListPage(title, shown, listOf(Paths.FULL_REPORT), onBack, { if (whole != null) IconButton(Icons.send, stringResource(R.string.share_pdf), ::send, enabled = !doing.busy) }) {
+    ListPage(title, shown, listOf(Paths.FULL_REPORT), onBack, { if (whole != null && !hide) IconButton(Icons.send, stringResource(R.string.share_pdf), ::send, enabled = !doing.busy) }) {
         if (whole == null) return@ListPage
+        if (hide) { item("hidden") { HiddenNote() }; return@ListPage }
         item("when") { Words(whole.from_when, 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20); Refusal(doing) }
         item("sums") {
             val (have, owe, net) = whole.sums

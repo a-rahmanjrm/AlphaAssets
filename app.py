@@ -3273,7 +3273,9 @@ sms_reader_worker = _SmsReader()
 # ── views ───────────────────────────────────────────────────────────────────
 
 def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
-    kind, p, r = msg["kind"], msg["parsed"], msg["result"]
+    kind, p = msg["kind"], msg["parsed"]
+    # Kept as the entry's id; told as yes or no, which is what the phones read.
+    r = {k: bool(v) if k in ("debt_existing", "holder_debt_existing") else v for k, v in msg["result"].items()}
     account = accounts.get(msg["account_id"])
     amount = p.get("amount")
     title = {

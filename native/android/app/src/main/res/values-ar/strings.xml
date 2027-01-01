@@ -856,8 +856,6 @@
     <string name="no_rate">لا يوجد سعر لـ %s بعد.</string>
     <string name="type_amount">كتابة المبلغ</string>
     <string name="who_sent_it">من أرسله؟</string>
-    <string name="who_sent_it_text">شخص من الديون ردّ لك مالًا أو أقرضك.</string>
-    <string name="just_money_in">مجرد مال وارد</string>
     <string name="is_it_right">هل هذا صحيح؟</string>
     <string name="what_does_it_say">ماذا تقول الرسالة؟</string>
     <string name="record_this">تسجيل هذا؟</string>
@@ -884,8 +882,6 @@
     <string name="limit_includes">الحد المتاح لـ %s يشمل هذا بالفعل، فلا يتغير شيء.</string>
     <string name="limit_down">ينخفض الحد المتاح لـ %1$s بمقدار %2$s.</string>
     <string name="limit_up">يرتفع الحد المتاح لـ %1$s بمقدار %2$s.</string>
-    <string name="stays_at">يبقى %1$s عند %2$s: يشمل هذا بالفعل.</string>
-    <string name="moves_to">%1$s: %2$s ← %3$s</string>
     <string name="already_shows">%s يُظهر هذا بالفعل</string>
     <string name="recorded_is">سُجّلت. %1$s الآن %2$s.</string>
     <string name="recorded_left">سُجّلت. متبقٍّ على %1$s %2$s.</string>
@@ -1046,7 +1042,6 @@
     <string name="say_by_transfer">المال الخارج من بنكك تسجّله رسالة التحويل من البنك. تُربط بهذه عند وصولها.</string>
     <string name="say_stayed">كان %1$s يشمل هذا بالفعل، فبقي عند %2$s.</string>
     <string name="say_set_to_bank">ضُبط %1$s على رصيد البنك: %2$s ← %3$s</string>
-    <string name="say_self">من حسابك أنت (تحويل InstaPay الصادر بالمرجع نفسه).</string>
     <string name="say_debt_there">يطابق الدفعة من %1$s الموجودة بالفعل في الديون، فلم يُضف شيء جديد.</string>
     <string name="say_paid_back">ردّ %1$s %2$s (كان عليه لك %3$s). سُجّل في الديون.</string>
     <string name="say_in_debts">سُجّل في الديون: من %1$s.</string>
@@ -2734,4 +2729,60 @@
     <!-- Paychecks in the menu, and the way to their list -->
     <string name="edit_or_add">تعديل أو إضافة</string>
     <string name="main_is">الأساسي: %s</string>
+
+    <!-- InstaPay transfers and hidden balances -->
+    <string name="take_off_bank_only">خصمه من رصيد %s</string>
+    <string name="hidden">مخفي</string>
+    <string name="name_hidden">%s: مخفي</string>
+    <string name="balance_is_hidden">رصيدك مخفي</string>
+    <string name="is_money_about_debt">هل يخص هذا المال دينًا؟</string>
+    <string name="did_you_send_for_debt">هل أرسلت هذا بسبب دين؟</string>
+    <string name="about_a_debt">يخص دينًا</string>
+    <string name="not_about_debt">لا يخص دينًا</string>
+    <string name="my_own_accounts">بين حساباتي</string>
+    <string name="who_got_it">إلى من أرسلته؟</string>
+    <string name="add_person_first">إذا كان دينًا فأضف الشخص في الديون أولًا.</string>
+    <string name="what_is_the_rest">ما هو الباقي؟</string>
+    <string name="they_owe_so_more">على %1$s لك %2$s، فهذا يزيد %3$s.</string>
+    <string name="you_owe_so_more">عليك لـ %1$s مبلغ %2$s، فهذا يزيد %3$s.</string>
+    <string name="i_owe_them_now">أصبح عليّ لـ %1$s مبلغ %2$s</string>
+    <string name="they_owe_me_now">أصبح على %1$s لي %2$s</string>
+    <string name="mine_to_keep">هو لي</string>
+    <string name="gave_no_debt">أعطيته، وليس دينًا</string>
+    <string name="rest_is_mine">%2$s لي</string>
+    <string name="rest_is_given">%2$s ليس دينًا</string>
+    <string name="confirm_this">هل هذا صحيح؟</string>
+    <string name="confirm">تأكيد</string>
+    <string name="fee_is">رسم InstaPay هو %s. الرسالة لا تذكره، فحسبه التطبيق.</string>
+    <string name="why_reference">حساباتك أنت: الطرف الآخر له المرجع نفسه.</string>
+    <string name="why_name">اسم المُرسل يطابق %s، وعليه دين لك.</string>
+    <string name="why_name_before">اختير حسب إجابتك السابقة عن هذا الاسم.</string>
+    <string name="why_amount_before">اختير حسب إجابتك السابقة عن هذا المبلغ.</string>
+    <string name="why_exact_in">على %s لك هذا المبلغ بالضبط.</string>
+    <string name="why_exact_out">عليك لـ %s هذا المبلغ بالضبط.</string>
+    <string name="why_settled">لا دين قائم بينكما، فالأرجح أن هذا لا يخص دينًا.</string>
+    <string name="settles_typed">هو القيد الموجود لديك في الديون باسم %s.</string>
+    <string name="settles_new_in">لا دين لك على %1$s، فسيصبح عليك له %2$s.</string>
+    <string name="settles_new_out">لا دين عليك لـ %1$s، فسيصبح عليه لك %2$s.</string>
+    <string name="settles_all">بهذا يُسدَّد الحساب مع %s.</string>
+    <string name="settles_part_in">سيبقى على %1$s لك %2$s.</string>
+    <string name="settles_part_out">سيبقى عليك لـ %1$s مبلغ %2$s.</string>
+    <string name="bank_includes">%s يشمل هذا بالفعل، فلا يتغيّر شيء.</string>
+    <string name="bank_set">يُضبط %s على رصيد البنك في الرسالة.</string>
+    <string name="bank_up">يزيد %1$s بمقدار %2$s.</string>
+    <string name="bank_down">ينقص %1$s بمقدار %2$s.</string>
+    <string name="say_own_accounts">بين حساباتك.</string>
+    <string name="say_no_debt">لا يخص دينًا.</string>
+    <string name="say_fee">مع رسم InstaPay وقدره %s، حسبه التطبيق.</string>
+    <string name="say_paid_you">سدّد %1$s لك %2$s.</string>
+    <string name="say_you_paid">سدّدت لـ %1$s مبلغ %2$s.</string>
+    <string name="say_you_owe_more">زاد ما عليك لـ %1$s بمقدار %2$s.</string>
+    <string name="say_owes_more">زاد ما على %1$s لك بمقدار %2$s.</string>
+    <plurals name="confirm_to_see">
+        <item quantity="one">أكّد رسالة بنك واحدة ليظهر من جديد.</item>
+        <item quantity="two">أكّد رسالتي بنك ليظهر من جديد.</item>
+        <item quantity="few">أكّد %d رسائل بنك ليظهر من جديد.</item>
+        <item quantity="many">أكّد %d رسالة بنك ليظهر من جديد.</item>
+        <item quantity="other">أكّد %d رسالة بنك ليظهر من جديد.</item>
+    </plurals>
 </resources>

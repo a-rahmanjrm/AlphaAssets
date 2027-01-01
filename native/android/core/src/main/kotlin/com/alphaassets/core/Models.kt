@@ -37,7 +37,8 @@ import kotlinx.serialization.json.intOrNull
     val disc: Amount, val cash: Amount, val savings: Amount? = null, val banks: List<BankAccount> = emptyList(), val cards: List<CreditCard> = emptyList(),
     val discBreakdown: Breakdown, val moods: Moods? = null, val overview: Overview = Overview(), /** Null while this person's Life plan is off. */ val life: Position? = null,
     /** Where the last paycheck went. */ val paycheckAccountId: Int? = null,
-    /** The currency Free to spend is counted in. */ val mainCurrency: String = "EGP", /** Interest that certificates still pay. An older server leaves it out. */ val coming: Coming = Coming())
+    /** The currency Free to spend is counted in. */ val mainCurrency: String = "EGP", /** Interest that certificates still pay. An older server leaves it out. */ val coming: Coming = Coming(),
+    /** Bank messages that wait for the person. Until there are none, no balance is known, and none is shown. An older server leaves it out. */ val toConfirm: Int = 0)
 
 /** A bank account or a credit card: what the person calls it, the numbers its bank uses for it, and what that bank charges. The dashboard leaves out the part about the bank. */
 sealed interface Account {
@@ -356,7 +357,7 @@ interface Standing {
 @Serializable data class Emergency(val enough: Flag, val months: Int = 0, val reason: String = "", val amount: Amount? = null, val monthlyNeeds: Amount? = null, val monthlyUnsorted: Amount? = null)
 
 /** Someone there is money with. */
-@Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false, val shared: Together? = null)
+@Serializable data class Who(val uid: String, val fullName: String, val isArchived: Flag = false, val shared: Together? = null, /** Above zero they owe the user, below it the user owes them. Only the messages' page says it. */ val balance: Amount = BigDecimal.ZERO)
 /** The same with how much. [balance] is above zero when they owe the person using the app. */
 @Serializable data class Person(
     val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false, val phone: String = "", /** The same number with spaces, as people read it. */ val phoneShown: String = "",

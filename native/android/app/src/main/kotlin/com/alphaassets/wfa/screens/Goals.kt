@@ -348,7 +348,7 @@ private fun Buying(goal: Goal, all: Goals, onBack: () -> Unit) {
             listOf(CARD to stringResource(R.string.credit_card), CASH to stringResource(R.string.cash))
         Choices(stringResource(R.string.paid_from), payers, from) { from = it }
         if (from.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-            if (bank != null) ToggleRow(stringResource(R.string.take_off_bank, bank.name, Money.egp(bank.balance)), off, { off = it })
+            if (bank != null) ToggleRow(if (balanceHidden()) stringResource(R.string.take_off_bank_only, bank.name) else stringResource(R.string.take_off_bank, bank.name, Money.egp(bank.balance)), off, { off = it })
             Words(stringResource(if (bank != null) R.string.untick_if_there else when (from) { SAVINGS -> R.string.savings_go_down; CARD -> R.string.charge_is_matched; else -> R.string.recount_cash }), 14, 500, shades.sub, line = 20)
             Gap(12)
         }

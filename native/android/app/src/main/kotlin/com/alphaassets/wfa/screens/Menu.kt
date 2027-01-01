@@ -98,10 +98,11 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
     val pays = known<PayDays>(Paths.PAYDAYS).value
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
     val bar = settings.tabs()
+    val hide = balanceHidden()
     return listOf(
         R.string.money to listOfNotNull(
             Tile(Icons.bank, R.string.my_banks, banks?.let { it.totals.owe.some()?.let { owe -> stringResource(R.string.amount_you_owe, owe) } ?: stringResource(R.string.nothing_due) }.orEmpty(), Place.Banks),
-            Tile(Icons.bank, R.string.accounts, if (d != null && d.banks.all { it.unused }) none else d?.moods?.where?.let { stringResource(R.string.in_banks, Money.amount(it.banks)) }.orEmpty(), Place.Accounts),
+            Tile(Icons.bank, R.string.accounts, if (d != null && d.banks.all { it.unused }) none else if (hide) stringResource(R.string.hidden) else d?.moods?.where?.let { stringResource(R.string.in_banks, Money.amount(it.banks)) }.orEmpty(), Place.Accounts),
             Tile(Icons.wallet, R.string.cards, if (d == null) "" else if (d.cards.all { it.unused }) none else when (owed.signum()) { 1 -> stringResource(R.string.amount_to_pay, Money.amount(owed)); -1 -> stringResource(R.string.amount_credit, Money.amount(owed.negate())); else -> stringResource(R.string.nothing_due) }, Place.Card()),
             Tile(Icons.certificate, R.string.certificates, certificates?.let { it.totals.principal.some()?.let { sum -> stringResource(R.string.amount_in_them, sum) } ?: none }.orEmpty(), Place.Certificates),
             Tile(Icons.debts, R.string.debts, people.orEmpty(), Place.Debts),
@@ -109,7 +110,7 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.loan, R.string.loans, loans?.let { if (it.open.isNotEmpty()) stringResource(R.string.brief_left, Money.amount(it.summary.totalOwed)) else if (it.closed.isEmpty()) none else stringResource(R.string.nothing_open) }.orEmpty(), Place.Loans)),
         R.string.plan to listOfNotNull(
             Tile(Icons.bills, R.string.budget, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Budget),
-            Tile(Icons.nextMonth, R.string.next_month, o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
+            Tile(Icons.nextMonth, R.string.next_month, if (hide) stringResource(R.string.hidden) else o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
             if (d == null || d.life != null) Tile(Icons.shield, R.string.life, d?.life?.let { stageShort(it) }.orEmpty(), Place.Life) else Tile(Icons.category("Savings"), R.string.savings, Money.amount(d.savings ?: BigDecimal.ZERO), Place.Life),
             Tile(Icons.paycheck, R.string.paychecks_title, pays?.let { howPaid(it, "\n").ifEmpty { stringResource(R.string.not_set) } }.orEmpty(), Place.PayDays),
             Tile(Icons.goal, R.string.goals, o?.bucket?.let { if (it.total == 0) none else stringResource(R.string.n_of_done, it.done, it.total) }.orEmpty(), Place.Goals),

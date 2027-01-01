@@ -44,10 +44,12 @@ fun BanksPage(onBack: () -> Unit) {
     val go = LocalGo.current
     val shown = known<BankOverview>(Paths.OVERVIEW_BANKS)
     val edit = { go(Place.Accounts) }
+    val hide = balanceHidden()
     ListPage(stringResource(R.string.my_banks), shown, listOf(Paths.OVERVIEW_BANKS), onBack, { IconButton(Icons.edit, stringResource(R.string.edit_accounts), edit); Plus(stringResource(R.string.add_bank_account)) { go(Place.Account(card = false, pick = true)) } }) {
         val all = shown.value ?: return@ListPage
         if (all.banks.isEmpty()) { item("none") { Empty(stringResource(R.string.no_banks_yet), stringResource(R.string.accounts), edit) }; return@ListPage }
-        item("card") { BigCard(stringResource(R.string.with_your_banks), Icons.bank, all.totals.have, stringResource(R.string.owed_to_banks_brief, Money.amount(all.totals.owe))) }
+        if (hide) item("hidden") { HiddenNote() }
+        else item("card") { BigCard(stringResource(R.string.with_your_banks), Icons.bank, all.totals.have, stringResource(R.string.owed_to_banks_brief, Money.amount(all.totals.owe))) }
         items(all.banks, key = { "bank ${it.name}" }) { OneBank(it, Modifier.animateItem()) }
     }
 }
@@ -57,7 +59,7 @@ private fun OneBank(b: BankGroup, modifier: Modifier) = Panel(modifier.fillMaxWi
     val go = LocalGo.current
     Beside({
         Column(horizontalAlignment = Alignment.End) {
-            if (b.have.signum() != 0) Words(Money.egp(b.have), 17, 800, line = 24, lines = 1)
+            if (b.have.signum() != 0 && !balanceHidden()) Words(Money.egp(b.have), 17, 800, line = 24, lines = 1)
             if (b.owe.signum() != 0) Words(stringResource(R.string.you_owe_amount, Money.egp(b.owe)), 13, 600, shades.sub, line = 18, align = TextAlign.End)
         }
     }, Modifier.fillMaxWidth()) {
@@ -91,9 +93,10 @@ private fun until(payment: java.math.BigDecimal, ends: java.time.YearMonth?): St
 @Composable
 private fun AccountLine(a: OverviewAccount) {
     val go = LocalGo.current
+    val hide = balanceHidden()
     Linked(a.name, listOfNotNull(listOf(a.product, if (a.accountNumber.isEmpty()) "" else stringResource(R.string.account_n, a.accountNumber)).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { null },
         if (a.debitCards.isEmpty()) null else stringResource(R.string.debit_cards_are, a.debitCards.joinToString("  ") { "•$it" }), if (a.countsInFree) null else stringResource(R.string.not_in_free)),
-        Money.of(a.currency, a.balance), worth(a.currency, a.inMain)) { go(Place.Bank(a.id)) }
+        if (hide) stringResource(R.string.hidden) else Money.of(a.currency, a.balance), if (hide) "" else worth(a.currency, a.inMain)) { go(Place.Bank(a.id)) }
 }
 
 @Composable

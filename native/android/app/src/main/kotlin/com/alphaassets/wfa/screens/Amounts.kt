@@ -266,11 +266,11 @@ fun NewBalance(bank: Held, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val doing = rememberDoing()
-    val sum = rememberSum(bank.amount, Accepts(negative = true))
+    val sum = rememberSum(bank.amount.takeUnless { bank.hidden }, Accepts(negative = true))
     val unit = bank.currency.ifEmpty { Money.main }
     var note by rememberSaveable { mutableStateOf("") }
     var noting by remember { mutableStateOf(false) }
-    val change = sum.value.value?.subtract(bank.amount)
+    val change = sum.value.value?.subtract(bank.amount).takeUnless { bank.hidden }
     val line = when {
         change == null -> ""
         change.signum() == 0 -> if (sum.value.fresh) "" else stringResource(R.string.no_change)
@@ -328,6 +328,7 @@ fun PayCard(d: Dashboard, first: Int?, onClose: () -> Unit, bank: Int? = null) {
     val doing = rememberDoing()
     val cards = d.cards.filterNot { it.unused }
     val banks = d.banks.filterNot { it.unused || it.foreign }
+    val hide = balanceHidden()
     var id by rememberSaveable { mutableStateOf(first ?: cards.singleOrNull()?.id ?: cards.maxByOrNull { it.statementDue.total }?.id) }
     var bankId by rememberSaveable { mutableStateOf(bank ?: banks.singleOrNull()?.id) }          // from a card and with several banks nothing is picked: whose money moves is not for the app to guess
     var myself by rememberSaveable { mutableStateOf(false) }
@@ -340,7 +341,7 @@ fun PayCard(d: Dashboard, first: Int?, onClose: () -> Unit, bank: Int? = null) {
     val payer = banks.find { it.id == bankId }.takeIf { !myself }
     val line = if (amount == null || amount.signum() <= 0) "" else listOfNotNull(
         when { due.signum() <= 0 -> null; amount < due -> stringResource(R.string.leaves_to_pay, Money.egp(due - amount)); else -> stringResource(R.string.pays_all) },
-        if (payer != null) stringResource(R.string.after_payment, payer.name, Money.egp(payer.balance - amount)) else if (!myself) stringResource(R.string.pick_payer) else null,
+        if (payer != null) stringResource(R.string.after_payment, payer.name, Money.egp(payer.balance - amount)).takeUnless { hide } else if (!myself) stringResource(R.string.pick_payer) else null,
         stringResource(R.string.stays_as_credit, Money.egp(amount - due)).takeIf { amount > due }).joinToString("\n")
     val choose = first == null && cards.size > 1            // the cards then stand right under the title, which names the chosen one
     AmountSheet(stringResource(R.string.pay_card, card.name), if (choose) "" else stringResource(R.string.pay_card_text), sum, stringResource(R.string.pay), doing, onClose, line, enabled = payer != null || myself, small = true, head = {

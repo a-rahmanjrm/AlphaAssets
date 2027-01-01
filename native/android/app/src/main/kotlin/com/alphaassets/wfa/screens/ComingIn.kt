@@ -31,6 +31,7 @@ fun ComingIn(c: Coming, foot: @Composable () -> Unit = { }) {
 /** Free to spend once the interest before the next paycheck is there. */
 @Composable
 fun FreeThen(c: Coming) {
+    if (balanceHidden()) return
     c.by?.let { Fact(stringResource(R.string.free_then), Money.amount(c.freeThen), stringResource(R.string.coming_by, days.short(it)), strong = true, color = shades.left(c.freeThen)) }
 }
 

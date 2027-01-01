@@ -32,7 +32,7 @@ val Answers = Json { ignoreUnknownKeys = true; coerceInputValues = true; namingS
 /** Money and percents: read from the number's own text, never through a binary float. */
 typealias Amount = @Serializable(with = AmountText::class) BigDecimal
 
-/** true/false, which some answers write as 1/0. */
+/** true/false, which some answers write as 1/0, or as the number of what is there. */
 typealias Flag = @Serializable(with = FlagText::class) Boolean
 
 /** A date, or null where the server writes an empty text. */
@@ -55,7 +55,7 @@ object FlagText : KSerializer<Boolean> {
     override fun deserialize(decoder: Decoder): Boolean = when (val text = primitive(decoder).content) {
         "true", "1", "1.0" -> true
         "false", "0", "0.0" -> false
-        else -> throw SerializationException("Not a yes or no: ${text.length} characters")
+        else -> text.toBigDecimalOrNull()?.let { it.signum() != 0 } ?: throw SerializationException("Not a yes or no: ${text.length} characters")
     }
     override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
 }

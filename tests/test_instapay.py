@@ -175,3 +175,13 @@ def test_rules_of_the_suggestion():
     assert out(900, [said("debt", "CCC")] * 3) == {"about": "none", "uid": "CCC", "why": "settled"}, "nothing is owed to them"
     assert out(900, [said("none"), said("debt", "AAA")])["about"] == "", "no clear habit"
     assert instapay.likely_people(90, False, people, []) == ["BBB", "AAA", "CCC"]
+
+
+def test_a_debt_typed_before_is_told_as_yes_not_as_its_number(ready):
+    """The phone app reads a yes or no there: a number broke its whole page."""
+    person(ready, gave=500)
+    ready.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 200, "date": "2026-12-10"})
+    ingest(ready, insta_in(200))
+    assert newest(ready, "pending")["suggest"]["typed"] == ["SAM"]
+    answer(ready, about="debt", uid="SAM")
+    assert newest(ready)["result"]["debt_existing"] is True and owes(ready) == 300

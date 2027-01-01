@@ -92,6 +92,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
     }
     val fresh = tried.same(extra, strategy, ribaFirst)
     val most = all.most.max(extra)
+    val hide = balanceHidden()
     Page(stringResource(R.string.shut_it_down), onBack, foot = {
         if (same) return@Page
         Refusal(doing, Modifier.padding(top = 8.dp))
@@ -101,7 +102,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
         Gap(12)
     }) {
         val name = stringResource(R.string.extra_each_month)
-        val free = all.freeToSpend
+        val free = all.freeToSpend.takeUnless { hide }
         Panel(Modifier.fillMaxWidth()) {
             Words(name, 14, 600, shades.sub, line = 19)
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { typing = true }.heightIn(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -136,7 +137,7 @@ private fun Planning(all: Loans, saved: Payoff, onBack: () -> Unit) {
         }
         Gap(24)
     }
-    if (typing) Exact(extra, free = all.freeToSpend, onClose = { typing = false }) { extra = it }
+    if (typing) Exact(extra, free = all.freeToSpend.takeUnless { hide }, onClose = { typing = false }) { extra = it }
 }
 
 /** Today's payments next to the plan. */

@@ -74,6 +74,7 @@ class PracticeServerTest {
 
     /** The page opens with what the phone kept, which is from before the last count. It has to end with what the server has, from the first count on. */
     @Test fun `every count of the cash is there when the page is opened again`() = runBlocking {
+        assumeTrue(address.isNotEmpty())
         val w = nour()
         val path = "/api/dashboard/cash"
         fun read(from: JsonObject?) = mapOf("200" to (from?.get("200")?.jsonPrimitive?.int ?: 0))

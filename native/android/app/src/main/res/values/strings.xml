@@ -853,8 +853,6 @@
     <string name="no_rate">There’s no rate for %s yet.</string>
     <string name="type_amount">Type the amount</string>
     <string name="who_sent_it">Who sent it?</string>
-    <string name="who_sent_it_text">Someone in Debts paid you back, or lent it to you.</string>
-    <string name="just_money_in">Just money in</string>
     <string name="is_it_right">Is this right?</string>
     <string name="what_does_it_say">What does it say?</string>
     <string name="record_this">Record this?</string>
@@ -881,8 +879,6 @@
     <string name="limit_includes">%s’s available limit already includes this, so nothing moves.</string>
     <string name="limit_down">%1$s’s available limit goes down by %2$s.</string>
     <string name="limit_up">%1$s’s available limit goes up by %2$s.</string>
-    <string name="stays_at">%1$s stays at %2$s: it already includes this.</string>
-    <string name="moves_to">%1$s: %2$s → %3$s</string>
     <string name="already_shows">%s already shows this</string>
     <string name="recorded_is">Recorded. %1$s is %2$s.</string>
     <string name="recorded_left">Recorded. %1$s has %2$s left.</string>
@@ -1042,7 +1038,6 @@
     <string name="say_by_transfer">The money leaving your bank is recorded by the bank’s transfer SMS. It pairs with this one when it arrives.</string>
     <string name="say_stayed">%1$s already included this, so it stayed at %2$s.</string>
     <string name="say_set_to_bank">%1$s set to the bank’s balance: %2$s → %3$s</string>
-    <string name="say_self">From your own account (the InstaPay out with the same reference).</string>
     <string name="say_debt_there">Matches the payment from %1$s you already have in Debts, so nothing new was added.</string>
     <string name="say_paid_back">%1$s paid back %2$s (they owed you %3$s). Recorded in Debts.</string>
     <string name="say_in_debts">Recorded in Debts: from %1$s.</string>
@@ -2737,4 +2732,57 @@
     <!-- Paychecks in the menu, and the way to their list -->
     <string name="edit_or_add">Edit or add</string>
     <string name="main_is">Main: %s</string>
+
+    <!-- InstaPay transfers and hidden balances -->
+    <string name="take_off_bank_only">Take it off the %s balance</string>
+    <string name="hidden">Hidden</string>
+    <string name="name_hidden">%s: hidden</string>
+    <string name="balance_is_hidden">Your balance is hidden</string>
+    <string name="is_money_about_debt">Is this money about a debt?</string>
+    <string name="did_you_send_for_debt">Did you send this for a debt?</string>
+    <string name="about_a_debt">About a debt</string>
+    <string name="not_about_debt">Not about a debt</string>
+    <string name="my_own_accounts">Between my accounts</string>
+    <string name="who_got_it">Who did you send it to?</string>
+    <string name="add_person_first">For a debt, add the person in Debts first.</string>
+    <string name="what_is_the_rest">What is the rest?</string>
+    <string name="they_owe_so_more">%1$s owes you %2$s, so this is %3$s more.</string>
+    <string name="you_owe_so_more">You owe %1$s %2$s, so this is %3$s more.</string>
+    <string name="i_owe_them_now">I owe %1$s %2$s now</string>
+    <string name="they_owe_me_now">%1$s owes me %2$s now</string>
+    <string name="mine_to_keep">It is mine to keep</string>
+    <string name="gave_no_debt">I gave it, it isn’t a debt</string>
+    <string name="rest_is_mine">%2$s is mine to keep</string>
+    <string name="rest_is_given">%2$s isn’t a debt</string>
+    <string name="confirm_this">Is this right?</string>
+    <string name="confirm">Confirm</string>
+    <string name="fee_is">InstaPay’s fee is %s. The SMS doesn’t say it, so the app worked it out.</string>
+    <string name="why_reference">Your own accounts: the other side has the same reference.</string>
+    <string name="why_name">The sender’s name fits %s, who owes you.</string>
+    <string name="why_name_before">Chosen because of what you said about this name before.</string>
+    <string name="why_amount_before">Chosen because of what you said about this amount before.</string>
+    <string name="why_exact_in">%s owes you exactly this much.</string>
+    <string name="why_exact_out">You owe %s exactly this much.</string>
+    <string name="why_settled">Nothing is open with them, so this is probably no debt.</string>
+    <string name="settles_typed">It is the entry you already have in Debts for %s.</string>
+    <string name="settles_new_in">%1$s doesn’t owe you, so you will owe them %2$s.</string>
+    <string name="settles_new_out">You don’t owe %1$s, so they will owe you %2$s.</string>
+    <string name="settles_all">That settles it with %s.</string>
+    <string name="settles_part_in">%1$s will still owe you %2$s.</string>
+    <string name="settles_part_out">You will still owe %1$s %2$s.</string>
+    <string name="bank_includes">%s already includes this, so nothing moves.</string>
+    <string name="bank_set">%s is set to the bank’s balance in the SMS.</string>
+    <string name="bank_up">%1$s goes up by %2$s.</string>
+    <string name="bank_down">%1$s goes down by %2$s.</string>
+    <string name="say_own_accounts">Between your own accounts.</string>
+    <string name="say_no_debt">Not about a debt.</string>
+    <string name="say_fee">With InstaPay’s fee of %s, worked out by the app.</string>
+    <string name="say_paid_you">%1$s paid you back %2$s.</string>
+    <string name="say_you_paid">You paid %1$s back %2$s.</string>
+    <string name="say_you_owe_more">You owe %1$s %2$s more.</string>
+    <string name="say_owes_more">%1$s owes you %2$s more.</string>
+    <plurals name="confirm_to_see">
+        <item quantity="one">Confirm %d bank message to see it again.</item>
+        <item quantity="other">Confirm %d bank messages to see it again.</item>
+    </plurals>
 </resources>

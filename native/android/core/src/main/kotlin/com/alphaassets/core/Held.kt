@@ -12,7 +12,7 @@ data class Held(
     val place: Place, val id: Int?, val name: String, val amount: BigDecimal, val digits: String = "", val checked: LocalDate? = null,
     /** Credit cards only: how much of it is left is [amount]. */ val limit: BigDecimal? = null, val warning: String = "",
     /** Credit cards only: what the last statement and the purchases since then ask for, when that is something. */ val due: BigDecimal? = null,
-    /** Its own currency, when that isn't the main one, and what [amount] is in the main one. */ val currency: String = "", val inMain: BigDecimal? = null, /** It is part of Free to spend. */ val counts: Boolean = true) {
+    /** Its own currency, when that isn't the main one, and what [amount] is in the main one. */ val currency: String = "", val inMain: BigDecimal? = null, /** It is part of Free to spend. */ val counts: Boolean = true, /** Its amount isn't shown: a bank message waits. */ val hidden: Boolean = false) {
     enum class Place { BANK, CARD, CASH, SAVINGS }
 
     /** How the app remembers this card: "bank:3", "cash". */
@@ -30,6 +30,9 @@ fun Dashboard.held(cash: String, saved: String): List<Held> = buildList {
     add(Held(Held.Place.CASH, null, cash, this@held.cash))
     banks.filterNot { it.unused || it.isSavings }.sortedBy { it.isPrimary }.forEach { add(it.held()) }
 }
+
+/** Nobody knows what is in a bank while one of its messages waits for the person. Cash and what cards have left are known. */
+fun List<Held>.hideBanks(): List<Held> = map { if (it.place != Held.Place.CARD && it.id != null) it.copy(hidden = true) else it }
 
 /** A savings account sits with the savings. */
 fun BankAccount.held() = Held(if (isSavings) Held.Place.SAVINGS else Held.Place.BANK, id, name, balance, numbers.lastOrNull().orEmpty(), lastVerified, currency = if (foreign) currency else "", inMain = inMain, counts = countsInDisc)

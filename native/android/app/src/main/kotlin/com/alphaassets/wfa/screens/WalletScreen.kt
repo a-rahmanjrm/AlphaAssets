@@ -57,6 +57,7 @@ import com.alphaassets.core.Spent
 import com.alphaassets.core.Unread
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.held
+import com.alphaassets.core.hideBanks
 import com.alphaassets.core.of
 import com.alphaassets.wfa.LocalPace
 import com.alphaassets.wfa.R
@@ -115,17 +116,18 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             Header(dashboard, count ?: unread.value?.unread ?: 0, { go(Place.Alerts()) }, { go(Place.Menu) })
             val d = dashboard.value
             if (d == null) { Nothing(dashboard); return@Column }
-            Free(d) { sheet = HOW }
+            val hide = balanceHidden()
+            if (hide) HiddenFree(onMessages) else Free(d) { sheet = HOW }
             val notes = d.moods?.attention.orEmpty() + d.cards.filter { !it.unused && it.warning.isNotEmpty() }.map { Attention("warn", it.name, it.warning) }
             if (notes.isNotEmpty()) { Notice(notes.first().title, Icons.info, { sheet = ATTENTION }, more = notes.size - 1); Gap(8) }
             if (phoneLine().stopped) { Notice(stringResource(R.string.messages_stopped), Icons.phone, { go(Place.Phone) }, loud = notes.isEmpty()); Gap(8) }
             unsentWords()?.let { Notice(it, Icons.clock, { go(Place.Unsent) }, loud = false); Gap(8) }
             if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
             visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
-            if (d.overview.bankSmsWaiting > 0 && notes.isEmpty()) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
+            if (d.overview.bankSmsWaiting > 0 && notes.isEmpty() && !hide) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
             Gap(fit(0, 4))
             val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
-            val cards = remember(d, cash, saved) { d.held(cash, saved) }
+            val cards = remember(d, cash, saved, hide) { d.held(cash, saved).let { if (hide) it.hideBanks() else it } }
             val open = cards.find { it.key == front } ?: cards.last()
             // Until the first answer about the steps nothing is asked for, so that one box doesn't turn into another.
             if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
@@ -143,7 +145,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             val about = cards.find { it.key == sheet.substringAfter(' ') }
             val close = { sheet = "" }
             when (sheet.substringBefore(' ')) {
-                HOW -> HowItAddsUp(d.disc, d.discBreakdown, d.coming, close)
+                HOW -> if (!hide) HowItAddsUp(d.disc, d.discBreakdown, d.coming, close)
                 ATTENTION -> Notes(notes, close)
                 MOVES -> about?.let { Movements(it.name, spending.value?.of(it).orEmpty(), close, unsent = unsent(it)) }
                 BALANCE -> about?.let { if (it.place == Held.Place.SAVINGS && it.id == null) SavingsBalance(it.amount, close) else NewBalance(it, close) }
@@ -196,6 +198,18 @@ private fun ColumnScope.Waiting() {
     }
 }
 
+/** Where the figure stands while a bank message waits: what to do to see it. */
+@Composable
+private fun HiddenFree(onMessages: () -> Unit) {
+    val count = messagesWaiting().coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onMessages).padding(horizontal = 4.dp)) {
+        Words(stringResource(R.string.free_to_spend), 15, 600, shades.sub, line = 20)
+        Words(stringResource(R.string.hidden), fit(34, 40), 800, tight = -3f, line = fit(44, 50))
+        Words(pluralStringResource(R.plurals.confirm_to_see, count, count), 14, 600, shades.sub, line = 19)
+        Gap(fit(8, 12))
+    }
+}
+
 @Composable
 private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
     val aside = d.discBreakdown.toPay.total.max(BigDecimal.ZERO)
@@ -228,7 +242,7 @@ private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
 }
 
 /** What is on the card. Cash that nobody ever counted is unknown, not zero. */
-internal fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { counted || place != Held.Place.CASH || it.signum() != 0 }
+internal fun Held.figure(counted: Boolean): BigDecimal? = amount.takeIf { !hidden }?.takeIf { counted || place != Held.Place.CASH || it.signum() != 0 }
 
 @Composable
 internal fun Open(card: Held, least: Dp, counted: Boolean, acts: List<Act>) = CardFace(card.name, when (card.place) { Held.Place.BANK -> Icons.bank; Held.Place.CARD -> Icons.wallet; Held.Place.CASH -> Icons.cash; Held.Place.SAVINGS -> Icons.category("Savings") }, card.figure(counted), about(card, counted), acts, least, more = itsPage(card)) {
@@ -248,7 +262,7 @@ private fun itsPage(card: Held): Act? {
 @Composable
 private fun about(card: Held, counted: Boolean): String {
     val checked = card.checked?.let { stringResource(R.string.checked, near(it)) }
-    val worth = if (card.currency.isEmpty()) null else if (card.inMain == null) stringResource(R.string.no_rate_yet) else worth(card.currency, card.inMain)
+    val worth = if (card.hidden) stringResource(R.string.hidden) else if (card.currency.isEmpty()) null else if (card.inMain == null) stringResource(R.string.no_rate_yet) else worth(card.currency, card.inMain)
     val apart = if (card.counts) null else stringResource(R.string.not_in_free)
     return when (card.place) {
         Held.Place.CARD -> listOfNotNull(card.limit?.let { if (card.amount.signum() < 0) stringResource(R.string.over_limit_of, Money.amount(it, 0)) else stringResource(R.string.left_of, Money.amount(it, 0)) }, card.due?.let { stringResource(R.string.due_on_card, Money.amount(it)) } ?: checked).joinToString(". ")

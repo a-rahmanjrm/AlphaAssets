@@ -244,7 +244,7 @@ private fun StripWords(card: Held, ink: Color, sub: Color, high: Dp, counted: Bo
             OneLine(card.name, 16, 12, 700, ink, Modifier.weight(1f, fill = false), TextAlign.Start)
             if (card.place == Held.Place.CARD && LocalDensity.current.fontScale < 1.4f) Words(stringResource(if (card.amount.signum() < 0) R.string.over_the_limit else R.string.left_to_use), 13, 600, sub, lines = 1)
         }
-        Words(card.figure(counted)?.let { if (card.currency.isEmpty()) Money.amount(it) else Money.of(card.currency, it) } ?: "–", 16, 700, ink, lines = 1)
+        Words(card.figure(counted)?.let { if (card.currency.isEmpty()) Money.amount(it) else Money.of(card.currency, it) } ?: if (card.hidden) stringResource(R.string.hidden) else "–", 16, 700, ink, lines = 1)
     }
 
 /** An open card, from the strip it was to the front. [y]: where it is. [floor]: the lower edge of the whole stack, which it never crosses. [words]: how much of its words is to be seen. */

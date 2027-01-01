@@ -77,16 +77,18 @@ fun NextMonthPage(onBack: () -> Unit) {
     }
     val items = shown.value?.items.orEmpty().map { item -> turning[item.id]?.let { item.copy(isIncluded = it) } ?: item }
     val add = stringResource(R.string.add_to_next_month)
+    val hide = balanceHidden()
     ListPage(stringResource(R.string.next_month), shown, listOf(Paths.NEXT_MONTH, Paths.CATEGORIES), onBack, { Plus(add) { go(Place.Item(next = true)) } }) {
         val n = shown.value ?: return@ListPage
-        item("card") {
+        if (hide) item("hidden") { HiddenNote() }
+        else item("card") {
             BigCard(stringResource(R.string.paycheck_needed), Icons.nextMonth, n.needed, listOf(monthOf(n), covers(n)).filter { it.isNotEmpty() }.joinToString("\n"), listOf(Act(stringResource(R.string.try_salary)) { asked = "try" }))
         }
         if (n.items.isEmpty()) item("none") {
             Refusal(doing, Modifier.padding(top = 4.dp))
             Empty(stringResource(R.string.nothing_planned), stringResource(R.string.copy_budget), ::copy, enabled = online && !doing.busy)
         }
-        item("story") {
+        if (!hide) item("story") {
             Panel(Modifier.fillMaxWidth()) {
                 Words(story(n), 15, 500, line = 22)
                 if (n.expected.signum() > 0) Words(if (n.newDisc.signum() >= 0) stringResource(R.string.to_enjoy, Money.egp(n.newDisc)) else stringResource(R.string.short_next, Money.egp(n.newDisc.negate())), 15, 800, shades.left(n.newDisc), modifier = Modifier.padding(top = 6.dp), line = 22)
@@ -96,15 +98,15 @@ fun NextMonthPage(onBack: () -> Unit) {
             Pick(stringResource(R.string.paycheck_expected), if (n.expected.signum() > 0) Money.amount(n.expected) else "", { if (online) asked = "expected" }, hint = stringResource(R.string.not_set),
                 small = if (n.expectedSource == "last_paycheck" && n.expected.signum() > 0) stringResource(R.string.your_last_paycheck) else "")
         }
-        item("then") {
+        if (!hide) item("then") {
             Panel(Modifier.fillMaxWidth()) { Fact(stringResource(R.string.free_then), if (n.expected.signum() > 0) Money.amount(n.newDisc) else "–", stringResource(if (n.expected.signum() > 0) R.string.after_everything else R.string.set_paycheck_first), strong = true, color = if (n.expected.signum() > 0) shades.left(n.newDisc) else Color.Unspecified) }
         }
-        n.split?.let { s ->
+        n.split?.takeUnless { hide }?.let { s ->
             item("split title") { Title(stringResource(R.string.where_it_goes)) }
             item("split") { WhereItGoes(n, s) }
         }
-        item("carried title") { Title(stringResource(R.string.carried_over)) }
-        item("carried") {
+        if (!hide) item("carried title") { Title(stringResource(R.string.carried_over)) }
+        if (!hide) item("carried") {
             val over = n.disc.signum() >= 0
             Item(stringResource(if (over) R.string.left_over else R.string.short_now), stringResource(if (over) R.string.left_over_text else R.string.short_now_text), plus(n.disc))
         }

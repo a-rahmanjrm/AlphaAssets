@@ -214,22 +214,52 @@ class ModelsTest {
         assertEquals("""{"amount":512.30,"already":false}""", m.applyBody(Given(amount = BigDecimal("512.30"))).toString())
     }
 
-    @Test fun `money in can be from a person, and a card payment has two sides`() {
-        val transfer = waiting("SAMPLE SHOP").copy(kind = "instapay_in", direction = "in", accountId = 1, bankPreview = Message.BankPreview(BigDecimal("100"), BigDecimal("550")))
-        assertEquals(Ask.FROM_WHOM, transfer.ask(Given()))
-        assertEquals("""{"as":"person","uid":"SAM","already":false}""", transfer.applyBody(Given(from = "SAM")).toString())
-        assertEquals("""{"as":"money","already":true}""", transfer.applyBody(Given(moneyIn = true, already = true)).toString())
-        val payment = transfer.copy(kind = "card_payment", cardPreview = Message.CardPreview(true))
+    private val sam = Who("SAM", "Sample Friend", balance = BigDecimal("300"))
+    private fun transfer(way: String = "in", suggest: Message.Suggestion = Message.Suggestion()) = waiting("SAMPLE SHOP").copy(kind = "instapay_$way", direction = way, accountId = 1, suggest = suggest,
+        bankPreview = Message.BankPreview(BigDecimal("100"), BigDecimal("550")))
+
+    @Test fun `a transfer is never recorded before the person said what it is about`() {
+        for (way in listOf("in", "out")) assertEquals(Ask.ABOUT_DEBT, transfer(way).ask(Given(), listOf(sam)))
+        val m = transfer()
+        assertEquals(Ask.RECORD, m.ask(Given(about = "none"), listOf(sam)))
+        assertEquals(Ask.WITH_WHOM, m.ask(Given(about = "debt"), listOf(sam)))
+        assertEquals("450 came in and 300 is owed", Ask.THE_REST, m.ask(Given(about = "debt", uid = "SAM"), listOf(sam)))
+        assertEquals(Ask.RECORD, m.ask(Given(about = "debt", uid = "SAM", rest = "none"), listOf(sam)))
+        assertEquals("""{"about":"debt","uid":"SAM","extra":"debt","already":false}""", m.applyBody(Given(about = "debt", uid = "SAM", rest = "debt")).toString())
+        assertEquals("""{"about":"none","already":true}""", m.applyBody(Given(about = "none", uid = "SAM", already = true)).toString())
+        assertEquals(Given(about = "debt", uid = "SAM"), transfer(suggest = Message.Suggestion("debt", "SAM")).start())
+        assertEquals(Given(about = "none"), transfer(suggest = Message.Suggestion("none", "SAM", "settled")).start())
+        assertEquals(Given(), m.start())
+    }
+
+    @Test fun `what a transfer does to a debt`() {
+        fun how(balance: String, way: String = "in", typed: List<String> = emptyList()) = transfer(way, Message.Suggestion(typed = typed)).settles(sam.copy(balance = BigDecimal(balance))).let { it.how to it.amount.setScale(2).toPlainString() }
+        assertEquals(Settles.How.MORE to "150.00", how("300"))
+        assertEquals(Settles.How.ALL to "0.00", how("450"))
+        assertEquals(Settles.How.PART to "50.00", how("500"))
+        assertEquals(Settles.How.NEW to "450.00", how("-20"))
+        assertEquals(Settles.How.PART to "50.00", how("-500", "out"))
+        assertEquals(Settles.How.NEW to "450.00", how("500", "out"))
+        assertEquals(Settles.How.TYPED to "0.00", how("300", typed = listOf("SAM")))
+    }
+
+    @Test fun `a card payment has two sides`() {
+        val payment = transfer().copy(kind = "card_payment", cardPreview = Message.CardPreview(true))
         assertEquals("""{"already":true,"bank_already":false}""", payment.applyBody(Given()).toString())
         assertEquals("""{"already":false,"bank_already":true}""", payment.applyBody(Given(already = false, bankAlready = true)).toString())
     }
 
-    @Test fun `what a balance becomes when it shows the message already`() {
-        val m = waiting("SAMPLE SHOP").copy(accountId = 1, bankPreview = Message.BankPreview(BigDecimal("1000"), BigDecimal("1000"), included = true))
-        assertEquals("1000", m.bankAfter(true)!!.after.toPlainString())
-        assertEquals("550.00", m.bankAfter(false)!!.after.toPlainString())
-        assertEquals("1450.00", m.copy(direction = "in").bankAfter(false)!!.after.toPlainString())
-        assertEquals("700", m.copy(bankBalance = BigDecimal("700"), bankPreview = m.bankPreview!!.copy(figure = true)).bankAfter(false)!!.after.toPlainString())
+    @Test fun `what recording does is said without the balance`() {
+        val m = transfer("out")
+        assertEquals(listOf(Moves.HAD_IT, Moves.DOWN), listOf(true, false).map(m::moves))
+        assertEquals(Moves.UP, transfer().moves(false))
+        assertEquals(Moves.SET_TO_BANK, m.copy(bankBalance = BigDecimal("700"), bankPreview = m.bankPreview!!.copy(figure = true)).moves(false))
+        val done = m.copy(result = Answers.decodeFromString("""{"before": 500, "after": 49.5, "fee": 0.5, "about": "debt", "debt_paid": 300, "debt_new": 150, "person": {"name": "Sample Friend", "owed": 0}}"""))
+        assertEquals(listOf(Say.MOVED, Say.FEE, Say.YOU_PAID, Say.OWES_YOU), done.effects(sms.accounts).map { it.say })
+        assertEquals(listOf(Say.HIDDEN, Say.FEE, Say.YOU_PAID, Say.OWES_YOU), done.effects(sms.accounts, hide = true).map { it.say })
+        val there = m.copy(result = Answers.decodeFromString("""{"about": "debt", "debt_existing": 37, "person": {"name": "Sample Friend"}}"""))
+        assertEquals("the server sends the entry's number", listOf(Say.DEBT_WAS_THERE), there.effects(sms.accounts).map { it.say })
+        assertEquals(listOf(true, false), listOf(Held(Held.Place.BANK, 1, "Main Bank", BigDecimal.ONE), Held(Held.Place.CASH, null, "Cash", BigDecimal.ONE)).hideBanks().map { it.hidden })
     }
 
     @Test fun `a recorded message says what it did`() {

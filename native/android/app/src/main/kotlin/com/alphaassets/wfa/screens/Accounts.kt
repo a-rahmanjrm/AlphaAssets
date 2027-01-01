@@ -78,12 +78,14 @@ fun AccountsPage(onBack: () -> Unit) {
     val doing = rememberDoing()
     var took by remember { mutableStateOf<ExpectedFee?>(null) }
     var taken by remember { mutableStateOf<TakenFee?>(null) }
+    val hide = balanceHidden()
     val banks = shown.value?.banks.orEmpty().filterNot { it.unused }
     val cards = shown.value?.cards.orEmpty().filterNot { it.unused }
     ListPage(stringResource(R.string.accounts), shown, listOf(Paths.ACCOUNTS, Paths.BANK_FEES), onBack, { Plus(stringResource(R.string.add_bank_account)) { go(Place.Account(card = false)) } }) {
+        if (hide) item("hidden") { HiddenNote() }
         item("banks") { Title(stringResource(R.string.bank_accounts)) }
         if (banks.isEmpty()) item("no bank") { Words(stringResource(R.string.no_bank_account), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
-        items(banks, key = { it.id }) { One(it, it.balance, listOf(about(it), worth(it.currency, it.inMain), if (it.countsInDisc) "" else stringResource(R.string.not_in_free)).filter { line -> line.isNotEmpty() }.joinToString("\n"), it.belowMin?.text.orEmpty(), Modifier.animateItem()) { go(Place.Bank(it.id)) } }
+        items(banks, key = { it.id }) { One(it, it.balance.takeUnless { hide }, listOf(about(it), if (hide) "" else worth(it.currency, it.inMain), if (it.countsInDisc) "" else stringResource(R.string.not_in_free)).filter { line -> line.isNotEmpty() }.joinToString("\n"), it.belowMin?.text.orEmpty().takeUnless { hide }.orEmpty(), Modifier.animateItem()) { go(Place.Bank(it.id)) } }
         item("add bank") { QuietButton(stringResource(R.string.add_bank_account), { go(Place.Account(card = false)) }, Modifier.fillMaxWidth(), Icons.plus, enabled = online) }
         item("cards") { Title(stringResource(R.string.credit_cards)) }
         if (cards.isEmpty()) item("no card") { Words(stringResource(R.string.no_credit_card), 16, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 23) }
@@ -112,10 +114,10 @@ fun AccountsPage(onBack: () -> Unit) {
 private fun about(account: Account): String = listOfNotNull(account.bank?.nameEn, account.productLabel, account.tier, stringResource(R.string.islamic_bank).takeIf { account.bank?.islamic == true }).filter { it.isNotEmpty() }.joinToString(", ")
 
 @Composable
-private fun One(account: Account, amount: BigDecimal, sub: String, warning: String, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onOpen) {
+private fun One(account: Account, amount: BigDecimal?, sub: String, warning: String, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onOpen) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Mark(account.bank, account is CreditCard)
-        Beside({ Words(if (account is BankAccount && account.foreign) Money.of(account.currency, amount) else Money.amount(amount), 16, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
+        Beside({ Words(if (amount == null) stringResource(R.string.hidden) else if (account is BankAccount && account.foreign) Money.of(account.currency, amount) else Money.amount(amount), 16, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
             Column {
                 Words(account.name, 16, 700, line = 22, lines = 2)
                 if (sub.isNotEmpty()) Words(sub, 13, 500, shades.sub, line = 18)
@@ -181,17 +183,19 @@ fun BankPage(id: Int, onBack: () -> Unit) {
     var sheet by rememberSaveable { mutableStateOf("") }
     val account = shown.value?.banks?.find { it.id == id }
     val paycheck = stringResource(R.string.add_paycheck)
+    val hide = balanceHidden()
     ListPage(account?.name.orEmpty(), shown, listOf(Paths.ACCOUNTS, Paths.DASHBOARD), onBack, { if (account != null) AccountMore(account, listOf(Option(paycheck, Icons.paycheck) { go(Place.Paycheck(id)) })) { sheet = "remove" } }) {
         if (account == null) return@ListPage
         item("card") {
             val daily = !account.foreign && !account.isSavings
-            BigCard(if (account.foreign) stringResource(R.string.balance_in, account.currency) else stringResource(R.string.balance), if (account.isSavings) Icons.category("Savings") else Icons.bank, account.balance,
-                listOfNotNull(if (!account.foreign) null else if (account.inMain == null) stringResource(R.string.no_rate_yet) else worth(account.currency, account.inMain), if (account.countsInDisc) null else stringResource(R.string.not_in_free),
+            BigCard(if (account.foreign) stringResource(R.string.balance_in, account.currency) else stringResource(R.string.balance), if (account.isSavings) Icons.category("Savings") else Icons.bank, account.balance.takeUnless { hide },
+                listOfNotNull(if (hide) stringResource(R.string.hidden) else if (!account.foreign) null else if (account.inMain == null) stringResource(R.string.no_rate_yet) else worth(account.currency, account.inMain), if (account.countsInDisc) null else stringResource(R.string.not_in_free),
                     account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked)).joinToString("\n"), listOfNotNull(
                 Act(stringResource(R.string.new_balance)) { sheet = "balance" }, Act(stringResource(R.string.spend)) { go(Place.Add(account.held().key)) }.takeIf { daily },
                 Act(stringResource(R.string.pay_a_card)) { sheet = "pay" }.takeIf { !account.foreign && dashboard?.cards?.any { !it.unused } == true }))
         }
-        account.belowMin?.let { low -> item("low") { Problem(low.text, Modifier.padding(top = 4.dp)) } }
+        if (hide) item("hidden") { HiddenNote() }
+        account.belowMin?.takeUnless { hide }?.let { low -> item("low") { Problem(low.text, Modifier.padding(top = 4.dp)) } }
         aboutAccount(account, banks) { go(Place.Account(false, id, pick = true)) }
         if (account.hotline.isNotEmpty()) item("call") { Hotline(account.hotline) }
         account.savingsNote?.let { note -> item("savings") { Interest(note) } }

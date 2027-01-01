@@ -341,7 +341,7 @@ private fun OneLimit(limit: Limit, flips: Flips, online: Boolean, modifier: Modi
     val note = when {
         limit.gone -> stringResource(R.string.limit_gone)
         limit.way == Limit.PURCHASE -> stringResource(R.string.limit_purchase)
-        value == null -> ""
+        value == null -> if (balanceHidden()) stringResource(R.string.hidden) else ""
         else -> listOfNotNull(when { limit.way == Limit.FLOOR -> stringResource(R.string.limit_now, figure(limit.unit, value)); limit.until != null -> stringResource(R.string.limit_used_until, figure(limit.unit, value), short(limit.until!!)); else -> stringResource(R.string.limit_used, figure(limit.unit, value)) },
             if (limit.warnAt < 100 && limit.amount.signum() > 0 && line != null) stringResource(R.string.limit_warns, figure(limit.unit, line)) else null).joinToString(", ")
     }
