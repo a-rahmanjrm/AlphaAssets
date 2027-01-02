@@ -52,6 +52,7 @@ import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
+from features import card_plan as feature_card_plan  # noqa: E402
 from features import debt_plan as feature_debt_plan  # noqa: E402
 from features import metals  # noqa: E402
 from features import savings as feature_savings  # noqa: E402
@@ -4465,7 +4466,11 @@ def _next_month_plan() -> dict:
     debts = feature_debt_plan.debts(db, _next_month_period())
     debt_totals, mode = feature_debt_plan.totals(debts), feature_debt_plan.mode(db)
     parts = mode == "parts"
-    at_once = round(items_total + installments_total + loans_total - disc - coming["total"], 2) + 0.0   # never −0
+    # The same with the cards: DISC takes off each one's whole statement, whatever of it waits is given back.
+    cards = feature_card_plan.rows(db, _next_month_period())
+    card_totals = feature_card_plan.totals(cards)
+    at_once = round(items_total + installments_total + loans_total - disc - coming["total"]
+                    - card_totals["later"] + card_totals["cost"], 2) + 0.0   # never −0
     in_parts = round(at_once - debt_totals["later"] + debt_totals["cost"], 2) + 0.0
     expenses_needed = in_parts if parts else at_once
     # The paycheck is split before it pays expenses: donation off the top, then
@@ -4497,6 +4502,7 @@ def _next_month_plan() -> dict:
                   "pay": debt_totals["pay"] if parts else debt_totals["owed"],
                   "later": debt_totals["later"] if parts else 0.0, "cost": debt_totals["cost"] if parts else 0.0,
                   "all": option(at_once, debt_totals["owed"]), "parts": option(in_parts, debt_totals["pay"])},
+        "cards": {"rows": cards, **card_totals},
         "period": _next_month_period(),
         "disc": disc,
         "items_total": items_total,

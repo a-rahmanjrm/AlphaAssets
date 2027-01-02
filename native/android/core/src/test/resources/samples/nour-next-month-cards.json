@@ -1,0 +1,345 @@
+{
+ "cards": {
+  "cost": 0.0,
+  "later": 19486.49,
+  "owed": 20512.1,
+  "pay": 1025.61,
+  "rows": [
+   {
+    "cost": 0.0,
+    "due": {
+     "amount": 20512.1,
+     "day": "2027-01-30",
+     "late": false
+    },
+    "id": 4,
+    "islamic": false,
+    "late_fee": 150.0,
+    "later": 19486.49,
+    "minimum": {
+     "amount": 1025.61,
+     "interest": 837.92,
+     "months": 295,
+     "never": false,
+     "own": false,
+     "rate": 4.3,
+     "total": 84780.89
+    },
+    "name": "Store Card",
+    "owed": 20512.1,
+    "parts": {
+     "fee": null,
+     "monthly": null,
+     "months": null,
+     "rate": null,
+     "total": null
+    },
+    "pay": 1025.61,
+    "purchases": 20512.1,
+    "way": "minimum"
+   }
+  ]
+ },
+ "coming": {
+  "ends": [
+   {
+    "account_name": "Main Bank",
+    "amount": 80000.0,
+    "certificate_id": 3,
+    "currency": "EGP",
+    "day": "2027-01-22",
+    "name": "One year, ends soon",
+    "plan": "ask",
+    "plan_label": "Not decided yet"
+   }
+  ],
+  "free_then": 116114.61,
+  "rows": [
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-06",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1400.0,
+    "by_itself": true,
+    "certificate_id": 3,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-01-22",
+    "donation": 140.0,
+    "name": "One year, ends soon",
+    "net": 1260.0,
+    "this_cycle": true
+   },
+   {
+    "account_name": "Main Bank",
+    "amount": 1500.0,
+    "by_itself": true,
+    "certificate_id": 1,
+    "counts": true,
+    "currency": "EGP",
+    "day": "2027-02-06",
+    "donation": 0.0,
+    "name": "Three years, monthly",
+    "net": 1500.0,
+    "this_cycle": false
+   }
+  ],
+  "this_cycle": 2760.0,
+  "total": 4260.0,
+  "until": "2027-02-28"
+ },
+ "debts": {
+  "all": {
+   "needed": 0.0,
+   "new_disc": 131003.16,
+   "pay": 2700.0
+  },
+  "cost": 0.0,
+  "later": 0.0,
+  "mode": "all",
+  "owed": 2700.0,
+  "parts": {
+   "needed": 0.0,
+   "new_disc": 133253.16,
+   "pay": 450.0
+  },
+  "pay": 2700.0,
+  "rows": [
+   {
+    "ahead": {
+     "cost": 0.0,
+     "months": 6
+    },
+    "cost": 0.0,
+    "due": null,
+    "fee": 0.0,
+    "later": 2000.0,
+    "monthly": 400.0,
+    "name": "Karim Example",
+    "owed": 2400.0,
+    "own": false,
+    "part": 400.0,
+    "pay": 400.0,
+    "rate": 0.0,
+    "this_month": 0.0,
+    "uid": "KAR"
+   },
+   {
+    "ahead": {
+     "cost": 0.0,
+     "months": 6
+    },
+    "cost": 0.0,
+    "due": null,
+    "fee": 0.0,
+    "later": 250.0,
+    "monthly": 50.0,
+    "name": "Ali Example",
+    "owed": 300.0,
+    "own": false,
+    "part": 50.0,
+    "pay": 50.0,
+    "rate": 0.0,
+    "this_month": 0.0,
+    "uid": "ALI"
+   }
+  ]
+ },
+ "disc": 113354.61,
+ "donation_percent": 10.0,
+ "expected": 38000.0,
+ "expected_source": "set",
+ "expenses_needed": -103643.16,
+ "forecast": {
+  "extra": 2048.15,
+  "fit_months": null,
+  "left": 128955.01,
+  "months": 3,
+  "rows": [
+   {
+    "aim": null,
+    "category": "Groceries",
+    "extra": 0.0,
+    "need": "need",
+    "planned": 5200.0,
+    "usual": 2540.57
+   },
+   {
+    "aim": null,
+    "category": "Clothing",
+    "extra": 1677.86,
+    "need": "want",
+    "planned": 0.0,
+    "usual": 1677.86
+   },
+   {
+    "aim": null,
+    "category": "Eating Out & Fun",
+    "extra": 0.0,
+    "need": "want",
+    "planned": 1500.0,
+    "usual": 949.14
+   },
+   {
+    "aim": null,
+    "category": "Health",
+    "extra": 370.29,
+    "need": "need",
+    "planned": 0.0,
+    "usual": 370.29
+   },
+   {
+    "aim": null,
+    "category": "Transport & Fuel",
+    "extra": 0.0,
+    "need": "need",
+    "planned": 1800.0,
+    "usual": 199.5
+   }
+  ],
+  "saved": 0.0,
+  "short": 0.0,
+  "still_short": 0.0,
+  "usual": 5737.36
+ },
+ "installments": [
+  {
+   "amount": 950.0,
+   "card_name": "",
+   "id": 2,
+   "on_card": false,
+   "product": "Sofa set"
+  },
+  {
+   "amount": 2000.0,
+   "card_name": "Gold Card",
+   "id": 1,
+   "on_card": true,
+   "product": "Laptop"
+  }
+ ],
+ "installments_total": 2950.0,
+ "items": [
+  {
+   "amount": 1500.0,
+   "category": "Eating Out & Fun",
+   "description": "Outings",
+   "id": 1,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 2500.0,
+   "category": "Family & Kids",
+   "description": "Help for Parents",
+   "id": 2,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 5200.0,
+   "category": "Groceries",
+   "description": "Groceries",
+   "id": 3,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 9000.0,
+   "category": "Housing & Rent",
+   "description": "Rent",
+   "id": 4,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 620.0,
+   "category": "Phone & Internet",
+   "description": "Home Internet",
+   "id": 5,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 3000.0,
+   "category": "Savings",
+   "description": "Emergency Fund",
+   "id": 6,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 240.0,
+   "category": "Subscriptions",
+   "description": "Netflix",
+   "id": 7,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 90.0,
+   "category": "Subscriptions",
+   "description": "Spotify",
+   "id": 8,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 1800.0,
+   "category": "Transport & Fuel",
+   "description": "Fuel",
+   "id": 9,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  },
+  {
+   "amount": 850.0,
+   "category": "Utility Bills",
+   "description": "Electricity",
+   "id": 10,
+   "is_included": 1,
+   "replaced_by_auto": false,
+   "replaced_by_split": false
+  }
+ ],
+ "items_total": 24800.0,
+ "life_percent": 20.0,
+ "life_plan": true,
+ "loans": [
+  {
+   "amount": 4707.94,
+   "id": 1,
+   "name": "Car loan"
+  },
+  {
+   "amount": 1000.0,
+   "id": 2,
+   "name": "From uncle"
+  }
+ ],
+ "loans_total": 5707.94,
+ "needed": 0.0,
+ "new_disc": 131003.16,
+ "period": "2027-02",
+ "split": null
+}

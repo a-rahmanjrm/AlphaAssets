@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "What the savings are worth, and one Bills page instead of two (2.10)" commit on `main`   **Branch:** main
+**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Credit cards in next month's plan: in full, the minimum or in installments" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -65,6 +65,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Banks, fees, minimum balance, SMS senders | `features/banks.py`, `data/banks_eg.json` | Every figure has a source and date; no source = blank |
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Next month's plan around debts, usual spending | `features/debt_plan.py`, `app.py` `_next_month_plan()`, `templates/next_month.html`; table `debt_plans`, setting `next_month_debts`; tests `test_debt_plan.py` | Changes the plan only, never "Free to spend"; the forecast is counted, no AI |
+| Credit cards in next month's plan | `features/card_plan.py`, `app.py` `_next_month_plan()` (`cards`), `templates/next_month.html` (`#cardSection`), app `CardPlan.kt` and `Ahead.kt`; table `card_plans`; tests `test_card_plan.py` | In full, the minimum, or installments with flat interest and a fee. Figures from Accounts or the bank's published ones, else asked for. A choice holds for one month |
 | Gold and silver prices, what one's own is worth | `features/metals.py`, `templates/metals.html`; `assets.purity`; prices in `../metal_prices.json`; tests `test_metals.py` | World price from gold-api.com in the main currency; a typed value changes only when the person taps |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
@@ -166,7 +167,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST/DELETE | `/api/cc/transactions`, `/api/cc/balance`, `/api/cc/transaction`, `/api/cc/pay-statement`, `/api/cc/transaction/<id>` | Card transactions, pay a statement, undo | CREDIT CARD |
 | GET/POST/PUT/DELETE | `/api/accounts[/<id>]` | Bank and card accounts. GET adds `holders` and `unclaimed` (count/total per number) to each account, plus active `persons`. POST/PUT take `holders: [{digits, uid, label, backfill}]` (sent = replace; a number without a uid is the user's own) and return `backfilled: {count, total}` | ACCOUNTS |
 | GET/POST/PUT/DELETE | `/api/budget[/<id>]`, `/<id>/check`, `/<id>/pay`, `/api/budget/donation/pay`, `/reset`, `/start-cycle`, `/settings`, `/auto-reset-day`, `/check-auto-reset` | Budget checklist and cycle | BUDGET |
-| GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected`, `/debts` (PUT, `features/debt_plan.py`) | Next-month plan | NEXT MONTH PLAN |
+| GET/POST/PUT/DELETE | `/api/next-month[/<id>]`, `/<id>/toggle`, `/copy-budget`, `/expected`, `/debts` (PUT, `features/debt_plan.py`), `/cards` (PUT, `features/card_plan.py`) | Next-month plan | NEXT MONTH PLAN |
 | GET/POST/DELETE | `/api/persons[/<uid>]`, `/transactions`, `/archive`, `/pay`, `/settle`; `/api/debt-transaction[/<id>]` | People and debt ledger | DEBTS / PERSONS |
 | GET/POST/PUT/DELETE | `/api/people/find`, `/api/persons/<uid>/{connect,ask}`, `/api/debt-transaction/<id>/due`, `/api/debts/asks[/<id>]`, `/api/account/{phone,findable,blocked}`, `/api/users/<id>/phone` | Keeping a debt together: finding someone, asking, answering, the pay-back day, one's own number | `features/shared_debts.py`, `features/accounts_auth.py` |
 | GET/POST/DELETE | `/api/installments[/<id>]`, `/note`, `/settle`, `/pay-month`, `/unpay-month` | Installment plans | INSTALLMENTS |
@@ -352,6 +353,12 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Credit cards in next month's plan (web; the app with 2.11)
+- **Request:** point 1 of the seven: card purchases "whether paid in full or in installments. Don't forget the late fees, the installment options, and their interest." Step 5 of 6.
+- **Changed:** see "Credit cards in next month's plan" in the Code Map. Each card shows what next month pays, what waits, the interest, and the day after which the late fee comes.
+- **Decided by me:** the statement is off "Free to spend" already, so paying less gives money back instead of adding a debt twice; the interest after a minimum payment is shown but not in next month's sum, because the bank puts it on the statement after; installment interest is counted on the whole amount every month, as Egyptian banks quote it; "late" is only said when the card's days without interest are known.
+- **Tested:** `test_card_plan.py`, the Python suite, the core tests; web in light; the S8 in `.test`, Arabic: minimum with the bank's figures, installments with a typed rate.
 
 ### 2027-01-02: One Bills page instead of Bills and Budget (web and app 2.10)
 - **Request:** point 5 of the seven: "The Bills page and the Budget page look the same, so keep one and remove the other." Step 4 of 6.

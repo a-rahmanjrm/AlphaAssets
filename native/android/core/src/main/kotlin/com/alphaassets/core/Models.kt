@@ -159,9 +159,9 @@ interface Standing {
     val items: List<PlannedItem> = emptyList(), val itemsTotal: Amount, val installments: List<PlannedMonth> = emptyList(), val installmentsTotal: Amount, val loans: List<Named> = emptyList(), val loansTotal: Amount,
     val donationPercent: Amount, val lifePlan: Boolean = false, /** How [needed] is shared out. Null when nothing is needed. */ val split: Split? = null,
     /** Interest that comes until that month ends; it is off [expensesNeeded] already. */ val coming: Coming = Coming(),
-    /** An older server leaves these two out. */ val debts: Owing = Owing(), val forecast: Forecast = Forecast()) {
-    val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal + debts.cost
-    /** What this month leaves over for the next one, which isn't asked for the debts that wait. */ val carried: BigDecimal get() = disc + debts.later
+    /** An older server leaves these three out. */ val debts: Owing = Owing(), val cards: CardsDue = CardsDue(), val forecast: Forecast = Forecast()) {
+    val planned: BigDecimal get() = itemsTotal + installmentsTotal + loansTotal + debts.cost + cards.cost
+    /** What this month leaves over for the next one, which isn't asked for the debts and card money that wait. */ val carried: BigDecimal get() = disc + debts.later + cards.later
 }
 @Serializable data class PlannedItem(val id: Int, val category: String, val description: String = "", val amount: Amount, val isIncluded: Flag = false, val replacedByAuto: Flag = false, val replacedBySplit: Flag = false) {
     val name get() = description.ifEmpty { category }

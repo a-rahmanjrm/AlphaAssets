@@ -36,9 +36,26 @@ class AheadTest {
         assertNull(payBack(d("1000"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO))
     }
 
+    @Test fun `a card of which only the minimum is paid`() {
+        val n = sample<NextMonth>("nour-next-month-cards")
+        val one = n.cards.rows.single()
+        assertEquals(CardsDue.MINIMUM, one.way)
+        one.pay.eq("1025.61"); one.lateFee!!.eq("150"); one.minimum.interest!!.eq(percentOf(one.later, one.minimum.rate!!).toPlainString())
+        n.carried.eq((n.disc + one.later).toPlainString())
+        n.expensesNeeded.eq((n.planned - n.carried - n.coming.total).toPlainString())
+        assertNull(one.parts.monthly)
+    }
+
+    @Test fun `purchases in installments, as the server counts them`() {
+        val (each, all) = inMonths(d("12000"), 12, d("1.5"), d("100"))
+        each.eq("1180"); all.eq("2260")
+        val (even, nothing) = inMonths(d("1000"), 3, BigDecimal.ZERO, BigDecimal.ZERO)
+        even.eq("333.34"); nothing.eq("0")
+    }
+
     @Test fun `a server from before knows neither`() {
         val n = sample<NextMonth>("nour-next-month")
-        assertTrue(n.debts.rows.isEmpty() && n.forecast.months == 0)
+        assertTrue(n.debts.rows.isEmpty() && n.cards.rows.isEmpty() && n.forecast.months == 0)
         n.carried.eq(n.disc.toPlainString())
     }
 

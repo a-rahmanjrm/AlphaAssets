@@ -112,11 +112,16 @@ fun NextMonthPage(onBack: () -> Unit) {
             Item(stringResource(if (over) R.string.left_over else R.string.short_now), stringResource(if (over) R.string.left_over_text else R.string.short_now_text), plus(n.disc))
         }
         if (!hide && n.debts.later.signum() > 0) item("later") { Item(stringResource(R.string.debts_wait), stringResource(R.string.debts_wait_text), plus(n.debts.later)) }
+        if (!hide && n.cards.later.signum() > 0) item("cards later") { Item(stringResource(R.string.cards_wait), stringResource(R.string.debts_wait_text), plus(n.cards.later)) }
         if (!hide && n.debts.rows.isNotEmpty()) {
             item("debts title") { Title(stringResource(R.string.debts_back)) }
             item("debts ways") { DebtWays(n, online && !doing.busy) { mode -> doing.go({ wallet.change("PUT", PLAN_DEBTS, body("mode" to mode)) }) { } } }
             if (n.items.isNotEmpty()) item("debts refused") { Refusal(doing) }
             items(n.debts.rows, key = { "debt ${it.uid}" }) { one -> OneDebt(one, n.debts.inParts, Modifier.animateItem()) { if (online) asked = "debt ${one.uid}" } }
+        }
+        if (!hide && n.cards.rows.isNotEmpty()) {
+            item("cards title") { Title(stringResource(R.string.your_cards)) }
+            items(n.cards.rows, key = { "card ${it.id}" }) { one -> OneCard(one, Modifier.animateItem()) { if (online) asked = "card ${one.id}" } }
         }
         if (!hide) {
             item("usual title") { Title(stringResource(R.string.usually_spend)) }
@@ -165,6 +170,7 @@ fun NextMonthPage(onBack: () -> Unit) {
         }
         "copy" -> Sure(stringResource(R.string.copy_budget_ask), stringResource(R.string.copy_budget_text), stringResource(R.string.replace), doing, close) { copy() }
         "debt" -> n.debts.rows.find { "debt ${it.uid}" == asked }?.let { DebtSheet(it, close) }
+        "card" -> n.cards.rows.find { "card ${it.id}" == asked }?.let { CardSheet(it, close) }
         "item" -> items.find { "item ${it.id}" == asked }?.let { OpenItem(it, close) }
     }
 }
@@ -192,6 +198,8 @@ private fun story(n: NextMonth): String = listOfNotNull(
     when (n.disc.signum()) { 1 -> stringResource(R.string.story_left, Money.egp(n.disc)); -1 -> stringResource(R.string.story_short, Money.egp(n.disc.negate())); else -> null },
     if (n.debts.later.signum() > 0) stringResource(R.string.story_later, Money.egp(n.debts.later)) else null,
     if (n.debts.cost.signum() > 0) stringResource(R.string.story_cost, Money.egp(n.debts.cost)) else null,
+    if (n.cards.later.signum() > 0) stringResource(R.string.story_cards_later, Money.egp(n.cards.later)) else null,
+    if (n.cards.cost.signum() > 0) stringResource(R.string.story_cards_cost, Money.egp(n.cards.cost)) else null,
     if (n.coming.total.signum() > 0) stringResource(R.string.story_interest, Money.egp(n.coming.total)) else null,
     n.split?.let { s ->
         val first = s.donation + s.life

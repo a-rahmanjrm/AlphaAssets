@@ -69,3 +69,21 @@ fun monthlyFor(owed: BigDecimal, months: Int): BigDecimal = owed.divide(BigDecim
 
 /** What a piece of gold or silver is worth today. [purity]: empty until the person says it. [now]: null when it can't be known. */
 @Serializable data class OwnMetal(val metal: String, val purity: String = "", val now: Amount? = null)
+
+/** The credit cards in next month's plan. "Free to spend" takes off each one's whole statement: [later] is what of it waits, [cost] the interest and fees next month pays. */
+@Serializable data class CardsDue(val rows: List<CardDue> = emptyList(), val owed: Amount = BigDecimal.ZERO, val pay: Amount = BigDecimal.ZERO, val later: Amount = BigDecimal.ZERO, val cost: Amount = BigDecimal.ZERO) {
+    companion object { const val FULL = "full"; const val MINIMUM = "minimum"; const val PARTS = "parts"; const val MOST_MONTHS = 60 }
+}
+@Serializable data class CardDue(
+    val id: Int, val name: String, /** On its next statement. */ val owed: Amount, /** What of it can be put in installments. */ val purchases: Amount = BigDecimal.ZERO, val islamic: Flag = false, val way: String = CardsDue.FULL,
+    val pay: Amount, val later: Amount = BigDecimal.ZERO, val cost: Amount = BigDecimal.ZERO, /** Null when nobody knows the day. */ val due: Until? = null, val lateFee: Amount? = null, val minimum: Low = Low(), val parts: Parts = Parts()) {
+    @Serializable data class Until(val day: Day = null, val amount: Amount = BigDecimal.ZERO, val late: Flag = false)
+    /** [amount] and [rate]: null when the bank doesn't say them and the person didn't either. [interest]: what the bank adds to the rest. [months], [total]: until it is gone, paying only the minimum. */
+    @Serializable data class Low(val amount: Amount? = null, val own: Flag = false, val rate: Amount? = null, val interest: Amount? = null, val months: Int? = null, val total: Amount? = null, val never: Flag = false)
+    /** [monthly] and [total], all interest and fees, are null until the other three are known. */
+    @Serializable data class Parts(val months: Int? = null, val rate: Amount? = null, val fee: Amount? = null, val monthly: Amount? = null, val total: Amount? = null)
+}
+
+/** Purchases in installments, as banks count them: the interest is on the whole [amount] every month. Each month, and all of the interest with the [fee]. The server's sum too (features/card_plan.py). */
+fun inMonths(amount: BigDecimal, months: Int, rate: BigDecimal, fee: BigDecimal): Pair<BigDecimal, BigDecimal> =
+    percentOf(amount, rate).let { interest -> monthlyFor(amount, months) + interest to interest * BigDecimal(months) + fee }

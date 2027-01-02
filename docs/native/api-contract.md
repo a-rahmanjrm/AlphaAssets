@@ -649,6 +649,22 @@ paid at once; parts = in installments. `later` (owed, but not asked of next mont
 are in `expenses_needed` and `new_disc` already, and 0 when paid at once. A row: `part` off the debt + `cost` = `pay`;
 `this_month` is still to pay from this month's money; `own` false = nobody chose yet, so 6 months; `due` = owed back by then.
 
+**`cards`**: `{owed, pay, later, cost, rows}`: the credit cards' next statements. "Free to spend" takes off each one whole, so `way` full changes
+nothing; `later` (what waits) and `cost` (interest and fees next month pays) are in `expenses_needed` and `new_disc` already. A card without
+anything due is left out. The choice is about that month only; the next one starts with full again. A row:
+
+```
+{id: i, name: s, owed: n, purchases: n (what can be split), islamic: b, way: full|minimum|parts, pay: n, later: n, cost: n,
+ due: {day: date, amount: n, late: b}|null, late_fee: n|null,
+ minimum: {amount: n|null, own: b, rate: n|null (% a month), interest: n|null, months: i|null, total: n|null, never: b},
+ parts: {months: i|null, rate: n|null, fee: n|null, monthly: n|null, total: n|null}}
+```
+
+`minimum.amount` and `rate` come from the person's own figures or the bank's published ones; null = ask for them. `interest` is what the bank adds
+to the rest after a minimum payment (on the statement after, so not in `cost`), `months` and `total` what paying only the minimum takes, when known.
+Installments: interest is on the whole amount every month, the fee comes once with the first one. Months of installments that are on the card
+already stay in `installments` and can't be split again. Hide all of it while bank messages wait.
+
 **`forecast`**: a usual month, counted from the person's own closed months (`months` 0 = fewer than two, say so). `extra` isn't in
 the plan yet; `left` is what stays after it (null without an expected paycheck). When `short`, `aim` says what to spend on
 each want, `saved` what that gives, `fit_months` over how many months the debts would fit. Hide both while bank messages wait.
@@ -663,6 +679,7 @@ each want, `saved` what that gives, `fit_months` over how many months the debts 
 | `DELETE /api/next-month/{id}` | | `{ok}` |
 | `POST /api/next-month/copy-budget` | `{}`: replaces the whole plan, so ask first when it isn't empty | `{ok, count}` |
 | `PUT /api/next-month/debts` | `{mode: all\|parts}`, `{months: 1–120}` for every debt, or one: `{uid, months or monthly, fee?, rate? (% a month)}` | `{ok}` |
+| `PUT /api/next-month/cards` | `{id, way: full}`, `{id, way: minimum, minimum?, rate?}` (left out = the bank's figure; 400 when nobody knows it) or `{id, way: parts, months: 2–60, rate, fee?}` | `{ok}` |
 | `POST /api/next-month/expected` | `{amount: 0 or more}`; until one is set, the last paycheck is expected | `{ok}` |
 
 ## 9. Debts (people)
