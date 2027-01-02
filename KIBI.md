@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Straight to what has to be confirmed, one question at a time (2.9)" commit on `main`   **Branch:** main
+**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "What the savings are worth, and one Bills page instead of two (2.10)" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -84,7 +84,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Dashboard (money map, balance edits, add paycheck sheet) | `templates/dashboard.html`, `templates/_paycheck_split.html`; `app.py` "JSON API – DASHBOARD" | |
 | Bank balances, cash | `app.py` `_set_bank_balance()`, `api_update_payroll()` (balance mode), `api_update_cash()`; `db_manager` "ACCOUNTS": `set_account_balance()`, `mark_account_verified()` | Cash = denomination counts stored as JSON in the `cash_denominations` setting |
 | **Paycheck flow** | `app.py` `api_update_payroll()` (paycheck mode); "PAYCHECK → LIFE PLAN" section: `_paycheck_split()`, `_paycheck_readiness()`, `_apply_precheck()`, `api_paycheck_apply/skip/undo()`; "BUDGET" section: `_paycheck_cycle_period()`, `_cycle_paychecks()`, `_start_budget_cycle()`; `db_manager` `*paycheck_run*` methods | Constants: `PAYCHECK_NEXT_MONTH_DAY`, `PAYCHECK_RESTORE_KEYS`, `LIFE_DEFAULTS` |
-| Budget checklist and cycle | `app.py` "JSON API – BUDGET"; `db_manager` "BUDGET ITEMS"; `templates/budget.html` | Partial payments use `paid_amount`; auto-reset by day |
+| Bills: budget checklist and cycle | `app.py` "JSON API – BUDGET"; `db_manager` "BUDGET ITEMS"; `templates/budget.html` (`byBar`: by date, by category, left to pay); in the app `BillsScreen.kt` with its parts in `Budget.kt` | One page, called Bills everywhere; only code, addresses and tables still say budget. Partial payments use `paid_amount`; auto-reset by day |
 | Next month plan | `app.py` "JSON API – NEXT MONTH PLAN" (`_next_month_plan()`); `db_manager` "NEXT MONTH PLAN"; `templates/next_month.html` | Kept apart from `budget_items` so it never moves DISC |
 | **Credit cards** | `db_manager` module-level `cc_*` helpers, `get_card_state()`, `_next_bill_hold()`, "TRANSACTIONS"; `app.py` "JSON API – CREDIT CARD", `_set_card_available()`, `_reverse_card_txn()`; `templates/credit_card.html` | Stored balance = **available** credit; `card_id NULL` = primary card |
 | Card auto-billing and holds | `app.py` `_auto_bill_cards()`, `_sync_card_hold_log()`, `_rerun_auto_billing()`; `db_manager` `bill_due_cc_installments()`, `undo_early_cc_bills()` | Bump `AUTOBILL_VERSION` to rerun billing today after a logic change |
@@ -94,6 +94,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | Debts by person | `app.py` "JSON API – DEBTS / PERSONS"; `db_manager` "PERSONS", "DEBT TRANSACTIONS"; `templates/debts.html` | `Gave` = they owe me, `Got` = I owe them; legacy `debts` table is unused |
 | **Debts two people keep together, phone numbers, pay-back day** | `features/shared_debts.py`, `features/phones.py`, `static/features/shared_debts.js`, `features/accounts_auth.py` (`phone_gate`, `phone_of`, `whatsapp_code`); `docs/modules/shared_debts.md`; `tests/test_shared_debts.py` | Each person's database is written only in their own request. Add or delete debt rows through `_record_debt()` / `_drop_debt()`, else the other person never hears of it |
 | Donations | `app.py` "JSON API – DONATIONS" (`_start_donation_month()`, `_donation_month_defaults()`); `db_manager` "DONATIONS"; `templates/donations.html`, `templates/_donation_month.html` | |
+| **What the savings are worth, moving money in and out** | `features/savings.py` (`worth()`, in `GET /api/life` as `worth`; `POST /api/savings/move`); `templates/life.html` `renderWorth`; app `screens/Savings.kt`, `Worth` in `Models.kt`; tests `test_savings.py` | Certificates and goals stand apart; no pocket cash, no other assets |
 | Life, savings, backup, assets | `app.py` "PAYCHECK → LIFE PLAN", "SAVINGS & ASSETS"; `db_manager` "SAVINGS AND BACKUP BALANCES", "ASSETS"; `templates/life.html` | The backup fund (`Life_Backup`) is off record: never in DISC |
 | Life plan on/off switch | `app.py` `_life_plan_on()`, `_life_percent()`, `_nav_items_for_life_plan()` (next to `inject_account()`), `/api/account/life-plan`; `auth_store.set_life_plan()`; `templates/account.html` ("Life plan" section); `base.html` sets the JS const `LIFE_PLAN`; Jinja templates get `life_plan` | Off = Life share 0, Life tile and backup fund hidden, nav label "Savings" |
 | Marriage planner | `app.py` "JSON API – MARRIAGE PLANNER"; `db_manager` `get_marriage_plan()` and the `*marriage*` methods; `marriage_template.py`; `templates/marriage.html` | Standalone: never feeds DISC; seeded once per DB |
@@ -173,6 +174,7 @@ All JSON lives in `app.py` under the section banner named below. Errors look lik
 | GET/POST/DELETE | `/api/bucketlist[/<id>]`, `/toggle` | Bucket list | BUCKET LIST |
 | GET/POST/PUT/DELETE | `/api/marriage`, `/settings`, `/purchases[/<id>]`, `/purchase`, `/unpurchase`, `/contributions[/<id>]`, `/toggle`, `/savings/<month>` | Marriage planner | MARRIAGE PLANNER |
 | GET/POST/DELETE | `/api/savings`, `/api/assets[/<id>]` | Savings balance and assets | SAVINGS & ASSETS |
+| POST | `/api/savings/move` | From an account into the savings or the backup fund, or back | `features/savings.py` |
 | GET | `/api/disc-log`, `/api/log/{disc,cc,budget,debts,donations,savings,events}` | History feeds | DISC LOG / LOG ENDPOINTS |
 | GET | `/api/export/{dashboard,cc,budget,debts,donations,bucketlist,savings,disclog}` | CSV downloads | LOG ENDPOINTS |
 | POST | `/api/bank-sms/ingest` | iPhone Shortcut or Android app: `Authorization: Bearer <token>` (or JSON `token`), JSON `{"text"}`; an `android` token may add `received_at` (epoch ms, the SMS arrival; used when within 60 days back and not in the future). Returns `status` + a one-line `summary`. In `PUBLIC_ENDPOINTS`: no session | BANK SMS |
@@ -204,9 +206,9 @@ One card at a time: available balance, expected statement (purchases + installme
 ![Accounts](docs/kibi/screenshots/accounts.png)
 Add, edit or archive bank accounts and cards (limit, statement day, the numbers their SMS use). "Who uses each card?" lists every typed number with Me or a person from Debts plus a card name. Picking a person offers to put the earlier recorded charges on their debts (ticked by default). The account card then shows "•nnnn <card name> · charges owed by <person>". Rendered by `templates/accounts.html` (screenshot 2026-12-20, sandbox copy of real data).
 
-### Budget
-![Budget](docs/kibi/screenshots/budget.png)
-Monthly checklist by category, as cards, collapsed or one list (one icon beside the categories goes round them; kept per browser), with partial payments, prices in another currency, cycle info and reset settings. Rendered by `templates/budget.html`.
+### Bills (address `/budget`)
+![Bills](docs/kibi/screenshots/budget.png)
+(The screenshot is older.) The one page of what is paid every month: what is left this month, needs next to wants, New month, how Free to spend adds up; then the bills by date, by category (cards or collapsed, with a filter) or only what is left to pay, kept per browser (`bills-by`); then card statements, installments, donation and coming interest. Partial payments, prices in another currency, reset settings. Rendered by `templates/budget.html`.
 
 ### Next Month
 ![Next Month](docs/kibi/screenshots/next-month.png)
@@ -230,7 +232,7 @@ Goals with cost and acquired toggle. Rendered by `templates/bucket_list.html`.
 
 ### Life
 ![Life](docs/kibi/screenshots/life.png)
-Paycheck waterfall (backup 3× → 6× → savings target), off-record backup fund, savings balance and history, paycheck runs, assets, plan settings. With the user's Life plan off (the default) it is titled "Savings" and shows only savings, paycheck runs, assets and "Paycheck settings" (donation %, freshness, a link to `/paydays`); the screenshot shows the Life plan on. Rendered by `templates/life.html`.
+On top "Your savings are worth": cash put aside (with the backup fund while the plan is on), gold and silver at today's price (at the typed value where weight or purity isn't known), and savings accounts that Free to spend leaves out; "Move money"; certificates and goals apart. Then the paycheck waterfall (backup 3× → 6× → savings target), off-record backup fund, savings balance and history, paycheck runs, assets, plan settings. With the user's Life plan off (the default) it is titled "Savings" and shows only savings, paycheck runs, assets and "Paycheck settings" (donation %, freshness, a link to `/paydays`); the screenshot shows the Life plan on. Rendered by `templates/life.html`.
 
 ### Marriage Planner
 ![Marriage](docs/kibi/screenshots/marriage.png)
@@ -350,6 +352,18 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: One Bills page instead of Bills and Budget (web and app 2.10)
+- **Request:** point 5 of the seven: "The Bills page and the Budget page look the same, so keep one and remove the other." Step 4 of 6.
+- **Changed:** Bills stays and has all that Budget had. Web: `templates/budget.html` is titled Bills, three orders; the menu, the log, next month, pay days and the reports say Bills. App: `BudgetPage`, `Place.Budget` and `Tab.BUDGET` are gone, `BillsScreen.kt` has the three orders (`Settings.billsBy`), `NeedsLine` in `ReportScreen.kt`. Whoever had Budget as a button at the bottom has Bills there.
+- **Decided by me:** by date is the first order in the app, by category on the web, as each was; the app's row of kinds (loans, cards, …) gave way to the three orders; "Still to pay" is no longer red, that color is only for Free to spend.
+- **Tested:** the Python suite (only the known failures), the core tests, page and language tests; web in light and dark; the S8 in `.test`, Arabic: all three orders, the sum, a bill opened and ticked.
+
+### 2027-01-02: What the savings are worth (web and app 2.10)
+- **Request:** point 4 of the seven: gold and silver in Savings, a grand total, a breakdown like the one in the wallet. Step 3 of 6.
+- **Changed:** see "What the savings are worth" in the Code Map. `parse_amount()` refuses true and false.
+- **Decided:** by the user: certificates apart, no cash from the pocket. By me: a savings account that counts in Free to spend isn't in it; while a bank message waits the total is hidden only when a savings account is part of it; money can't be taken out that is set aside for a goal; cash is counted in banknotes, so "Move money" offers bank accounts only.
+- **Tested:** `test_savings.py`, the Python suite, the core tests; web in dark, Arabic, Spanish at 320 px; the S8 in `.test`, light and Arabic, with the plan on.
 
 ### 2027-01-02: Straight to what has to be confirmed (web and app 2.9)
 - **Request:** point 3 of the seven: "take the user directly to the confirmation page, so they don't have to search for what is missing". Step 2 of 6.

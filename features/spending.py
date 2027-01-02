@@ -1252,6 +1252,8 @@ class InputError(ValueError):
 
 def parse_amount(value, label="amount", zero=False) -> float:
     try:
+        if isinstance(value, bool):
+            raise ValueError
         amount = round(float(value), 2)
     except (TypeError, ValueError):
         raise InputError(f"Enter a valid {label}") from None

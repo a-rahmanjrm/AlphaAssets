@@ -44,7 +44,7 @@
   </div>
 </div>
 
-<button class="btn btn-secondary btn-full" id="copyBudgetBtn">Copy from Budget</button>
+<button class="btn btn-secondary btn-full" id="copyBudgetBtn">Copy from Bills</button>
 
 <!-- What this month leaves over (or short) -->
 <h2 class="section-title" data-balance>Carried over</h2>
@@ -542,7 +542,7 @@ document.getElementById("copyBudgetBtn").addEventListener("click", async () => {
   if (allItems.length && !await confirmAction("Replace the next month list with a fresh copy of the budget?", { confirmText: "Replace", danger: true })) return;
   const r = await call("/api/next-month/copy-budget", "POST");
   if (!r) return;
-  toast(r.count ? `Copied ${r.count} item${r.count === 1 ? "" : "s"} from Budget` : "Your budget is empty. Add items there first", !r.count);
+  toast(r.count ? `Copied ${r.count} item${r.count === 1 ? "" : "s"} from Bills` : "You have no bills yet. Add them there first", !r.count);
   loadPlan();
 });
 

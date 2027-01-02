@@ -195,7 +195,18 @@ interface Standing {
 /** The Life page. Without the plan it is about savings, paychecks and assets only. */
 @Serializable data class Life(
     val lifePlan: Boolean = false, val position: Waterfall, val settings: LifeSettings, val backupHistory: List<Balance> = emptyList(), val savingsHistory: List<Balance> = emptyList(), /** Newest first. */ val runs: List<Run> = emptyList(),
-    /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount, val pay: PayDays = PayDays(), /** Bank accounts that belong to the savings. */ val savingsAccounts: List<SavingsAccount> = emptyList())
+    /** The one whose split can be taken back. */ val undoRunId: Int? = null, val assets: List<Asset> = emptyList(), val totalAssets: Amount, val pay: PayDays = PayDays(), /** Bank accounts that belong to the savings. */ val savingsAccounts: List<SavingsAccount> = emptyList(), /** Null from a server that can't say yet. */ val worth: Worth? = null)
+/** What the savings are worth, in the main currency: cash put aside, gold, silver and the savings accounts Free to spend leaves out. [apart]: what isn't in it. [withoutRate]: accounts left out because nobody knows what their currency is worth. */
+@Serializable data class Worth(val total: Amount, val parts: List<Part> = emptyList(), val apart: Apart = Apart(), val withoutRate: List<String> = emptyList()) {
+    /** [typed]: how many of them count at what the person typed, because today's price can't be used. [grams]: null when some of it isn't weighed. */
+    @Serializable data class Part(val key: String, val amount: Amount = BigDecimal.ZERO, val count: Int = 0, val typed: Int = 0, val grams: Amount? = null)
+    @Serializable data class Apart(val certificates: Aside = Aside(), val goals: Aside = Aside())
+    /** [ends]: the day the first of them does. */
+    @Serializable data class Aside(val amount: Amount = BigDecimal.ZERO, val count: Int = 0, val ends: Day = null)
+    private fun part(key: String) = parts.find { it.key == key } ?: Part(key)
+    val cash get() = part(CASH); val gold get() = part(GOLD); val silver get() = part(SILVER); val accounts get() = part(ACCOUNTS)
+    companion object { const val CASH = "cash"; const val GOLD = "gold"; const val SILVER = "silver"; const val ACCOUNTS = "accounts" }
+}
 @Serializable data class SavingsAccount(val id: Int, val name: String, val currency: String = "", val balance: Amount, val inMain: Amount? = null, /** It is part of Free to spend. */ val countsInDisc: Flag = false)
 @Serializable data class Balance(val id: Int, val amount: Amount, val recordDate: Day = null)
 @Serializable data class Asset(val id: Int, val assetName: String, val quantity: Amount, val unit: String = "", val estimatedValueEgp: Amount, val dateAdded: Day = null, /** When it is gold or silver. */ val metal: OwnMetal? = null)

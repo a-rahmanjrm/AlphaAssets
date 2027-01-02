@@ -435,7 +435,7 @@ def _enjoy(f: Facts, bills: dict, missed: list[dict]) -> dict:
         if wants:
             big = max(wants, key=lambda i: i["amount"])
             step = {"text": f"Moving {big['name']} ({_egp(big['amount'])}) to another month would help the most.",
-                    "label": "Open budget", "href": "/budget"}
+                    "label": "Open Bills", "href": "/budget"}
         elif f.owed_to_me:
             step = {"text": f"People owe you {_egp(f.owed_to_me)}. Asking for it would help the most.",
                     "label": "Open debts", "href": "/debts"}

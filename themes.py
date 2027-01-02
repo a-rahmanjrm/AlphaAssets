@@ -96,7 +96,7 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
      '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>'),
     ("accounts", "/accounts", "Accounts",
      '<path d="M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"/>'),
-    ("budget", "/budget", "Budget",
+    ("budget", "/budget", "Bills",
      '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>'
      '<rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/>'
      '<line x1="9" y1="16" x2="13" y2="16"/>'),

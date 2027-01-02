@@ -111,7 +111,7 @@ private fun groups(d: Dashboard?): List<Pair<Int, List<Tile>>> {
             Tile(Icons.installment, R.string.installments, o?.installments?.let { i -> i.monthly.some()?.let { stringResource(R.string.a_month, it) } ?: stringResource(R.string.none_running) }.orEmpty(), Place.Installments),
             Tile(Icons.loan, R.string.loans, loans?.let { if (it.open.isNotEmpty()) stringResource(R.string.brief_left, Money.amount(it.summary.totalOwed)) else if (it.closed.isEmpty()) none else stringResource(R.string.nothing_open) }.orEmpty(), Place.Loans)),
         R.string.plan to listOfNotNull(
-            Tile(Icons.bills, R.string.budget, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Budget),
+            Tile(Icons.bills, R.string.bills, o?.budget?.let { if (it.total == 0) stringResource(R.string.add_your_bills) else stringResource(R.string.n_of_paid, it.paid, it.total) }.orEmpty(), Place.Main(Tab.BILLS)),
             Tile(Icons.nextMonth, R.string.next_month, if (hide) stringResource(R.string.hidden) else o?.nextMonth?.let { if (!it.planned) stringResource(R.string.not_planned_yet) else if (it.needed.signum() > 0) stringResource(R.string.amount_needed, Money.amount(it.needed)) else stringResource(R.string.covered) }.orEmpty(), Place.NextMonth),
             if (d == null || d.life != null) Tile(Icons.shield, R.string.life, d?.life?.let { stageShort(it) }.orEmpty(), Place.Life) else Tile(Icons.category("Savings"), R.string.savings, Money.amount(d.savings ?: BigDecimal.ZERO), Place.Life),
             Tile(Icons.gold, R.string.metals, gold?.let { stringResource(R.string.gram_of_gold, Money.amount(it)) }.orEmpty(), Place.Metals),
@@ -280,7 +280,7 @@ fun TwoStep(session: Session, onBack: () -> Unit) {
 }
 
 /** The tables the server makes of the open database, and what they are called here. */
-private val LISTS = listOf("dashboard" to R.string.list_balances, "budget" to R.string.budget, "cc" to R.string.list_cards, "debts" to R.string.debts, "donations" to R.string.donations, "savings" to R.string.savings, "bucketlist" to R.string.goals,
+private val LISTS = listOf("dashboard" to R.string.list_balances, "budget" to R.string.bills, "cc" to R.string.list_cards, "debts" to R.string.debts, "donations" to R.string.donations, "savings" to R.string.savings, "bucketlist" to R.string.goals,
     "loans" to R.string.loan_payments, "disclog" to R.string.list_log)
 
 /** One table for a spreadsheet program. The person picks which app gets it. */

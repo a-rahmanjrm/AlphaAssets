@@ -343,21 +343,40 @@ fun Needs(all: List<Share>) {
     val parts = all.filter { it.amount.signum() > 0 }
     val total = parts.sumOf { it.amount }
     if (total.signum() <= 0) return
-    @Composable fun color(name: String) = when (name) { "need" -> shades.needs; "want" -> shades.wants; "save" -> shades.word; else -> shades.quiet }
     Panel(Modifier.fillMaxWidth()) {
         FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(8.dp)) {
             for (part in parts) Column(Modifier.semantics(mergeDescendants = true) { }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color(part.name)))
-                    Words(stringResource(R.string.name_percent, stringResource(when (part.name) { "need" -> R.string.needs; "want" -> R.string.wants; "save" -> R.string.savings; else -> R.string.not_sorted }), percent(part.amount, total)), 14, 600, shades.sub, line = 19)
+                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(needColor(part.name)))
+                    Words(needPercent(part, total), 14, 600, shades.sub, line = 19)
                 }
                 Words(Money.amount(part.amount), 18, 800, tight = -1f, line = 25)
             }
         }
         Gap(8)
-        Row(Modifier.fillMaxWidth().height(14.dp), Arrangement.spacedBy(2.dp)) { for (part in parts) Box(Modifier.weight(part.amount.toFloat().coerceAtLeast(total.toFloat() * .01f)).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(color(part.name))) }
+        NeedsBar(parts, total)
     }
 }
+
+/** The same in one line of colors, with what each of them is under it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NeedsLine(all: List<Share>) {
+    val parts = all.filter { it.amount.signum() > 0 }
+    val total = parts.sumOf { it.amount }
+    NeedsBar(parts, total)
+    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween) { for (part in parts) Words(needPercent(part, total), 13, 600, shades.sub, line = 18) }
+}
+
+@Composable
+private fun NeedsBar(parts: List<Share>, total: BigDecimal) =
+    Row(Modifier.fillMaxWidth().height(14.dp), Arrangement.spacedBy(2.dp)) { for (part in parts) Box(Modifier.weight(part.amount.toFloat().coerceAtLeast(total.toFloat() * .01f)).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(needColor(part.name))) }
+
+@Composable
+private fun needColor(name: String) = when (name) { "need" -> shades.needs; "want" -> shades.wants; "save" -> shades.word; else -> shades.quiet }
+
+@Composable
+private fun needPercent(part: Share, total: BigDecimal): String = stringResource(R.string.name_percent, stringResource(when (part.name) { "need" -> R.string.needs; "want" -> R.string.wants; "save" -> R.string.savings; else -> R.string.not_sorted }), percent(part.amount, total))
 
 /** Whole percents. A part too small for one says so. */
 private fun percent(part: BigDecimal, total: BigDecimal): String {

@@ -443,7 +443,7 @@ function renderRings(o) {
   const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : null;
   const nextPct = TO_CONFIRM ? null : nm.needed > 0 ? pctOf(nm.expected, nm.needed) : nm.planned ? 100 : null;
   document.getElementById("mmRings").innerHTML = [
-    ring("/budget", "Budget", b.total ? `${b.paid}/${b.total}` : "–",
+    ring("/budget", "Bills", b.total ? `${b.paid}/${b.total}` : "–",
          !b.total ? "Add your bills" : b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
     ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "–",
          dn.target > 0 ? `${amt(dn.given)} of ${amt(dn.target)}` : "No target set", donatePct),

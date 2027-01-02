@@ -23,7 +23,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
@@ -38,7 +37,6 @@ import com.alphaassets.core.Budget
 import com.alphaassets.core.BudgetItem
 import com.alphaassets.core.BudgetSettings
 import com.alphaassets.core.Category
-import com.alphaassets.core.Due
 import com.alphaassets.core.Equation
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Installment
@@ -47,15 +45,11 @@ import com.alphaassets.core.Paths
 import com.alphaassets.core.Statement
 import com.alphaassets.core.Waiting
 import com.alphaassets.core.body
-import com.alphaassets.core.byCategory
-import com.alphaassets.core.byNeed
 import com.alphaassets.core.ticks
 import com.alphaassets.core.with
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
-import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
-import com.alphaassets.wfa.design.BigCard
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
@@ -98,75 +92,6 @@ fun rememberTicks(budget: Budget?): Ticks {
     return Ticks(sent + onTheWay, onTheWay.keys) { id, name, paid -> tick(id, name, paid) }
 }
 
-/** What is paid every month: the list behind the Bills screen, with everything that can be changed about it. */
-@Composable
-fun BudgetPage(onBack: () -> Unit) {
-    val go = LocalGo.current
-    val shown = known<Budget>(Paths.BUDGET)
-    val categories = known<List<Category>>(Paths.CATEGORIES).value.orEmpty()
-    val ticks = rememberTicks(shown.value)
-    val today = LocalWallet.current.today()
-    var sheet by rememberSaveable { mutableStateOf("") }
-    var asked by rememberSaveable { mutableStateOf<Int?>(null) }
-    /** Opened or closed by hand. Every other category closes once all of it is paid. */
-    var turned by rememberSaveable { mutableStateOf(emptyMap<String, Boolean>()) }
-    val items = shown.value?.items.orEmpty().with(ticks.all)
-    val hide = balanceHidden()
-    val add = stringResource(R.string.add_budget_item)
-    ListPage(stringResource(R.string.budget), shown, listOf(Paths.BUDGET, Paths.CATEGORIES), onBack, { Plus(add) { go(Place.Item()) } }) {
-        val b = shown.value ?: return@ListPage
-        val direct = b.installments.filterNot { it.onCard }
-        if (items.isNotEmpty() || b.cards.isNotEmpty() || direct.isNotEmpty() || b.donation.target.signum() > 0) item("card") {
-            val done = items.count { it.isChecked }
-            BigCard(stringResource(R.string.still_to_pay_name), Icons.bills, b.disc.toPay, listOfNotNull(
-                stringResource(R.string.paid_so_far, Money.amount(b.totalChecked)), if (items.isEmpty()) null else pluralStringResource(R.plurals.budget_finished, items.size, done, items.size)).joinToString("\n"),
-                listOfNotNull(Act(stringResource(R.string.how_it_adds_up)) { sheet = "sum" }.takeUnless { hide }, Act(stringResource(R.string.new_month)) { sheet = "month" }.takeIf { items.isNotEmpty() }), if (items.isEmpty()) null else done.toFloat() / items.size)
-        }
-        if (b.coming.any) {
-            item("coming title") { Title(stringResource(R.string.coming_in)) }
-            item("coming") { ComingIn(b.coming) { FreeThen(b.coming) } }
-        }
-        if (items.isEmpty()) item("none") { Empty(stringResource(R.string.no_budget_items), stringResource(R.string.add_first_bill), { go(Place.Item()) }) }
-        else item("needs") { Needs(items.byNeed(categories)) }
-        items(items.byCategory(categories) { it.category }, key = { "group ${it.first.name}" }) { (category, some) ->
-            val open = turned[category.name] ?: some.any { !it.isChecked }
-            Group(category, some, ticks.waits, open, Modifier.animateItem(), { turned = turned + (category.name to !open) }, { asked = it.id }) { item, paid ->
-                turned = turned + (category.name to true)                        // it doesn't close under the finger
-                ticks.set(item.id, item.name, paid)
-            }
-        }
-        if (b.cards.isNotEmpty()) {
-            item("cards") { Title(stringResource(R.string.card_statements)) }
-            items(b.cards, key = { "card ${it.id}" }) { card -> CardStatement(card, b.installments, Modifier.animateItem()) { go(Place.Card(card.id)) } }
-            item("about cards") { Words(stringResource(R.string.statements_text), 13, 500, shades.sub, Modifier.padding(4.dp, 2.dp), line = 18) }
-        }
-        if (direct.isNotEmpty()) {
-            item("plans") { Title(b.installmentPeriod?.let { stringResource(R.string.installments_for, days.month(it, today)) } ?: stringResource(R.string.installments)) }
-            items(direct, key = { "plan ${it.id}" }) { plan ->
-                val paid = plan.lastPaidMonth?.let { last -> b.installmentPeriod?.let { last >= it } } == true
-                Item(plan.product, listOf(if (paid) stringResource(R.string.paid_this_month) else stringResource(R.string.due_day, plan.paymentDay), pluralStringResource(R.plurals.months_left, plan.remainingMonths, plan.remainingMonths, plan.months)).joinToString(", "),
-                    Money.amount(plan.monthlyAmount), Modifier.animateItem(), { go(Place.Plan(plan.id)) }) { Sign(if (paid) Icons.check else Icons.installment, 22, shades.word) }
-            }
-        }
-        if (b.donation.target.signum() > 0) {
-            item("donation") { Title(stringResource(R.string.donation)) }
-            item("give") {
-                Item(stringResource(R.string.this_months_donation), stringResource(if (b.donation.paid) R.string.given_this_month else R.string.still_to_give), Money.amount(b.donation.amount),
-                    onClick = { if (b.donation.paid) go(Place.Donations) else sheet = "donation" }) { Sign(if (b.donation.paid) Icons.check else Icons.donation, 22, shades.word) }
-            }
-        }
-    }
-    val close = { sheet = "" }
-    shown.value?.let { b ->
-        when (sheet) {
-            "sum" -> AddsUp(b.disc, close)
-            "month" -> NewMonth(close)
-            "donation" -> PaySimple(Due(Due.DONATION, null, stringResource(R.string.donation), b.donation.amount), close)
-        }
-    }
-    items.find { it.id == asked }?.let { item -> BudgetBill(item, about(item, item.id in ticks.waits, priced = false).let { if (item.category == item.name) it else it.replaceFirstChar(Char::lowercase) }, { asked = null }) { ticks.set(item.id, item.name, it) } }
-}
-
 @Composable
 fun needName(need: String): String = stringResource(when (need) { "want" -> R.string.want; "save" -> R.string.savings; else -> R.string.need })
 
@@ -176,7 +101,7 @@ fun price(item: BudgetItem): String? = if (!item.foreign) null else Money.of(ite
 
 /** What there is to know about an item next to its name and amount. */
 @Composable
-private fun about(item: BudgetItem, waits: Boolean, priced: Boolean = true): String = listOfNotNull(
+internal fun about(item: BudgetItem, waits: Boolean, priced: Boolean = true): String = listOfNotNull(
     if (priced) price(item) else null,
     if (item.billingDay > 0) stringResource(R.string.due_day, item.billingDay) else null, if (item.isSubscription) stringResource(R.string.charged_by_itself) else null,
     item.paidAmount?.takeIf { !item.isChecked && it.signum() > 0 }?.let { stringResource(R.string.part_paid, Money.amount(it), Money.amount(item.amount)) }, if (waits) stringResource(R.string.not_sent) else null).mapIndexed { i, one -> if (i == 0) one else one.replaceFirstChar(Char::lowercase) }.joinToString(", ")
@@ -221,7 +146,7 @@ fun Switched(name: String, sub: String, amount: String, on: Boolean, says: Strin
 
 /** One category: what is left of it, and its items with their switches. */
 @Composable
-private fun Group(category: Category, items: List<BudgetItem>, waits: Set<Int>, open: Boolean, modifier: Modifier, onTurn: () -> Unit, onOpen: (BudgetItem) -> Unit, onSwitch: (BudgetItem, Boolean) -> Unit) {
+internal fun Group(category: Category, items: List<BudgetItem>, waits: Set<Int>, open: Boolean, modifier: Modifier, onTurn: () -> Unit, onOpen: (BudgetItem) -> Unit, onSwitch: (BudgetItem, Boolean) -> Unit) {
     val (total, left) = items.sumOf { it.amount } to items.sumOf { it.left }
     val paid = items.count { it.isChecked }
     val all = paid == items.size
@@ -235,7 +160,7 @@ private fun Group(category: Category, items: List<BudgetItem>, waits: Set<Int>, 
 
 /** A card's next statement: the months it has billed or will bill, and what was bought. All of it is read only here. */
 @Composable
-private fun CardStatement(card: Statement, plans: List<Installment>, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), onClick = onOpen) {
+internal fun CardStatement(card: Statement, plans: List<Installment>, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), onClick = onOpen) {
     val today = LocalWallet.current.today()
     @Composable fun step(id: Int, now: (Installment) -> Pair<Int, Int>?) = plans.find { it.id == id }?.let { plan -> now(plan)?.let { (month, left) -> stringResource(R.string.month_n_of, month, plan.months, left) } }
     Beside({ Words(Money.amount(card.estimate), 15, 800, line = 21, lines = 1) }, Modifier.fillMaxWidth()) {
@@ -264,7 +189,7 @@ private fun off(amount: BigDecimal): String = when (amount.signum()) { 0 -> Mone
 
 /** What there is, less everything still to pay, each counted once. */
 @Composable
-private fun AddsUp(d: Equation, onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.free_to_spend), stringResource(R.string.counted_once)) {
+internal fun AddsUp(d: Equation, onClose: () -> Unit) = Sheet(onClose, stringResource(R.string.free_to_spend), stringResource(R.string.counted_once)) {
     Panel(Modifier.fillMaxWidth()) {
         Fact(stringResource(R.string.bank_accounts), Money.amount(d.banks))
         Fact(stringResource(R.string.cash), Money.amount(d.cash))
@@ -282,7 +207,7 @@ private fun AddsUp(d: Equation, onClose: () -> Unit) = Sheet(onClose, stringReso
 
 /** Every item is unpaid again: now, or by itself on a day of each month. */
 @Composable
-private fun NewMonth(onClose: () -> Unit) {
+internal fun BillsAnew(onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val res = LocalResources.current

@@ -162,7 +162,7 @@ def budget(view: View) -> dict | None:
     paid: dict = {}
     for p in within(view.data.budget_paid, view.f["start_day"], view.f["end_day"], view.f["kind"]):
         paid[p["item"]] = paid.get(p["item"], 0.0) + p["amount"]
-    if view.f["open"]:   # what the Budget page says today, whatever the ledger dated it
+    if view.f["open"]:   # what the Bills page says today, whatever the ledger dated it
         for i in view.data.items:
             now = max(_num(i["amount"]), _num(i.get("paid_amount"))) if i["is_checked"] else _num(i.get("paid_amount"))
             paid[i["id"]] = max(paid.get(i["id"], 0.0), now)
@@ -258,7 +258,7 @@ def advice(db, data, rows: list[dict]) -> list[dict]:
             add("bills_late", f"{len(late)} of {done['bills_due']} bills were late or never ticked: {names}. "
                 f"Pay them first, right after the {'paycheck' if now['kind'] == 'cycle' else 'start of the month'} ({on}).",
                 [_fig("Late or not ticked", len(late), money=False), _fig("Bills due", done["bills_due"], money=False)],
-                "/budget", "Open Budget", "bills_late", "lower", float(len(late)), done["spent"] * 0.05, "Pay the bills first")
+                "/budget", "Open Bills", "bills_late", "lower", float(len(late)), done["spent"] * 0.05, "Pay the bills first")
 
         if done["spent_unsorted"] > 0 and (ratio(done["spent_unsorted"], done["spent"]) or 0) >= NOTICE:
             count = sum(r["category"] == spending.UNCATEGORISED for r in whole.items)
@@ -310,7 +310,7 @@ def advice(db, data, rows: list[dict]) -> list[dict]:
         add("subscriptions", f"{len(subs['rows'])} subscription{'' if len(subs['rows']) == 1 else 's'} cost about {egp(subs['yearly'])} a year. "
             f"{top['name']} is the biggest, {egp(top['yearly'])}. If you didn't use it this month, stop that one.",
             [_fig("All, a year", subs["yearly"]), _fig(f"{top['name']}, a year", top["yearly"])],
-            "/budget", "Open Budget", "spent_subscriptions", "lower", done["spent_subscriptions"], top["yearly"] / 12,
+            "/budget", "Open Bills", "spent_subscriptions", "lower", done["spent_subscriptions"], top["yearly"] / 12,
             "One subscription to question", top["name"])
 
     p = pace(view)
@@ -323,7 +323,7 @@ def advice(db, data, rows: list[dict]) -> list[dict]:
                 + (f"{egp(p['left_per_day'])} a day keeps you inside it." if left > 0 else
                    f"You are {egp(-left)} past it: hold the wants until {'the next paycheck' if now['kind'] == 'cycle' else 'the month ends'}."),
                 [_fig("Spent", now["spent"]), _fig("Planned", now["planned"]), _fig("Days left", p["left_days"], money=False)],
-                "/budget", "Open Budget", "plan_used", "lower", round(used, 4), max(now["spent"] - now["planned"] * gone, 0),
+                "/budget", "Open Bills", "plan_used", "lower", round(used, 4), max(now["spent"] - now["planned"] * gone, 0),
                 "Slow down a little" if left > 0 else "Past the plan")
 
     # Order: what can't wait, then the money it is worth, moved by what worked for this user.

@@ -32,6 +32,16 @@ class WealthTest {
         assertTrue(cashWays(d("100000"), notes).isEmpty())                               // nobody counts five hundred notes this way
     }
 
+    @Test fun `what the savings are worth, with what stands apart`() {
+        val w = Answers.decodeFromString<Worth>("""{"total": 223840, "parts": [{"key": "cash", "amount": 50840, "savings": 30840, "backup": 20000}, {"key": "gold", "amount": 128000, "count": 1, "typed": 1, "grams": 20},
+            {"key": "accounts", "amount": 45000, "count": 1}], "apart": {"certificates": {"amount": 230000, "count": 2, "ends": "2027-01-22"}, "goals": {"amount": 17500, "count": 2}}, "without_rate": [], "note": ""}""")
+        w.total.eq("223840"); w.cash.amount.eq("50840"); w.gold.grams!!.eq("20"); w.accounts.amount.eq("45000")
+        assertEquals("nothing of it is nothing, not an error", 0, w.silver.count)
+        w.silver.amount.eq("0")
+        assertEquals(LocalDate.of(2027, 1, 22), w.apart.certificates.ends)
+        assertNull(w.apart.goals.ends)
+    }
+
     @Test fun `an exchange rate is typed with four places, money with two`() {
         val rate = "49.8755".fold(Sum(accepts = Accepts(places = 4))) { sum, key -> sum.press(key)!! }
         rate.ready()!!.eq("49.8755")

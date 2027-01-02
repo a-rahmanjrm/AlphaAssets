@@ -96,8 +96,8 @@ fun LanguageButton() {
 private val PLACES = Tab.entries.filter { it != Tab.WALLET }
 private val NAMES = PLACES.map { it.name }
 
-/** The person's own pages in the bar. Whoever never chose keeps what was there until 2.7: the bills, and the two of their own. */
-fun Settings.own(): List<Tab> = BottomBar.own(buttons ?: (listOf(Tab.BILLS.name) + (bar + Tab.MESSAGES.name + Tab.REPORTS.name).filter { it != Tab.BILLS.name && it in NAMES }.distinct().take(2)), NAMES).map(Tab::valueOf)
+/** The person's own pages in the bar. Whoever never chose keeps what was there until 2.7: the bills, and the two of their own. The budget, a page of its own until 2.9, is the bills. */
+fun Settings.own(): List<Tab> = BottomBar.own(buttons?.map { if (it == "BUDGET") Tab.BILLS.name else it } ?: (listOf(Tab.BILLS.name) + (bar + Tab.MESSAGES.name + Tab.REPORTS.name).filter { it != Tab.BILLS.name && it in NAMES }.distinct().take(2)), NAMES).map(Tab::valueOf)
 
 /** What stands before the wallet and after the menu. */
 fun Settings.sides(): Pair<List<Tab>, List<Tab>> = BottomBar.sides(own().map { it.name }, recent, NAMES).let { (before, after) -> before.map(Tab::valueOf) to after.map(Tab::valueOf) }

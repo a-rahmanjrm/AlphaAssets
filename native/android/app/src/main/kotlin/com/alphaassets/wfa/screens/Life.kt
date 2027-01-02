@@ -103,24 +103,23 @@ fun LifePage(onBack: () -> Unit) {
     ListPage(stringResource(if (plan) R.string.life else R.string.savings), shown, listOf(Paths.LIFE), onBack, { Plus(addPaycheck) { go(Place.Paycheck()) } }) {
         val l = shown.value ?: return@ListPage
         val p = l.position
+        l.worth?.let { w -> item("worth") { SavingsWorth(w, l.lifePlan, hide) { asked = "move" } } }
         if (l.lifePlan) {
             item("card") { BigCard(stringResource(R.string.backup_fund), Icons.shield, p.backup, stageText(p), listOf(Act(stringResource(R.string.update_balance)) { asked = "backup" }, Act(stringResource(R.string.history)) { asked = "backup history" }), part(p.backup, p.backupMax)) }
             item("about") { Words(stringResource(R.string.backup_text), 14, 500, shades.sub, Modifier.padding(4.dp, 4.dp), line = 20) }
             item("waterfall") { Title(stringResource(R.string.your_waterfall)) }
             item("buckets") { Buckets(p, l.settings) }
-            item("savings") { Title(stringResource(R.string.savings)) }
-            item("saved") {
-                Panel(Modifier.fillMaxWidth()) {
-                    Beside({ Words(Money.amount(p.savings), 18, 800, tight = -1f, line = 25, lines = 1) }, Modifier.fillMaxWidth()) { Words(stringResource(R.string.balance), 15, 600, line = 25) }
-                    Gap(10)
-                    Abreast {
-                        QuietButton(stringResource(R.string.new_balance), { asked = "savings" }, fill = shades.up)
-                        QuietButton(stringResource(R.string.history), { asked = "savings history" }, fill = shades.up)
-                    }
+        }
+        item("savings") { Title(stringResource(R.string.cash_put_aside)) }
+        item("saved") {
+            Panel(Modifier.fillMaxWidth()) {
+                Beside({ Words(Money.amount(p.savings), 18, 800, tight = -1f, line = 25, lines = 1) }, Modifier.fillMaxWidth()) { Words(stringResource(R.string.savings), 15, 600, line = 25) }
+                Gap(10)
+                Abreast {
+                    QuietButton(stringResource(R.string.new_balance), { asked = "savings" }, fill = shades.up)
+                    QuietButton(stringResource(R.string.history), { asked = "savings history" }, fill = shades.up)
                 }
             }
-        } else item("card") {
-            BigCard(stringResource(R.string.savings), Icons.category("Savings"), p.savings, stringResource(R.string.kept_apart), listOf(Act(stringResource(R.string.new_balance)) { asked = "savings" }, Act(stringResource(R.string.history)) { asked = "savings history" }))
         }
         if (l.savingsAccounts.isNotEmpty()) item("savings accounts") { Title(stringResource(R.string.savings_accounts)) }
         items(l.savingsAccounts, key = { "account ${it.id}" }) { a ->
@@ -144,6 +143,7 @@ fun LifePage(onBack: () -> Unit) {
     val l = shown.value ?: return
     val close = { asked = "" }
     when (asked.substringBefore(' ')) {
+        "move" -> MoveMoney(l, hide, close)
         "backup" -> if (asked == "backup") KeptBalance(stringResource(R.string.backup_fund), l.position.backup, "/api/life/backup", stringResource(R.string.backup_updated), close) else History(stringResource(R.string.backup_fund), l.backupHistory, close)
         "savings" -> if (asked == "savings") SavingsBalance(l.position.savings, close) else History(stringResource(R.string.savings), l.savingsHistory, close)
         "run" -> l.runs.find { "run ${it.id}" == asked }?.let { OpenRun(it, it.id == l.undoRunId, it == l.runs.first(), close) }

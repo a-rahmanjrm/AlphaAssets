@@ -159,7 +159,7 @@ class Chapters(private val r: Report, private val from: Resources, private val t
     }
 
     private fun budget(): Chapter {
-        val b = r.budget ?: return Chapter(BUDGET, Icons.bills, say(R.string.planned_paid), say(R.string.none_yet), if (r.open) listOf(Piece.Say(say(R.string.no_budget_now)), Piece.Way(say(R.string.make_budget), Place.Budget)) else listOf(Piece.Say(say(R.string.no_budget_then))))
+        val b = r.budget ?: return Chapter(BUDGET, Icons.bills, say(R.string.planned_paid), say(R.string.none_yet), if (r.open) listOf(Piece.Say(say(R.string.no_budget_now)), Piece.Way(say(R.string.make_budget), Place.Main(Tab.BILLS))) else listOf(Piece.Say(say(R.string.no_budget_then))))
         fun small(planned: BigDecimal, paid: BigDecimal, over: BigDecimal, left: BigDecimal) = Money.amount(planned).let { of -> when { over.signum() > 0 -> say(R.string.of_and_over, of, Money.amount(over)); left.signum() == 0 -> say(R.string.of_and_paid, of); paid.signum() > 0 -> say(R.string.of_and_to_go, of, Money.amount(left)); else -> say(R.string.of_and_not_paid, of) } }
         return Chapter(BUDGET, Icons.bills, say(R.string.planned_paid), say(R.string.paid_of_planned, Money.amount(b.paid), Money.amount(b.planned)),
             listOf(Piece.Line(say(R.string.planned), Money.amount(b.planned), strong = true), Piece.Line(say(R.string.paid), Money.amount(b.paid), strong = true)) +

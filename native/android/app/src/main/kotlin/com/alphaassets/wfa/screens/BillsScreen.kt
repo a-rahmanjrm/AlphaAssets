@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -40,12 +41,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Budget
 import com.alphaassets.core.BudgetItem
+import com.alphaassets.core.Category
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Due
 import com.alphaassets.core.Loans
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
+import com.alphaassets.core.Share
 import com.alphaassets.core.bills
+import com.alphaassets.core.byCategory
+import com.alphaassets.core.byNeed
 import com.alphaassets.core.with
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Beside
@@ -54,11 +59,14 @@ import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
+import com.alphaassets.wfa.design.Panel
+import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
 import com.alphaassets.wfa.design.Toggle
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
+import java.math.BigDecimal
 
 /** How the bills are laid out: the cards, a smaller card with only the name and amount, or one vertical list. The phone keeps what the person picked. */
 enum class BillView(val icon: ImageVector, val title: Int) {
@@ -68,86 +76,157 @@ enum class BillView(val icon: ImageVector, val title: Int) {
     val next: BillView get() = entries[(ordinal + 1) % entries.size]
 }
 
-private val KINDS = listOf(Due.BUDGET to R.string.budget, Due.LOAN to R.string.loans, Due.INSTALLMENT to R.string.installments, Due.CARD to R.string.cards, Due.DONATION to R.string.donation)
+/** The order the bills stand in. */
+private enum class BillOrder(val title: Int) { DATE(R.string.by_date), CATEGORY(R.string.by_category), LEFT(R.string.left_to_pay) }
 
-/** Every bill of the month as a tile with a switch. */
+/** What is paid every month, and everything that can be changed about it: by date, by category, or only what is left. */
 @Composable
 fun BillsScreen() {
     val dashboard = known<Dashboard>(Paths.DASHBOARD)
     val budget = known<Budget>(Paths.BUDGET)
+    val categories = known<List<Category>>(Paths.CATEGORIES).value.orEmpty()
     val ticks = rememberTicks(budget.value)
     val go = LocalGo.current
-    var kind by rememberSaveable { mutableStateOf("") }
     var asked by rememberSaveable { mutableStateOf("") }
+    var sheet by rememberSaveable { mutableStateOf("") }
+    /** Categories opened or closed by hand. Every other one closes once all of it is paid. */
+    var turned by rememberSaveable { mutableStateOf(emptyMap<String, Boolean>()) }
     val wallet = LocalWallet.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
     val laying = rememberDoing()
     val view = BillView.entries.find { it.name == settings.bills } ?: BillView.CARDS
-    fun lay(as_: BillView) = laying.go({ wallet.set { it.copy(bills = as_.name) } })
-    fun tick(bill: Due, to: Boolean) = ticks.set(bill.id!!, bill.name, to)
+    val order = BillOrder.entries.find { it.name == settings.billsBy } ?: BillOrder.DATE
     val door = LocalDoor.current
-    LaunchedEffect(door.bill) { if (door.bill.isNotEmpty()) { kind = ""; asked = door.bill; door.bill = "" } }
+    LaunchedEffect(door.bill) { if (door.bill.isNotEmpty()) { asked = door.bill; door.bill = "" } }
 
     val d = dashboard.value
+    val b = budget.value
     val moods = d?.moods
-    val all = if (moods == null) emptyList() else bills(moods.bills, budget.value, ticks.all)
-    val shown = all.filter { kind.isEmpty() || it.kind == kind }
+    val items = b?.items.orEmpty().with(ticks.all)
+    val all = if (moods == null) emptyList() else bills(moods.bills, b, ticks.all)
+    val shown = if (order == BillOrder.LEFT) all.filterNot { it.done } else all
+    val hide = balanceHidden()
     Plus(stringResource(R.string.add_budget_item)) { go(Place.Item()) }
-    Pull(listOf(Paths.DASHBOARD, Paths.BUDGET)) {
+    Pull(listOf(Paths.DASHBOARD, Paths.BUDGET, Paths.CATEGORIES)) {
         val one = LocalDensity.current.fontScale > 1.5f || view == BillView.LIST
         LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(if (one) 1 else 2), Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()),
             verticalItemSpacing = 8.dp, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item("head", span = StaggeredGridItemSpan.FullLine) {
+            line("head") {
                 Column {
-                    Beside({ if (moods != null) Words(Money.amount(d.discBreakdown.toPay.total), 24, 800, tight = -2f, line = 34, lines = 1) }, Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 5.dp), middle = true) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, tight = -3f, line = 38)
-                            IconButton(Icons.edit, stringResource(R.string.edit_budget), { go(Place.Budget) }, size = 20, color = shades.sub)
-                            IconButton(view.icon, stringResource(R.string.view_is, stringResource(view.title), stringResource(view.next.title)), { lay(view.next) }, size = 20, color = shades.sub)
-                        }
+                    Row(Modifier.fillMaxWidth().heightIn(48.dp).padding(start = 4.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Words(stringResource(R.string.bills), 30, 800, modifier = Modifier.weight(1f).semantics { heading() }, tight = -3f, line = 38)
+                        if (order != BillOrder.CATEGORY) IconButton(view.icon, stringResource(R.string.view_is, stringResource(view.title), stringResource(view.next.title)), { laying.go({ wallet.set { it.copy(bills = view.next.name) } }) }, size = 20, color = shades.sub)
                     }
-                    if (moods != null) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp)) {
-                        val count = moods.bills.count
-                        Words(if (count > 0) pluralStringResource(R.plurals.budget_finished, count, moods.bills.done, count) else "", 14, 600, shades.sub, Modifier.weight(1f), line = 19)
-                        Words(stringResource(R.string.still_to_pay_small), 14, 600, shades.sub, line = 19)
+                    (d?.discBreakdown?.toPay?.total ?: b?.disc?.toPay)?.let { left ->
+                        Gap(6)
+                        StillToPay(left, listOfNotNull(b?.totalChecked?.takeIf { it.signum() > 0 }?.let { stringResource(R.string.paid_so_far, Money.amount(it)) }, items.count { it.isChecked }.takeIf { items.isNotEmpty() }?.let { pluralStringResource(R.plurals.budget_finished, items.size, it, items.size) }).joinToString("\n"),
+                            items.byNeed(categories), { sheet = SUM }.takeUnless { hide || b == null }, { sheet = MONTH }.takeIf { items.isNotEmpty() })
                     }
-                    if (d == null) Nothing(dashboard) else if (moods == null) { Gap(20); Words(stringResource(R.string.bills_unknown), 16, 500, shades.sub, line = 23) }
-                    val present = KINDS.filter { (k, _) -> all.any { it.kind == k } }
-                    if (present.size > 1) Row(Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                        Chip(stringResource(R.string.all_count, all.size), kind.isEmpty(), { kind = "" })
-                        present.forEach { (k, name) -> Chip(stringResource(name), kind == k, { kind = k }) }
+                    if (d == null && b == null) Nothing(dashboard)
+                    if (all.isNotEmpty() || items.isNotEmpty()) Row(Modifier.padding(top = 10.dp).fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                        BillOrder.entries.forEach { one -> Chip(stringResource(one.title), order == one, { laying.go({ wallet.set { it.copy(billsBy = one.name) } }) }) }
                     }
-                    if (moods != null && all.isEmpty()) {
-                        Gap(20)
-                        if (budget.value?.items.isNullOrEmpty()) Empty(stringResource(R.string.no_bills_ever), stringResource(R.string.add_first_bill), { go(Place.Item()) })
-                        else Words(stringResource(R.string.no_bills), 16, 500, shades.sub, line = 23)
-                    }
+                    if (d != null && moods == null && order != BillOrder.CATEGORY) { Gap(20); Words(stringResource(R.string.bills_unknown), 16, 500, shades.sub, line = 23) }
+                    if (b != null && items.isEmpty() && all.isEmpty()) { Gap(20); Empty(stringResource(R.string.no_bills_ever), stringResource(R.string.add_first_bill), { go(Place.Item()) }) }
+                    else if (moods != null && shown.isEmpty() && order != BillOrder.CATEGORY) { Gap(20); Words(stringResource(R.string.no_bills), 16, 500, shades.sub, line = 23) }
                     if (all.any { it.due != null && !it.done }) RemindersOffer(Modifier.padding(top = 12.dp))
                     Gap(4)
                 }
             }
-            items(shown, key = { it.key }) { bill ->
+            if (order == BillOrder.CATEGORY) byCategory(b, items, categories, all.filter { it.kind == Due.LOAN }, ticks, turned, { name, open -> turned = turned + (name to open) }, { asked = it }, { sheet = it })
+            else items(shown, key = { it.key }) { bill ->
                 val waits = bill.kind == Due.BUDGET && bill.id in ticks.waits
                 val open = { asked = bill.key }
-                val switch = { to: Boolean -> if (bill.kind == Due.BUDGET) tick(bill, to) else asked = bill.key }
+                val switch = { to: Boolean -> if (bill.kind == Due.BUDGET) ticks.set(bill.id!!, bill.name, to) else asked = bill.key }
                 when (view) {
                     BillView.CARDS -> Tile(bill, waits, Modifier.animateItem(), open, switch)
                     BillView.COLLAPSED -> Compact(bill, waits, Modifier.animateItem(), open, switch)
                     BillView.LIST -> ListRow(bill, waits, Modifier.animateItem(), open, switch)
                 }
             }
+            if (b?.coming?.any == true) line("coming") { Column { Title(stringResource(R.string.coming_in)); Gap(6); ComingIn(b.coming) { FreeThen(b.coming) } } }
         }
     }
+    val due = all.find { it.key == asked }
+    val item = items.find { asked == keyOf(it) }
     // Paid meanwhile, so there is nothing left to open, and next month it mustn't open by itself.
-    LaunchedEffect(dashboard.at, asked) { if (asked.isNotEmpty() && moods != null && !dashboard.loading && all.none { it.key == asked }) asked = "" }
-    all.find { it.key == asked }?.let { bill ->
-        val close = { asked = "" }
-        when (bill.kind) {
-            Due.BUDGET -> BudgetBill(budget.value?.items?.with(ticks.all)?.find { it.id == bill.id } ?: BudgetItem(bill.id!!, bill.category, bill.name, bill.total ?: bill.amount, isChecked = bill.done, paidAmount = bill.paid),
-                words(bill).replace("\n", ", "), close) { tick(bill, it) }
-            Due.LOAN -> LoanBill(bill, close)
-            Due.CARD -> d?.let { PayCard(it, bill.id, close) }
-            else -> PaySimple(bill, close)
+    LaunchedEffect(dashboard.at, asked) { if (asked.isNotEmpty() && moods != null && !dashboard.loading && due == null && item == null) asked = "" }
+    val close = { asked = ""; sheet = "" }
+    if (item != null || due?.kind == Due.BUDGET) {
+        val it = item ?: due!!.let { bill -> BudgetItem(bill.id!!, bill.category, bill.name, bill.total ?: bill.amount, isChecked = bill.done, paidAmount = bill.paid) }
+        BudgetBill(it, due?.let { bill -> words(bill).replace("\n", ", ") } ?: about(it, it.id in ticks.waits, priced = false), close) { paid -> ticks.set(it.id, it.name, paid) }
+    } else if (due != null) when (due.kind) {
+        Due.LOAN -> LoanBill(due, close)
+        Due.CARD -> d?.let { PayCard(it, due.id, close) }
+        else -> PaySimple(due, close)
+    }
+    if (b != null) when (sheet) {
+        SUM -> AddsUp(b.disc, close)
+        MONTH -> BillsAnew(close)
+        GIVE -> PaySimple(Due(Due.DONATION, null, stringResource(R.string.donation), b.donation.amount), close)
+    }
+}
+
+private const val SUM = "sum"
+private const val MONTH = "month"
+private const val GIVE = "give"
+
+private fun keyOf(item: BudgetItem) = "${Due.BUDGET}:${item.id}"
+
+/** One line of the page that is as wide as all of it. */
+private fun LazyStaggeredGridScope.line(key: String, content: @Composable () -> Unit) = item(key, span = StaggeredGridItemSpan.FullLine) { Box(Modifier.animateItem()) { content() } }
+
+/** What this month still takes, how much of it all is a need, and the way to a new month. */
+@Composable
+private fun StillToPay(left: BigDecimal, paid: String, parts: List<Share>, onSum: (() -> Unit)?, onMonth: (() -> Unit)?) = Panel(Modifier.fillMaxWidth()) {
+    Beside({ if (onMonth != null) QuietButton(stringResource(R.string.new_month), onMonth, fill = shades.up) }, Modifier.fillMaxWidth(), middle = true) {
+        Column {
+            Words(stringResource(R.string.still_to_pay_month), 14, 600, shades.sub, line = 19)
+            Words(Money.amount(left), 30, 800, tight = -3f, line = 38, lines = 1)
+        }
+    }
+    if (paid.isNotEmpty()) Words(paid, 14, 500, shades.sub, line = 20)
+    if (parts.isNotEmpty()) { Gap(12); NeedsLine(parts) }
+    if (onSum != null) Row(Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = onSum).heightIn(44.dp).fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Words(stringResource(R.string.how_it_adds_up), 14, 700, shades.word, Modifier.weight(1f), line = 20)
+        Sign(Icons.right, 16, shades.sub)
+    }
+}
+
+/** The items under their categories, then each card's next statement, and the loans, installments and donation that no item stands for. */
+private fun LazyStaggeredGridScope.byCategory(b: Budget?, items: List<BudgetItem>, categories: List<Category>, loans: List<Due>, ticks: Ticks, turned: Map<String, Boolean>, onTurn: (String, Boolean) -> Unit, onOpen: (String) -> Unit, onSheet: (String) -> Unit) {
+    for ((category, some) in items.byCategory(categories) { it.category }) line("group ${category.name}") {
+        val open = turned[category.name] ?: some.any { !it.isChecked }
+        Group(category, some, ticks.waits, open, Modifier, { onTurn(category.name, !open) }, { onOpen(keyOf(it)) }) { item, paid ->
+            onTurn(category.name, true)                                          // it doesn't close under the finger
+            ticks.set(item.id, item.name, paid)
+        }
+    }
+    if (b != null && b.cards.isNotEmpty()) {
+        line("cards") { Title(stringResource(R.string.card_statements)) }
+        for (card in b.cards) line("card ${card.id}") { val go = LocalGo.current; CardStatement(card, b.installments, Modifier) { go(Place.Card(card.id)) } }
+        line("about cards") { Words(stringResource(R.string.statements_text), 13, 500, shades.sub, Modifier.padding(4.dp, 2.dp), line = 18) }
+    }
+    if (loans.isNotEmpty()) {
+        line("loans") { Title(stringResource(R.string.loans)) }
+        for (loan in loans) line(loan.key) { Item(loan.name, whenDue(loan), Money.amount(loan.amount), onClick = { onOpen(loan.key) }) { Sign(Icons.loan, 22, shades.word) } }
+    }
+    val plans = b?.installments.orEmpty().filterNot { it.onCard }
+    if (b != null && plans.isNotEmpty()) {
+        line("plans") { val today = LocalWallet.current.today(); Title(b.installmentPeriod?.let { stringResource(R.string.installments_for, days.month(it, today)) } ?: stringResource(R.string.installments)) }
+        for (plan in plans) line("plan ${plan.id}") {
+            val go = LocalGo.current
+            val paid = plan.lastPaidMonth?.let { last -> b.installmentPeriod?.let { last >= it } } == true
+            Item(plan.product, listOf(if (paid) stringResource(R.string.paid_this_month) else stringResource(R.string.due_day, plan.paymentDay), pluralStringResource(R.plurals.months_left, plan.remainingMonths, plan.remainingMonths, plan.months)).joinToString(", "),
+                Money.amount(plan.monthlyAmount), onClick = { go(Place.Plan(plan.id)) }) { Sign(if (paid) Icons.check else Icons.installment, 22, shades.word) }
+        }
+    }
+    if (b != null && b.donation.target.signum() > 0) {
+        line("donation") { Title(stringResource(R.string.donation)) }
+        line("give") {
+            val go = LocalGo.current
+            Item(stringResource(R.string.this_months_donation), stringResource(if (b.donation.paid) R.string.given_this_month else R.string.still_to_give), Money.amount(b.donation.amount),
+                onClick = { if (b.donation.paid) go(Place.Donations) else onSheet(GIVE) }) { Sign(if (b.donation.paid) Icons.check else Icons.donation, 22, shades.word) }
         }
     }
 }

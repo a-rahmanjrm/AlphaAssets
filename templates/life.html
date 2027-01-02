@@ -4,6 +4,8 @@
 {% block title %}{{ "Life" if life_plan else "Savings" }} — AlphaAssets{% endblock %}
 {% block page_title %}{{ "Life" if life_plan else "Savings" }}{% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-a">{% endblock %}
+
 {% block top_right %}
   <a href="/api/export/savings" class="btn btn-secondary btn-sm export-btn" download title="Download savings and assets CSV" aria-label="Download savings and assets CSV">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
@@ -11,6 +13,20 @@
 {% endblock %}
 
 {% block content %}
+
+<!-- What the savings are worth (features/savings.py), what stands apart from them, and moving money in and out -->
+<section class="card worth" aria-labelledby="worthTitle">
+  <h2 id="worthTitle">Your savings are worth</h2>
+  <div class="worth-total"><span translate="no">{{ CUR }}</span><b id="worthTotal">—</b></div>
+  <div class="worth-bar" id="worthBar" data-balance aria-hidden="true"></div>
+  <div id="worthRows"></div>
+</section>
+<p class="small muted worth-note" id="worthNote" hidden></p>
+<div class="worth-acts">
+  <button class="btn btn-primary" id="openMove">Move money</button>
+  <a class="btn btn-secondary" href="/metals">Gold and silver</a>
+</div>
+<div class="card worth-apart" id="worthApart" hidden></div>
 
 {% if life_plan %}
 <div class="card life-banner" id="investBanner" hidden>
@@ -43,7 +59,7 @@
 {% endif %}
 
 <!-- Savings: the pot kept by hand, then the savings accounts at the banks -->
-<div class="section-title">Savings</div>
+<div class="section-title" id="kept">Cash put aside</div>
 <div id="savingsAccountsBox" hidden>
   <div class="card row-card" id="savingsAccounts"></div>
 </div>
@@ -132,6 +148,35 @@
   </div>
 </div>
 {% endif %}
+
+<!-- Move money between an account and the savings -->
+<div class="modal-overlay" id="moveModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('moveModal')">✕</button>
+    <div class="modal-title">Move money</div>
+    <div class="move-way" role="radiogroup" aria-label="Which way">
+      <label><input type="radio" name="moveWay" value="in" checked> Put in</label>
+      <label><input type="radio" name="moveWay" value="out"> Take out</label>
+    </div>
+    <div class="form-group">
+      <label for="moveAmt">Amount ({{ CUR }})</label>
+      <input type="number" id="moveAmt" step="0.01" min="0" placeholder="0.00">
+    </div>
+    <div class="form-group">
+      <label for="moveAcc" id="moveAccLabel">From</label>
+      <select id="moveAcc"></select>
+    </div>
+    {% if life_plan %}
+    <div class="form-group">
+      <label for="movePot" id="movePotLabel">To</label>
+      <select id="movePot"><option value="savings">Savings</option><option value="backup">Backup fund</option></select>
+    </div>
+    {% endif %}
+    <p class="small muted" id="moveSays" aria-live="polite" style="margin-bottom:12px"></p>
+    <button class="btn btn-primary btn-full" id="saveMove">Move it</button>
+    <p class="small muted mt8">Was it cash from your pocket? <a href="/dashboard">Count your cash</a> again, then type the new savings balance here.</p>
+  </div>
+</div>
 
 <!-- Add Asset Modal -->
 <div class="modal-overlay" id="addAssetModal">
@@ -328,6 +373,64 @@ document.getElementById("runs").addEventListener("click", async (e) => {
   }
 });
 
+// ─── What the savings are worth ──────────────────────────────────────────────
+function renderWorth(w) {
+  const part = Object.fromEntries(w.parts.map(p => [p.key, p])), { cash, gold, silver, accounts } = part;
+  const hide = TO_CONFIRM && accounts.count > 0;
+  const metal = (p) => !p.count ? "None yet" : [p.grams !== null ? `${p.grams.toLocaleString("en-EG")} g` : p.count === 1 ? "1 piece" : `${p.count} pieces`,
+    !p.typed ? "today's price" : p.typed === p.count ? "at the value you typed" : "partly at the value you typed"].join(", ");
+  const rows = [
+    ["cash", "#kept", "Cash put aside", LIFE_PLAN ? "Savings and backup fund" : "What you keep apart", cash],
+    ["gold", "/metals", "Gold", metal(gold), gold],
+    ["silver", "/metals", "Silver", metal(silver), silver],
+    ["accounts", "/accounts", "Savings accounts", !accounts.count ? "None yet" : "Not counted in Free to spend", accounts]];
+  document.getElementById("worthTotal").textContent = hide ? "Hidden" : fmtAmount(w.total);
+  document.getElementById("worthRows").innerHTML = rows.map(([key, href, name, sub, p]) => `<a class="worth-row" href="${href}"><i class="c-${key}" aria-hidden="true"></i>
+    <span><b>${name}</b><small>${sub}</small></span><strong>${hide && key === "accounts" ? "Hidden" : fmtAmount(p.amount)}</strong></a>`).join("");
+  const bar = document.getElementById("worthBar");
+  bar.innerHTML = rows.filter(r => r[4].amount > 0).map(r => `<i class="c-${r[0]}" style="flex:${r[4].amount} 1 0"></i>`).join("");
+  bar.toggleAttribute("data-balance", accounts.count > 0);
+  bar.hidden = !bar.innerHTML;
+  const note = document.getElementById("worthNote");
+  note.textContent = [w.note && `${w.note}.`, w.without_rate.length && `Not in the total, for want of an exchange rate: ${w.without_rate.join(", ")}.`].filter(Boolean).join(" ");
+  note.hidden = !note.textContent;
+  const { certificates: c, goals } = w.apart;
+  const apart = document.getElementById("worthApart");
+  apart.innerHTML = (c.count ? `<a class="worth-row" href="/certificates"><span><b>Certificates</b><small>${c.ends ? `Shown apart, the first ends ${shortDay(c.ends)}` : "Shown apart, until they end"}</small></span><strong>${fmtAmount(c.amount)}</strong></a>` : "")
+    + (goals.count ? `<a class="worth-row" href="/bucket-list"><span><b>Goals</b><small>${goals.count === 1 ? "1 goal, part of the cash put aside" : `${goals.count} goals, part of the cash put aside`}</small></span><strong>${fmtAmount(goals.amount)}</strong></a>` : "");
+  apart.hidden = !apart.innerHTML;
+  holdBalance(TO_CONFIRM);
+}
+
+// The person types what they moved; the two balances follow.
+let _moveBanks = [];
+const moving = () => ({ way: document.querySelector("[name=moveWay]:checked").value, amount: parseFloat(document.getElementById("moveAmt").value),
+  account_id: Number(document.getElementById("moveAcc").value), pot: document.getElementById("movePot")?.value || "savings" });
+function moveSays() {
+  const m = moving(), bank = _moveBanks.find(b => b.id === m.account_id), kept = m.pot === "backup" ? _life.position.backup : _life.position.savings;
+  const sign = m.way === "in" ? 1 : -1;
+  document.getElementById("moveAccLabel").textContent = m.way === "in" ? "From" : "To";
+  if (LIFE_PLAN) document.getElementById("movePotLabel").textContent = m.way === "in" ? "To" : "From";
+  document.getElementById("moveSays").textContent = bank && m.amount > 0
+    ? `${m.pot === "backup" ? "Backup fund" : "Savings"}: ${fmtAmount(kept)} → ${fmtAmount(kept + sign * m.amount)}.` + (TO_CONFIRM ? "" : ` ${bank.name}: ${fmtAmount(bank.balance)} → ${fmtAmount(bank.balance - sign * m.amount)}.`) : "";
+}
+document.getElementById("openMove").addEventListener("click", async () => {
+  const all = await call("/api/accounts");
+  if (!all || !_life) return;
+  _moveBanks = all.banks.filter(b => b.currency === CUR && !b.unused && !b.is_archived);
+  if (!_moveBanks.length) { toast("Add your bank account first", true); return; }
+  document.getElementById("moveAcc").innerHTML = _moveBanks.map(b => `<option value="${b.id}">${esc(b.name)}${TO_CONFIRM ? "" : ` (${fmtAmount(b.balance)})`}</option>`).join("");
+  document.getElementById("moveAmt").value = "";
+  moveSays();
+  openModal("moveModal");
+});
+document.getElementById("moveModal").addEventListener("input", moveSays);
+document.getElementById("saveMove").addEventListener("click", async () => {
+  const m = moving();
+  if (!(m.amount > 0)) { toast("Enter a valid amount", true); return; }
+  if (await call("/api/savings/move", "POST", m)) { toast(m.way === "in" ? "Moved into your savings" : "Taken out of your savings"); closeModal("moveModal"); loadLife(); }
+});
+
 // ─── Assets ──────────────────────────────────────────────────────────────────
 function renderAssets(assets, total) {
   document.getElementById("assetsTotal").textContent = egp(total);
@@ -451,6 +554,7 @@ async function loadLife() {
     return;
   }
   const p = _life.position;
+  renderWorth(_life.worth);
   if (LIFE_PLAN) {
     renderWaterfall(p, _life.settings);
     document.getElementById("backupVal").textContent = egp(p.backup);

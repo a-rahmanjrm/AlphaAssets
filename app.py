@@ -54,6 +54,7 @@ from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
 from features import debt_plan as feature_debt_plan  # noqa: E402
 from features import metals  # noqa: E402
+from features import savings as feature_savings  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
 from features import certificates as feature_certificates  # noqa: E402
 from features import paydays as feature_paydays  # noqa: E402
@@ -5695,6 +5696,7 @@ def api_life():
         "undo_run_id": latest["id"] if latest else None,
         "assets": metals.with_worth(db, rows_to_list(db.get_all_assets())),
         "total_assets": db.get_total_asset_value(),
+        "worth": feature_savings.worth(db, bank_summaries(), _life_plan_on()),
     })
 
 
@@ -6305,7 +6307,7 @@ features.register_all(app, SimpleNamespace(
         # checking input: bad values raise InputError, answered as {"error": ...} 400
         InputError=InputError, body=body, amount_in=amount_in, whole_in=whole_in,
         text_in=text_in, day_in=day_in, not_found=not_found,
-        fx_arrived=_fx_arrived,
+        fx_arrived=_fx_arrived, life_plan_on=_life_plan_on,
         bank_has_interest=_bank_has_interest, bank_figure_since=_bank_figure_since,   # certificates
         page_context=inject_account,   # mobile
         next_month_plan=_next_month_plan, next_month_period=_next_month_period, scheduled_pay_date=_scheduled_pay_date,   # moods

@@ -481,17 +481,16 @@
     <string name="foreign_with_fee">%1$s is about %2$s with this card’s fee, at the sell rate of %3$s from %4$s. Change the EGP amount if you paid differently.</string>
 
     <!-- Bills -->
-    <string name="budget">Budget</string>
     <string name="loans">Loans</string>
     <string name="cards">Cards</string>
     <string name="all_count">All %d</string>
     <string name="still_to_pay_small">still to pay</string>
     <string name="bills_unknown">Your bills aren’t on this phone yet.</string>
     <string name="no_bills">Nothing here this month.</string>
-    <string name="no_bills_ever">Your budget, loans, installments and card statements show up here once you have some.</string>
+    <string name="no_bills_ever">Your bills, loans, installments and card statements show up here once you have some.</string>
     <plurals name="budget_finished">
-        <item quantity="one">%1$d of %2$d budget item finished</item>
-        <item quantity="other">%1$d of %2$d budget items finished</item>
+        <item quantity="one">%1$d of %2$d bill paid</item>
+        <item quantity="other">%1$d of %2$d bills paid</item>
     </plurals>
     <string name="paid">Paid</string>
     <string name="paid_switch">%s is paid</string>
@@ -521,9 +520,7 @@
     <string name="donation_saved">Recorded as given.</string>
 
     <!-- The budget -->
-    <string name="edit_budget">Change the budget</string>
     <string name="add_budget_item">Add a monthly item</string>
-    <string name="no_budget_items">What do you pay every month? Start with rent, electricity or internet.</string>
     <string name="add_first_bill">Add your first bill</string>
     <string name="still_to_pay_name">Still to pay</string>
     <string name="paid_so_far">%s paid so far</string>
@@ -759,16 +756,16 @@
     <string name="paycheck_needed">Paycheck you need</string>
     <string name="try_salary">Try another salary</string>
     <string name="nothing_saved">See how it would be split. Nothing is saved.</string>
-    <string name="nothing_planned">Nothing planned yet. Copy this month’s budget, or add items one by one.</string>
-    <string name="copy_budget">Copy from Budget</string>
-    <string name="copy_budget_ask">Copy this month’s budget?</string>
-    <string name="copy_budget_text">Your list for next month is replaced with a fresh copy of the budget.</string>
+    <string name="nothing_planned">Nothing planned yet. Copy this month’s bills, or add items one by one.</string>
+    <string name="copy_budget">Copy from Bills</string>
+    <string name="copy_budget_ask">Copy this month’s bills?</string>
+    <string name="copy_budget_text">Your list for next month is replaced with a fresh copy of your bills.</string>
     <string name="replace">Replace</string>
     <plurals name="copied_items">
-        <item quantity="one">Copied %d item from Budget</item>
-        <item quantity="other">Copied %d items from Budget</item>
+        <item quantity="one">Copied %d item from Bills</item>
+        <item quantity="other">Copied %d items from Bills</item>
     </plurals>
-    <string name="budget_is_empty">Your budget is empty. Add items there first</string>
+    <string name="budget_is_empty">You have no bills yet. Add them there first</string>
     <string name="covers_nothing">Add what you’ll pay next month to see it</string>
     <string name="covers_spare">Covered by what’s left over, with %s to spare</string>
     <string name="covers_exactly">Exactly covered by what’s left over</string>
@@ -2614,7 +2611,7 @@
     <string name="takes_part_donation">Takes part in donation</string>
     <string name="what_this_does">What this does</string>
     <string name="donation_and_life">Donation and Life</string>
-    <string name="budget_list">Budget list</string>
+    <string name="budget_list">Bills</string>
     <string name="monthly_limits">Monthly limits</string>
     <string name="does_spending_once">Starts again from zero when you add your paycheck.</string>
     <string name="does_spending_main">Starts again when your main paycheck comes. You also see what went out since the last paycheck, whichever it was.</string>
@@ -2859,4 +2856,32 @@
     <string name="bill_is_paid_of">%1$s is marked paid. Your budget has %2$s for it.</string>
     <string name="why_bill">It fits %s.</string>
     <string name="our_estimate_short">Our estimate. Tap to change it.</string>
+    <string name="savings_worth">Your savings are worth</string>
+    <string name="cash_put_aside">Cash put aside</string>
+    <string name="savings_and_backup">Savings and backup fund</string>
+    <string name="what_you_keep">What you keep apart</string>
+    <string name="not_counted_in_free">Not counted in Free to spend</string>
+    <string name="grams_short">%1$s g</string>
+    <string name="one_piece">1 piece</string>
+    <string name="pieces">%1$d pieces</string>
+    <string name="at_todays_price">today’s price</string>
+    <string name="at_typed_value">at the value you typed</string>
+    <string name="partly_typed">partly at the value you typed</string>
+    <string name="without_rate">Not in the total, for want of an exchange rate: %1$s.</string>
+    <string name="apart_first_ends">Shown apart, the first ends %1$s</string>
+    <string name="apart_until_end">Shown apart, until they end</string>
+    <string name="one_goal_of_it">1 goal, part of the cash put aside</string>
+    <string name="goals_of_it">%1$d goals, part of the cash put aside</string>
+    <string name="move_money">Move money</string>
+    <string name="move_it">Move it</string>
+    <string name="put_in">Put in</string>
+    <string name="take_money_out">Take out</string>
+    <string name="move_from">From</string>
+    <string name="move_to">To</string>
+    <string name="goes_from_to">%1$s: %2$s → %3$s</string>
+    <string name="money_moved_in">Moved into your savings.</string>
+    <string name="money_moved_out">Taken out of your savings.</string>
+    <string name="by_date">By date</string>
+    <string name="by_category">By category</string>
+    <string name="still_to_pay_month">Still to pay this month</string>
 </resources>

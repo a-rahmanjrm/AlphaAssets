@@ -787,9 +787,19 @@ that `X-Workspace`; also when `workspace.open` is false); 409 `same_database`.
     life_backup_max_multiple: n, life_backup_min_multiple: n, life_invest_target: n, pay_day: n,
     paycheck_donation_percent: n, paycheck_fresh_days: n, paycheck_life_percent: n
   },
-  total_assets: n, undo_run_id: i|null
+  total_assets: n, undo_run_id: i|null,
+  worth: {
+    total: n, note: text, without_rate: [names of savings accounts left out for want of a rate],
+    parts: [{key: "cash", amount: n, savings: n, backup: n},
+            {key: "gold"|"silver", amount: n, count: i, typed: i, grams: n|null},
+            {key: "accounts", amount: n, count: i}],
+    apart: {certificates: {amount: n, count: i, ends: date|""}, goals: {amount: n, count: i}}
+  }
 }
 ```
+
+`worth` = what the savings are worth, in the main currency. `typed` = how many count at the value the person typed, because
+weight or purity isn't known. `apart` isn't in `total`. Hide `total` and `accounts` while a bank message waits.
 
 `runs[].status`: `pending` `applied` `skipped` `undone`. `split` is what that paycheck did. The backup fund is "off
 record": it is never part of Free to spend, and the log never shows its amount.
@@ -799,6 +809,7 @@ record": it is never part of Free to spend, and the log never shows its amount.
 | `POST /api/life/settings` | any of the `settings` keys | `{ok, settings}` |
 | `POST /api/life/backup` | `{amount}`: what the backup fund really holds | `{ok}` |
 | `POST /api/savings` | `{amount}`: what savings really hold | `{ok}` |
+| `POST /api/savings/move` | `{way: "in"\|"out", amount, account_id, pot: "savings"\|"backup"}`: an account in the main currency; `backup` only with the Life plan on | `{ok}` |
 | `POST /api/assets` | `{asset_name, quantity, unit, value, purity?}` | `{ok}` |
 | `PUT /api/metals/{asset id}` | `{purity}` or `{value}`: how pure this gold or silver is, or a new value for it | `{ok}` |
 | `DELETE /api/assets/{id}` | | `{ok}` |

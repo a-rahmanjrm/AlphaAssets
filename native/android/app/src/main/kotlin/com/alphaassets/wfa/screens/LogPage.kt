@@ -34,7 +34,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 
-private val KINDS = listOf(LogKind.FREE to R.string.free_to_spend, LogKind.CARDS to R.string.cards, LogKind.BUDGET to R.string.budget, LogKind.DEBTS to R.string.debts, LogKind.DONATIONS to R.string.donations, LogKind.SAVINGS to R.string.savings, LogKind.ALL to R.string.everything)
+private val KINDS = listOf(LogKind.FREE to R.string.free_to_spend, LogKind.CARDS to R.string.cards, LogKind.BUDGET to R.string.bills, LogKind.DEBTS to R.string.debts, LogKind.DONATIONS to R.string.donations, LogKind.SAVINGS to R.string.savings, LogKind.ALL to R.string.everything)
 private fun nothing(kind: LogKind) = when (kind) {
     LogKind.FREE -> R.string.no_changes; LogKind.CARDS -> R.string.no_card_entries; LogKind.BUDGET -> R.string.nothing_ticked; LogKind.DEBTS -> R.string.no_debts_recorded
     LogKind.DONATIONS -> R.string.no_donations_yet; LogKind.SAVINGS -> R.string.no_savings_records; LogKind.ALL -> R.string.nothing_logged

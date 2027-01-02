@@ -165,6 +165,10 @@ def with_worth(db, assets: list[dict]) -> list[dict]:
     return [{**a, "metal": worth(a, rate)} for a in assets]
 
 
+def note(db) -> str:
+    return "Egyptian shop prices may differ slightly" if db.main_currency() == "EGP" else "Shop prices may differ slightly"
+
+
 def prices(db) -> dict:
     main, kept = db.main_currency(), _load()
     rate = dollar(main)
@@ -173,7 +177,7 @@ def prices(db) -> dict:
     mine = [a for a in with_worth(db, [dict(r) for r in db.get_all_assets()]) if a["metal"]]
     return {"main": main, "rows": rows, "ounce": {m: kept.get(m) for m in METALS}, "dollar": rate, "source": SOURCE,
             "at": min((p["at"] for p in kept.values()), default=""),
-            "note": "Egyptian shop prices may differ slightly" if main == "EGP" else "Shop prices may differ slightly",
+            "note": note(db),
             "mine": [{k: a[k] for k in ("id", "asset_name", "quantity", "unit", "estimated_value_egp", "metal")} for a in mine],
             "worth": round(sum(a["metal"]["now"] or 0 for a in mine), 2)}
 

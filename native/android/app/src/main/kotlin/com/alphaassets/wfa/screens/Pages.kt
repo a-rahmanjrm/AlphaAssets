@@ -108,7 +108,6 @@ sealed interface Place : NavKey {
     @Serializable data class Plan(val id: Int) : Place
     @Serializable data object AddPlan : Place
     @Serializable data object Donations : Place
-    @Serializable data object Budget : Place
     /** Adds an item to the budget, or to [next] month's plan, or changes the one with [id]. */
     @Serializable data class Item(val id: Int? = null, val next: Boolean = false) : Place
     @Serializable data object NextMonth : Place
@@ -231,7 +230,7 @@ fun lead(href: String): Place? {
 
 /** The pages with a list, and the menu with the page about the bar itself. They keep the bar, and its + adds what the list is about. */
 private val Place.listed get() = when (this) {
-    Place.Debts, Place.Installments, Place.Donations, Place.Budget, Place.NextMonth, Place.Life, Place.Metals, Place.Goals, is Place.Spending, is Place.Alerts,
+    Place.Debts, Place.Installments, Place.Donations, Place.NextMonth, Place.Life, Place.Metals, Place.Goals, is Place.Spending, is Place.Alerts,
     Place.Log, Place.Loans, Place.Marriage, Place.Accounts, Place.Certificates, Place.Banks, Place.FullReport, Place.Menu, Place.Bar -> true
     else -> false
 }
@@ -304,7 +303,6 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.Plan -> PlanPage(place.id, back)
         Place.AddPlan -> AddPlan(back)
         Place.Donations -> DonationsPage(back)
-        Place.Budget -> BudgetPage(back)
         is Place.Item -> ItemPage(place.id, place.next, back)
         Place.NextMonth -> NextMonthPage(back)
         is Place.Paycheck -> PaycheckPage(place.bank, back)
@@ -402,7 +400,7 @@ private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform =
 enum class Tab(val icon: ImageVector, val title: Int, val page: Place? = null) {
     WALLET(Icons.purse, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports),
     FULL_REPORT(Icons.page, R.string.full_report, Place.FullReport), BANKS(Icons.bank, R.string.my_banks, Place.Banks), CERTIFICATES(Icons.certificate, R.string.certificates, Place.Certificates), SAVINGS(Icons.category("Savings"), R.string.savings, Place.Life),
-    SPENDING(Icons.spending, R.string.spending, Place.Spending()), BUDGET(Icons.bills, R.string.budget, Place.Budget), NEXT_MONTH(Icons.nextMonth, R.string.next_month, Place.NextMonth), DEBTS(Icons.debts, R.string.debts, Place.Debts),
+    SPENDING(Icons.spending, R.string.spending, Place.Spending()), NEXT_MONTH(Icons.nextMonth, R.string.next_month, Place.NextMonth), DEBTS(Icons.debts, R.string.debts, Place.Debts),
     INSTALLMENTS(Icons.installment, R.string.installments, Place.Installments), LOANS(Icons.loan, R.string.loans, Place.Loans), GOALS(Icons.goal, R.string.goals, Place.Goals), DONATIONS(Icons.donation, R.string.donations, Place.Donations), ALERTS(Icons.bell, R.string.alerts, Place.Alerts())
 }
 

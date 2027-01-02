@@ -86,15 +86,15 @@ function says() {
   const main = rows.find(r => r.main), day = esc($("pdStart").value || "1");
   const lines = times === "once" ? [
       ["Spending", "Starts again from zero when you add your paycheck."],
-      ["Budget list", "Every bill is unpaid again from that day."],
+      ["Bills", "Every bill is unpaid again from that day."],
       [LIFE_PLAN ? "Donation and Life" : "Donation", "The paycheck opens a new donation month and gives its share."],
     ] : main ? [
       ["Spending", "Starts again when your main paycheck comes. You also see what went out since the last paycheck, whichever it was."],
-      ["Budget list", "Only your main paycheck makes the bills unpaid again."],
+      ["Bills", "Only your main paycheck makes the bills unpaid again."],
       [LIFE_PLAN ? "Donation and Life" : "Donation", "Each paycheck adds its share to the same month."],
     ] : [
       ["Spending", `Starts again on day ${day}, also when no paycheck comes then.`],
-      ["Budget list", `Every bill is unpaid again on day ${day}.`],
+      ["Bills", `Every bill is unpaid again on day ${day}.`],
       [LIFE_PLAN ? "Donation and Life" : "Donation", "Each paycheck adds its share to the same month."],
     ];
   lines.push(["Monthly limits", "Count over the same days as spending."]);

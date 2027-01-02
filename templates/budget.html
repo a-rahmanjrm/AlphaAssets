@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Budget — AlphaAssets{% endblock %}
-{% block page_title %}Budget{% endblock %}
+{% block title %}Bills — AlphaAssets{% endblock %}
+{% block page_title %}Bills{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" onclick="openItem()">+ Add</button>
@@ -11,12 +11,13 @@
 <!-- Paid against still to pay, progress and what kind of spending it is -->
 <div class="card">
   <div class="top-figures">
-    <div><div class="card-title">Still to pay</div><div class="card-value red" id="totalToPay">—</div></div>
-    <div><div class="card-title">Paid this cycle</div><div class="card-value green" id="totalChecked">—</div></div>
+    <div><div class="card-title">Still to pay</div><div class="card-value" id="totalToPay">—</div></div>
+    <div><div class="card-title">Paid this cycle</div><div class="card-value" id="totalChecked">—</div></div>
   </div>
   <div class="progress-wrap"><div class="progress-bar complete" id="progressBar" style="width:0%"></div></div>
   <div class="small muted" id="progressLabel"></div>
   <div class="bg-split" id="needSplit" hidden></div>
+  <a class="btn btn-secondary btn-sm" id="toNewMonth" href="#cycleSection" style="margin-top:12px" hidden>New month</a>
 </div>
 
 <!-- Free to spend: every part counted once -->
@@ -28,16 +29,15 @@
   <div id="discEq" hidden style="margin:6px 0 8px"></div>
 </div>
 
-<!-- Interest that certificates still pay -->
-<div id="comingSection" hidden>
-  <div class="section-head"><h2 class="section-title">Coming in</h2></div>
-  <div class="card row-card" id="comingList"></div>
-</div>
-
 <div class="bg-tools">
-  <div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
+  <div class="tab-bar" id="byBar" role="group" aria-label="Show bills" hidden>
+    <button type="button" class="tab-btn" data-by="date">By date</button>
+    <button type="button" class="tab-btn" data-by="category">By category</button>
+    <button type="button" class="tab-btn" data-by="left">Left to pay</button>
+  </div>
   <button type="button" class="bg-view" id="viewBtn" hidden></button>
 </div>
+<div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
 
 <div id="itemsList"></div>
 <div class="empty" id="emptyMsg" hidden>
@@ -68,6 +68,12 @@
   <div class="card row-card" id="donationList"></div>
 </div>
 
+<!-- Interest that certificates still pay -->
+<div id="comingSection" hidden>
+  <div class="section-head"><h2 class="section-title">Coming in</h2></div>
+  <div class="card row-card" id="comingList"></div>
+</div>
+
 <!-- New month -->
 <div id="cycleSection" hidden>
   <h2 class="section-title">New month</h2>
@@ -83,7 +89,7 @@
     </div>
     <div class="small muted" id="lastResetInfo" style="margin-top:6px"></div>
   </div>
-  <a class="link-btn" href="/api/export/budget" download>Download this budget (CSV)</a>
+  <a class="link-btn" href="/api/export/budget" download>Download your bills (CSV)</a>
 </div>
 
 <!-- Add or edit an item -->
@@ -141,7 +147,9 @@ let cardPlans = new Map();
 let discParts = null;
 let editing = null;             // the item open in the form, or null when adding
 let currencies = null;          // /api/currency, read when the form first opens
-let view = ["closed", "list"].includes(localStorage.getItem("budget-view")) ? localStorage.getItem("budget-view") : "cards";
+let view = localStorage.getItem("budget-view") === "closed" ? "closed" : "cards";      // of the categories
+// The same bills in the order of their days, by category, or only what is still to pay. ("list" is what the date order was called before.)
+let by = localStorage.getItem("bills-by") || (localStorage.getItem("budget-view") === "list" ? "date" : "category");
 const groupOpen = new Map();    // category → open, once the user touched it
 
 const $ = (id) => document.getElementById(id);
@@ -167,7 +175,7 @@ async function loadBudget() {
   const paid = allItems.filter(i => i.is_checked).length;
   $("progressBar").style.width = pctOf(paid, total) + "%";
   $("progressLabel").textContent = total ? `${paid} of ${total} item${total === 1 ? "" : "s"} paid` : "No items yet";
-  $("cycleSection").hidden = !total;
+  $("cycleSection").hidden = $("toNewMonth").hidden = !total;
 
   renderNeeds();
   renderTabs();
@@ -331,23 +339,24 @@ function renderTabs() {
   const names = usedCategories();
   if (!names.includes(activeCategory)) activeCategory = "";
   const bar = $("catBar");
-  bar.hidden = names.length < 2;
+  bar.hidden = names.length < 2 || by !== "category";
+  $("byBar").hidden = allItems.length < 2;
+  document.querySelectorAll("#byBar [data-by]").forEach(b => { b.classList.toggle("active", b.dataset.by === by); b.setAttribute("aria-pressed", b.dataset.by === by); });
   bar.innerHTML = [["", "All"], ...names.map(n => [n, n])].map(([value, label]) =>
     `<button type="button" class="tab-btn ${value === activeCategory ? "active" : ""}" aria-pressed="${value === activeCategory}" data-cat="${esc(value)}">${esc(label)}</button>`).join("");
 }
 
 function drawViews() {
   const btn = $("viewBtn"), says = `Shown as ${VIEWS[view].name}. Tap for ${VIEWS[nextView()].name}.`;
-  btn.hidden = allItems.length < 2;
+  btn.hidden = allItems.length < 2 || by !== "category";
   btn.title = says;
   btn.setAttribute("aria-label", says);
   btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${VIEWS[view].path}"/></svg>`;
 }
-// One button that goes round: cards, collapsed, list. It shows the view that is on.
+// One button that goes round: cards, collapsed. It shows the view that is on.
 const VIEWS = {
   cards: { name: "Cards", path: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
   closed: { name: "Collapsed", path: "M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" },
-  list: { name: "List", path: "M9 6h11M9 12h11M9 18h11M4.5 6v.01M4.5 12v.01M4.5 18v.01" },
 };
 const nextView = () => { const all = Object.keys(VIEWS); return all[(all.indexOf(view) + 1) % all.length]; };
 $("viewBtn").addEventListener("click", () => {
@@ -359,6 +368,15 @@ $("viewBtn").addEventListener("click", () => {
 
 // "USD 20.00 at 48.9": what an item priced in another currency really costs
 const priceNote = (i) => i.currency ? `${i.currency} ${fmtAmount(i.foreign_amount)} at ${Number(i.fx_rate).toLocaleString("en-EG", { maximumFractionDigits: 4 })}` : "";
+
+$("byBar").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-by]");
+  if (!btn) return;
+  by = btn.dataset.by;
+  localStorage.setItem("bills-by", by);
+  renderTabs();
+  renderItems();
+});
 
 function itemRow(item, withCategory = false) {
   const paid = !!item.is_checked;
@@ -394,10 +412,10 @@ function renderItems() {
   $("emptyMsg").hidden = allItems.length > 0;
   drawViews();
   const names = activeCategory ? [activeCategory] : usedCategories();
-  if (view === "list" && allItems.length) {   // one list: what is still to pay first, by its day
-    const rows = allItems.filter(i => names.includes(i.category))
+  if (by !== "category" && allItems.length) {   // one list: what is still to pay first, by its day
+    const rows = allItems.filter(i => by === "date" || !i.is_checked)
       .sort((a, b) => a.is_checked - b.is_checked || (a.billing_day || 99) - (b.billing_day || 99));
-    $("itemsList").innerHTML = `<div class="card row-card">${rows.map(i => itemRow(i, true)).join("")}</div>`;
+    $("itemsList").innerHTML = rows.length ? `<div class="card row-card">${rows.map(i => itemRow(i, true)).join("")}</div>` : `<div class="empty">Every bill is paid.</div>`;
     return;
   }
   $("itemsList").innerHTML = allItems.length ? names.map(name => {
@@ -459,7 +477,7 @@ $("itemsList").addEventListener("click", async (e) => {
   const name = item.description || item.category;
   if (btn.dataset.act === "edit") { openItem(item); return; }
   if (btn.dataset.act === "delete") {
-    if (!await confirmAction(`Delete “${name}”?\nIt leaves this budget. What you already paid stays in the log.`, { confirmText: "Delete", danger: true })) return;
+    if (!await confirmAction(`Delete “${name}”?\nIt leaves your bills. What you already paid stays in the log.`, { confirmText: "Delete", danger: true })) return;
     if (await call(`/api/budget/${item.id}`, "DELETE")) toast("Item deleted");
     loadBudget();
     return;
