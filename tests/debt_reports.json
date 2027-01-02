@@ -1,0 +1,41 @@
+{
+ "about": "Invented people. The web page (static/features/debt_report.js) and the app (core/DebtReport.kt) must both answer this. An entry: type, amount, day, what for, day to pay it back.",
+ "today": "2027-01-02",
+ "reports": [
+  {"case": "they owe me and paid a part back", "name": "Karim Example",
+   "entries": [["Gave", 2500, "2026-11-01", "Laptop repair", "2027-01-15"], ["Gave", 1000, "2026-12-03", "Trip to Alexandria", "2027-01-15"], ["Got", 500, "2026-11-14", "First part", ""], ["Got", 600, "2026-12-20", "Second part", ""]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi Karim 👋", "", "💸 *You got from me*", "• 1 Nov 2026: *EGP 2,500.00*", "  Laptop repair", "• 3 Dec 2026: *EGP 1,000.00*", "  Trip to Alexandria", "Total: *EGP 3,500.00*", "",
+          "✅ *You paid back*", "• 14 Nov 2026: *EGP 500.00*", "  First part", "• 20 Dec 2026: *EGP 600.00*", "  Second part", "Total: *EGP 1,100.00*", "", "💰 *Left: EGP 2,400.00*", "📅 By 15 January 2027", "", "Thank you 🙏"],
+   "ar": ["🧾 *حسابنا، 2 يناير 2027*", "أهلًا Karim 👋", "", "💸 *أخذت مني*", "• 1 نوفمبر 2026: *2,500.00 ج.م*", "  Laptop repair", "• 3 ديسمبر 2026: *1,000.00 ج.م*", "  Trip to Alexandria", "الإجمالي: *3,500.00 ج.م*", "",
+          "✅ *سددت*", "• 14 نوفمبر 2026: *500.00 ج.م*", "  First part", "• 20 ديسمبر 2026: *600.00 ج.م*", "  Second part", "الإجمالي: *1,100.00 ج.م*", "", "💰 *الباقي: 2,400.00 ج.م*", "📅 قبل 15 يناير 2027", "", "شكرًا 🙏"],
+   "es": ["🧾 *Nuestra cuenta, 2 de enero de 2027*", "Hola, Karim 👋", "", "💸 *Te di*", "• 1 nov 2026: *EGP 2,500.00*", "  Laptop repair", "• 3 dic 2026: *EGP 1,000.00*", "  Trip to Alexandria", "Total: *EGP 3,500.00*", "",
+          "✅ *Me devolviste*", "• 14 nov 2026: *EGP 500.00*", "  First part", "• 20 dic 2026: *EGP 600.00*", "  Second part", "Total: *EGP 1,100.00*", "", "💰 *Queda: EGP 2,400.00*", "📅 Antes del 15 de enero de 2027", "", "Gracias 🙏"]},
+  {"case": "I owe them, with a part paid back and a day that is over", "name": "أبو كريم",
+   "entries": [["Got", 300.5, "2026-09-09", "Dinner", "2026-12-15"], ["Gave", 100, "2026-10-01", "", ""]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi أبو كريم 👋", "", "💸 *I got from you*", "• 9 Sep 2026: *EGP 300.50*", "  Dinner", "", "✅ *I paid back*", "• 1 Oct 2026: *EGP 100.00*", "", "💰 *Left for me to pay: EGP 200.50*", "📅 It was due on 15 December 2026", "", "Thank you 🙏"],
+   "ar": ["🧾 *حسابنا، 2 يناير 2027*", "أهلًا أبو كريم 👋", "", "💸 *أخذت منك*", "• 9 سبتمبر 2026: *300.50 ج.م*", "  Dinner", "", "✅ *سددت لك*", "• 1 أكتوبر 2026: *100.00 ج.م*", "", "💰 *الباقي عليّ: 200.50 ج.م*", "📅 كان موعده 15 ديسمبر 2026", "", "شكرًا 🙏"],
+   "es": ["🧾 *Nuestra cuenta, 2 de enero de 2027*", "Hola, أبو كريم 👋", "", "💸 *Me diste*", "• 9 sept 2026: *EGP 300.50*", "  Dinner", "", "✅ *Te devolví*", "• 1 oct 2026: *EGP 100.00*", "", "💰 *Me queda por pagar: EGP 200.50*", "📅 Era para el 15 de diciembre de 2026", "", "Gracias 🙏"]},
+  {"case": "only what came after the two were even", "name": "Sara",
+   "entries": [["Gave", 0.1, "2025-02-01", "Old", ""], ["Gave", 0.2, "2025-02-02", "Old", ""], ["Got", 0.3, "2025-03-01", "Debt settled", ""], ["Gave", 50, "2026-12-30", "SAMPLE CAFE (SMS)", "2027-02-01"]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi Sara 👋", "", "💸 *You got from me*", "• 30 Dec 2026: *EGP 50.00*", "  SAMPLE CAFE", "", "💰 *Left: EGP 50.00*", "📅 By 1 February 2027", "", "Thank you 🙏"]},
+  {"case": "even again: the account that was closed last", "name": "Mona Example",
+   "entries": [["Gave", 10, "2026-01-01", "Old", ""], ["Got", 10, "2026-01-02", "Old", ""], ["Gave", 70, "2026-12-01", "Tickets", ""], ["Got", 70, "2026-12-24", "All of it", ""]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi Mona 👋", "", "💸 *You got from me*", "• 1 Dec 2026: *EGP 70.00*", "  Tickets", "", "✅ *You paid back*", "• 24 Dec 2026: *EGP 70.00*", "  All of it", "", "🎉 *All paid, nothing is left*", "", "Thank you 🙏"]},
+  {"case": "each owed the other at some time", "name": "Ali",
+   "entries": [["Gave", 500, "2026-12-01", "Lunch", ""], ["Got", 800, "2026-12-05", "Rent\nfor  December", ""]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi Ali 👋", "", "💸 *I got from you*", "• 5 Dec 2026: *EGP 800.00*", "  Rent for December", "", "💸 *You got from me*", "• 1 Dec 2026: *EGP 500.00*", "  Lunch", "", "💰 *Left for me to pay: EGP 300.00*", "", "Thank you 🙏"]},
+  {"case": "several days to pay it back, the nearest one partly paid", "name": "Abd Elrahman Example",
+   "entries": [["Gave", 300, "2026-12-01", "C", "2027-03-01"], ["Gave", 500, "2026-12-01", "A", "2027-01-05"], ["Gave", 100, "2026-12-02", "B", "2027-03-01"], ["Gave", 40, "2026-12-02", "D", ""], ["Got", 200, "2026-12-03", "Part", ""]],
+   "en": ["🧾 *Our account, 2 January 2027*", "Hi Abd Elrahman 👋", "", "💸 *You got from me*", "• 1 Dec 2026: *EGP 300.00*", "  C", "• 1 Dec 2026: *EGP 500.00*", "  A", "• 2 Dec 2026: *EGP 100.00*", "  B", "• 2 Dec 2026: *EGP 40.00*", "  D", "Total: *EGP 940.00*", "",
+          "✅ *You paid back*", "• 3 Dec 2026: *EGP 200.00*", "  Part", "", "💰 *Left: EGP 740.00*", "📅 By 5 January 2027: *EGP 300.00*", "📅 By 1 March 2027: *EGP 400.00*", "", "Thank you 🙏"]},
+  {"case": "nothing recorded", "name": "Omar", "entries": [], "en": [""]}
+ ],
+ "people": [["Ali", -300, "2026-12-01"], ["Dina", 0, "2026-12-28"], ["Huda", 0, ""], ["Karim", 2400, "2026-12-20"], ["Laila", -900, "2026-03-01"], ["Mona", 650, "2026-12-31"], ["Omar", 0, "2026-12-28"], ["Sara", 1800, "2025-01-01"], ["Zain", 5000, "2027-01-01", "archived"]],
+ "likely": [
+  {"gave": false, "chosen": "", "people": ["Karim", "Sara", "Mona"]},
+  {"gave": true, "chosen": "", "people": ["Laila", "Ali", "Mona"]},
+  {"gave": false, "chosen": "Sara", "people": ["Karim", "Sara", "Mona"]},
+  {"gave": false, "chosen": "Huda", "people": ["Huda", "Karim", "Sara"]},
+  {"gave": true, "chosen": "Zain", "people": ["Laila", "Ali", "Zain"]}
+ ]
+}

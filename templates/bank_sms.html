@@ -59,12 +59,12 @@
     <div id="tokenBox" hidden>
       <div class="form-group">
         <label>Your token (shown once: copy it now)</label>
-        <div class="sms-copy"><code id="tokenValue"></code><button class="btn btn-secondary btn-sm" onclick="copyText('tokenValue')">Copy</button></div>
+        <div class="sms-copy"><code id="tokenValue"></code><button class="btn btn-secondary btn-sm" onclick="copyText(this.previousElementSibling.textContent)">Copy</button></div>
       </div>
     </div>
     <div class="form-group">
       <label>Address</label>
-      <div class="sms-copy"><code id="ingestUrl"></code><button class="btn btn-secondary btn-sm" onclick="copyText('ingestUrl')">Copy</button></div>
+      <div class="sms-copy"><code id="ingestUrl"></code><button class="btn btn-secondary btn-sm" onclick="copyText(this.previousElementSibling.textContent)">Copy</button></div>
     </div>
     <ol class="sms-steps">
       <li>On your iPhone, open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Message</b>.</li>
@@ -1020,21 +1020,6 @@ async function dropToken() {
     freshToken = "";
     await load();
     renderShortcut();
-  }
-}
-
-async function copyText(id) {
-  const text = document.getElementById(id).textContent;
-  try {
-    await navigator.clipboard.writeText(text);
-    toast("Copied");
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(document.getElementById(id));
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    toast("Selected: copy it from the menu");
   }
 }
 

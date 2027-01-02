@@ -465,6 +465,21 @@ def test_paying_back_takes_off_the_nearest_day_first(wfa, a):
     assert people(a)["Samir"]["next_due"] is None
 
 
+def test_what_was_settled_before_takes_nothing_off_a_new_debt(wfa, a):
+    lend(a, 100)
+    uid = people(a)["Samir"]["uid"]
+    a.post(f"/api/persons/{uid}/settle")
+    lend(a, 50, due="2027-01-05")
+    assert people(a)["Samir"]["next_due"] == {"day": "2027-01-05", "amount": 50, "owed_to_me": True}
+
+
+def test_the_list_says_when_there_was_money_with_someone_last(wfa, a):
+    lend(a, 5)
+    a.post("/api/persons", {"full_name": "Huda"})
+    days = {name: p["last_day"] for name, p in people(a).items()}
+    assert days["Samir"] == rows(a, people(a)["Samir"]["uid"])[0]["txn_date"][:10] and days["Huda"] == ""
+
+
 def test_both_are_reminded_on_the_day(a, b, now):
     uid, there = connected(a, b, due="2026-12-20")
     titles = lambda api: [x["title"] for x in api.get("/api/alerts")["alerts"]]     # noqa: E731

@@ -2,7 +2,7 @@
 {% block title %}Debts — AlphaAssets{% endblock %}
 {% block page_title %}Debts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20261227-a"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20270102-a"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script><script src="/static/features/debt_report.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" data-plus="Money with someone" onclick="openTxn()">+ Add</button>
@@ -29,42 +29,33 @@
   <div class="modal">
     <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('txnModal')">✕</button>
     <div class="modal-title">Money with someone</div>
-    <div class="form-group" style="margin-bottom:8px">
-      <label for="txnPerson">Who?</label>
-      <input type="text" id="txnPerson" maxlength="80" placeholder="Type a name" autocomplete="off" aria-describedby="txnPersonNote">
+    <div class="choice-row" role="radiogroup" aria-label="Which way the money goes">
+      <label class="choice df-way"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg><span>I gave<small>They owe me</small></span><input type="radio" name="txnType" value="Gave" checked></label>
+      <label class="choice df-way"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 7L7 17M15 17H7V9"/></svg><span>I got<small>Or it’s paid back</small></span><input type="radio" name="txnType" value="Got"></label>
     </div>
-    <div class="chip-row" id="txnPeople" aria-label="People you know"></div>
-    <div class="small muted" id="txnPersonNote" style="margin-bottom:12px" aria-live="polite"></div>
-    <div class="sd-phone" id="txnPhoneRow" style="margin-bottom:12px">
-      <div class="form-group">
-        <label for="txnPhone">Phone number <span class="muted">(optional)</span></label>
-        <input type="tel" id="txnPhone" maxlength="40" inputmode="tel" dir="ltr" autocomplete="off" placeholder="+20 10 1234 5678">
+    <div class="df-people" id="txnPeople" role="group" aria-label="People you know"></div>
+    <div class="df-people" id="txnFind" hidden>
+      <div class="df-search">
+        <input type="search" id="txnPerson" maxlength="80" placeholder="Search or type a new name" aria-label="Search or type a new name" autocomplete="off">
+        <button type="button" class="btn btn-secondary" data-contacts="add" hidden>Contacts</button>
       </div>
-      <button type="button" class="btn btn-secondary" data-contacts="add" hidden>Contacts</button>
+      <div class="df-found" id="txnFound"></div>
     </div>
-    <div class="choice-row" role="radiogroup" aria-label="What happened">
-      <label class="choice"><input type="radio" name="txnType" value="Gave" checked>I gave<small>They owe me</small></label>
-      <label class="choice"><input type="radio" name="txnType" value="Got">I got<small>I owe them</small></label>
+    <div class="form-group" id="txnPhoneRow" hidden>
+      <label for="txnPhone">Phone number <span class="muted">(optional)</span></label>
+      <input type="tel" id="txnPhone" maxlength="40" inputmode="tel" dir="ltr" autocomplete="off" placeholder="+20 10 1234 5678">
     </div>
-    <div class="row-2">
-      <div class="form-group">
-        <label for="txnAmt">Amount ({{ CUR }})</label>
-        <input type="number" id="txnAmt" placeholder="0.00" step="0.01" min="0.01">
-      </div>
-      <div class="form-group">
-        <label for="txnDate">Date</label>
-        <input type="date" id="txnDate">
-      </div>
+    <div class="df-card">
+      <div><b id="txnMeans"></b><span id="txnAfter"></span></div>
+      <output id="txnShown" translate="no"></output>
+      <input type="number" id="txnAmt" aria-label="Amount" step="0.01" min="0.01">
     </div>
-    <div class="form-group">
-      <label for="txnDue">Pay it back by <span class="muted">(optional)</span></label>
-      <input type="date" id="txnDue" aria-describedby="txnDueNote">
-      <div class="small muted field-note" id="txnDueNote">You get a reminder that morning.</div>
+    <div class="df-line">
+      <label class="df-what"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v12l-5 5H5zM14 21v-5h5"/></svg><input type="text" id="txnDesc" maxlength="200" required placeholder="What for?" aria-label="What for?"></label>
+      <label class="df-day"><span id="txnDateSays"></span><input type="date" id="txnDate" aria-label="Day"></label>
+      <label class="df-day" id="txnDueBox"><span id="txnDueSays"></span><input type="date" id="txnDue" aria-label="Day to pay it back"></label>
     </div>
-    <div class="form-group">
-      <label for="txnDesc">What is it for?</label>
-      <input type="text" id="txnDesc" maxlength="200" required placeholder="e.g. Concert ticket">
-    </div>
+    <p class="small muted" id="txnNote" aria-live="polite"></p>
     <button class="btn btn-primary btn-full" type="button" id="submitTxn">Save</button>
   </div>
 </div>
@@ -76,6 +67,18 @@
     <div class="modal-title" id="personModalTitle" translate="no">Transactions</div>
     <div id="personShared"></div>
     <div id="personTxnList"></div>
+  </div>
+</div>
+
+<!-- What someone is sent -->
+<div class="modal-overlay" id="reportModal">
+  <div class="modal">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('reportModal')">✕</button>
+    <div class="modal-title" id="reportTitle"></div>
+    <p class="small muted" id="reportAbout"></p>
+    <div class="dr-message" id="reportText" translate="no"></div>
+    <a class="btn btn-primary btn-full" id="reportSend" target="_blank" rel="noopener noreferrer">Send by WhatsApp</a>
+    <button class="btn btn-secondary btn-full" type="button" id="reportCopy">Copy the message</button>
   </div>
 </div>
 
@@ -114,7 +117,7 @@
 let _shownPerson = null, _rows = [];
 const $ = (id) => document.getElementById(id);
 let _people = [];      // everyone, archived too: a name typed again finds its person
-let _picked = "";      // uid of the person tapped, until the name is edited
+let _picked = "";      // uid of the person the new entry is with
 const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
 const personOf = (uid) => _people.find(p => p.uid === uid);
 
@@ -123,53 +126,111 @@ function balanceText(balance) {
   return n > 0.005 ? `owes you ${egp(n)}` : n < -0.005 ? `you owe them ${egp(-n)}` : "settled";
 }
 
-// ─── Add form: pick or type a name; the server gives new people their code ────
+// ─── Add form: which way first, then the people it is most likely with ────────
+let _new = "";         // the name of someone who isn't in the list yet
+const firstOf = DebtReport.firstName;
+const gaveIt = () => document.querySelector('input[name="txnType"]:checked').value === "Gave";
+const openText = (balance) => { const n = parseFloat(balance); return n > 0.005 ? `owes you ${fmtAmount(n)}` : n < -0.005 ? `you owe ${fmtAmount(-n)}` : "Settled"; };
+const likelyRow = (p, about, on, data) => `<button type="button" class="df-row" aria-pressed="${on}" ${data}>${Looks.face(p, 32)}<span translate="no">${esc(p.full_name)}</span><small>${about}</small></button>`;
+
 function openTxn(uid = "") {
   _picked = uid;
-  $("txnPerson").value = uid ? personOf(uid).full_name : "";
-  $("txnAmt").value = "";
-  $("txnDesc").value = "";
+  _new = "";
+  $("txnPerson").value = $("txnAmt").value = $("txnDesc").value = $("txnPhone").value = $("txnDue").value = "";
   $("txnDate").value = localToday();
-  $("txnPhone").value = $("txnDue").value = "";
   document.querySelector('input[name="txnType"][value="Gave"]').checked = true;
-  syncPerson();
+  $("txnFind").hidden = true;
+  syncTxn();
   openModal("txnModal");
 }
 
-function syncPerson() {
-  const typed = nameKey($("txnPerson").value);
-  const match = personOf(_picked) || _people.find(p => nameKey(p.full_name) === typed);
-  $("txnPeople").innerHTML = _people.filter(p => !p.is_archived && (!typed || match || nameKey(p.full_name).includes(typed)))
-    .slice(0, 8).map(p => `<button type="button" class="chip-btn ${match === p ? "active" : ""}" data-pick="${esc(p.uid)}">${esc(p.full_name)}</button>`).join("");
-  $("txnPersonNote").textContent = !typed ? "" : match
-    ? `${match.full_name}: ${balanceText(match.balance)}` : "New person. They're added to your list when you save.";
-  $("txnPhoneRow").hidden = Boolean(match && (match.phone || match.user));
-  if (match?.user) $("txnPersonNote").insertAdjacentHTML("beforeend", "<br><span>They are asked to confirm it.</span>");
+// Everything the form says follows from the way, the person, the amount and the days.
+function syncTxn() {
+  const person = personOf(_picked) || null, name = person?.full_name || _new, gave = gaveIt();
+  const likely = DebtReport.likely(_people, gave, person).slice(0, _new ? 2 : 3);
+  $("txnPeople").hidden = !$("txnFind").hidden;
+  $("txnPeople").innerHTML = (_new ? likelyRow({ full_name: _new }, "New", true, "data-else") : "")
+    + likely.map(p => likelyRow(p, openText(p.balance), p === person, `data-pick="${esc(p.uid)}"`)).join("")
+    + `<button type="button" class="df-row df-else" data-else><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0M20 20l-4-4"/></svg><span>${_people.length || _new ? "Someone else" : "Who is it with?"}</span></button>`;
+
+  const round = (n) => Math.round(n * 100) / 100, amount = round(parseFloat($("txnAmt").value) || 0);
+  const before = round(parseFloat(person?.balance || 0)), after = round(before + (gave ? amount : -amount)), size = Math.abs(after);
+  const back = gave ? before < 0 : before > 0;      // it pays back what is open the other way
+  const [whole, cents] = fmtAmount(amount).split(".");
+  $("txnShown").innerHTML = `${whole}<small>.${cents}</small>`;
+  $("txnShown").classList.toggle("none", !amount);
+  $("txnMeans").textContent = !name ? "Who is it with?" : gave ? (back ? `You pay ${firstOf(name)} back` : `You lend ${firstOf(name)} money`) : back ? `${firstOf(name)} pays you back` : `${firstOf(name)} lends you money`;
+  $("txnAfter").textContent = !name || (!amount && !person) ? "" : !amount ? openText(before).replace(/^./, c => c.toUpperCase())
+    : !after ? "This settles it" : back && (after > 0) === (before > 0) ? `Leaves ${fmtAmount(size)}` : after > 0 ? `Then owes you ${fmtAmount(size)}` : `Then you owe ${fmtAmount(size)}`;
+
+  const day = $("txnDate").value, due = $("txnDue").value, today = localToday();
+  $("txnDateSays").textContent = !day || day === today ? "Today" : dueDay(day);
+  $("txnDueSays").textContent = due ? `Due ${dueDay(due)}` : "Pay back by";
+  $("txnDue").min = day;
+  $("txnDueBox").hidden = back && amount <= Math.abs(before);      // only what goes over it is a debt with a day of its own
+  $("txnPhoneRow").hidden = !_new;
+  $("txnNote").textContent = _new ? "New person. They're added to your list when you save." : person?.user ? "They are asked to confirm it." : "";
 }
 
-$("txnPerson").addEventListener("input", () => { _picked = ""; syncPerson(); });
-$("txnPeople").addEventListener("click", (e) => {
-  const chip = e.target.closest("[data-pick]");
-  if (!chip) return;
-  _picked = chip.dataset.pick;
-  $("txnPerson").value = personOf(_picked).full_name;
-  syncPerson();
+// The whole list, in the two groups of the page, and a name that isn't in it.
+function syncFind() {
+  const typed = nameKey($("txnPerson").value), size = (p) => Math.abs(parseFloat(p.balance));
+  const fit = _people.filter(p => typed ? nameKey(p.full_name).includes(typed) : !p.is_archived);
+  const group = (title, people) => people.length ? `<h3>${title}</h3>` + people.map(p => likelyRow(p, size(p) < 0.005 ? "" : openText(p.balance), p.uid === _picked, `data-pick="${esc(p.uid)}"`)).join("") : "";
+  const name = $("txnPerson").value.trim().replace(/\s+/g, " ");
+  $("txnFound").innerHTML = (typed && !fit.some(p => nameKey(p.full_name) === typed) ? likelyRow({ full_name: name }, "New", false, "data-new") : "")
+    + group("Outstanding debts", fit.filter(p => size(p) >= 0.005).sort((a, b) => size(b) - size(a)))
+    + group("Everyone else", fit.filter(p => size(p) < 0.005).sort((a, b) => a.full_name.localeCompare(b.full_name)));
+}
+
+function pickPerson(uid, name = "") {
+  _picked = uid;
+  _new = uid ? "" : name;
+  if (uid) $("txnPhone").value = "";
+  $("txnFind").hidden = true;
+  syncTxn();
+}
+
+// What was typed but not tapped counts, too.
+function pickTyped() {
+  const name = $("txnPerson").value.trim().replace(/\s+/g, " "), there = _people.find(p => nameKey(p.full_name) === nameKey(name));
+  if (name) pickPerson(there?.uid || "", name);
+}
+
+$("txnPerson").addEventListener("input", syncFind);
+$("txnPerson").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); pickTyped(); } });
+for (const id of ["txnPeople", "txnFind"]) $(id).addEventListener("click", (e) => {
+  const row = e.target.closest(".df-row");
+  if (!row) return;
+  if (row.dataset.pick) pickPerson(row.dataset.pick);
+  else if ("new" in row.dataset) pickTyped();
+  else {
+    $("txnPerson").value = _new;
+    syncFind();
+    $("txnFind").hidden = false;
+    syncTxn();
+    // On a phone the keyboard would cover the people it is about.
+    if (!_people.length || matchMedia("(hover: hover)").matches) $("txnPerson").focus();
+  }
 });
+for (const id of ["txnAmt", "txnDate", "txnDue"]) $(id).addEventListener("input", syncTxn);
+document.querySelectorAll('input[name="txnType"]').forEach(way => way.addEventListener("change", syncTxn));
+// The day's own field lies unseen over its button, so a click has to open its calendar.
+document.querySelectorAll(".df-day input").forEach(day => day.addEventListener("click", () => { try { day.showPicker(); } catch { /* it opens by itself there */ } }));
 
 $("submitTxn").addEventListener("click", async (e) => {
   const button = e.currentTarget;
-  const name = $("txnPerson").value.trim();
-  if (!name) { toast("Who is it with?", true); $("txnPerson").focus(); return; }
+  if (!$("txnFind").hidden) pickTyped();
+  const name = personOf(_picked)?.full_name || _new;
+  if (!name) { toast("Who is it with?", true); return; }
   const amount = parseFloat($("txnAmt").value);
   if (!(amount > 0)) { toast("Enter the amount", true); return; }
   const what = $("txnDesc").value.trim();
   if (!what) { toast("Write what it is for", true); $("txnDesc").focus(); return; }
   button.disabled = true;
   const r = await call("/api/debt-transaction", "POST", {
-    uid: _picked, name, amount,
-    type: document.querySelector('input[name="txnType"]:checked').value,
-    description: what, date: $("txnDate").value,
-    due: $("txnDue").value, phone: $("txnPhoneRow").hidden ? "" : $("txnPhone").value.trim(),
+    uid: _picked, name, amount, type: gaveIt() ? "Gave" : "Got", description: what, date: $("txnDate").value,
+    due: $("txnDueBox").hidden ? "" : $("txnDue").value, phone: $("txnPhoneRow").hidden ? "" : $("txnPhone").value.trim(),
   });
   button.disabled = false;
   if (!r) return;
@@ -216,6 +277,7 @@ function personRow(p) {
       </div>
       ${rowMenu(p.full_name, p.uid, [
         { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
+        { act: "report", label: "Send the debt report", icon: "send", disabled: !p.last_day },
         { act: "face", label: p.face ? "Change the face" : "Add a face", icon: "edit" },
         { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
         { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
@@ -241,6 +303,9 @@ $("peopleList").addEventListener("click", async (e) => {
   switch (btn.dataset.act) {
     case "add":
       openTxn(uid);
+      return;
+    case "report":
+      openReport(uid);
       return;
     case "face":
       Looks.editFace(person, loadPeople);
@@ -325,6 +390,6 @@ $("personShared").addEventListener("click", async (e) => {
   openPerson(uid);
 });
 </script>
-<script src="/static/features/shared_debts.js?v=20261227-a"></script>
+<script src="/static/features/shared_debts.js?v=20270102-a"></script>
 <script>loadPeople();</script>
 {% endblock %}

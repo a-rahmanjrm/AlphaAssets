@@ -109,9 +109,9 @@ private fun One(key: Char, high: Dp, modifier: Modifier, onPress: () -> Unit, on
     }
 }
 
-/** The sum as it was typed, and under it what it comes to. Only a real sum shows the first line. [unit]: "months" or "%" for a number that isn't money. [beside]: both on one line, where height is short. */
+/** The sum as it was typed, and under it what it comes to. Only a real sum shows the first line. [unit]: "months" or "%" for a number that isn't money. [beside]: both on one line, where height is short. [about]: what the figure means, in front of it: a name for it, and a line that a sum being typed takes over. */
 @Composable
-fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: Color = shades.ink, sub: Color = shades.sub, unit: String = "", beside: Boolean = false) = Column(modifier) {
+fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: Color = shades.ink, sub: Color = shades.sub, unit: String = "", beside: Boolean = false, about: Pair<String, String>? = null) = Column(modifier) {
     val wrong = (sum.total as? Total.Wrong)?.let {
         stringResource(when (it.problem) { SumProblem.DIVIDE_BY_ZERO -> R.string.sum_zero; SumProblem.TOO_BIG -> R.string.sum_big; SumProblem.CHECK_THE_SUM -> R.string.sum_check })
     }
@@ -123,8 +123,14 @@ fun Typed(sum: Sum, size: Int, cents: Int, modifier: Modifier = Modifier, ink: C
     val number = Money.plain(sum.value ?: BigDecimal.ZERO, sum.accepts.places)
     @Composable fun result(modifier: Modifier = Modifier) = if (unit.isEmpty()) Figure(sum.value ?: BigDecimal.ZERO, size, cents, modifier, color)
         else Text(buildAnnotatedString { append(number); withStyle(SpanStyle(fontSize = cents.sp)) { append("\u00A0$unit") } }, modifier, color = color, style = type(size, 800, size + 8, -3f), maxLines = 1)
-    if (!beside) asTyped()
-    if (beside && line.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { result(Modifier.weight(3f, fill = false)); asTyped(Modifier.weight(2f, fill = false)) } else result()
+    if (about != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Words(about.first, 14, 800, ink, line = 19, lines = 1)
+            if (line.isNotEmpty()) asTyped() else if (about.second.isNotEmpty()) Words(about.second, 14, 600, sub, line = 20, lines = 1)
+        }
+        result()
+    } else if (!beside) asTyped()
+    if (about != null) Unit else if (beside && line.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { result(Modifier.weight(3f, fill = false)); asTyped(Modifier.weight(2f, fill = false)) } else result()
     Spoken(wrong ?: sum.value?.let { if (unit.isEmpty()) Money.egp(it) else "$number $unit" }.orEmpty())
 }
 

@@ -88,7 +88,7 @@ fun NumberNeeded(session: Session, onOpen: () -> Unit, onDone: () -> Unit) {
     Page(stringResource(R.string.your_number), null) {
         Words(stringResource(R.string.your_number_text), 16, 500, line = 23)
         Gap(16)
-        NumberField(text, mine = true, done = ::go)
+        NumberField(text, mine = true, done = { go() })
         Words(stringResource(R.string.phone_text), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20)
         if (session.user?.owner == true) { Gap(6); ShowMine(show) { show = it } }
         Gap(12)
@@ -122,7 +122,7 @@ fun NumberPage(session: Session, onBack: () -> Unit) {
     fun go() { if (can) doing.go({ wallet.savePhone(text.text.toString()); voice.say(res.getString(R.string.number_saved)) }) }
     LaunchedEffect(mine.phone) { if (mine.phone.isNotEmpty()) text.edit { replace(0, length, mine.phone) } }
     Page(stringResource(R.string.your_number), onBack) {
-        NumberField(text, mine = true, done = ::go)
+        NumberField(text, mine = true, done = { go() })
         Words(stringResource(R.string.phone_text), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp, vertical = 6.dp), line = 20)
         Gap(8)
         Refusal(doing, Modifier.padding(bottom = 12.dp))

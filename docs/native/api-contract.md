@@ -667,11 +667,11 @@ each want, `saved` what that gives, `fit_months` over how many months the debts 
 ## 9. Debts (people)
 
 `GET /api/persons` → `[{balance: n, full_name, is_archived: i, uid, face, phone, phone_shown, user: {username, waiting: i}|null,
-next_due: {day: date, amount: n, owed_to_me: b}|null}]`. A positive balance is owed **to** the person using the app. `phone` is
+next_due: {day: date, amount: n, owed_to_me: b}|null, last_day: date|""}]`. A positive balance is owed **to** the person using the app. `phone` is
 `+201012345678` or empty, `phone_shown` the same with spaces. `face` (also on the rows of `debts` in `/api/next-month`): empty,
 `d:skin-hair-color-beard-glasses-clothes` (numbers from 0 into the lists of `static/shared/faces.json`), or a square picture as
 `data:image/png|jpeg|webp;base64,…` of at most 48,000 letters; anything else is 422. An older server leaves it out. `user`: the account this person is connected with; `waiting` = what
-that person hasn't answered yet.
+that person hasn't answered yet. `last_day`: the day of the newest entry (2027-01-02), for putting the likely people first.
 `GET /api/persons/{uid}` and `GET /api/persons/{uid}/transactions`:
 
 ```

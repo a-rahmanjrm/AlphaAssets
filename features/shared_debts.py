@@ -182,6 +182,15 @@ def after_due(auth, ws: int, row: int, due: str) -> None:
 
 # ── what is due ──────────────────────────────────────────────────────────────
 
+def _open_account(rows: list[dict]) -> list[dict]:
+    """The entries since nothing was open between the two: what was paid back before that is over."""
+    rows, balance, start = sorted(rows, key=lambda r: (r["txn_date"], r["id"])), 0, 0
+    for i, r in enumerate(rows, 1):
+        balance += _cents(r["amount"]) if r["txn_type"] == "Gave" else -_cents(r["amount"])
+        start = start if balance else i
+    return rows[start:]
+
+
 def dues(db, uid: str = "") -> list[dict]:
     """Debts with a day to pay them back that are still open, the nearest first. What was paid back is
     taken off the nearest day first, since a repayment isn't tied to one entry."""
@@ -193,7 +202,8 @@ def dues(db, uid: str = "") -> list[dict]:
     for r in rows:
         people.setdefault(r["uid"], []).append(r)
     out = []
-    for person, theirs in people.items():
+    for person, every in people.items():
+        theirs = _open_account(every)
         balance = _cents(sum(r["amount"] if r["txn_type"] == "Gave" else -r["amount"] for r in theirs))
         if not balance:
             continue
@@ -306,7 +316,7 @@ def everything(auth, user_id: int) -> list[dict]:
 # ── on the Debts page ────────────────────────────────────────────────────────
 
 def add_to_people(auth, db, ws: int, people: list[dict]) -> list[dict]:
-    """The rows of /api/persons with who they are here and what is due next."""
+    """The rows of /api/persons with who they are here, what is due next and the day of the newest entry."""
     links = _all(auth, "SELECT l.*, u.username, CASE WHEN l.a_ws = ? THEN 'a' ELSE 'b' END AS side,"
                        " (SELECT COUNT(*) FROM debt_entries e WHERE e.link_id = l.id AND e.ask = 'new'"
                        "   AND e.ask_by = CASE WHEN l.a_ws = ? THEN 'a' ELSE 'b' END) AS waiting"
@@ -316,7 +326,9 @@ def add_to_people(auth, db, ws: int, people: list[dict]) -> list[dict]:
     nearest: dict[str, dict] = {}
     for d in dues(db):
         nearest.setdefault(d["uid"], d)
+    last = {r["uid"]: r["day"] for r in _all(db, "SELECT uid, MAX(substr(txn_date, 1, 10)) AS day FROM debt_transactions GROUP BY uid")}
     for p in people:
+        p["last_day"] = last.get(p["uid"], "")
         p["phone_shown"] = phones.show(p["phone"])
         link, due = known.get(p["uid"]), nearest.get(p["uid"])
         p["user"] = {"username": link["username"], "waiting": link["waiting"]} if link else None

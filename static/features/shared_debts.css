@@ -14,3 +14,41 @@
 .sd-phone { display: flex; gap: 8px; align-items: flex-end; }
 .sd-phone .form-group { margin: 0; flex: 1; min-width: 0; }
 .sd-phone .btn { height: 44px; }
+
+/* A new entry: which way, who, how much and what for */
+.df-way { flex-direction: row; justify-content: flex-start; align-items: center; gap: 10px; min-height: 62px; }
+.df-way svg, .df-else svg, .df-what svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.df-way small { display: block; }
+.df-people { margin-bottom: 10px; padding: 6px; border-radius: 20px; background: var(--field); }
+.df-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 5px 10px; border: 0; border-radius: 13px; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.df-row[aria-pressed="true"] { background: var(--up); }
+.df-row > span:not(.look-face) { flex: 1; min-width: 0; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.df-row small { flex: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+.df-else { color: var(--accent-text); }
+.df-else svg { width: 20px; margin-inline: 6px; }
+.df-search { display: flex; gap: 8px; padding: 4px; }
+.df-search input { --field: var(--up); }
+.df-search .btn { flex: none; --field: var(--up); }
+.df-found { max-height: 40vh; overflow-y: auto; }
+.df-found h3 { padding: 10px 10px 4px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.df-card { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; margin-bottom: 10px; padding: 7px 18px; border-radius: 20px; background: var(--card5); color: var(--card5-ink); }
+.df-card > div { min-width: 0; font-size: 14px; line-height: 1.4; }
+.df-card b, .df-card div span { display: block; }
+.df-card div span { color: var(--front-sub); font-weight: 600; }
+.df-card output { flex: none; direction: ltr; font-size: clamp(24px, 8.7vw, 34px); font-weight: 800; letter-spacing: -.03em; line-height: 1.2; }
+.df-card output.none { color: var(--front-sub); }
+.df-card output small { font-size: .55em; }
+.df-card input, .df-day input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; cursor: pointer; }
+.df-card:has(input:focus-visible), .df-day:has(input:focus-visible), .df-what:has(input:focus-visible) { outline: 3px solid var(--mark); outline-offset: 2px; }
+.df-line { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.df-what, .df-day { position: relative; display: flex; align-items: center; min-height: 50px; margin: 0; border-radius: 16px; background: var(--field); cursor: pointer; }
+.df-what { flex: 100 1 180px; padding-inline-start: 14px; }
+@media (max-width: 639px) { .df-what:has(~ .df-day ~ .df-day:not([hidden])) { flex-basis: 100%; } }
+.df-what svg { width: 20px; }
+.df-what input { min-height: 0; padding-inline: 10px 14px; border: 0; background: none; outline: none; }
+.df-day { flex: 1 0 auto; justify-content: center; padding: 0 16px; color: var(--text); font-size: 15px; font-weight: 700; }
+
+/* The message someone is sent, before it goes */
+.dr-message { margin: 12px 0; padding: 12px 14px; border-radius: 18px; background: var(--field); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dr-message + .btn { margin-bottom: 8px; }
+#personShared > .btn { margin-bottom: 10px; }

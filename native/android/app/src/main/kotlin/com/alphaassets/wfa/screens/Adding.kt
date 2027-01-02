@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Added
@@ -92,10 +93,10 @@ fun rememberEntry(): Entry {
 /**
  * The page every addition is made on: its card with the amount on it, what goes with it, the app's keypad and Save. What is saved
  * waits on the phone until the server has it, so [add] never needs a connection. [said]: the words for the answer that came at once.
- * [extra]: something else that can be done with this one, in the list behind the title. [why]: it isn't saved without words, and this is what it asks for.
+ * [extra]: something else that can be done with this one, in the list behind the title. [why]: it isn't saved without words, and this is what it asks for. The words then have the wide button. [more]: one more short button next to the day.
  */
 @Composable
-fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, extra: Option? = null, why: String = "", said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
+fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, extra: Option? = null, why: String = "", more: Option? = null, said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
     val voice = LocalVoice.current
     val res = LocalResources.current
     val doing = rememberDoing()
@@ -129,9 +130,15 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
         Column(modifier.verticalScroll(rememberScrollState())) {
             Column(Modifier.onSizeChanged { need = with(density) { it.height.toDp() } }) {
                 top()
+                val flatter = if (low) 44.dp else 46.dp
+                val beside = why.isEmpty() || !narrow && LocalDensity.current.fontScale < 1.25f
+                if (!beside) { WhatFor(note, true, flatter, Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { asked = "note" }; Gap(8) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
-                    QuietButton(dayName(day), { asked = "day" }, Modifier.weight(1f), Icons.clock, high = if (low) 44.dp else 46.dp)
-                    QuietButton(note.ifEmpty { why.ifEmpty { stringResource(R.string.add_note) } }, { asked = "note" }, Modifier.weight(1f), Icons.edit, high = if (low) 44.dp else 46.dp)
+                    if (why.isNotEmpty() && beside) WhatFor(note, more == null, flatter, Modifier.weight(1f)) { asked = "note" }
+                    val each = if (why.isEmpty() || !beside) Modifier.weight(1f) else Modifier
+                    QuietButton(dayName(day), { asked = "day" }, each, Icons.clock.takeIf { why.isEmpty() }, high = flatter)
+                    if (more != null) QuietButton(more.name, more.go, each, high = flatter)
+                    if (why.isEmpty()) QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { asked = "note" }, each, Icons.edit, high = flatter)
                 }
                 Gap(if (low) 6 else fit(8, 12))
             }
@@ -141,7 +148,7 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
         Column(modifier.padding(horizontal = 20.dp)) {
             Refusal(doing)
             if (doing.problem != null) Gap(10)
-            Keys(entry.sum, high = keys, onEnter = ::save)
+            Keys(entry.sum, high = keys, onEnter = { save() })              // not ::save: two of those are equal, so a key would go on doing what the first one knew
             Gap(fit(8, 12))
             MainButton(stringResource(R.string.save), ::save, enabled = amount != null && can, busy = doing.busy, high = button.dp)
             Gap(fit(4, 8))
@@ -163,11 +170,20 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
     }
     when (asked) {
         "day" -> DaySheet(day, { asked = "" }) { day = it }
-        "note" -> NoteSheet(why.ifEmpty { stringResource(R.string.add_note) }, note, { asked = "" }, limit, stringResource(R.string.note_text)) { note = it }
-        "why" -> NoteSheet(why, note, { asked = "" }, limit, stringResource(R.string.note_text), stringResource(R.string.save)) { note = it; save() }      // Save was pressed: with the words it goes on
+        "note" -> NoteSheet(why.ifEmpty { stringResource(R.string.add_note) }, note, { asked = "" }, limit, stringResource(if (why.isEmpty()) R.string.note_text else R.string.what_for_text)) { note = it }
+        "why" -> NoteSheet(why, note, { asked = "" }, limit, stringResource(R.string.what_for_text), stringResource(R.string.save)) { note = it; save() }      // Save was pressed: with the words it goes on
         "what" -> SomethingElse(place, extra) { asked = "" }
     }
     same?.let { change -> Settle(change, { same = null }) { doing.problem = it } }
+}
+
+/** The words that have to go with something: what is asked for, and then what was written. [both]: there is room for the two next to each other. */
+@Composable
+private fun WhatFor(note: String, both: Boolean, high: Dp, modifier: Modifier, onClick: () -> Unit) = Row(
+    modifier.heightIn(high).clip(RoundedCornerShape(14.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onClick).padding(12.dp, 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Sign(Icons.note, 18, shades.sub)
+    if (note.isEmpty() || both) Words(stringResource(R.string.what_for), 15, if (note.isEmpty()) 700 else 500, if (note.isEmpty()) Color.Unspecified else shades.sub, lines = 1)
+    if (note.isNotEmpty()) Words(note, 15, 700, modifier = Modifier.weight(1f), lines = 1)
 }
 
 /** Everything that is added with the +. Spending comes first, because it is what is added most. [extra]: something this page can do besides. */
@@ -213,20 +229,20 @@ private fun Settle(change: Waiting, onClosed: () -> Unit, onRefused: (String) ->
 @Composable
 fun already(same: Same): String = stringResource(R.string.already_here, same.label.ifEmpty { stringResource(R.string.a_charge) }, same.amount?.let(Money::egp) ?: "–", same.day?.let(days::weekday) ?: "–")
 
-/** The card something is written on: what it is, and the amount. [bottom] says what it changes. [full]: it also holds buttons, so the amount is smaller. */
+/** The card something is written on: what it is, and the amount. [bottom] says what it changes. */
 @Composable
-fun AddCard(name: String, icon: ImageVector, sum: Sum, modifier: Modifier = Modifier, fill: Color = shades.front.bg, ink: Color = shades.front.ink, sub: Color = shades.front.sub, known: Boolean = true, full: Boolean = false, bottom: @Composable ColumnScope.() -> Unit) = Column(
+fun AddCard(name: String, icon: ImageVector, sum: Sum, modifier: Modifier = Modifier, fill: Color = shades.front.bg, ink: Color = shades.front.ink, sub: Color = shades.front.sub, bottom: @Composable ColumnScope.() -> Unit) = Column(
     modifier.fillMaxWidth().heightIn(if (tiny) 0.dp else fit(150, 176).dp).clip(RoundedCornerShape(20.dp)).background(fill).padding(start = 20.dp, end = 12.dp, top = fit(9, 12).dp, bottom = 2.dp)) {
     val tight = crowded
     UpTo(if (tight) 1.2f else 9f) {
         Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            OneLine(name, 18, 13, 800, if (known) ink else sub, Modifier.weight(1f).semantics { heading() }, TextAlign.Start, -1f)
+            OneLine(name, 18, 13, 800, ink, Modifier.weight(1f).semantics { heading() }, TextAlign.Start, -1f)
             Sign(icon, 26, sub)
         }
         Spacer(Modifier.weight(1f))
         // On a low phone a smaller amount leaves room for the day and the note above the keypad; on a tiny one at least their tops stay in sight, so that they are found.
-        val size = if (full) (if (tiny) 28 else if (low) 34 else fit(40, 48)) else if (room() < 665.dp) 34 else fit(46, 66)
-        Typed(sum, size, size / 2, ink = ink, sub = sub, beside = full || tight)
+        val size = if (room() < 665.dp) 34 else fit(46, 66)
+        Typed(sum, size, size / 2, ink = ink, sub = sub, beside = tight)
     }
     Spacer(Modifier.weight(1f))
     bottom()

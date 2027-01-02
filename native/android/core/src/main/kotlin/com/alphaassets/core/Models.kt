@@ -378,7 +378,7 @@ interface Standing {
 @Serializable data class Person(
     val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false, val phone: String = "", /** The same number with spaces, as people read it. */ val phoneShown: String = "",
     /** Their account, when the two keep the debt together. */ val user: Linked? = null, val nextDue: NextDue? = null,
-    /** A drawn face or a picture ([Face]), empty without one, null on a server that doesn't keep them. */ val face: String? = null)
+    /** A drawn face or a picture ([Face]), empty without one, null on a server that doesn't keep them. */ val face: String? = null, /** The day of the newest entry. */ val lastDay: Day = null)
 @Serializable data class PersonHistory(val person: Who, val transactions: List<Lent> = emptyList())
 /** [shared]: what became of it on the other side: waiting, agreed, declined, closed, or empty when they were never asked. [dueAsk]: the new day they are asked about. */
 @Serializable data class Lent(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "", val dueDate: Day = null, val shared: String = "", val dueAsk: Day = null) { val gave get() = txnType == GAVE }

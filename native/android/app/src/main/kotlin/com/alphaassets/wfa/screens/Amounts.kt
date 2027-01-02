@@ -116,7 +116,7 @@ fun AmountSheet(title: String, sub: String, sum: MutableState<Sum>, button: Stri
         Refusal(doing)
         if (doing.problem != null) Gap(10)
         if (tight) typed()
-        Keys(sum, high = if (tiny) 44.dp else if (small) 48.dp else fit(48, 54).dp, onEnter = ::save)
+        Keys(sum, high = if (tiny) 44.dp else if (small) 48.dp else fit(48, 54).dp, onEnter = { save() })
         Gap(if (tiny) 8 else 10)
         if (needsServer && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
         MainButton(button, ::save, enabled = can, busy = doing.busy)
@@ -164,7 +164,7 @@ fun NoteSheet(title: String, start: String, onClose: () -> Unit, limit: Int = 30
     LaunchedEffect(Unit) { focus.requestFocus() }
     val can = (empty || text.text.isNotBlank()) && (online || doing == null)
     fun done() { if (can && doing?.busy != true) { onDone(text.text.toString().trim()); if (doing == null) onClose() } }
-    Field(text, label, Modifier.focusRequester(focus), keyboard, if (lines == 1) ::done else null, lines = lines, limit = limit)
+    Field(text, label, Modifier.focusRequester(focus), keyboard, if (lines == 1) ({ done() }) else null, lines = lines, limit = limit)
     Gap(12)
     if (doing != null) Refusal(doing, Modifier.padding(bottom = 10.dp))
     if (doing != null && !online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
@@ -380,7 +380,7 @@ fun AddBank(id: Int?, onClose: () -> Unit) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
         fun next() { if (name.text.isNotBlank()) named = true }
-        Field(name, stringResource(R.string.name), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), ::next, limit = 40, hint = stringResource(R.string.bank_name_hint))
+        Field(name, stringResource(R.string.name), Modifier.focusRequester(focus), KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), { next() }, limit = 40, hint = stringResource(R.string.bank_name_hint))
         Gap(14)
         MainButton(stringResource(R.string.go_on), ::next, enabled = name.text.isNotBlank())
     }

@@ -94,6 +94,24 @@ async function call(url, method = "GET", body = null) {
   return data;
 }
 
+// navigator.clipboard only exists on https pages, and this server may run on http.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.style.position = "fixed";
+    box.style.opacity = "0";
+    document.body.appendChild(box);
+    box.select();
+    const copied = document.execCommand("copy");
+    box.remove();
+    if (!copied) { toast("Couldn't copy. Press and hold the text instead.", true); return; }
+  }
+  toast("Copied");
+}
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 /* ── Credit card cutoff text ────────────────────────────────────────────── */
@@ -167,6 +185,7 @@ const ROW_ICONS = {
   add: "M12 5v14M5 12h14",
   pay: "M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h3",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+  send: "M21 3L10 14M21 3l-7 18-4-7-7-4z",
   settle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12l2.5 2.5L16 9",
   archive: "M3 4h18v4H3zM5 8v12h14V8M12 17v-5m-3 3 3-3 3 3",
   restore: "M3 4h18v4H3zM5 8v12h14V8M12 12v5m-3-3 3 3 3-3",

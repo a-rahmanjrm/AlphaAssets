@@ -15,6 +15,7 @@ one is called "AlphaAssets new".
 | 4d | 2.5.1 (2026-12-27): bank messages are offered on phones that get them but don't declare `telephony.messaging` | seen on a Realme 10 (Android 14) |
 | 4e | 2.6 (2026-12-27): the + does what the open page is about, one button for the ways to show the bills, a month from one paycheck to the next, debts two people keep together (phone numbers, contacts, a day to pay back, reminders by WhatsApp) | built, tried on a Galaxy S8 with invented data; not yet: choosing a contact, a real WhatsApp message |
 | 4f | 2.6.1 (2026-12-27): the list of paychecks is in the menu, with a pencil on each, and "Edit or add" opens it from "Add paycheck" | built, tried on a Galaxy S8 with invented data |
+| 4g | 2.7 to 2.15 (2027-01-01 to 2027-01-02): InstaPay that waits for its person, next month around debts and cards, the card holder, faces, brand and bank icons, five buttons at most, a debt report for WhatsApp and a new form for a debt; each in the Session Log of `KIBI.md` | built, tried on a Galaxy S8 with invented data |
 | 5 | Tablet layout, widgets, watch | the watch needs the server's public address |
 
 **Bank messages come from one app only.** Turn them on in the menu under "Bank messages from this phone". From then on
@@ -92,6 +93,7 @@ core/   Kotlin without Android, so all of it is tested on the PC
           People    who is on the server, who shares what, and where this person is signed in
           Deposits  currencies, certificates, the banks together, the full report
           Together  phone numbers, debts two people keep together, the questions between them, WhatsApp links
+          DebtReport  the message with everything open between two people; who a new debt is likely with
           Tongue    the three languages: names of days, direction
           Models, Reading, Messages, Held, Money, Days
 data/   Android's side of it

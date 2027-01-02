@@ -123,6 +123,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.alphaassets.core.Money
+import com.alphaassets.core.Tongue
 import com.alphaassets.wfa.R
 import java.math.BigDecimal
 import kotlin.math.roundToInt
@@ -140,6 +141,15 @@ fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspe
 /** Someone else's words exactly as they wrote them, such as a bank message: the first letter decides the direction, also when Latin letters follow. */
 @Composable
 fun AsWritten(text: String, modifier: Modifier = Modifier) = Text(text, modifier, color = pick(Color.Unspecified), style = type(14, 500, 21, way = TextDirection.Content))
+
+/** A message as WhatsApp will show it: *…* is bold there. All of it runs the way the app's language does. */
+@Composable
+fun Message(text: String, modifier: Modifier = Modifier) = Text(buildAnnotatedString {
+    var at = 0
+    for (bold in BOLD.findAll(text)) { append(text.substring(at, bold.range.first)); withStyle(type(15, 800).toSpanStyle()) { append(bold.groupValues[1]) }; at = bold.range.last + 1 }
+    append(text.substring(at))
+}, modifier, color = pick(Color.Unspecified), style = type(15, 500, 22, way = if (Tongue.now.rtl) TextDirection.Rtl else TextDirection.Ltr))
+private val BOLD = Regex("\\*([^*\n]+)\\*")
 
 /** Start and end are the page's, not the line's: on a page from right to left a name in Latin letters begins at the right too. */
 @Composable

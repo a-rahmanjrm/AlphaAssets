@@ -18,13 +18,16 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
-import com.alphaassets.core.Question
+import com.alphaassets.core.DebtReport
+import com.alphaassets.core.Lent
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Person
+import com.alphaassets.core.Question
 import com.alphaassets.core.Together
 import com.alphaassets.core.body
 import com.alphaassets.core.bySize
+import com.alphaassets.core.firstName
 import com.alphaassets.core.whatsapp
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
@@ -32,6 +35,7 @@ import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
+import com.alphaassets.wfa.design.Message
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
 import com.alphaassets.wfa.design.QuietButton
@@ -159,7 +163,7 @@ fun Connect(person: Person, known: String, onClose: () -> Unit) {
         val who = rememberTextFieldState(person.phoneShown)
         val can = who.text.isNotBlank() && online
         fun find() { if (can) doing.go({ wallet.find(who.text.toString()) }) { if (it == null) doing.problem = res.getString(R.string.nobody_found) else found = it } }
-        Field(who, stringResource(R.string.username_or_number), keyboard = lastTyped, done = ::find, limit = 64)
+        Field(who, stringResource(R.string.username_or_number), keyboard = lastTyped, done = { find() }, limit = 64)
         Gap(8)
         QuietButton(stringResource(R.string.from_contacts), rememberContact { _, picked -> who.edit { replace(0, length, picked) } }, Modifier.fillMaxWidth(), Icons.person)
         Gap(12)
@@ -191,13 +195,29 @@ fun NameAndNumber(person: Person, onClose: () -> Unit) = Sheet(onClose, stringRe
     fun go() { if (can) doing.go({ wallet.change("PUT", "/api/persons/${person.uid}", body("full_name" to name.text.toString().trim(), "phone" to phone.text.toString().trim())); voice.say(saved) }) { onClose() } }
     Field(name, stringResource(R.string.name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next), limit = 80)
     Gap(8)
-    NumberField(phone, stringResource(R.string.phone_optional), done = ::go)
+    NumberField(phone, stringResource(R.string.phone_optional), done = { go() })
     Gap(8)
     QuietButton(stringResource(R.string.from_contacts), pick, Modifier.fillMaxWidth(), Icons.person)
     Words(stringResource(R.string.name_and_number_text), 14, 500, shades.sub, Modifier.padding(4.dp, 10.dp), line = 20)
     Refusal(doing, Modifier.padding(bottom = 10.dp))
     if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
     MainButton(stringResource(R.string.save), ::go, enabled = can, busy = doing.busy)
+}
+
+/** The message with what is between the two, as [person] would get it. It leaves the phone only when the person sends it in WhatsApp. [waiting]: something isn't on the server yet, so it isn't in here. */
+@Composable
+fun ReportSheet(person: Person, entries: List<Lent>, waiting: Boolean, onClose: () -> Unit) {
+    val open = rememberBrowser()
+    val said = DebtReport.text(person.fullName, entries, LocalWallet.current.today(), DebtReport.Words(
+        stringResource(R.string.report_title), stringResource(R.string.report_hi), stringResource(R.string.report_you_got), stringResource(R.string.report_you_paid), stringResource(R.string.report_i_got), stringResource(R.string.report_i_paid),
+        stringResource(R.string.report_up_to), stringResource(R.string.report_total), stringResource(R.string.report_left), stringResource(R.string.report_left_for_me), stringResource(R.string.report_even), stringResource(R.string.report_by), stringResource(R.string.report_was_due), stringResource(R.string.report_thanks)))
+    val about = listOfNotNull(stringResource(R.string.report_sheet_text), stringResource(R.string.report_no_number).takeIf { person.phone.isEmpty() }, stringResource(R.string.report_waiting).takeIf { waiting })
+    Sheet(onClose, stringResource(R.string.report_sheet, firstName(person.fullName)), about.joinToString(" "), foot = {
+        Gap(12)
+        MainButton(stringResource(R.string.send_whatsapp), { open(whatsapp(person.phone, said)); onClose() })
+        Gap(8)
+        CopyButton(R.string.copy_message, Modifier.fillMaxWidth()) { said }
+    }) { Panel(Modifier.fillMaxWidth()) { Message(said) } }
 }
 
 /** Opens WhatsApp at somebody who owes this person something, with a few friendly words. They are sent only when the person sends them. */

@@ -136,7 +136,8 @@ function sharedBox(p, shared) {
     ${Math.abs(shared.rest) > 0.005 ? line(`They weren't asked about ${egp(Math.abs(shared.rest))}`) + `<button type="button" class="btn btn-secondary btn-sm" data-do="ask">Ask about it</button>` : ""}` : `
     <p>If they are here too, you can both keep this debt: each of you confirms what the other writes.</p>
     <button type="button" class="btn btn-secondary btn-sm" data-do="connect">Ask them to confirm</button>`;
-  return `<div class="sd-box">${box}</div><div class="sd-links">${links}</div>`;
+  const report = p.last_day ? `<button type="button" class="btn btn-secondary btn-full" data-do="report">Send the debt report</button>` : "";
+  return `${report}<div class="sd-box">${box}</div><div class="sd-links">${links}</div>`;
 }
 
 function reminder(p) {
@@ -144,11 +145,29 @@ function reminder(p) {
   return `https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(words.filter(Boolean).map(say).join(" "))}`;
 }
 
+// The message they would get. It leaves the page only when the person sends it in WhatsApp.
+async function openReport(uid) {
+  const data = await call(`/api/persons/${encodeURIComponent(uid)}/transactions`);
+  if (!data) return;
+  const p = personOf(uid), root = document.documentElement;
+  // The app's own words for a repayment are in its language; what someone wrote stays as it is.
+  const entries = data.transactions.map(t => ["Debt settled", "Partial debt payment"].includes(t.description) ? { ...t, description: say(t.description) } : t);
+  const text = DebtReport.text(p.full_name, entries, localToday(), say, (n) => root.lang === "ar" && CUR === "EGP" ? `${fmtAmount(n)} ج.م` : egp(n));
+  $("reportTitle").textContent = `Debt report for ${DebtReport.firstName(p.full_name)}`;
+  $("reportAbout").textContent = "This is the message they get. You can still change it in WhatsApp." + (p.phone ? "" : " There is no phone number here, so WhatsApp asks who it goes to.");
+  $("reportText").innerHTML = esc(text).replace(/\*([^*\n]+)\*/g, "<b>$1</b>");
+  $("reportSend").href = `https://wa.me/${p.phone.replace("+", "")}?text=${encodeURIComponent(text)}`;
+  $("reportCopy").onclick = () => copyText(text);
+  openModal("reportModal");
+}
+$("reportSend").addEventListener("click", () => closeModal("reportModal"));
+
 const dueDay = (iso) => shortDay(iso) + (iso.slice(0, 4) !== localToday().slice(0, 4) ? ` ${iso.slice(0, 4)}` : "");
 
 async function personAction(uid, what) {
   const url = `/api/persons/${encodeURIComponent(uid)}`, p = personOf(uid);
   if (what === "connect") return findAndConnect(uid);
+  if (what === "report") { openReport(uid); return false; }
   if (what === "ask") {
     const r = await call(`${url}/ask`, "POST");
     if (r) toast("They are asked to confirm it");
@@ -207,7 +226,8 @@ document.querySelectorAll("[data-contacts]").forEach((button) => {
     const c = await pickContact();
     if (!c) return;
     if (button.dataset.contacts === "edit") { $("editPhone").value = c.phone; return; }
-    if (!$("txnPerson").value.trim()) { $("txnPerson").value = c.name; $("txnPerson").dispatchEvent(new Event("input")); }
+    $("txnPerson").value = c.name;
+    pickTyped();
     $("txnPhone").value = c.phone;
   });
 });

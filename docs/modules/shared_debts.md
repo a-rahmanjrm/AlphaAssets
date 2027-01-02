@@ -1,7 +1,7 @@
 # shared_debts: a debt that two people keep together
 **What it is.** On Debts a person in the list can be connected with someone who has an account here. From then on each of them confirms what the other writes. Also here: the phone number everyone has, and the day a debt is to be paid back.
 
-**Files.** New: features/shared_debts.py, features/phones.py (reading and showing numbers, WhatsApp links; no routes), static/features/shared_debts.js and .css, templates/phone.html, `_phone_field.html`, `_whatsapp_code.html`, tests/test_shared_debts.py. Edited: auth_store.py, db_manager.py, app.py (debt routes, the page gate), features/accounts_auth.py (number at sign-up, `phone_gate`, confirming), features/alerts.py (due days, questions), features/mobile.py (`start`), templates debts, account, people, signup, login, agree, privacy, terms.
+**Files.** New: features/shared_debts.py, features/phones.py (reading and showing numbers, WhatsApp links; no routes), static/features/shared_debts.js and .css, static/features/debt_report.js (the report, no server part), templates/phone.html, `_phone_field.html`, `_whatsapp_code.html`, tests/test_shared_debts.py. Edited: auth_store.py, db_manager.py, app.py (debt routes, the page gate), features/accounts_auth.py (number at sign-up, `phone_gate`, confirming), features/alerts.py (due days, questions), features/mobile.py (`start`), templates debts, account, people, signup, login, agree, privacy, terms.
 
 **Tables.** auth.db: `debt_links` (who with whom: `a_*` connected first, `b_*` the other; each with their database and their person's uid), `debt_entries` (one row for each thing sent: kind, amount, currency, giver, day, due, note, status, each side's transaction id). `users`: `phone`, `phone_confirmed`, `phone_code`, `findable`; only confirmed numbers are unique. Each database: `persons.phone`, `debt_transactions.due_date`.
 
@@ -22,7 +22,9 @@
 
 **The phone number is required** at sign-up, and once from everyone else: `phone_gate` sends pages to /account/phone. API calls are never stopped by it, so older apps go on saving.
 
-**Pay-back day.** `dues()` reads it from the entries of a person whose balance is still open. The alert comes on that day, to each of the two for their own side; it goes away when nothing is open any more. What was paid back is taken off the nearest day first, since a repayment isn't tied to one entry.
+**Pay-back day.** `dues()` reads it from the entries of a person whose balance is still open. The alert comes on that day, to each of the two for their own side; it goes away when nothing is open any more. What was paid back is taken off the nearest day first, since a repayment isn't tied to one entry. Only what came since the two were last even counts: a debt that was settled before must not use up the day of a new one.
+
+**The debt report (2027-01-02).** "Send the debt report" on a person writes a message with every open entry (day, amount, what it was for), the sum and the days to pay back, and opens WhatsApp with it; without a number WhatsApp asks whom to send it to, and "Copy" works for anything else. It is written in the language the sender uses, in the page or the app, never on the server, and nothing is sent by itself. It starts after the last moment the balance was 0. tests/debt_reports.json holds the cases that the website and the app must write the same, word for word.
 
 **Alerts.** Questions aren't stored as alerts: `as_alerts()` makes them from auth.db, with id `1_000_000_000 + entry id`, so they show in every list, on the phone and in older apps, and disappear when answered.
 

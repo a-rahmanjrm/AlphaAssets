@@ -134,7 +134,7 @@ fun AskPassword(title: String, text: String, yes: String, doing: Doing, onClose:
     val can = password.text.isNotEmpty() && online
     fun go() { if (can && !doing.busy) onYes(password.text.toString()) }
     more?.invoke(this)
-    Field(password, stringResource(R.string.your_password), Modifier.focusRequester(focus), lastTyped, done = ::go, secret = true, fills = ContentType.Password)
+    Field(password, stringResource(R.string.your_password), Modifier.focusRequester(focus), lastTyped, done = { go() }, secret = true, fills = ContentType.Password)
     Gap(12)
     Refusal(doing, Modifier.padding(bottom = 10.dp))
     if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))
@@ -185,7 +185,7 @@ fun CodesPage(session: Session, onBack: () -> Unit) {
         Words(if (session.codesLeft == 0) stringResource(R.string.no_codes_yet) else pluralStringResource(R.plurals.codes_left, session.codesLeft, session.codesLeft), 16, 500, line = 23)
         Words(stringResource(R.string.codes_what), 15, 500, shades.sub, Modifier.padding(top = 8.dp), line = 21)
         Gap(18)
-        Field(password, stringResource(R.string.your_password), keyboard = lastTyped, done = ::go, secret = true, fills = ContentType.Password)
+        Field(password, stringResource(R.string.your_password), keyboard = lastTyped, done = { go() }, secret = true, fills = ContentType.Password)
         Gap(14)
         Refusal(doing, Modifier.padding(bottom = 12.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(bottom = 8.dp))

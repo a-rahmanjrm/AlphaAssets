@@ -10,24 +10,6 @@ document.addEventListener("click", (e) => {
   button.setAttribute("aria-pressed", String(show));
 });
 
-// navigator.clipboard only exists on https pages, and this server may run on http.
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const box = document.createElement("textarea");
-    box.value = text;
-    box.style.position = "fixed";
-    box.style.opacity = "0";
-    document.body.appendChild(box);
-    box.select();
-    const copied = document.execCommand("copy");
-    box.remove();
-    if (!copied) { toast("Couldn't copy. Press and hold the text instead.", true); return; }
-  }
-  toast("Copied");
-}
-
 function copyCodes() {
   copyText([...document.querySelectorAll("#codeList li")].map(li => li.textContent).join("\n"));
 }

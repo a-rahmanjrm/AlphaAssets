@@ -270,7 +270,7 @@ fun TwoStep(session: Session, onBack: () -> Unit) {
         if (session.twoStep.must) { Words(stringResource(R.string.two_step_again), 15, 500, shades.sub, line = 21); Gap(12) }
         Field(password, stringResource(R.string.your_password), keyboard = KeyboardOptions(imeAction = ImeAction.Next), secret = true, fills = ContentType.Password)
         Gap(10)
-        Field(code, stringResource(R.string.code_or_recovery), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), done = ::go, limit = 40)
+        Field(code, stringResource(R.string.code_or_recovery), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done), done = { go() }, limit = 40)
         Gap(12)
         Refusal(doing)
         Gap(12)

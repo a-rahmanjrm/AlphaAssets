@@ -164,7 +164,7 @@ private fun AskAddress(before: String, emptied: Boolean, onFound: (String) -> Un
         if (emptied) { Problem(stringResource(R.string.started_over)); Gap(16) }
         Words(stringResource(R.string.address_text), 16, 500, line = 23)
         Gap(16)
-        Field(text, stringResource(R.string.address), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), done = ::go, hint = "https://money.example.com")
+        Field(text, stringResource(R.string.address), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), done = { go() }, hint = "https://money.example.com")
         Gap(12)
         Refusal(doing)
         Gap(12)
@@ -194,14 +194,14 @@ fun ColumnScope.SignInForm(server: String, name: TextFieldState, fixed: Boolean 
     if (!second) {
         Field(name, stringResource(R.string.username), keyboard = asTyped, fills = ContentType.Username, limit = 60)
         Gap(10)
-        Field(password, stringResource(R.string.password), keyboard = lastTyped, done = ::go, secret = true, fills = ContentType.Password)
+        Field(password, stringResource(R.string.password), keyboard = lastTyped, done = { go() }, secret = true, fills = ContentType.Password)
     } else {
         Words(stringResource(R.string.code_title), 20, 800, tight = -2f, modifier = Modifier.semantics { heading() })
         Words(stringResource(if (letters) R.string.code_recovery else R.string.code_text), 15, 500, shades.sub, line = 22)
         Gap(12)
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
-        Field(code, stringResource(if (letters) R.string.recovery_code else R.string.code), Modifier.focusRequester(focus), keyboard = lastTyped.copy(keyboardType = if (letters) KeyboardType.Ascii else KeyboardType.Number), done = ::go, limit = 40)
+        Field(code, stringResource(if (letters) R.string.recovery_code else R.string.code), Modifier.focusRequester(focus), keyboard = lastTyped.copy(keyboardType = if (letters) KeyboardType.Ascii else KeyboardType.Number), done = { go() }, limit = 40)
     }
     Gap(12)
     Refusal(doing)
@@ -360,7 +360,7 @@ private fun Reset(server: String, onBack: () -> Unit, onDone: (String) -> Unit) 
         if (whose.isEmpty()) {
             Words(stringResource(R.string.link_text), 16, 500, line = 23)
             Gap(16)
-            Field(link, stringResource(R.string.reset_link), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri), done = ::look, limit = 500)
+            Field(link, stringResource(R.string.reset_link), keyboard = lastTyped.copy(keyboardType = KeyboardType.Uri), done = { look() }, limit = 500)
         } else {
             Words(stringResource(R.string.for_account, whose), 16, 500, line = 23)
             Gap(16)
@@ -476,7 +476,7 @@ fun ColumnScope.TwoStepSetup() {
         fun go() = doing.go({ wallet.twoStepStart(password.text.toString()) })
         Words(stringResource(R.string.two_step_text), 15, 500, shades.sub, line = 22)
         Gap(14)
-        Field(password, stringResource(R.string.your_password), keyboard = lastTyped, done = ::go, secret = true, fills = ContentType.Password)
+        Field(password, stringResource(R.string.your_password), keyboard = lastTyped, done = { go() }, secret = true, fills = ContentType.Password)
         Gap(12)
         Refusal(doing)
         Gap(12)
@@ -496,7 +496,7 @@ fun ColumnScope.TwoStepSetup() {
     Gap(20)
     Words(stringResource(R.string.two_step_two), 16, 700, line = 23)
     Gap(10)
-    Field(code, stringResource(R.string.code), keyboard = lastTyped.copy(keyboardType = KeyboardType.Number), done = ::go, limit = 10)
+    Field(code, stringResource(R.string.code), keyboard = lastTyped.copy(keyboardType = KeyboardType.Number), done = { go() }, limit = 10)
     Gap(12)
     Refusal(doing)
     Gap(12)

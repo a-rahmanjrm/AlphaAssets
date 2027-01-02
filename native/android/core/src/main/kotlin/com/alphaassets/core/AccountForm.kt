@@ -86,5 +86,6 @@ private val BLANKS = Regex("\\s+")
 /** A time in months as people say it from two years on: "2.5" years. Null for a shorter one. */
 fun years(months: Int): String? = if (months < 24) null else Money.plain(BigDecimal(months).divide(BigDecimal(12), 1, RoundingMode.HALF_UP))
 
-/** Mona, of Mona Example */
-fun firstName(name: String): String = name.trim().split(BLANKS)[0]
+/** Mona, of Mona Example. Abd, Abu and Um are half a name, so they keep the next word. */
+fun firstName(name: String): String = name.trim().split(BLANKS).let { if (it.size > 1 && it[0].lowercase() in HALVES) "${it[0]} ${it[1]}" else it[0] }
+private val HALVES = setOf("abd", "abdel", "abdul", "abo", "abu", "um", "umm", "عبد", "أبو", "ابو", "أم", "ام")
