@@ -1,7 +1,7 @@
 /* Faces for people and brand icons for bills. The drawings are in /static/shared/, which the Android app reads too.
    await Looks.ready() before drawing a list; then Looks.face(person) and Looks.mark(item, its category's icon) give the HTML. */
 const Looks = (() => {
-  const VERSION = "20270102-a", INK = "#1F1815";
+  const VERSION = "20270102-b", INK = "#1F1815";
   let faces = null, brands = [], going = null;
   const load = (name) => fetch(`/static/shared/${name}.json?v=${VERSION}`).then(r => r.ok ? r.json() : null).catch(() => null);
   const ready = () => going ??= Promise.all([load("faces"), load("brands")]).then(([f, b]) => { faces = f; brands = b?.brands || []; });
@@ -35,9 +35,10 @@ const Looks = (() => {
     .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   let index = null;
   function found(name) {
-    index ??= brands.flatMap(b => b.names.map(n => [` ${plain(n)} `, b])).sort((a, b) => b[0].length - a[0].length);
+    // A name that starts with "=" has to be all that is written: "we" is a company, "what we eat" isn't.
+    index ??= brands.flatMap(b => b.names.map(n => [` ${plain(n)} `, b, n[0] === "="])).sort((a, b) => b[0].length - a[0].length);
     const text = ` ${plain(name)} `;
-    return index.find(([n]) => text.includes(n))?.[1] || null;
+    return index.find(([n, , whole]) => whole ? text === n : text.includes(n))?.[1] || null;
   }
   /** What the person chose, else what the name says. */
   const brandOf = (item) => item.icon === "none" ? null : brands.find(b => b.key === item.icon) || found(item.description || item.name || "");
@@ -46,9 +47,14 @@ const Looks = (() => {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
     return 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05) < 2.4;
   };
-  const tile = (b) => `<span class="look-brand" style="background:${b.color};color:${light(b.color) ? "#111" : "#fff"}" title="${esc(b.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.path}"/></svg></span>`;
+  /** The mark of a brand: its shape, or the app's own icon. *other* stands in when that one isn't on this server. */
+  const tile = (b, other = "") => b.store ? `<span class="look-brand look-app" title="${esc(b.name)}"><img src="/static/shared/apps/${b.key}.webp?v=${VERSION}" alt="" loading="lazy" decoding="async"><template><span class="cat-chip">${other}</span></template></span>` : `<span class="look-brand" style="background:${b.color};color:${light(b.color) ? "#111" : "#fff"}" title="${esc(b.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${b.path}"/></svg></span>`;
   /** A bill's icon: its brand's, or *other*, the HTML of its category's. */
-  const mark = (item, other) => { const b = brandOf(item); return b ? tile(b) : `<span class="cat-chip">${other}</span>`; };
+  const mark = (item, other) => { const b = brandOf(item); return b ? tile(b, other) : `<span class="cat-chip">${other}</span>`; };
+  document.addEventListener("error", (e) => {
+    const at = e.target.closest?.(".look-app"), instead = at?.querySelector("template");
+    if (instead) at.replaceWith(instead.content);
+  }, true);
 
   // ── choosing ──
   function sheet(id, html) {
@@ -136,8 +142,8 @@ const Looks = (() => {
     const one = (key, html, name) => `<button type="button" data-icon="${key}" aria-pressed="${(item.icon || "") === key}">${html}<small>${name}</small></button>`;
     const show = (text) => {
       const q = plain(text);
-      box.querySelector("#iconList").innerHTML = (q ? "" : (own ? one("", tile(own), "By its name") + one("none", `<span class="cat-chip">${other}</span>`, "Its category") : one("", `<span class="cat-chip">${other}</span>`, "Its category")))
-        + brands.filter(b => !q || plain(b.name).includes(q) || b.names.some(n => plain(n).includes(q))).map(b => one(b.key, tile(b), `<span translate="no">${esc(b.name)}</span>`)).join("");
+      box.querySelector("#iconList").innerHTML = (q ? "" : (own ? one("", tile(own, other), "By its name") + one("none", `<span class="cat-chip">${other}</span>`, "Its category") : one("", `<span class="cat-chip">${other}</span>`, "Its category")))
+        + brands.filter(b => !q || plain(b.name).includes(q) || b.names.some(n => plain(n).includes(q))).map(b => one(b.key, tile(b, other), `<span translate="no">${esc(b.name)}</span>`)).join("");
     };
     box.querySelector("#iconSearch").addEventListener("input", (e) => show(e.target.value));
     box.addEventListener("click", (e) => { const b = e.target.closest("[data-icon]"); if (b) { closeModal("iconModal"); pick(b.dataset.icon); } });

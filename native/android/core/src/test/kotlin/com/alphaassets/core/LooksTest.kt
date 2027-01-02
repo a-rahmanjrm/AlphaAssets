@@ -20,7 +20,10 @@ class LooksTest {
         assertEquals("netflix", brands.named("نتفليكس")?.key)
         assertEquals("netflix", brands.named("اشتراك نِتفليكس")?.key)
         assertEquals("youtube", brands.named("YouTube Premium")?.key)
-        for (none in listOf("", "Rent", "Electricity", "Uberlingen trip", "Groceries", "إيجار")) assertNull(none, brands.named(none))
+        for ((name, key) in listOf("ChatGPT Plus" to "chatgpt", "iCloud+" to "icloud", "Disney+" to "disneyplus", "OSN+" to "osn", "My e&" to "myetisalat", "WE" to "mywe", "Rabbit" to "rabbit", "Ana Vodafone" to "anavodafone", "Vodafone" to "vodafone",
+            "WhatsApp Business" to "whatsappbusiness", "Google One" to "googleone", "Google Play" to "googleplay", "App Store" to "appstore", "Flambé" to "flambe", "Chess.com" to "chesscom", "GTA: San Andreas" to "gtasanandreas", "EA SPORTS FC Mobile" to "fcmobile",
+            "X" to "x", "طلبات" to "talabat", "شاهد" to "shahid", "فوري" to "fawry")) assertEquals(name, key, brands.named(name)?.key)
+        for (none in listOf("", "Rent", "Electricity", "Uberlingen trip", "Groceries", "إيجار", "What we eat", "Rabbit food", "Afternoon", "طلبات البيت", "كريم للوجه")) assertNull(none, brands.named(none))
     }
 
     @Test fun `what was chosen wins over the name`() {

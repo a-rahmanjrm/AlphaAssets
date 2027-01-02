@@ -608,7 +608,7 @@ the bank's published figures for one product.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/budget` | `{category, description, amount, billing_day: 0–31, is_subscription: b, icon?}`; `icon` (PUT too): "" = the brand its name says, "none" = its category's, or a `key` of `static/shared/brands.json`; anything else is 400 | `{ok, id, past_due: b}`; past due = its day already passed this month |
+| `POST /api/budget` | `{category, description, amount, billing_day: 0–31, is_subscription: b, icon?}`; `icon` (PUT too): "" = the brand its name says, "none" = its category's, or a `key` of `static/shared/brands.json` (an entry with `store` instead of `path` is an app: its picture is `static/shared/apps/<key>.webp`, which may be missing); anything else is 400 | `{ok, id, past_due: b}`; past due = its day already passed this month |
 | `PUT /api/budget/{id}` | only what changes, `paid_amount` too | `{ok}` |
 | `DELETE /api/budget/{id}` | | `{ok}` |
 | `POST /api/budget/{id}/check` | `{to: b}` | `{ok, is_checked: b}` |

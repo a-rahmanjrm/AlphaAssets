@@ -44,11 +44,22 @@ object Drawn {
     private val paths = HashMap<String, Path>()
     private val pictures = LruCache<String, ImageBitmap>(40)
 
+    private var icons: ((String) -> ImageBitmap)? = null
+    private val apps = HashMap<String, ImageBitmap>()
+    private const val APPS = "apps"
+
+    /** An app's own icon. Asked for on the main thread only; it is about 5 KB. */
+    fun app(brand: Brand): ImageBitmap? = icons?.let { read -> apps.getOrPut(brand.key) { read(brand.key) } }
+
     fun load(context: Context) {
         if (brands != null) return
         fun text(name: String) = context.assets.open("$name.json").bufferedReader().use { it.readText() }
         faces = OnPhone.decodeFromString(FaceParts.serializer(), text("faces"))
-        brands = OnPhone.decodeFromString(Brands.serializer(), text("brands"))
+        // Without its picture an app's bills show their category: the pictures aren't in the repo (data/fetch_app_icons.py).
+        val here = context.assets.list(APPS).orEmpty().toSet()
+        val all = OnPhone.decodeFromString(Brands.serializer(), text("brands")).brands.filter { it.store.isEmpty() || "${it.key}.webp" in here }
+        icons = { key -> context.assets.open("$APPS/$key.webp").use { BitmapFactory.decodeStream(it) }.asImageBitmap() }
+        brands = Brands(all)
     }
 
     /** Only asked for while drawing, which is always on the same thread. Not Compose's own reader: after a closed shape it goes on from the wrong place on older phones. */
@@ -92,6 +103,7 @@ fun Portrait(name: String, face: String?, size: Int = 40) = Box(Modifier.size(si
 fun BrandMark(brand: Brand, size: Int, faint: Boolean = false) {
     val shape = RoundedCornerShape((size * .3f).dp)
     val alpha = if (faint) .5f else 1f
+    if (brand.store.isNotEmpty()) return Drawn.app(brand)?.let { Image(it, null, Modifier.size(size.dp).clip(shape).border(1.dp, Color.Gray.copy(alpha = .35f), shape), alpha = alpha) } ?: Unit
     val fill = remember(brand) { color(brand.color) }
     Box(Modifier.size(size.dp).clip(shape).background(fill.copy(alpha = alpha)).border(1.dp, Color.Gray.copy(alpha = .35f), shape).clearAndSetSemantics { }, Alignment.Center) {
         Canvas(Modifier.size((size * .56f).dp)) { scale(this.size.width / 24f, Offset.Zero) { drawPath(Drawn.path(brand.path), (if (brand.dark) Color(0xFF111111) else Color.White).copy(alpha = alpha)) } }

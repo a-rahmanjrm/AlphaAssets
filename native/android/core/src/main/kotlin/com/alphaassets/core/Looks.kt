@@ -41,8 +41,8 @@ data class Face(val parts: List<Int>) {
     }
 }
 
-/** One brand: its mark on a field of 24 by 24, and the [names] it goes by. */
-@Serializable data class Brand(val key: String, val name: String, val color: String, val names: List<String>, val path: String) {
+/** One brand, and the [names] it goes by. Its mark is a [path] on a field of 24 by 24 in front of [color], or the app's own icon, a picture: then [store] says where that is from. */
+@Serializable data class Brand(val key: String, val name: String, val names: List<String>, val color: String = "#808080", val path: String = "", val store: String = "") {
     /** The mark is dark, because white wouldn't be seen on [color]. */
     val dark: Boolean get() {
         val (r, g, b) = listOf(1, 3, 5).map { color.substring(it, it + 2).toInt(16) / 255.0 }.map { if (it <= .03928) it / 12.92 else Math.pow((it + .055) / 1.055, 2.4) }
@@ -52,13 +52,16 @@ data class Face(val parts: List<Int>) {
 
 /** The brands whose marks the app has: static/shared/brands.json. */
 @Serializable class Brands(val brands: List<Brand>) {
-    private val byName by lazy { brands.flatMap { b -> b.names.map { " ${plain(it)} " to b } }.sortedByDescending { it.first.length } }
+    private val byName by lazy { brands.flatMap { b -> b.names.map { Name(" ${plain(it)} ", it.startsWith("="), b) } }.sortedByDescending { it.text.length } }
+
+    /** [whole]: it has to be all that is written, because it is an everyday word, too. */
+    private class Name(val text: String, val whole: Boolean, val brand: Brand)
 
     /** The mark of a bill: what the person chose ([icon]), else the brand its name says. Null: its category's. */
     fun of(name: String, icon: String? = ""): Brand? = if (icon == NONE) null else brands.find { it.key == icon } ?: named(name)
 
     /** The longest name of a brand that is in [text] as whole words. */
-    fun named(text: String): Brand? { val t = " ${plain(text)} "; return byName.find { it.first in t }?.second }
+    fun named(text: String): Brand? { val t = " ${plain(text)} "; return byName.find { if (it.whole) it.text == t else it.text in t }?.brand }
 
     fun search(text: String): List<Brand> { val t = plain(text); return if (t.isEmpty()) brands else brands.filter { b -> t in plain(b.name) || b.names.any { t in plain(it) } } }
 

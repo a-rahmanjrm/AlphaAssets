@@ -58,7 +58,11 @@ def test_the_drawings_are_sound():
     keys = [b["key"] for b in brands]
     assert len(set(keys)) == len(keys) > 100 and {"", looks.NONE}.isdisjoint(keys)
     for b in brands:
-        assert path.fullmatch(b["path"]) and re.fullmatch(r"#[0-9A-Fa-f]{6}", b["color"]) and b["names"] and b["name"], b["key"]
+        assert b["names"] and b["name"] and re.fullmatch(r"[a-z0-9]+", b["key"]), b["key"]
+        if "store" in b:
+            assert re.fullmatch(r"play/[\w.]+|[a-z]{2}/\d+", b["store"]) and "path" not in b, b["key"]
+            continue
+        assert path.fullmatch(b["path"]) and re.fullmatch(r"#[0-9A-Fa-f]{6}", b["color"]), b["key"]
     faces = json.loads((looks.SHARED / "faces.json").read_text(encoding="utf-8"))
     assert looks._parts() == [6, 8, 6, 3, 2, 6]
     for d in [faces[k] for k in ("body", "neck", "head", "ears", "eyes", "mouth", "glasses")] + [h[k] for h in faces["hair"] for k in ("back", "front") if h.get(k)]:

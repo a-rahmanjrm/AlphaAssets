@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Five buttons at the bottom at most (2.12)" commit on `main`   **Branch:** main
+**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Icons for 100 apps and games (2.13)" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -66,7 +66,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Next month's plan around debts, usual spending | `features/debt_plan.py`, `app.py` `_next_month_plan()`, `templates/next_month.html`; table `debt_plans`, setting `next_month_debts`; tests `test_debt_plan.py` | Changes the plan only, never "Free to spend"; the forecast is counted, no AI |
 | Credit cards in next month's plan | `features/card_plan.py`, `app.py` `_next_month_plan()` (`cards`), `templates/next_month.html` (`#cardSection`), app `CardPlan.kt` and `Ahead.kt`; table `card_plans`; tests `test_card_plan.py` | In full, the minimum, or installments with flat interest and a fee. Figures from Accounts or the bank's published ones, else asked for. A choice holds for one month |
-| Faces of people, brand icons of bills | `features/looks.py` (what may be kept), `static/features/looks.js` + `looks.css` (`Looks.face`, `.mark`, `.editFace`, `.pickIcon`), `static/shared/faces.json` (drawn by hand), `static/shared/brands.json` (made by `data/build_brands.py`); app `Looks.kt` in `core` and `screens`, `design/Drawn.kt`; columns `persons.face`, `budget_items.icon`; tests `test_looks.py`, `LooksTest.kt` | The app packs `static/shared/` as its assets, so both draw the same. A bill's brand is found by its name unless one was chosen; the matching is written twice, in `looks.js` and `Looks.kt`. Shapes: Simple Icons (CC0), the marks belong to their owners |
+| Faces of people, brand icons of bills | `features/looks.py` (what may be kept), `static/features/looks.js` + `looks.css` (`Looks.face`, `.mark`, `.editFace`, `.pickIcon`), `static/shared/faces.json` (drawn by hand), `static/shared/brands.json` (made by `data/build_brands.py`), `static/shared/apps/*.webp` (fetched by `data/fetch_app_icons.py`, never committed); app `Looks.kt` in `core` and `screens`, `design/Drawn.kt`; columns `persons.face`, `budget_items.icon`; tests `test_looks.py`, `LooksTest.kt` | The app packs `static/shared/` as its assets, so both draw the same. A bill's brand is found by its name unless one was chosen; the matching is written twice, in `looks.js` and `Looks.kt`; a name that starts with "=" counts only when nothing else is written ("=we", "=rabbit"). Brands that Simple Icons lacks carry their app's store icon (`store`); **after adding one, run `data/fetch_app_icons.py` on this PC (the APK packs the pictures) and as `dietpi` on the server**; without the picture the bill shows its category's icon. Shapes: Simple Icons (CC0), the marks belong to their owners |
 | Gold and silver prices, what one's own is worth | `features/metals.py`, `templates/metals.html`; `assets.purity`; prices in `../metal_prices.json`; tests `test_metals.py` | World price from gold-api.com in the main currency; a typed value changes only when the person taps |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
@@ -354,6 +354,12 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Icons for 100 apps and games (web and app 2.13)
+- **Request:** a list of 100 apps and games for Budget: found by the bill's name, the user can choose another, the category's icon when nothing fits, and general Google Play and App Store icons. Next from the same message: the tablet mode (also for desktop browsers), and the mobile web rebuilt for the iPhone.
+- **Changed:** see "Faces of people, brand icons of bills" in the Code Map. 75 of them have no free mark (Shahid, WE, Talabat, ChatGPT, Free Fire...), so they show the app's own icon from the App Store or Google Play.
+- **Decided by me:** those pictures belong to their owners and stay out of the public repo (`.gitignore`); `data/fetch_app_icons.py` gets them. Words that mean other things, too, match only when alone ("Rabbit food" is not Rabbit).
+- **Tested:** `test_looks.py`, `LooksTest.kt`, the Python suite; all 102 names in Chrome; Bills and the picker at 320 px and on the S8 in `.test`.
 
 ### 2027-01-02: Five buttons at the bottom at most (web and app 2.12)
 - **Request:** "The total number of buttons should be up to 5 only. As it is now, it's not user-friendly." It replaces the 7 of the same day's point 2.

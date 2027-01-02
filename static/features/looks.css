@@ -5,6 +5,9 @@
 .look-face b { font-size: calc(var(--look) * .36); font-weight: 800; }
 .look-brand { flex: 0 0 36px; width: 36px; height: 36px; border-radius: var(--dashboard-chip-radius); display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
 .look-brand svg { width: 20px; height: 20px; fill: currentColor; }
+.look-app { position: relative; overflow: hidden; background: var(--dashboard-assets-bg); }
+.look-app img { width: 100%; height: 100%; display: block; }
+.look-app::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
 .look-top { display: flex; align-items: center; gap: 16px; margin: 12px 0 8px; }
 .look-top > div { display: flex; flex-wrap: wrap; gap: 8px; }
 #faceParts .field-label { margin-top: 12px; }
