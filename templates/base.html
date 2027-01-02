@@ -15,12 +15,13 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
   <style>{{ look.css|safe }}</style>
-  <link rel="stylesheet" href="/static/style.css?v=20270102-g">
+  <link rel="stylesheet" href="/static/style.css?v=20270102-h">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
   <header class="top-bar {% block top_bar_class %}{% endblock %}">
+    {# An icon on a home screen has no browser around it, so the way back is on the page. app.js shows it where no button of the bar leads. #}<button type="button" class="back-btn" id="goBack" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
     <h1>{% block page_title %}AlphaAssets{% endblock %}
       {% if current_workspace and (many_databases or shared_by) %}<br><a class="ws-chip" href="/account" title="Switch database"><span class="name">{% if shared_by %}{{ shared_by }} · {% endif %}{{ current_workspace.name }}</span></a>{% endif %}
     </h1>
@@ -46,23 +47,26 @@
   <!-- The menu: every page in its group. It opens like a page of its own, next to the buttons. -->
   <div class="menu-page" id="navMoreSheet" role="dialog" aria-labelledby="menuTitle" hidden>
     <div class="menu-inside">
-      <div class="menu-head"><h1 id="menuTitle">Menu</h1><a class="btn btn-secondary" href="/account#bottom-bar">Choose the buttons</a></div>
+      <div class="menu-head"><button type="button" class="back-btn" data-menu-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button><h1 id="menuTitle">Menu</h1><a class="btn btn-secondary" href="/account#bottom-bar">Choose the buttons</a></div>
+      {% if current_user %}<div class="card row-card menu-person"><a href="/account" class="nav-sheet-item" data-nav="account">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>
+        <span><span translate="no">{{ current_user["username"] }}</span><small>Account, colors, language and databases</small></span></a></div>{% endif %}
       <div class="menu-groups">
-      {% for group, items in nav_groups %}
+      {% for group, items in nav_groups %}{% set pages = items|rejectattr(0, "in", ["account", "dashboard"])|list %}{% if pages %}
       <section>
         <h2 class="section-title">{{ group }}</h2>
-        <div class="card row-card">
-        {% for key, href, label, icon in items %}
+        <div class="menu-tiles">
+        {% for key, href, label, icon in pages %}
         <a href="{{ href }}" class="nav-sheet-item" data-nav="{{ key }}">
           <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
           <span>{{ label }}{% for fact, name in nav_facts(key) %}<small>{{ fact }}{% if name %} <span translate="no">{{ name }}</span>{% endif %}</small>{% endfor %}</span>
         </a>
         {% endfor %}
-        {% if loop.last and current_workspace and not marriage_plan %}<a href="/marriage" class="nav-sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.350-8-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 8 3.600C20 16.650 12 21 12 21Z"/></svg><span>Planning a marriage?</span></a>{% endif %}
         </div>
       </section>
-      {% endfor %}
+      {% endif %}{% endfor %}
       </div>
+      {% if current_workspace and not marriage_plan %}<div class="card row-card menu-more"><a href="/marriage" class="nav-sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.350-8-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 8 3.600C20 16.650 12 21 12 21Z"/></svg><span>Planning a marriage?</span></a></div>{% endif %}
     </div>
   </div>
 
@@ -71,8 +75,8 @@
   <script>window.MAIN_CURRENCY = {{ CUR|tojson }}; window.RIBA_VIEW = {{ riba_view|tojson }};
   window.TO_CONFIRM = {{ (to_confirm or 0)|tojson }};  // bank messages that wait: no balance is shown until there are none
   const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20270102-h"></script>
-  <script src="/static/sheets.js?v=20261225-b"></script>
+  <script src="/static/app.js?v=20270102-i"></script>
+  <script src="/static/sheets.js?v=20270102-a"></script>
   {% include "_alerts_badge.html" %}
   {% block scripts %}{% endblock %}
 </body>

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Spending — AlphaAssets{% endblock %}
 {% block page_title %}Spending{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20270102-f"><link rel="stylesheet" href="/static/features/paydays.css?v=20270102-f">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20270102-f"><link rel="stylesheet" href="/static/features/paydays.css?v=20270102-f"><link rel="stylesheet" href="/static/features/add_spending.css?v=20270102-a">{% endblock %}
 
-{% block top_right %}<button class="btn btn-secondary btn-sm" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd" data-plus="Add spending">+ Add</button>{% endblock %}
+{% block top_right %}<button class="btn btn-secondary btn-sm wide-only" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd" data-plus="Add spending">+ Add</button>{% endblock %}
 
 {% block content %}
 <div class="card pd-ask" id="askPay" hidden>
@@ -54,27 +54,28 @@
   </div>
 </details>
 
-<!-- Quick add -->
-<div class="modal-overlay" id="addSheet"><div class="modal">
-  <button class="modal-close" aria-label="Close" onclick="closeModal('addSheet')">✕</button>
-  <div class="modal-title">Add spending</div>
-  <div class="form-group"><label for="addAmount">Amount ({{ CUR }})</label><input type="number" id="addAmount" step="0.01" min="0" placeholder="0.00"></div>
-  <details class="sp-fx" id="fxBox"><summary>Paid in another currency?</summary>
-    <div class="row-2">
-      <div class="form-group"><label for="fxAmount">Amount in that currency</label><input type="number" id="fxAmount" step="0.01" min="0" placeholder="0.00" data-unit=""></div>
-      <div class="form-group"><label for="fxCode">Currency</label><select id="fxCode"></select></div>
-    </div>
-    <p class="sp-help" id="fxSays"></p>
-  </details>
-  <div class="form-group"><label for="addWhat">What was it?</label><input type="text" id="addWhat" maxlength="80" placeholder="e.g. Vegetables"></div>
-  <div class="row-2">
-    <div class="form-group"><label for="addCat">Category</label><select id="addCat"></select></div>
-    <div class="form-group"><label for="addDay">Day</label><input type="date" id="addDay"></div>
+<!-- Add spending, a page of its own -->
+{% from "_detail.html" import detail %}{% call detail("add", "Add spending") %}
+  <div class="pay-cards" id="payCards" role="group" aria-label="Paid from"></div>
+  <p class="pay-hint" id="payHint" hidden>Swipe to change card</p>
+  <p class="pay-foreign" id="payForeign"></p>
+  <div class="pay-cats" id="payCats" role="radiogroup" aria-label="Category"></div>
+  <div class="pay-row">
+    <label class="btn btn-secondary"><span id="payDay">Today</span><input type="date" id="addDay" aria-label="Day"></label>
+    <button type="button" class="btn btn-secondary" id="payNote">Add a note</button>
   </div>
-  <div class="form-group"><label for="addFrom">Paid from</label><select id="addFrom"></select></div>
-  <label class="sp-check" id="takeOffBox" hidden><input type="checkbox" id="takeOff"><span id="takeOffText"></span></label>
-  <p class="sp-help" id="addHelp"></p>
-  <button class="btn btn-primary btn-full" id="saveAdd">Save</button>
+  <div class="np-keys" id="payKeys"></div>
+  <button type="button" class="np-save" id="saveAdd" disabled>Save</button>
+{% endcall %}
+<div class="modal-overlay" id="fxModal"><div class="modal">
+  <button class="modal-close" aria-label="Close" onclick="closeModal('fxModal')">✕</button>
+  <div class="modal-title">Paid in another currency?</div>
+  <div class="row-2">
+    <div class="form-group"><label for="fxAmount">Amount in that currency</label><input type="number" id="fxAmount" step="0.01" min="0" placeholder="0.00" data-unit=""></div>
+    <div class="form-group"><label for="fxCode">Currency</label><select id="fxCode"></select></div>
+  </div>
+  <p class="sp-help" id="fxSays"></p>
+  <button class="btn btn-primary btn-full" id="fxUse">Use it</button>
 </div></div>
 
 <!-- One entry -->
@@ -103,6 +104,7 @@
 
 {% block scripts %}
 {% include "_cash_in.html" %}
+<script src="/static/features/add_spending.js?v=20270102-a"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const NEEDS = { need: "Needs", want: "Wants", unsorted: "Not sorted" };
@@ -127,9 +129,9 @@ async function load() {
   const got = await call(`/api/spending?${month ? `month=${encodeURIComponent(month)}` : `at=${at}`}`);
   if (!got) return;
   data = got;
-  if (addAsked) { addAsked = false; $("openAdd").click(); }
   if (category && !(category in data.by_category)) category = "";
   render();
+  return data;
 }
 
 function render() {
@@ -220,67 +222,8 @@ $("byCat").addEventListener("click", (e) => {
 const catOptions = (picked, none) => `<option value="">${none}</option>` + data.categories.map(c =>
   `<option value="${esc(c.name)}"${c.name === picked ? " selected" : ""}>${esc(c.name)}</option>`).join("");
 
-/* ── quick add ── */
-async function fxFill() {
-  const amount = parseFloat($("fxAmount").value);
-  if (!(amount > 0) || !$("fxCode").value) { $("fxSays").textContent = ""; return; }
-  const r = await call(`/api/fx/convert?amount=${encodeURIComponent(amount)}&currency=${encodeURIComponent($("fxCode").value)}`);
-  if (!r) return;
-  $("addAmount").value = r.total;
-  $("fxSays").textContent = `${r.currency} ${fmtAmount(amount)} is about ${egp(r.total)}, at the sell rate of ${dayName(r.rate_day)} from ${r.source_name}. Change the {{ CUR }} amount if you paid differently.`;
-}
-$("fxAmount").addEventListener("change", fxFill);
-$("fxCode").addEventListener("change", fxFill);
-$("fxBox").addEventListener("toggle", async () => {
-  if (!$("fxBox").open || $("fxCode").options.length) return;
-  const r = await call("/api/fx");
-  if (!r) return;
-  $("fxCode").innerHTML = r.currencies.map(c => `<option>${esc(c)}</option>`).join("");
-  if (!r.currencies.length) $("fxSays").textContent = `There are no exchange rates yet. Enter the amount in ${CUR}.`;
-});
-$("openAdd").onclick = () => {
-  if (!data) return;
-  $("addAmount").value = $("addWhat").value = $("fxAmount").value = $("fxSays").textContent = "";
-  $("fxBox").open = false;
-  $("addCat").innerHTML = catOptions("", "Work it out");
-  $("addDay").value = $("addDay").max = data.today;
-  $("addFrom").innerHTML = `<option value="cash">Cash</option>` + data.banks.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
-  paidFrom();
-  openModal("addSheet");
-};
-function paidFrom() {
-  const bank = data.banks.find(b => String(b.id) === $("addFrom").value);
-  $("takeOffBox").hidden = !bank;
-  $("takeOff").checked = !!bank && !bank.sms;
-  if (bank) $("takeOffText").textContent = `Take it off the ${bank.name} balance${TO_CONFIRM ? "" : ` (${egp(bank.balance)} now)`}`;
-  $("addHelp").textContent = !bank ? "This only records it. Recount your cash on the dashboard so your balance stays right."
-    : bank.sms ? "If your bank sends a message for this, it takes the money off and records it by itself."
-    : "Leave it off if the balance already shows this.";
-}
-$("addFrom").onchange = paidFrom;
-let addAsked = new URLSearchParams(location.search).has("add");   // from the + at the bottom
-$("saveAdd").onclick = async () => {
-  const amount = parseFloat($("addAmount").value);
-  if (!(amount > 0)) { toast("Enter the amount", true); return; }
-  const cash = $("addFrom").value === "cash";
-  const body = { amount, merchant: $("addWhat").value.trim(), category: $("addCat").value, day: $("addDay").value,
-                 source: cash ? "cash" : "bank", account_id: cash ? null : Number($("addFrom").value),
-                 take_off: !cash && $("takeOff").checked };
-  $("saveAdd").disabled = true;
-  let res = await call("/api/spending", "POST", body);
-  if (res && res.same) {
-    const other = await confirmAction(`Is this another one?\n${res.same.label || "A charge"} for ${egp(amount)} on ${dayName(res.same.day)} is already here.`,
-                                      { confirmText: "Yes, add it too" });
-    res = other ? await call("/api/spending", "POST", { ...body, anyway: true }) : null;
-    if (!other) closeModal("addSheet");
-  }
-  $("saveAdd").disabled = false;
-  if (!res) return;
-  closeModal("addSheet");
-  toast(res.recount_cash ? "Saved. Recount your cash when you can" : "Saved");
-  at = body.day; month = "";
-  load();
-};
+const adding = AddSpending({ known: () => data || first, saved: (day) => { at = day; month = ""; load(); } });
+$("openAdd").onclick = () => adding.open("1");
 
 /* ── one entry ── */
 $("list").addEventListener("click", (e) => {
@@ -349,6 +292,7 @@ function done(message) {
   toast(message);
   load();
 }
-load();
+const first = load();
+adding.sync();       // ?add=1, from the + at the bottom of the other pages
 </script>
 {% endblock %}

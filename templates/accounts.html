@@ -2,20 +2,20 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20270102-g"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20270102-h"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
 
 {% block content %}
 
-<div class="section-title">Bank accounts</div>
+<h2 class="section-title">Bank accounts</h2>
 <div id="bankList"></div>
 <button class="btn btn-secondary btn-full" data-plus="Add bank account" onclick="openAccountModal('bank')">+ Add bank account</button>
 
 <div id="saverSection" hidden>
-  <div class="section-title">Savings accounts</div>
+  <h2 class="section-title">Savings accounts</h2>
   <div id="saverList"></div>
 </div>
 
-<div class="section-title">Credit cards</div>
+<h2 class="section-title">Credit cards</h2>
 <div id="cardList"></div>
 <button class="btn btn-secondary btn-full" onclick="openAccountModal('card')">+ Add credit card</button>
 
@@ -25,6 +25,8 @@
   <p class="small muted">Dates are estimates: each bank picks its own day. If the bank's SMS already recorded a fee, don't record it again here.</p>
   <div id="feeDone"></div>
 </div>
+
+{% from "_detail.html" import detail %}{{ detail("account") }}
 
 <!-- Add / edit modal -->
 <div class="modal-overlay" id="accountModal">
@@ -90,7 +92,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/banks.js?v=20270102-a"></script>
+<script src="/static/features/banks.js?v=20270102-b"></script>
 <script>
 let accounts = { banks: [], cards: [] };
 let editing = null;   // account being edited, or null when adding
@@ -108,41 +110,61 @@ async function loadAccounts() {
   const banks = accounts.banks.filter(a => !a.unused), cards = accounts.cards.filter(c => !c.unused);
   if (!currencies) currencies = await call("/api/currency");
   const none = (text) => `<div class="empty" style="padding:14px 0 18px">${text}</div>`;
-  const bankCard = a => `
-    <div class="card" style="margin-bottom:10px">
-      ${BankForm.head(a)}
-      <div class="list-item-sub">${ifKnown(money(a.balance, a.currency))}${TO_CONFIRM || a.currency === CUR ? "" : a.in_main === null ? "" : ` · about ${egp(a.in_main)}`}</div>
-      ${a.currency !== CUR && a.in_main === null ? `<div class="bk-low">⚠ No exchange rate for ${esc(a.currency)} yet, so it isn't counted. Type one with Edit.</div>` : ""}
-      ${a.is_savings ? `<div class="list-item-sub">${a.counts_in_disc ? "Counted in Free to spend" : "Not in Free to spend"}</div>` : ""}
-      ${a.account_number ? `<div class="list-item-sub">Account ${esc(a.account_number)}</div>` : ""}
-      ${smsLine(a)}
-      ${BankForm.notes(a)}
-      ${accountActions(a)}
-    </div>`;
   const savers = banks.filter(a => a.is_savings);
-  document.getElementById("bankList").innerHTML = banks.filter(a => !a.is_savings).map(bankCard).join("") || none("No bank account yet.");
+  document.getElementById("bankList").innerHTML = banks.filter(a => !a.is_savings).map(accountRow).join("") || none("No bank account yet.");
   document.getElementById("saverSection").hidden = !savers.length;
-  document.getElementById("saverList").innerHTML = savers.map(bankCard).join("");
-  document.getElementById("cardList").innerHTML = cards.map(c => `
-    <div class="card" style="margin-bottom:10px">
-      ${BankForm.head(c)}
-      <div class="list-item-sub">${egp(c.available)} available of ${egp(c.credit_limit)}</div>
-      <div class="list-item-sub">Statement day: ${cutoffLabel(c.cutoff_day)} · next ${cutoffDue(c)} · est. ${egp(c.statement_estimate)}</div>
-      ${smsLine(c)}
-      ${BankForm.notes(c)}
-      ${c.warning ? `<div class="small" style="color:var(--text);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
-      ${accountActions(c)}
-    </div>`).join("") || none("No credit card yet.");
+  document.getElementById("saverList").innerHTML = savers.map(accountRow).join("");
+  document.getElementById("cardList").innerHTML = cards.map(accountRow).join("") || none("No credit card yet.");
   BankForm.loadFees();
+  accountPage.sync();
 }
 
-function smsLine(a) {
+/** An amount without its currency, unless it is another one than the main currency. */
+const inOwn = (n, code) => code && code !== CUR ? money(n, code) : fmtAmount(n);
+/** The bank and the kind of account, "CIB · Current account". */
+const aboutAccount = (a) => [BankIcons.get(a.mark) && BankIcons.nameOf(BankIcons.get(a.mark)), a.product_label, a.tier, a.bank?.islamic && "Islamic bank"].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join(" · ");
+
+const accountRow = (a) => `<button type="button" class="card tap-card" data-account="${a.id}">
+    <span class="tap-top">${BankIcons.tile(a.mark, 44)}<span class="list-item-body"><span class="list-item-title"><bdi translate="no">${esc(a.name)}</bdi></span>
+      <span class="list-item-sub">${aboutAccount(a)}</span></span>
+      <span class="list-item-right"><span class="row-amount">${a.kind === "card" ? fmtAmount(a.available) : ifKnown(inOwn(a.balance, a.currency))}</span>${a.kind === "card" ? `<span class="list-item-sub">left to use</span>` : ""}</span></span>
+    ${[a.below_min?.text && esc(a.below_min.text), a.warning && esc(a.warning), a.kind === "bank" && a.currency !== CUR && a.in_main === null && `No exchange rate for ${esc(a.currency)} yet, so it isn't counted.`,
+       a.ask_bank && (a.mark ? "This bank was found by itself. Is it right?" : "Which bank is this with?")].filter(Boolean).map(t => `<span class="tap-warn"><span>${t}</span></span>`).join("")}</button>`;
+
+// ── One account ──
+const accountPage = detailPage("account", (id) => {
+  const a = findAccount(Number(id));
+  if (!a || a.unused) return false;
+  const card = a.kind === "card", foreign = !card && a.currency !== CUR, hidden = !card && !!TO_CONFIRM;
+  document.getElementById("accountTitle").innerHTML = `<bdi translate="no">${esc(a.name)}</bdi>`;
+  document.querySelector('[data-detail="account"] .detail-acts').innerHTML = rowMenu(a.name, a.id, [
+    { act: "edit", label: "Edit", icon: "edit" }, !a.is_primary && { act: "remove", label: "Remove", icon: "delete" }]);
   const nums = (a.sms_digits || "").split(",").filter(Boolean);
-  if (!nums.length) return "";
-  const lines = (a.holders || []).filter(h => nums.includes(h.digits)).map(h => `
-    <div class="list-item-sub">•${esc(h.digits)} ${h.label ? esc(h.label) + " · " : ""}charges owed by ${esc(h.full_name || h.uid)}${h.is_archived ? " (archived in Debts)" : ""}</div>`);
-  return `<div class="list-item-sub">Bank SMS: ${nums.map(n => "•" + esc(n)).join("  ")}</div>${lines.join("")}`;
-}
+  document.getElementById("accountBody").innerHTML = bigCard({
+      title: card ? "Left to use" : a.is_savings ? "Savings account" : "Balance", mark: BankIcons.tile(a.mark, 44),
+      figure: hidden ? "Hidden" : foreign ? money(a.balance, a.currency) : bigAmount(card ? a.available : a.balance),
+      lines: [!hidden && foreign && a.in_main !== null && `about ${egp(a.in_main)}`, a.is_savings && (a.counts_in_disc ? "Counted in Free to spend" : "Not in Free to spend"),
+              card && `of ${egp(a.credit_limit)}`],
+      acts: card ? [[`href="/credit-card?card=${a.id}"`, "Transactions"], [`href="/dashboard?card=${a.id}"`, "Update"]]
+        : hidden ? [['href="/confirm"', "Confirm the messages"]]
+        : [[`href="/dashboard?bank=${a.id}"`, "New balance"], !foreign && [`href="/dashboard?pay=${a.id}"`, "Add paycheck"]] })
+    + `<div id="accountNotes">${foreign && a.in_main === null ? `<div class="bk-low">⚠ No exchange rate for ${esc(a.currency)} yet, so it isn't counted. Type one with Edit.</div>` : ""}
+      ${a.warning ? `<div class="bk-low">⚠ ${esc(a.warning)}</div>` : ""}${BankForm.notes(a)}</div>
+    <div class="ps-table">
+      ${fact("Bank", BankIcons.get(a.mark) && esc(BankIcons.nameOf(BankIcons.get(a.mark))), a.bank?.islamic ? "Islamic bank" : "")}
+      ${fact(card ? "Kind of card" : "Kind of account", esc([a.product_label, a.tier].filter(Boolean).join(" · ")))}
+      ${card ? fact("Statement day", cutoffLabel(a.cutoff_day)) + fact("Next statement", cutoffDue(a), `est. ${egp(a.statement_estimate)}`) : ""}
+      ${fact("Account number", a.account_number && `<bdi translate="no">${esc(a.account_number)}</bdi>`)}
+      ${fact("Bank's support number", a.hotline && `<a href="tel:${esc(a.hotline.replace(/[^\d+]/g, ""))}" translate="no">${esc(a.hotline)}</a>`)}
+      ${nums.map(n => { const h = (a.holders || []).find(one => one.digits === n);
+        return fact(`In bank SMS <span dir="ltr">••${esc(n)}</span>`, h ? `<bdi translate="no">${esc(h.full_name || h.uid)}</bdi>` : "Me", h ? [h.label && esc(h.label), h.is_archived ? "charges on their debts (archived)" : "charges on their debts"].filter(Boolean).map(t => `<span>${t}</span>`).join(" · ") : ""); }).join("")}</div>`;
+});
+document.querySelector(".page").addEventListener("click", (e) => {
+  const row = e.target.closest("[data-account]"), act = e.target.closest("[data-act]");
+  if (row) accountPage.open(row.dataset.account);
+  else if (act?.dataset.act === "edit") openAccountModal(findAccount(Number(act.dataset.row)).kind, Number(act.dataset.row));
+  else if (act?.dataset.act === "remove") removeAccount(Number(act.dataset.row));
+});
 
 // ── Who uses each card (supplementary cards owed by someone in Debts) ──
 let holderState = {};   // digits -> { uid, label, backfill }
@@ -227,14 +249,6 @@ document.getElementById("accHolders").addEventListener("input", e => {
 });
 
 document.getElementById("accSms").addEventListener("input", renderHolders);
-
-function accountActions(a) {
-  return `<div class="ws-actions">
-    ${a.kind === "card" ? `<a class="btn btn-secondary btn-sm" href="/credit-card?card=${a.id}">Transactions</a>` : ""}
-    <button class="btn btn-secondary btn-sm" onclick="openAccountModal('${a.kind}', ${a.id})">Edit</button>
-    ${a.is_primary ? "" : `<button class="btn btn-danger btn-sm" onclick="removeAccount(${a.id})">Remove</button>`}
-  </div>`;
-}
 
 function findAccount(id) {
   return [...accounts.banks, ...accounts.cards].find(a => a.id === id);
@@ -329,6 +343,7 @@ async function removeAccount(id) {
   if (!await confirmAction(`Remove ${account.name}?\nIts transaction history is kept.`, { confirmText: "Remove", danger: true })) return;
   if (await call(`/api/accounts/${id}`, "DELETE")) {
     toast("Removed");
+    accountPage.close();
     loadAccounts();
   }
 }

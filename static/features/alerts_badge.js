@@ -1,7 +1,7 @@
 /* The unread count on the bell and in the menu. The server adds
    X-Alerts-Unread to every successful change, so the count follows right away. */
 (() => {
-  const spots = [...document.querySelectorAll('[data-nav="alerts"]')];
+  const spots = [...document.querySelectorAll('[data-nav="alerts"]')].filter((a) => !a.closest(".menu-tiles"));      // its tile in the menu says it in words (static/app.js)
   // Without a button of its own the page is in the menu.
   if (!document.querySelector('.nav-item.pinned[data-nav="alerts"]')) spots.push(document.querySelector(".nav-more"));
   let shown = null;

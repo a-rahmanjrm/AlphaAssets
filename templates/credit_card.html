@@ -5,71 +5,28 @@
 {% block head_extra %}<link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
-  <a href="/accounts" class="btn btn-secondary btn-sm" style="text-decoration:none">Manage</a><a href="/accounts?add=card" data-plus="Add a card" hidden></a>
+  <span id="cardMenu"></span><a href="/accounts?add=card" data-plus="Add a card" hidden></a>
 {% endblock %}
 
 {% block content %}
 
 <div class="empty" id="noCards" hidden>
   <p>No credit card here yet.<br>Add yours to follow its limit, statement and installments.</p>
-  <a class="btn btn-primary" style="margin-top:12px;text-decoration:none" href="/accounts">Add a card</a>
+  <a class="btn btn-primary" style="margin-top:12px;text-decoration:none" href="/accounts?add=card">Add a card</a>
 </div>
 
 <div id="cardPage" hidden>
 <div class="card-tabs" id="cardTabs"></div>
 
-<!-- Balance card -->
-<div class="card">
-  <div style="display:flex;align-items:flex-start;justify-content:space-between">
-    <div class="bank-name"><span id="ccBank"></span><div><div id="ccName" style="font-weight:700" dir="auto" translate="no"></div><div class="card-title" style="margin:0">Available</div></div></div>
-    <button class="btn btn-secondary btn-sm" onclick="openCCBalModal()" style="margin-top:-2px">✎ Edit</button>
-  </div>
-  <div class="card-value green" id="ccBalance">—</div>
-  <div class="mt8 small muted">Limit: <span id="ccLimit">—</span> &nbsp;|&nbsp; Used: <span id="ccUtil">—</span></div>
-  <div class="progress-wrap mt8"><div class="progress-bar" id="ccBar" style="width:0%"></div></div>
-  <div class="small" id="ccWarning" style="margin-top:8px;color:var(--text)" hidden></div>
-</div>
-
-<!-- The statement: purchases + installment months, and the one Pay button -->
-<div class="card" style="margin-top:8px">
-  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
-    <div class="card-title">Expected statement · <span id="ccCutoffNext">—</span></div>
-    <button class="btn btn-primary btn-sm" onclick="openPayModal()" style="margin-top:-2px">Pay</button>
-  </div>
-  <div class="card-value red" id="ccStatementEstimate">—</div>
-  <div class="small" id="ccStmtLines" style="margin-top:8px;display:grid;grid-template-columns:1fr auto;gap:4px 12px"></div>
-  <div class="small muted" style="margin-top:8px">You can pay any day. One payment settles the billed installment months and the purchases together. Paying more leaves a credit for new purchases; the bank still bills each installment month in full.</div>
-  <div class="small muted" style="margin-top:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-    <span>Statement day: <span id="ccCutoffRule">—</span> · purchases today go on the <span id="ccStatement">—</span> statement</span>
-    <button class="btn btn-secondary btn-sm" onclick="openStatementDayModal()">✎ Statement day</button>
-  </div>
-  <div class="small" id="ccCutoffHint" style="margin-top:4px;color:var(--text)" hidden>
-    Using the default day. Set your card's real statement day from your bank statement for an accurate estimate.
-  </div>
-</div>
-
-<!-- Where the used limit is: owed now vs held for installments -->
-<div class="card" style="margin-top:8px">
-  <div class="card-title">Used limit · <span id="ccUsed">—</span></div>
-  <div class="top-figures" style="margin-top:8px">
-    <div>
-      <div class="small muted">Outstanding</div>
-      <div class="card-value red" style="font-size:20px" id="ccOutstanding">—</div>
-      <div class="small muted" id="ccOutstandingNote">Purchases + installment months billed, not paid yet</div>
-    </div>
-    <div>
-      <div class="small muted">On hold</div>
-      <div class="card-value yellow" style="font-size:20px" id="ccAmountOnHold">—</div>
-      <div class="small muted">Installment months not billed yet (<span id="ccHoldMonths">—</span>)</div>
-    </div>
-  </div>
-</div>
+<div id="cardTop"></div>
+<div id="cardStatement"></div>
+<div id="cardUsed"></div>
 
 {% include "_card_costs.html" %}
 
-<!-- Transactions list -->
 <h2 class="section-title">Transactions</h2>
 <div class="card row-card" id="txnBody" hidden></div>
+<button type="button" class="btn btn-secondary btn-full" id="txnAll" hidden></button>
 <div class="empty" id="txnEmpty" hidden>No transactions yet.</div>
 <a class="link-btn" href="/api/export/cc" download>Download as CSV</a>
 </div>
@@ -152,6 +109,7 @@
 <script>
 let _cards = [];
 let _card = null;
+let _allTxns = false;      // the first five, until the rest is asked for
 
 async function loadCC() {
   const [accounts] = await Promise.all([api("/api/accounts"), BankIcons.ready()]);
@@ -169,40 +127,29 @@ async function loadCC() {
     `<button class="btn btn-sm ${c.id === _card.id ? "btn-primary" : "btn-secondary"}" data-card="${c.id}">${BankIcons.tile(c.mark, 24)}<span translate="no">${esc(c.name)}</span></button>`
   ).join("");
 
-  const { available: balance, credit_limit: limit, outstanding, amount_on_hold: amountOnHold } = _card;
-  document.getElementById("ccBank").innerHTML = BankIcons.tile(_card.mark, 44);
-  document.getElementById("ccName").textContent = _card.name;
-  document.getElementById("ccBalance").textContent = egp(balance);
-  document.getElementById("ccLimit").textContent   = egp(limit);
-  document.getElementById("ccOutstanding").textContent = outstanding < 0 ? `${egp(-outstanding)} credit` : egp(outstanding);
-  document.getElementById("ccOutstanding").className = `card-value ${outstanding < 0 ? "green" : "red"}`;
-  document.getElementById("ccOutstandingNote").textContent = _card.credit > 0
-    ? `Credit of ${egp(_card.credit)} on the card. The bank uses it for new purchases, not installment months.`
-    : "Purchases + installment months billed, not paid yet";
-  document.getElementById("ccAmountOnHold").textContent = egp(amountOnHold);
-  document.getElementById("ccCutoffNext").textContent = cutoffDue(_card);
-  document.getElementById("ccCutoffRule").textContent = cutoffLabel(_card.cutoff_day);
-  document.getElementById("ccStatement").textContent = monthLabel(_card.statement_period);
-  document.getElementById("ccCutoffHint").hidden = !!_card.cutoff_day;
-  const warn = document.getElementById("ccWarning");
-  warn.hidden = !_card.warning;
-  warn.textContent = _card.warning ? `⚠ ${_card.warning}` : "";
-  document.getElementById("ccStatementEstimate").textContent = egp(_card.statement_estimate);
-  document.getElementById("ccStmtLines").innerHTML = statementLines()
-    .map(l => `<span class="${l.muted ? "muted" : ""}">${l.label}</span><span class="right">${egp(l.amount)}</span>`)
-    .join("") || `<span class="muted">Nothing on this statement yet.</span><span></span>`;
-  document.getElementById("ccUsed").textContent = egp(_card.raw_outstanding);
-  document.getElementById("ccHoldMonths").textContent = _card.hold_months_count
-    ? `${_card.hold_months_count} month${_card.hold_months_count === 1 ? "" : "s"}` : "none";
-  const util = limit > 0 ? ((limit - balance) / limit * 100).toFixed(1) : 0;
-  document.getElementById("ccUtil").textContent = util + "%";
-  const bar = document.getElementById("ccBar");
-  bar.style.width = Math.min(util, 100) + "%";
-  bar.className = "progress-bar" + (util >= 90 ? " over" : "");
+  const c = _card, limit = c.credit_limit, used = limit > 0 ? (limit - c.available) / limit * 100 : 0, over = c.available < 0;
+  document.getElementById("cardMenu").innerHTML = rowMenu(c.name, c.id, [{ act: "day", label: "Statement day", icon: "restore" }, { act: "edit", label: "Edit this card", icon: "edit" }, { act: "new", label: "Add a card", icon: "add" }]);
+  document.getElementById("cardTop").innerHTML = bigCard({ title: `<bdi translate="no">${esc(c.name)}</bdi>`, mark: BankIcons.tile(c.mark, 44), figure: bigAmount(c.available), share: Math.min(Math.max(used, 0), 100),
+      lines: [over ? `Over its limit of ${egp(limit)}` : `Left to use of ${egp(limit)}`, `${used.toFixed(1).replace(/\.0$/, "")}% used`],
+      acts: [[`href="/spending?add=1&from=card:${c.id}"`, "Spend"], ['data-act="pay"', "Pay the card"], ['data-act="update"', "Update"]] })
+    + (c.warning ? `<div class="card"><div class="tap-warn" style="margin:0"><span>${esc(c.warning)}</span></div></div>` : "");
+  document.getElementById("cardStatement").innerHTML = `<div class="card"><div class="card-title">Expected statement · ${cutoffDue(c)}</div><div class="card-value card-sum">${bigAmount(c.statement_estimate)}</div>
+    <div class="ps-table">${statementLines().map(l => fact(l.label, fmtAmount(l.amount))).join("") || `<div class="small muted">Nothing on this statement yet.</div>`}</div>
+    <p class="small muted">You can pay any day. One payment settles the billed installment months and the purchases together. Paying more leaves a credit for new purchases; the bank still bills each installment month in full.</p>
+    <div class="card-day"><div><div class="card-title">Statement day</div><strong>${cutoffLabel(c.cutoff_day)}</strong></div><button class="btn btn-secondary" data-act="day">Change</button></div>
+    <p class="small muted">Purchases today go on the ${monthLabel(c.statement_period)} statement.</p>
+    ${c.cutoff_day ? "" : `<p class="small">Using the default day. Set your card's real statement day from your bank statement for an accurate estimate.</p>`}</div>`;
+  const held = c.hold_months_count;
+  document.getElementById("cardUsed").innerHTML = `<div class="card"><div class="card-title">Used limit</div><div class="card-value card-sum">${bigAmount(c.raw_outstanding)}</div>
+    <div class="ps-table">${fact("Outstanding", c.outstanding < 0 ? `${fmtAmount(-c.outstanding)} credit` : fmtAmount(c.outstanding), c.credit > 0
+        ? `Credit of ${egp(c.credit)} on the card. The bank uses it for new purchases, not installment months.` : "Purchases + installment months billed, not paid yet")}
+      ${fact("On hold", fmtAmount(c.amount_on_hold), held ? `Installment months not billed yet (${held} month${held === 1 ? "" : "s"})` : "Installment months not billed yet (none)")}</div></div>`;
 
   document.getElementById("txnEmpty").hidden = txns.length > 0;
   document.getElementById("txnBody").hidden = !txns.length;
-  document.getElementById("txnBody").innerHTML = txns.map(t => {
+  document.getElementById("txnAll").hidden = _allTxns || txns.length <= 5;
+  document.getElementById("txnAll").textContent = `All ${txns.length} transactions`;
+  document.getElementById("txnBody").innerHTML = (_allTxns ? txns : txns.slice(0, 5)).map(t => {
     const spent = t.txn_type === "Debit";
     return recordRow({
       title: t.description || (spent ? "Purchase" : "Payment or refund"),
@@ -219,7 +166,17 @@ document.getElementById("cardTabs").addEventListener("click", (e) => {
   if (!tab) return;
   _card = _cards.find(c => c.id === Number(tab.dataset.card));
   history.replaceState(null, "", `?card=${_card.id}`);
+  _allTxns = false;
   loadCC();
+});
+document.getElementById("txnAll").addEventListener("click", () => { _allTxns = true; loadCC(); });
+document.addEventListener("click", (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "pay") openPayModal();
+  else if (act === "update") openCCBalModal();
+  else if (act === "day") openStatementDayModal();
+  else if (act === "edit") location.href = `/accounts?account=${_card.id}`;
+  else if (act === "new") location.href = "/accounts?add=card";
 });
 
 function openCCBalModal() {
@@ -277,10 +234,10 @@ function statementLines() {
   const due = _card.statement_due;
   return [
     ...due.installments.map(m => ({ kind: "billed", ...m,
-      label: `${esc(m.product)} <span class="muted">(${monthLabel(m.period)} · billed)</span>` })),
+      label: `${esc(m.product)} <small>${monthLabel(m.period)}, billed</small>` })),
     ...(due.spending > 0 ? [{ kind: "spending", amount: due.spending, label: "Purchases on the card" }] : []),
     ...(_card.statement_installments || []).map(m => ({ kind: "upcoming", ...m, period: _card.statement_period,
-      label: `${esc(m.product)} <span class="muted">(${monthLabel(_card.statement_period)} · bills on the statement day)</span>` })),
+      label: `${esc(m.product)} <small>${monthLabel(_card.statement_period)}, bills on the statement day</small>` })),
   ];
 }
 
@@ -290,7 +247,7 @@ async function openPayModal() {
   _banks = (await api("/api/accounts")).banks.filter(b => b.currency === CUR);   // the bank takes a card payment in it
   const lines = statementLines();
   document.getElementById("payParts").innerHTML = lines.length
-    ? lines.map(l => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${l.label}</span><span>${egp(l.amount)}</span></div>`).join("")
+    ? lines.map(l => fact(l.label, egp(l.amount))).join("")
     : `<div class="muted">Nothing on this statement yet.</div>`;
   document.getElementById("payTotal").textContent = egp(_card.statement_estimate);
   document.getElementById("payAmt").value = dueNow() ? dueNow().toFixed(2) : "";

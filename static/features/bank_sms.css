@@ -20,15 +20,36 @@
 .rd-gap { margin-bottom: 12px; }
 .rd-list { padding-inline-start: 0; }
 .rd-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-.rd-subs { margin-bottom: 14px; }
-.rd-subs summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; cursor: pointer; list-style: none; }
-.rd-subs summary .card-title { margin: 0; }
-.rd-subs .list-item { flex-wrap: wrap; gap: 8px; }
+.rd-sub { flex-wrap: wrap; gap: 8px; }
 .rd-sub-actions { display: flex; gap: 6px; }
 
 .sms-about { margin-inline: 0; padding: 0; border: 0; min-width: 0; }
 .sms-about legend { padding: 0 0 4px; font-weight: 700; }
 .sms-about select { margin-bottom: 6px; }
+
+/* The conversation: the bank's message on one side, the app's answer on the other. What needs the person has an outline. */
+.ms-tabs { position: sticky; top: 0; z-index: 20; margin: 0 -16px 6px; padding: calc(6px + env(safe-area-inset-top)) 16px 8px; background: var(--bg); }
+.ms-day { margin: 18px 0 10px; color: var(--muted); font-size: 13px; font-weight: 700; text-align: center; }
+.ms-row { display: grid; gap: 8px; margin-bottom: 8px; scroll-margin: 70px; }
+.ms-in, .ms-out { width: fit-content; max-width: min(88%, 324px); padding: 11px 14px; border-radius: 18px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ms-in { border-end-start-radius: 5px; background: var(--surface2); }
+.ms-in p { font-size: 15px; white-space: pre-wrap; }
+.ms-in small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.ms-out { width: min(88%, 324px); margin-inline-start: auto; border: 0; border-end-end-radius: 5px; background: var(--surface); color: var(--muted); font-weight: 600; text-align: start; }
+.ms-out.asks { border: 2px solid var(--mark); }
+.ms-out.done { display: block; background: var(--c); color: var(--ci); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.4; cursor: pointer; }
+.ms-out.done > span { display: block; }
+.ms-out .btn { min-height: 46px; margin-top: 10px; }
+.ms-out .btn-secondary, .ms-did .btn-secondary { background: var(--surface2); }
+.ms-top { display: flex !important; justify-content: space-between; align-items: baseline; gap: 12px; color: var(--text); font-size: 15px; }
+.ms-top b { min-width: 0; font-weight: 800; }
+.ms-out.done .ms-top, .ms-out.done .sms-amt { color: inherit; }
+.ms-look { margin-top: 4px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.ms-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ms-did { display: grid; gap: 8px; margin: 14px 0; }
+.ms-did .sms-effect { display: block; margin: 0; padding: 12px 14px; border-radius: 16px; background: var(--surface); color: var(--text); font-size: 15px; }
+.ms-did .sms-effect .btn { display: block; min-height: 46px; margin-top: 10px; }
+.ms-undo { margin-top: 18px; }
 
 /* An answer one can pick: the whole row, with what it means under it. */
 .pick-row { display: flex; align-items: center; gap: 12px; min-height: 58px; margin-bottom: 8px; padding: 9px 14px; border: 2px solid transparent; border-radius: 18px; background: var(--surface); cursor: pointer; }
@@ -47,7 +68,7 @@
 .one-steps i { flex: 1; height: 5px; border-radius: 3px; background: var(--surface2); }
 .one-steps i.on { background: var(--accent); }
 .one-count { font-weight: 700; color: var(--muted); }
-.one-question .sms-toolbar, .one-question #readerChip, .one-question #subsBox, .one-question #smsTabs, .one-question .main-nav, .one-question .held-note { display: none !important; }
+.one-question .main-nav, .one-question .held-note { display: none !important; }
 .one-question .page { max-width: 560px; margin-inline: auto; }
 .one-what { margin-bottom: 18px; }
 .one-what p { margin: 0; }
@@ -55,7 +76,7 @@
 .one-amount .sms-amt { color: var(--text); white-space: normal; }
 .one-title { font-weight: 700; overflow-wrap: anywhere; }
 .one-why { margin: 0 0 12px; }
-.one-question .sms-about legend { padding-bottom: 10px; font-size: 1.1rem; font-weight: 800; }
+:is(.one-question, .detail) .sms-about legend { padding-bottom: 10px; font-size: 1.1rem; font-weight: 800; }
 .one-note { margin: 16px 0; }
 .one-foot { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .one-foot .btn { min-height: 54px; font-size: 1rem; }

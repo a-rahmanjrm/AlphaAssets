@@ -11,7 +11,7 @@
 // Something has to be confirmed: straight there, unless the person just said "ask me later".
 { let s = {}; try { s = JSON.parse(sessionStorage.confirmLater || "{}"); } catch {}
   if (s.last !== {{ question|tojson }} || Date.now() - s.at > 36e5) location.replace("/confirm"); }
-</script>{% endif %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-f">{% endblock %}
+</script>{% endif %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-g">{% endblock %}
 
 {% block content %}
 
@@ -49,6 +49,8 @@
     <div class="card row-card" id="nextPayRows"></div>
   </section>
   <a class="link-btn" href="/api/export/dashboard" download>Download as CSV</a>
+  {# Only in Safari on an iPhone, and until it is closed: see the script. #}<aside class="card home-hint" id="homeHint" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 11H6a2 2 0 0 0 -2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-6a2 2 0 0 0 -2 -2h-2"/></svg>
+    <p><strong>Put it on your home screen</strong><span>Tap Share, then “Add to Home Screen”. It opens like an app.</span></p><button type="button" aria-label="Not now">✕</button></aside>
 </div>
 
 <div class="modal-overlay" id="walletHow">
@@ -188,6 +190,13 @@ const dashboardAmount = fmtAmount;
 document.getElementById("dashboardDate").textContent =
   new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(/^(\S+) /, "$1, ").replace(",,", ",");
 
+// An iPhone can open this like an app, from an icon on its home screen. navigator.standalone is known only there.
+if (navigator.standalone === false && !localStorage.getItem("home-hint")) {
+  const hint = document.getElementById("homeHint");
+  hint.hidden = false;
+  hint.querySelector("button").addEventListener("click", () => { localStorage.setItem("home-hint", "seen"); hint.remove(); });
+}
+
 // ─── Load dashboard ─────────────────────────────────────────────────────────
 let _overviewKey = "";
 let _paycheckAccount = null;
@@ -209,7 +218,7 @@ async function loadDashboard() {
     // Below zero the label says so and the figure is what's missing, not a minus under "Free to spend".
     document.getElementById("mDiscLabel").textContent = d.disc >= 0 ? "Free to spend" : "Short by";
     document.getElementById("walletPlan").classList.toggle("short", d.disc < 0);
-    discEl.textContent = dashboardAmount(Math.abs(d.disc));
+    discEl.innerHTML = bigAmount(Math.abs(d.disc));
     discEl.className = `disc-value ${freeTone(d.disc)}`;
     renderDiscExplain(d.disc_breakdown);
     const later = document.getElementById("discLater");
@@ -320,7 +329,7 @@ function heldCards(d) {
     const hidden = !!TO_CONFIRM;
     return { key: `bank:${b.id}`, name: b.name, digits: b.sms_digits, figure: hidden ? null : foreign ? money(b.balance, b.currency) : amt(b.balance), notes: hidden ? [] : notes,
              acts: hidden ? [["a", 'href="/confirm"', "Confirm the messages"]]
-                 : [["button", `data-bank="${b.id}"`, "New balance"], ...(foreign ? [] : [["button", `data-paycheck="${b.id}"`, "Add paycheck"]]), ["a", 'href="/accounts"', "Details"]] };
+                 : [["button", `data-bank="${b.id}"`, "New balance"], ...(foreign ? [] : [["button", `data-paycheck="${b.id}"`, "Add paycheck"]]), ["a", `href="/accounts?account=${b.id}"`, "Details"]] };
   };
   const inUse = d.banks.filter(b => !b.unused);
   const main = (list) => [...list].sort((a, b) => a.is_primary - b.is_primary);
@@ -340,24 +349,22 @@ function renderWallet(d) {
   drawWallet();
 }
 
-/** Which of the six card colors: the last card has the strongest. More than five behind it share the other five evenly. */
-const shade = (i, last) => i === last ? 5 : last <= 5 ? 5 - (last - i) : Math.round(4 * i / (last - 1));
-
 function drawWallet() {
   const last = _wallet.length - 1;
   const figure = (c) => c.figure === null ? "<span>Hidden</span>" : c.figure;
   // The shade says where a card belongs, also while another one is out.
-  document.getElementById("walletSlots").innerHTML = _wallet.map((c, i) => c.key === _out ? "" : `<button type="button" class="slot" data-slot="${esc(c.key)}" style="--c:var(--card${shade(i, last)});--ci:var(--card${shade(i, last)}-ink)">
+  document.getElementById("walletSlots").innerHTML = _wallet.map((c, i) => c.key === _out ? "" : `<button type="button" class="slot" data-slot="${esc(c.key)}" style="--c:var(--card${cardShade(i, last)});--ci:var(--card${cardShade(i, last)}-ink)">
       <span class="slot-name">${c.key.includes(":") ? `<bdi>${esc(c.name)}</bdi>` : `<span>${c.name}</span>`}${c.tag ? ` <small>${c.tag}</small>` : ""}</span><strong>${figure(c)}</strong></button>`).join("")
     + (_wallet.some(c => c.key.startsWith("bank:")) ? "" : `<a class="slot slot-add" href="/accounts"><span>Add your bank</span><strong aria-hidden="true">+</strong></a>`);
   const box = document.getElementById("walletOut");
   const c = _wallet.find(one => one.key === _out);
+  document.querySelector(".nav-add").href = `/spending?add=1${c ? `&from=${c.key}` : ""}`;      // the card that is out is the one that pays
   box.hidden = !c;
   if (!c) { box.innerHTML = ""; return; }
   const digits = (c.digits || "").split(",").filter(Boolean).pop();
   box.innerHTML = `<div class="out-card"><div class="out-top"><h2>${c.key.includes(":") ? `<bdi>${esc(c.name)}</bdi>` : c.name}</h2>${digits ? `<span dir="ltr">•• ${esc(digits)}</span>` : ""}
       <button type="button" data-put-back aria-label="Put it back in the wallet" title="Put it back in the wallet">✕</button></div>
-    <div class="out-figure">${figure(c)}${c.tag ? `<small>${c.tag}</small>` : ""}</div>${c.notes.map(n => `<p>${esc(n)}</p>`).join("")}${c.card ? limitOf(c.card) : ""}
+    <div class="out-figure">${smallCents(figure(c))}${c.tag ? `<small>${c.tag}</small>` : ""}</div>${c.notes.map(n => `<p>${esc(n)}</p>`).join("")}${c.card ? limitOf(c.card) : ""}
     <div class="out-acts">${c.acts.map(([tag, attr, label]) => `<${tag} ${tag === "button" ? 'type="button" ' : ""}class="out-act" ${attr}>${label}</${tag}>`).join("")}</div></div>`;
 }
 
@@ -999,10 +1006,13 @@ document.getElementById("setupCard").addEventListener("click", async (e) => {
 setInterval(() => { if (!document.hidden) loadDashboard(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadDashboard(); loadSetup(); } });
 
-loadDashboard().then(resumeAfterPaydays).then(() => {
-  if (new URLSearchParams(location.search).get("add") !== "paycheck") return;      // from the + on Life
-  history.replaceState(null, "", location.pathname);
-  addPaycheck();
+loadDashboard().then(resumeAfterPaydays).then(() => {       // what another page asks for: ?add=paycheck, or an account's own ?bank=3, ?pay=3, ?card=5
+  const asked = new URLSearchParams(location.search), one = (list, key) => list.find(a => a.id === Number(asked.get(key)));
+  const [bank, card] = [one(_banks, "bank"), one(_cards, "card")];
+  if (location.search) history.replaceState(null, "", location.pathname);
+  if (asked.get("add") === "paycheck" || asked.has("pay")) addPaycheck(Number(asked.get("pay")));
+  else if (bank) openBankModal(bank);
+  else if (card) openCCBalModal(card);
 });
 loadSetup();
 </script>

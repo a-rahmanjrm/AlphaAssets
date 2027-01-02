@@ -4,7 +4,7 @@
 {% block title %}{{ "Life" if life_plan else "Savings" }} — AlphaAssets{% endblock %}
 {% block page_title %}{{ "Life" if life_plan else "Savings" }}{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-g">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-h">{% endblock %}
 
 {% block top_right %}
   <a href="/api/export/savings" class="btn btn-secondary btn-sm export-btn" download title="Download savings and assets CSV" aria-label="Download savings and assets CSV">
@@ -565,7 +565,7 @@ async function loadLife() {
   const kept = _life.savings_accounts;
   document.getElementById("savingsAccountsBox").hidden = !kept.length;
   document.getElementById("savingsTitle").textContent = kept.length ? "Savings outside these accounts" : "Balance";
-  document.getElementById("savingsAccounts").innerHTML = kept.map(a => `<a class="list-item row-pad" href="/accounts" style="color:inherit;text-decoration:none">
+  document.getElementById("savingsAccounts").innerHTML = kept.map(a => `<a class="list-item row-pad" href="/accounts?account=${a.id}" style="color:inherit;text-decoration:none">
     <div class="list-item-body"><div class="list-item-title"><bdi>${esc(a.name)}</bdi></div>
       <div class="list-item-sub">${a.counts_in_disc ? "In Free to spend" : "Not in Free to spend"}${!TO_CONFIRM && a.currency !== CUR && a.in_main !== null ? ` · about ${egp(a.in_main)}` : ""}</div></div>
     <div class="list-item-right"><div class="row-amount">${ifKnown(money(a.balance, a.currency))}</div></div></a>`).join("");

@@ -1,6 +1,6 @@
 /* Debts two people keep together: questions from the other person, asking them, the day to pay
-   back and a reminder by WhatsApp. For debts.html, which has _people, personOf(), loadPeople() and
-   openPerson(). Server side: features/shared_debts.py. */
+   back and a reminder by WhatsApp. For debts.html, which has _people, personOf() and loadPeople(), which
+   also draws the open person's page again. Server side: features/shared_debts.py. */
 const say = (text) => window.Language ? Language.say(text) : text;      // for words that leave the page
 
 // Phones that can hand over one chosen contact (Chrome on Android). The page sees only that one.
@@ -123,7 +123,6 @@ const SHARED_TAGS = { waiting: "Waiting for them", agreed: "Confirmed", declined
 
 function sharedBox(p, shared) {
   const links = [
-    `<button type="button" class="link-btn" data-do="edit">Name and number</button>`,
     p.phone && parseFloat(p.balance) > 0.005 ? `<a class="link-btn" target="_blank" rel="noopener noreferrer" href="${esc(reminder(p))}">Remind by WhatsApp</a>` : "",
     shared ? `<button type="button" class="link-btn" data-do="disconnect">Disconnect</button>` : "",
   ].join("");
@@ -137,7 +136,7 @@ function sharedBox(p, shared) {
     <p>If they are here too, you can both keep this debt: each of you confirms what the other writes.</p>
     <button type="button" class="btn btn-secondary btn-sm" data-do="connect">Ask them to confirm</button>`;
   const report = p.last_day ? `<button type="button" class="btn btn-secondary btn-full" data-do="report">Send the debt report</button>` : "";
-  return `${report}<div class="sd-box">${box}</div><div class="sd-links">${links}</div>`;
+  return `${report}<div class="card sd-box">${box}</div>${links ? `<div class="sd-links">${links}</div>` : ""}`;
 }
 
 function reminder(p) {
@@ -189,28 +188,24 @@ $("savePerson").addEventListener("click", async () => {
   if (!await call(`/api/persons/${encodeURIComponent(uid)}`, "PUT", { full_name: $("editName").value.trim(), phone: $("editPhone").value.trim() })) return;
   closeModal("editPersonModal");
   toast("Saved");
-  await loadPeople();
-  openPerson(uid);
+  loadPeople();
 });
 
 // ─── The day to pay it back ──────────────────────────────────────────────────
-function openDue(row, uid) {
+function openDue(row) {
   $("dueDay").value = row.due_date || "";
   $("dueDay").min = String(row.txn_date).slice(0, 10);
   $("dueModal").dataset.row = row.id;
-  $("dueModal").dataset.uid = uid;
   $("dueNone").hidden = !row.due_date;
   openModal("dueModal");
 }
 
 async function saveDue(day) {
-  const { row, uid } = $("dueModal").dataset;
-  const r = await call(`/api/debt-transaction/${row}/due`, "PUT", { due: day });
+  const r = await call(`/api/debt-transaction/${$("dueModal").dataset.row}/due`, "PUT", { due: day });
   if (!r) return;
   closeModal("dueModal");
   toast(day ? "You are reminded that morning" : "Saved");
-  await loadPeople();
-  openPerson(uid);
+  loadPeople();
 }
 
 $("saveDue").addEventListener("click", () => {

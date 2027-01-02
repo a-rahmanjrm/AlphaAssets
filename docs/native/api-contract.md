@@ -551,7 +551,7 @@ the bank's published figures for one product.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/cc/transaction` | `{card_id, amount, type: "Debit"\|"Credit", description, date}` | `{ok}` |
+| `POST /api/cc/transaction` | `{card_id, amount, type: "Debit"\|"Credit", description, date, category?}` | `{ok}` |
 | `DELETE /api/cc/transaction/{id}` | none; the available credit goes back | `{ok}` |
 | `POST /api/cc/pay-statement` | `{card_id, amount, bank_id\|null, date}`; no bank = the balance is not touched | below |
 
@@ -979,7 +979,7 @@ A name has up to 11 characters, a short number up to 6 digits, so a person's own
 
 ```
 {
-  accounts: [{id: i, kind, name, sms_digits}], applied: [Message], banks: [text], hold_unusual: b,
+  accounts: [{id: i, kind, name, sms_digits, is_primary: b}], applied: [Message], banks: [text], hold_unusual: b,
   ignored: [Message], ingest_url, newest_event_at: stamp|"", pending: [Message],
   persons: [{full_name, uid, balance: n}], phone_token: {created_at: stamp, last_used_at: stamp|null}|null,
   reader: {enabled: b, learned: i, queued: i, seconds: n|null, state}, subscriptions: [Subscription],

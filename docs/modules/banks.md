@@ -23,7 +23,7 @@ Edited: `app.py` ACCOUNTS (parse/save/view hooks, NaN and infinity refused for l
 - Spending: a card fee is recorded as ref `card_txn`/txn id (the ledger's own key), a bank fee as `bank_fee`/id, and nothing when a budget item is ticked (the ledger's budget hook has it).
 
 **Gotchas**
-- `_card_costs.html` reads the page's `_card` and redraws when `#ccOutstanding` changes. If core renames either, update it.
+- `_card_costs.html` reads the page's `_card` and redraws when `#cardUsed` changes. If core renames either, update it.
 - `/loans` links 404 until the loans branch is merged.
 - Fee dates are period ends, not the bank's real day.
 - `bank_sms.html` still says "CIB" in its text (llm's file). With a new APK the phone reads the listed senders.

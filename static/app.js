@@ -8,6 +8,11 @@ const fmtAmount = (n) => (Math.round(Number(n ?? 0) * 100) / 100 || 0)
 const CUR = window.MAIN_CURRENCY || "EGP";
 const money = (n, code = CUR) => `${code} ${fmtAmount(n)}`.replace(`${code} −`, `−${code} `);
 const egp = (n) => money(n);
+/** Which of the six card colors of the wallet: the last card has the strongest. More than five behind it share the other five evenly. */
+const cardShade = (i, last) => i === last ? 5 : last <= 5 ? 5 - (last - i) : Math.round(4 * i / (last - 1));
+/** An amount for a large figure: what comes after the point is small, as in the app. HTML. */
+const smallCents = (text) => text.replace(/^(.*)(\.\d+)$/, (_, whole, cents) => `<span dir="ltr">${whole}<small class="cents">${cents}</small></span>`);
+const bigAmount = (n) => smallCents(fmtAmount(n));
 /** The class of a figure that says what is left over or missing: green, red, and none at zero. */
 const freeTone = (n) => (n > 0 ? "free-plus" : n < 0 ? "free-short" : "");
 
@@ -58,6 +63,8 @@ Object.assign(window, {
   },
   shortDay: (iso) => iso
     ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "",
+  fullDay: (iso) => iso
+    ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "",
   monthLabel: (period) => period
     ? new Date(`${period}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : "",
   pctOf: (part, whole) => whole > 0 ? Math.max(0, Math.min(100, part / whole * 100)) : 0,
@@ -142,6 +149,52 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/** This page was opened from another one of the app, so going back leads there. */
+const cameFrom = history.length > 1 && document.referrer.startsWith(location.origin + "/") && ![location.pathname, "/login"].includes(new URL(document.referrer).pathname);
+
+/* ── The menu's facts ────────────────────────────────────────────────────────
+   Under the name of each page the one thing to know about it, as in the app. They are asked for when the menu opens, and kept nowhere. */
+const MENU_FACTS = {
+  "/api/dashboard": (d) => {
+    const o = d.overview, some = (n) => Math.abs(n) >= .005, owed = d.disc_breakdown.to_pay.card_owed, p = d.life, next = o.next_month, give = o.donation;
+    const fund = p && (p.paycheck <= 0 ? "Waiting for a paycheck" : p.ready_to_invest ? "Ready to invest" : p.stage === "savings" ? "Backup full, filling Savings"
+      : `Backup ${p.multiple}×, filling to ${p.stage === "backup_min" ? p.min_multiple : p.max_multiple}×`);
+    return {
+      accounts: d.banks.every(b => b.unused) ? "None yet" : TO_CONFIRM ? "Hidden" : d.moods?.where && `${fmtAmount(d.moods.where.banks)} in your banks`,
+      "credit-card": d.cards.every(c => c.unused) ? "None yet" : !some(owed) ? "Nothing to pay" : owed > 0 ? `${fmtAmount(owed)} to pay` : `${fmtAmount(-owed)} credit`,
+      debts: [some(o.people.owed_to_me) && `${fmtAmount(o.people.owed_to_me)} owed to you`, some(o.people.i_owe) && `${fmtAmount(o.people.i_owe)} you owe`].filter(Boolean).join("\n") || "Nothing open",
+      installments: o.installments.monthly ? `${fmtAmount(o.installments.monthly)} a month` : "None running",
+      budget: o.budget.total ? `${o.budget.paid} of ${o.budget.total} paid` : "Add your bills",
+      "next-month": TO_CONFIRM ? "Hidden" : !next.planned ? "Not planned yet" : next.needed > 0 ? `${fmtAmount(next.needed)} needed` : "Covered",
+      life: fund || (d.savings === undefined ? "" : fmtAmount(d.savings)),
+      "bucket-list": o.bucket.total ? `${o.bucket.done} of ${o.bucket.total} done` : "None yet",
+      donations: give.target > 0 ? `${fmtAmount(give.given)} of ${fmtAmount(give.target)}` : `${fmtAmount(give.given)} given`,
+      marriage: o.marriage?.items ? `${o.marriage.bought} of ${o.marriage.items} bought` : "",
+      "bank-sms": o.bank_sms_waiting ? `${o.bank_sms_waiting} waiting` : "Nothing waiting",
+      "disc-log": o.log_today ? `${o.log_today} today` : "Nothing today",
+    };
+  },
+  "/api/alerts/unread": ({ unread: n }) => ({ alerts: n ? `${n} new` : "Nothing new" }),
+  "/api/loans": ({ summary: s }) => ({ loans: s.loans.some(l => l.status === "active") ? `${fmtAmount(s.total_owed)} left` : s.loans.length ? "Nothing open" : "None yet" }),
+  "/api/certificates": ({ totals: t }) => ({ certificates: t.principal ? `${fmtAmount(t.principal)} in them` : "None yet" }),
+  "/api/spending?at=": (s) => ({ spending: `${fmtAmount(s.total)} this month` }),
+  "/api/overview/banks": ({ totals: t }) => ({ banks: t.owe ? `${fmtAmount(t.owe)} you owe` : "Nothing to pay" }),
+  "/api/metals": ({ rows }) => { const gold = (rows || []).find(r => r.metal === "gold" && r.purity === "21"); return { metals: gold ? `${fmtAmount(gold.gram)} a gram, 21 karat` : "" }; },
+  "": () => ({ "full-report": "All on one page" }),
+};
+function fillMenu(menu) {
+  for (const [url, facts] of Object.entries(MENU_FACTS)) (async () => {
+    const answer = url ? await fetch(url).then(r => r.ok ? r.json() : null).catch(() => null) : {};
+    if (!answer) return;
+    for (const [key, text] of Object.entries(facts(answer))) {
+      const at = menu.querySelector(`.menu-tiles [data-nav="${key}"] > span`);
+      if (!at) continue;
+      at.querySelectorAll("small").forEach(s => s.remove());
+      for (const line of (text || "").split("\n").filter(Boolean)) at.append(Object.assign(document.createElement("small"), { textContent: line }));
+    }
+  })();
+}
+
 // Mark active nav item
 (function () {
   const path = location.pathname.replace(/\/$/, "") || "/dashboard";
@@ -155,7 +208,13 @@ document.addEventListener("click", (e) => {
   // A page without a button of its own lives in the menu, so that is highlighted instead.
   const inMenu = here && !document.querySelector(".main-nav .active"), more = document.querySelector(".nav-more"), menu = document.getElementById("navMoreSheet");
   if (inMenu) more?.classList.add("active");
-  // The menu opens like a page of its own. The button closes it again, and so does Esc.
+  // The arrow on a page that none of the five buttons opens: to where the person came from, else to the wallet.
+  const back = document.getElementById("goBack");
+  if (back && (inMenu || !here && (path.startsWith("/account/") || cameFrom && ["/privacy", "/terms"].includes(path)))) {
+    back.hidden = false;
+    back.addEventListener("click", () => { if (cameFrom) history.back(); else location.href = "/dashboard"; });
+  }
+  // The menu opens like a page of its own. The button closes it again, and so do its arrow, Esc and going back.
   const show = (open) => {
     menu.hidden = !open;
     more.setAttribute("aria-expanded", String(open));
@@ -163,20 +222,95 @@ document.addEventListener("click", (e) => {
     document.documentElement.style.overflow = open ? "hidden" : "";
     document.querySelectorAll(".main-nav .nav-item[href]").forEach((a) => a.classList.toggle("active", !open && a.dataset.nav === here));
     more.classList.toggle("active", open || !!inMenu);
-    if (open) menu.scrollTop = 0;
+    if (open) { menu.scrollTop = 0; if (menu.querySelector(".menu-more, [data-nav=marriage]")) fillMenu(menu); }      // those two are only there with a database
   };
-  more?.addEventListener("click", () => show(menu.hidden));
+  const turn = () => { if (menu.hidden) { history.pushState({ ...history.state, menu: true }, ""); show(true); } else if (history.state?.menu) history.back(); else show(false); };
+  more?.addEventListener("click", turn);
+  menu?.querySelector("[data-menu-back]").addEventListener("click", turn);
+  // Back from a page that was opened from the menu: the menu is there again.
+  if (menu) { addEventListener("popstate", () => { if (menu.hidden === !!history.state?.menu) show(menu.hidden); }); if (history.state?.menu) show(true); }
   // The + adds what the open page is about: it presses the page's own [data-plus] button, or follows its link. A page without one, and the menu, add spending.
   const plus = document.querySelector(".nav-add"), own = document.querySelector("[data-plus]");
   if (plus && own) {
     plus.setAttribute("aria-label", own.dataset.plus);
     plus.addEventListener("click", (e) => { if (menu.hidden) { e.preventDefault(); own.click(); } });
   }
-  addEventListener("pageshow", (e) => { if (e.persisted && !menu.hidden) show(false); });   // back from a page that was opened from it
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); more.focus(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { turn(); more.focus(); } });
   // The page opened last fills an empty place in the bar (_recent_page in app.py).
   if (here && here !== "dashboard") document.cookie = `recent_page=${here};path=/;max-age=31536000;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`;
 })();
+
+/* On a home screen a page stays open for days. After a quarter of an hour away it is asked for again, unless something is being filled in. */
+{
+  let left = 0, typed = false;
+  document.addEventListener("input", () => { typed = true; });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { left = Date.now(); return; }
+    const alone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    if (alone && left && Date.now() - left > 9e5 && !typed && !document.querySelector('.modal-overlay.open, .np-overlay.open, [data-detail="add"]:not([hidden])')) location.reload();
+  });
+}
+
+/** A message for the page that comes next, or the one that going back shows again. */
+const sayNext = (text) => sessionStorage.setItem("say", text);
+addEventListener("pageshow", (e) => {
+  const text = sessionStorage.getItem("say");
+  if (!text) return;
+  if (e.persisted) { location.reload(); return; }      // the browser kept it as it was, so its figures are from before
+  sessionStorage.removeItem("say");
+  toast(text);
+});
+
+/* ── One thing of a list on a page of its own ────────────────────────────────
+   A person, an account, a plan: <section class="detail" data-detail="person">, over its list. It has an address (?person=KAR), so the
+   arrow, the browser's back and a swipe from the edge of an iPhone all lead back to the list as it was. In a wide window it is a sheet.
+   draw(key) fills .detail-title, .detail-acts and .detail-body, at once with what is known and then with what it has to ask for,
+   and answers false when there is no such thing. */
+function detailPage(name, draw) {
+  const page = document.querySelector(`.detail[data-detail="${name}"]`), box = page.querySelector(".detail-in");
+  let shown = "", leaving = false;
+  const asked = () => new URLSearchParams(location.search).get(name) || "";
+  const show = (open) => {
+    if (page.hidden === !open) return;
+    page.hidden = !open;
+    document.documentElement.style.overflow = open ? "hidden" : "";
+    if (open) { box.scrollTop = 0; page.querySelector(".back-btn").focus({ preventScroll: true }); }
+  };
+  /** Draws what the address asks for. The page calls it once its list is there, and again after a change. */
+  async function sync() {
+    const key = shown = asked(), drawn = key && draw(key);
+    show(!!key);
+    if (key && await drawn === false && shown === key) close();
+  }
+  function open(key) {
+    if (asked()) history.replaceState(history.state, "", `?${name}=${encodeURIComponent(key)}`);
+    else history.pushState({ over: true }, "", `?${name}=${encodeURIComponent(key)}`);
+    return sync();
+  }
+  function close() {
+    if (history.state?.over || cameFrom) { if (!leaving) history.back(); leaving = true; return; }      // once: what is gone may be asked for again meanwhile
+    history.replaceState(null, "", location.pathname);
+    sync();
+  }
+  page.querySelector(".back-btn").addEventListener("click", close);
+  page.addEventListener("click", (e) => { if (e.target === page) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !page.hidden && !document.querySelector(".modal-overlay.open, .np-overlay.open")) close(); });
+  addEventListener("popstate", () => { leaving = false; sync(); });
+  /** alone: there is no list under it, closing it leads back to another page. */
+  return { open, close, sync, get key() { return page.hidden ? "" : shown; }, get alone() { return !history.state?.over && cameFrom; } };
+}
+
+/** The colored card at the top of such a page: what it is, the amount, a few words, how far along it is, and what can be done. Everything is HTML.
+    acts: [attributes, label]; with an href it is a link. */
+const bigCard = ({ title, mark = "", figure, lines = [], share = null, more = "", acts = [] }) => {
+  const list = acts.filter(Boolean);
+  return `<div class="out-card"><div class="out-top"><h2>${title}</h2>${mark}</div>
+    <div class="out-figure">${figure}</div>${lines.filter(Boolean).map(t => `<p>${t}</p>`).join("")}
+    ${share === null ? "" : `<span class="mm-bar mm-bar-lg" aria-hidden="true"><span class="out-owed" style="width:${share}%"></span></span>`}${more}
+    ${list.length ? `<div class="out-acts">${list.map(([attrs, label]) => attrs.startsWith("href") ? `<a class="out-act" ${attrs}>${label}</a>` : `<button type="button" class="out-act" ${attrs}>${label}</button>`).join("")}</div>` : ""}</div>`;
+};
+/** One line of a table of facts: HTML. Nothing when there is no value. */
+const fact = (label, value, small = "") => value ? `<div class="ps-line"><span>${label}${small && `<small>${small}</small>`}</span><span>${value}</span></div>` : "";
 
 /* confirmAction(), askAmount() and askText() live in static/sheets.js (in-app sheets). */
 
@@ -185,6 +319,7 @@ const ROW_ICONS = {
   add: "M12 5v14M5 12h14",
   pay: "M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18M7 15h3",
   edit: "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4",
+  face: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M9 10h.01M15 10h.01M9 14.500a4 4 0 0 0 6 0",
   send: "M21 3L10 14M21 3l-7 18-4-7-7-4z",
   settle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM8 12l2.5 2.5L16 9",
   archive: "M3 4h18v4H3zM5 8v12h14V8M12 17v-5m-3 3 3-3 3 3",

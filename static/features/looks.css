@@ -21,5 +21,4 @@
 .look-icons small { font-size: 13px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
 .list-item > .look-brand, .list-item > .cat-chip { flex-basis: 38px; width: 38px; height: 38px; }
 .bg-paid .look-brand, .bg-paid .cat-chip { opacity: .55; }
-#personModalTitle { display: flex; align-items: center; gap: 12px; padding-inline-end: 48px; }
-.person-look { flex: none; padding: 0; border: 0; background: none; border-radius: 17px; cursor: pointer; }
+.out-top .person-look { flex: none; width: auto; height: auto; margin: -2px -4px -2px 0; padding: 0; border: 0; background: none; border-radius: 18px; cursor: pointer; }

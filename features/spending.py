@@ -905,6 +905,14 @@ def card_txn_added(c, txn_id: int, balance_update: bool = False) -> None:
 
 
 @_hook
+def sort_charge(c, txn_id: int, category: str) -> None:
+    """The category a person picked while typing a card charge. *category* is one of choices()."""
+    row = _one(c, "SELECT id FROM spending WHERE ref_kind = 'card_txn' AND ref_id = ?", (str(txn_id),))
+    if row:
+        _update(c, row["id"], category=category, need=_need(c, category), category_locked=1)
+
+
+@_hook
 def card_txn_removed(c, txn_id: int) -> None:
     _remove(c, "card_txn", txn_id)
     _remove(c, "card_gap", txn_id)

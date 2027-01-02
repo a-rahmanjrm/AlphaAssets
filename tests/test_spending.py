@@ -74,6 +74,15 @@ def test_card_charge_refund_payment_and_undo(a):
     assert total(a) == 0
 
 
+def test_a_card_charge_keeps_the_category_that_was_picked(a):
+    a.charge(40, description="Vegetables", category="Groceries")
+    row, free = month(a)["items"][0], a.get("/api/dashboard")["disc"]
+    assert (row["label"], row["amount"], row["category"], row["need"]) == ("Vegetables", 40, "Groceries", "need")
+    # One that isn't in the list is refused, and nothing is kept of it.
+    a.post("/api/cc/transaction", {"type": "Debit", "amount": 7, "description": "Other", "category": "Invented"}, status=400)
+    assert a.get("/api/dashboard")["disc"] == free and len(a.get("/api/cc/transactions")) == 1
+
+
 def test_budget_tick_partial_untick(a):
     food = a.budget(900, "Food basket", category="Household")
     a.post(f"/api/budget/{food}/pay", {"amount": 200})

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}My banks — AlphaAssets{% endblock %}
 {% block page_title %}My banks{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-g"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-h"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
 {% block top_right %}<a class="btn btn-secondary btn-sm" href="/accounts">Edit accounts</a><a href="/accounts?add=bank" data-plus="Add bank account" hidden></a>{% endblock %}
 
 {% block content %}
@@ -20,7 +20,7 @@ const dots = (digits) => digits.map(d => `•${esc(d)}`).join("  ");
 
 function bank(g) {
   const phone = g.hotline.replace(/[^\d+]/g, "");
-  const accounts = (saving) => g.accounts.filter(a => a.is_savings === saving).map(a => row("/accounts", a.name, [
+  const accounts = (saving) => g.accounts.filter(a => a.is_savings === saving).map(a => row(`/accounts?account=${a.id}`, a.name, [
     [a.product, a.account_number && `Account ${a.account_number}`].filter(Boolean).map(esc).join(" · "),
     a.debit_cards.length ? `Debit cards and numbers: ${dots(a.debit_cards)}` : "",
     a.counts_in_free ? "" : "Not in Free to spend"],
@@ -32,7 +32,7 @@ function bank(g) {
     ${kind("Accounts", accounts(false))}${kind("Savings accounts", accounts(true))}
     ${kind("Certificates", g.certificates.map(c => row("/certificates", c.name, [`${c.rate_now}% a year, ${esc(c.payout_label.toLowerCase())}`, c.matured ? "Has ended" : `Ends ${dayName(c.maturity)}`], money(c.principal, c.currency))))}
     ${kind("Credit cards", g.cards.map(c => row(`/credit-card?card=${c.id}`, c.name, [dots(c.digits), `${egp(c.available)} available of ${egp(c.limit)}`, c.over_limit ? `<span style="color:var(--text)">Over its limit</span>` : ""], `${egp(c.owed)}<small>owed</small>`)))}
-    ${kind("Loans", g.loans.map(l => row("/loans", l.name, [`${egp(l.payment)} a month${l.ends ? `, until ${monthLabel(l.ends)}` : ""}`], `${egp(l.owed)}<small>left</small>`)))}
+    ${kind("Loans", g.loans.map(l => row(`/loans?loan=${l.id}`, l.name, [`${egp(l.payment)} a month${l.ends ? `, until ${monthLabel(l.ends)}` : ""}`], `${egp(l.owed)}<small>left</small>`)))}
   </section>`;
 }
 

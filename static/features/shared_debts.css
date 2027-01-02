@@ -6,7 +6,7 @@
 .sd-ask .form-group { margin: 12px 0 0; }
 .sd-acts { display: flex; gap: 8px; margin-top: 14px; }
 .sd-acts .btn { flex: 1; }
-.sd-box { border-radius: 14px; background: var(--surface2); padding: 12px 14px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; }
+.sd-box { font-size: 15px; line-height: 1.5; }
 .sd-box p { margin: 0 0 6px; }
 .sd-box p:last-child { margin: 0; }
 .sd-box .btn { margin-top: 6px; }

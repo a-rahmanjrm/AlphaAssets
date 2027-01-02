@@ -2,13 +2,13 @@
 
 ## Files
 - `features/spending.py` (ledger, category guess, backfill, /spending API), `features/goals.py`
-- `templates/spending.html` (new), `templates/bucket_list.html` (replaced: Goals), `templates/life.html` (one link)
+- `static/features/add_spending.js` + `.css` (the form, `/spending?add=1`), `templates/spending.html` (new), `templates/bucket_list.html` (replaced: Goals), `templates/life.html` (one link)
 - `static/features/spending.css` (both pages), `tests/test_spending.py`, `tests/test_goals.py`, `tests/conftest.py` (unchanged copy of tests_draft)
 - `themes.py`: nav label "Bucket" → "Goals". `features/__init__.py`: MODULE_NAMES "spending", "goals"
 
 ## Hooks (keep these when merging)
 In `db_manager.py` (imported as `ledger`): `__init__` after migrate_all → `prepare`; `update_budget_item`, `set_budget_item_checked`, `toggle_budget_item_checked` → `sync_budget`; `delete_transaction` → `card_txn_removed`; `add_/delete_debt_transaction`, `apply_/undo_statement_payment` → `sync_transfers`; `update_bank_message` → `sync_sms`.
-In `app.py`: `_set_card_available` and `api_cc_add_transaction` → `card_txn_added`; `_reset_budget_items` → `new_budget_cycle` **as its first line** (else a reset looks like an undo and deletes spending); `_apply_sms` bank branch → `already_taken_off`; bucket list CSV columns fixed.
+In `app.py`: `_set_card_available` and `api_cc_add_transaction` → `card_txn_added`, then `sort_charge` when a category was picked with the purchase; `_reset_budget_items` → `new_budget_cycle` **as its first line** (else a reset looks like an undo and deletes spending); `_apply_sms` bank branch → `already_taken_off`; bucket list CSV columns fixed.
 Hook errors are logged and never block the money action. Tests set `spending.STRICT = True`.
 
 ## Tables

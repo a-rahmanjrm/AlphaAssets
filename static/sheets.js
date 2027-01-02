@@ -11,7 +11,7 @@
      - `min` / `max` are checked before Save; empty is allowed unless `required`
      - `data-unit` names the unit shown next to the number (absent = the main currency, "" = none)
      - `data-numpad="off"` keeps the normal keyboard for that field
-   Globals: askAmount(), askText(), confirmAction(). */
+   Globals: askAmount(), askText(), confirmAction(), inlineKeys(). */
 (function () {
   "use strict";
 
@@ -207,7 +207,7 @@
   });
 
   /* ── Keypad ── */
-  const S = { expr: "", fresh: false, ctx: null };
+  let S = { expr: "", fresh: false, ctx: null };
 
   const unitOf = () => (S.ctx.unit == null ? CUR : S.ctx.unit);
   function fmtValue(v) {
@@ -261,6 +261,7 @@
     const r = evaluate(S.expr);
     const chk = check(r);
     const showSum = /[+*/()]/.test(S.expr) || /.-/.test(S.expr);
+    if (c.draw) { c.draw(chk.ok ? chk.value : null, r.value === undefined ? 0 : r.value, showSum ? prettyExpr(S.expr) : "", chk.msg || ""); return; }
     const exprEl = $("npExpr");
     exprEl.innerHTML = !S.expr ? (c.integer ? "Type a number" : "Type an amount, or add figures with +")
       : S.fresh ? "Type to replace it, or press + to add to it"
@@ -289,7 +290,7 @@
   }
 
   function reject() {
-    const d = $("npDisplay");
+    const d = S.ctx.shake || $("npDisplay");
     d.classList.remove("np-shake");
     void d.offsetWidth;
     d.classList.add("np-shake");
@@ -382,27 +383,51 @@
     render();
   });
 
-  const keysEl = $("npKeys");
-  let holdTimer = null;
-  let holdFired = false;
-  keysEl.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest('[data-np-key="back"]')) return;
-    holdFired = false;
-    holdTimer = setTimeout(() => { holdFired = true; press("clear"); }, 500);
-  });
-  ["pointerup", "pointerleave", "pointercancel"].forEach((t) => keysEl.addEventListener(t, () => clearTimeout(holdTimer)));
-  keysEl.addEventListener("click", (e) => {
-    const b = e.target.closest("[data-np-key]");
-    if (!b || !S.ctx) return;
-    if (b.dataset.npKey === "back" && holdFired) { holdFired = false; return; }
-    press(b.dataset.npKey);
-  });
+  /** Taps on a set of keys. Holding the one that takes a digit away empties the sum. */
+  function listen(box, tap) {
+    let timer = null, held = false;
+    box.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest('[data-np-key="back"]')) return;
+      held = false;
+      timer = setTimeout(() => { held = true; tap("clear"); }, 500);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach((t) => box.addEventListener(t, () => clearTimeout(timer)));
+    box.addEventListener("click", (e) => {
+      const k = e.target.closest("[data-np-key]")?.dataset.npKey;
+      if (!k || k === "back" && held) { held = false; return; }
+      tap(k);
+    });
+  }
+  listen($("npKeys"), (k) => { if (S.ctx) press(k); });
 
-  function flash(k) {
-    const b = keysEl.querySelector(`[data-np-key="${k}"]`);
+  /** The same keys inside a page, with a sum of their own. draw(the amount or null, what the sum is, the sum as HTML, what is wrong with it)
+      runs after every key; *shake* moves when a key doesn't fit; *enter* is the Enter key of a keyboard. */
+  window.inlineKeys = (box, { draw, shake, enter }) => {
+    const own = { expr: "", fresh: false, ctx: { min: 0.01, draw, shake } };
+    const run = (work) => { const was = S; S = own; try { work(); } finally { S = was; } };
+    box.innerHTML = keysHtml;
+    listen(box, (k) => run(() => press(k)));
+    document.addEventListener("keydown", (e) => {
+      const k = keyOf(e);
+      if (!k || k === "Escape" || !box.offsetParent || isOpen(pad) || isOpen(ask) || document.querySelector(".modal-overlay.open") || e.target.closest?.("input, select, textarea") || k === "Enter" && e.target.closest?.("button, a")) return;
+      e.preventDefault();
+      if (k === "Enter") enter(); else { run(() => press(k)); flash(box, k); }
+    });
+    run(render);
+    return { set(n) { own.expr = n ? String(n) : ""; own.fresh = !!n; run(render); } };
+  };
+
+  function flash(box, k) {
+    const b = box.querySelector(`[data-np-key="${k}"]`);
     if (!b) return;
     b.classList.add("down");
     setTimeout(() => b.classList.remove("down"), 110);
+  }
+
+  /** The keypad's key for one of a real keyboard. "" when it means nothing here. */
+  function keyOf(e) {
+    const k = { x: "*", X: "*", ",": ".", c: "clear", C: "clear", Delete: "clear", Backspace: "back" }[e.key] || e.key;
+    return !e.ctrlKey && !e.metaKey && !e.altKey && (/^[0-9.+\-*/()=]$/.test(k) || ["back", "clear", "Enter", "Escape"].includes(k)) ? k : "";
   }
 
   document.addEventListener("keydown", (e) => {
@@ -410,16 +435,9 @@
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finishAsk(askState && askState.kind === "text" ? null : false); }
       return;
     }
-    if (!isOpen(pad) || !S.ctx || e.ctrlKey || e.metaKey || e.altKey) return;
-    let k = e.key;
-    if (k === "x" || k === "X") k = "*";
-    if (k === ",") k = ".";
-    if (k === "c" || k === "C" || k === "Delete") k = "clear";
-    if (k === "Backspace") k = "back";
-    if (/^[0-9.+\-*/()=]$/.test(k) || k === "back" || k === "clear") { press(k); flash(k); }
-    else if (k === "Enter") savePad();
-    else if (k === "Escape") cancelPad();
-    else return;
+    const k = isOpen(pad) && S.ctx ? keyOf(e) : "";
+    if (!k) return;
+    if (k === "Enter") savePad(); else if (k === "Escape") cancelPad(); else { press(k); flash($("npKeys"), k); }
     e.preventDefault();
     e.stopPropagation();
   }, true);

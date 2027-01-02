@@ -27,7 +27,7 @@ def app_texts() -> dict:
 def test_every_sentence_is_the_web_pages_own():
     # as a person who sees interest as riba reads the page: its {% if riba_view %} parts are all there
     page = re.sub(r"\{%.*?%\}", "", (ROOT / "templates" / "loans.html").read_text(encoding="utf-8"))
-    riba = re.search(r"const RIBA = `(.+?)`", page).group(1)
+    riba = re.search('const RIBA = "(.+?)"', page).group(1)
     for ours, real in (("{{ texts.DIFFERING_VIEW[0] }}", TEXTS["DIFFERING_VIEW"][0]), ("${RIBA}", riba),
                        ("${egp(r.per_day)}", "%s"), ("Open a debt above to see", "Open a debt to see")):
         assert ours in page, ours        # the app's own page has nothing above it

@@ -1,33 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Bills — AlphaAssets{% endblock %}
 {% block page_title %}Bills{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-g"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
 
-{% block top_right %}
-  <button class="btn btn-primary btn-sm" type="button" data-plus="Add a monthly item" onclick="openItem()">+ Add</button>
+{% block top_right %}<span class="top-acts"><button type="button" class="bg-view" id="viewBtn" hidden></button>
+  <button class="btn btn-primary btn-sm" type="button" data-plus="Add a monthly item" onclick="openItem()">+ Add</button></span>
 {% endblock %}
 
 {% block content %}
 
-<!-- Paid against still to pay, progress and what kind of spending it is -->
-<div class="card">
-  <div class="top-figures">
-    <div><div class="card-title">Still to pay</div><div class="card-value" id="totalToPay">—</div></div>
-    <div><div class="card-title">Paid this cycle</div><div class="card-value" id="totalChecked">—</div></div>
+<!-- What this month still takes, what kind of spending it is, and the way to a new month -->
+<div class="card bl-head">
+  <div class="bl-top">
+    <div><div class="card-title">Still to pay this month</div><div class="bl-figure" id="totalToPay">—</div></div>
+    <button type="button" class="btn btn-secondary" id="toNewMonth" onclick="openModal('monthModal')" hidden>New month</button>
   </div>
-  <div class="progress-wrap"><div class="progress-bar complete" id="progressBar" style="width:0%"></div></div>
-  <div class="small muted" id="progressLabel"></div>
+  <div class="list-item-sub" id="progressLabel"></div>
   <div class="bg-split" id="needSplit" hidden></div>
-  <a class="btn btn-secondary btn-sm" id="toNewMonth" href="#cycleSection" style="margin-top:12px" hidden>New month</a>
-</div>
-
-<!-- Free to spend: every part counted once -->
-<div class="card" style="padding-block:6px" data-balance>
-  <button type="button" class="eq-toggle" id="discEqToggle" aria-expanded="false" aria-controls="discEq">
-    <span><span id="discEqLabel">Free to spend</span><small id="discEqHint">See how it adds up</small></span>
-    <b id="discEqTotal">—</b>
-  </button>
-  <div id="discEq" hidden style="margin:6px 0 8px"></div>
+  <button type="button" class="bl-sum" data-balance onclick="openModal('sumModal')"><span>How it adds up</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 
 <div class="bg-tools">
@@ -36,9 +26,7 @@
     <button type="button" class="tab-btn" data-by="category">By category</button>
     <button type="button" class="tab-btn" data-by="left">Left to pay</button>
   </div>
-  <button type="button" class="bg-view" id="viewBtn" hidden></button>
 </div>
-<div class="tab-bar" id="catBar" role="group" aria-label="Show category" hidden></div>
 
 <div id="itemsList"></div>
 <div class="empty" id="emptyMsg" hidden>
@@ -75,13 +63,36 @@
   <div class="card row-card" id="comingList"></div>
 </div>
 
+<a class="link-btn" id="billsExport" href="/api/export/budget" download hidden>Download your bills (CSV)</a>
+
+<!-- One bill: what it is and what can be done about it -->
+<div class="modal-overlay" id="billModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="billName">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('billModal')">✕</button>
+    <div class="modal-title bl-name" id="billName"></div>
+    <p class="list-item-sub" id="billAbout"></p>
+    <div class="bl-figure" id="billAmt"></div>
+    <div class="bl-acts" id="billActs"></div>
+  </div>
+</div>
+
+<!-- Free to spend: every part counted once -->
+<div class="modal-overlay" id="sumModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sumTitle">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('sumModal')">✕</button>
+    <div class="modal-title" id="sumTitle">How it adds up</div>
+    <div class="ps-table" id="discEq"></div>
+  </div>
+</div>
+
 <!-- New month -->
-<div id="cycleSection" hidden>
-  <h2 class="section-title">New month</h2>
-  <div class="card">
-    <p class="small muted" style="margin-bottom:10px">Adding a paycheck marks every item unpaid for the new month. You can also do it yourself.</p>
-    <button class="btn btn-secondary btn-full" type="button" id="resetBtn">Mark all unpaid</button>
-    <div class="form-group" style="margin:14px 0 0">
+<div class="modal-overlay" id="monthModal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="monthTitle">
+    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('monthModal')">✕</button>
+    <div class="modal-title" id="monthTitle">New month</div>
+    <p class="small muted" style="margin-bottom:12px">Adding a paycheck marks every item unpaid for the new month. You can also do it yourself.</p>
+    <button class="btn btn-primary btn-full" type="button" id="resetBtn">Mark all unpaid</button>
+    <div class="form-group" style="margin:16px 0 0">
       <label for="autoResetDay">Do it by itself on day <span class="muted">(0 = off)</span></label>
       <div style="display:flex;gap:8px">
         <input type="number" id="autoResetDay" data-unit="" min="0" max="31" value="0" style="flex:1">
@@ -90,7 +101,6 @@
     </div>
     <div class="small muted" id="lastResetInfo" style="margin-top:6px"></div>
   </div>
-  <a class="link-btn" href="/api/export/budget" download>Download your bills (CSV)</a>
 </div>
 
 <!-- Add or edit an item -->
@@ -142,16 +152,22 @@
 let allItems = [];
 let allInstallments = [];
 let donationTarget = null;
-let activeCategory = "";        // "" = all
+let openBills = [];            // all that is still to pay this month, as the home page has it: bills, loans, installments, card statements, the donation
 let installmentPeriod = "";
 let allCards = [];
 let cardPlans = new Map();
 let discParts = null;
 let editing = null;             // the item open in the form, or null when adding
 let currencies = null;          // /api/currency, read when the form first opens
-let view = localStorage.getItem("budget-view") === "closed" ? "closed" : "cards";      // of the categories
-// The same bills in the order of their days, by category, or only what is still to pay. ("list" is what the date order was called before.)
-let by = localStorage.getItem("bills-by") || (localStorage.getItem("budget-view") === "list" ? "date" : "category");
+// How they are laid out in the order of their days. The names are the app's (BillsScreen.kt).
+const VIEWS = {
+  cards: { name: "Cards", path: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
+  collapsed: { name: "Collapsed", path: "M4 5h7v5H4zM13 5h7v5h-7zM4 14h7v5H4zM13 14h7v5h-7z" },
+  list: { name: "List", path: "M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" },
+};
+const nextView = () => { const all = Object.keys(VIEWS); return all[(all.indexOf(view) + 1) % all.length]; };
+let view = localStorage.getItem("bills-view") in VIEWS ? localStorage.getItem("bills-view") : "cards";
+let by = localStorage.getItem("bills-by") || "date";      // in the order of their days, by category, or only what is still to pay
 const groupOpen = new Map();    // category → open, once the user touched it
 
 const $ = (id) => document.getElementById(id);
@@ -159,7 +175,8 @@ const leftOf = (i) => i.is_checked ? 0 : Math.max(0, i.amount - (i.paid_amount |
 
 // ─── Load & render ──────────────────────────────────────────────────────────
 async function loadBudget() {
-  const [data] = await Promise.all([api("/api/budget"), Looks.ready()]);
+  const [data, home] = await Promise.all([api("/api/budget"), api("/api/dashboard"), Looks.ready()]);
+  openBills = home.moods?.bills.items || [];
   allItems = data.items;
   // Card plans show only inside their card's statement (that's where they count);
   // this list keeps the plans paid straight from the bank.
@@ -171,20 +188,13 @@ async function loadBudget() {
   allCards = data.cards;
   discParts = data.disc;
 
-  $("totalToPay").textContent = fmtAmount(data.disc.to_pay);
-  $("totalChecked").textContent = fmtAmount(data.total_checked);
-  const total = allItems.length;
-  const paid = allItems.filter(i => i.is_checked).length;
-  $("progressBar").style.width = pctOf(paid, total) + "%";
-  $("progressLabel").textContent = total ? `${paid} of ${total} item${total === 1 ? "" : "s"} paid` : "No items yet";
-  $("cycleSection").hidden = $("toNewMonth").hidden = !total;
+  $("totalToPay").innerHTML = bigAmount(data.disc.to_pay);
+  const total = allItems.length, paid = allItems.filter(i => i.is_checked).length;
+  $("progressLabel").textContent = [total && `${paid} of ${total} bill${total === 1 ? "" : "s"} paid`, data.total_checked > 0 && `${fmtAmount(data.total_checked)} paid so far`].filter(Boolean).join(" · ");
+  $("toNewMonth").hidden = $("billsExport").hidden = !total;
 
   renderNeeds();
-  renderTabs();
   renderItems();
-  renderCards();
-  renderInstallments();
-  renderDonation();
   renderDiscEquation();
   $("comingSection").hidden = !data.coming.rows.length && !data.coming.ends.length;
   $("comingList").innerHTML = comingRows(data.coming) + comingThen(data.coming);
@@ -213,13 +223,13 @@ function renderNeeds() {
   box.innerHTML = `
     <div class="mm-flow-bar" role="img" aria-label="${parts.map(([k, l]) => `${l} ${share(k)}`).join(", ")}">
       ${parts.map(([k]) => `<span class="seg-${k}" style="width:${pctOf(sums[k], total)}%"></span>`).join("")}</div>
-    <div class="mm-legend">${parts.map(([k, l]) => `<span><i class="seg-${k}"></i>${l} ${fmtAmount(sums[k])} · ${share(k)}</span>`).join("")}</div>`;
+    <div class="bl-key">${parts.map(([k, l]) => `<span><i class="seg-${k}"></i>${l}, ${share(k)}</span>`).join("")}</div>`;
 }
 
 // ─── Credit card statements: read-only, worked out from the card and its plans ─
 function renderCards() {
   const section = document.getElementById("cardsSection");
-  section.hidden = !allCards.length;
+  section.hidden = !allCards.length || by !== "category";
   if (section.hidden) return;
   const total = allCards.reduce((s, c) => s + c.owed, 0);
   document.getElementById("cardsSummary").innerHTML =
@@ -257,9 +267,6 @@ function renderCards() {
 // ─── Free to spend: what you have, less everything still to pay, counted once ─
 function renderDiscEquation() {
   const d = discParts;
-  $("discEqLabel").textContent = d.discretionary >= 0 ? "Free to spend" : "Short by";
-  $("discEqTotal").textContent = egp(Math.abs(d.discretionary));
-  $("discEqTotal").className = freeTone(d.discretionary);
   const row = (sign, label, amount, note = "") => `
     <div class="ps-line"><span>${sign} ${label}${note ? `<small>${note}</small>` : ""}</span><span>${fmtAmount(amount)}</span></div>`;
   $("discEq").innerHTML = [
@@ -277,18 +284,11 @@ function renderDiscEquation() {
   ].join("");
 }
 
-$("discEqToggle").addEventListener("click", (e) => {
-  const panel = $("discEq");
-  panel.hidden = !panel.hidden;
-  e.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
-  $("discEqHint").textContent = panel.hidden ? "See how it adds up" : "Hide";
-});
-
 function renderInstallments() {
   const list = document.getElementById("installmentsList");
   const summary = document.getElementById("installmentSummary");
-  $("installmentsSection").hidden = !allInstallments.length;
-  if (!allInstallments.length) return;
+  $("installmentsSection").hidden = !allInstallments.length || by !== "category";
+  if ($("installmentsSection").hidden) return;
   // Read-only: plans paid straight from the bank are paid on the Installments page.
   // Nothing to tick here, so the totals can't be thrown off by a stray tap.
   const isDone = (i) => i.last_paid_month >= installmentPeriod;
@@ -313,7 +313,7 @@ function renderInstallments() {
 
 function renderDonation() {
   const target = donationTarget;
-  $("donationSection").hidden = !target || target.target <= 0;
+  $("donationSection").hidden = !target || target.target <= 0 || by !== "category";
   if ($("donationSection").hidden) return;
   $("donationPeriod").textContent = `Target ${fmtAmount(target.target)}`;
   $("donationList").innerHTML = `
@@ -330,41 +330,48 @@ function renderDonation() {
     </div>`;
 }
 
-// ─── Items: one card per category, closed once everything in it is paid ──────
+// ─── The bills: in the order of their days, or under their categories ────────
 function usedCategories() {
   const used = new Set(allItems.map(i => i.category));
   const known = CATS.map(c => c.name).filter(n => used.has(n));
   return [...known, ...[...used].filter(n => !known.includes(n))];
 }
 
-function renderTabs() {
-  const names = usedCategories();
-  if (!names.includes(activeCategory)) activeCategory = "";
-  const bar = $("catBar");
-  bar.hidden = names.length < 2 || by !== "category";
-  $("byBar").hidden = allItems.length < 2;
-  document.querySelectorAll("#byBar [data-by]").forEach(b => { b.classList.toggle("active", b.dataset.by === by); b.setAttribute("aria-pressed", b.dataset.by === by); });
-  bar.innerHTML = [["", "All"], ...names.map(n => [n, n])].map(([value, label]) =>
-    `<button type="button" class="tab-btn ${value === activeCategory ? "active" : ""}" aria-pressed="${value === activeCategory}" data-cat="${esc(value)}">${esc(label)}</button>`).join("");
+/** All there is to pay, the next one first, and then what is paid: the app's bills() in core. */
+function bills() {
+  const open = openBills.map(b => ({ ...b, key: `${b.kind}:${b.id ?? b.name}`, item: b.kind === "budget" ? allItems.find(i => i.id === b.id) : null }));
+  const paid = allItems.filter(i => i.is_checked && !open.some(b => b.item === i)).map(asBill);
+  return [...open, ...paid];
 }
+const asBill = (i) => ({ kind: "budget", key: `budget:${i.id}`, id: i.id, item: i, name: i.description || i.category, amount: i.is_checked ? i.amount : leftOf(i), paid: i.paid_amount, total: i.amount, covered: true, done: !!i.is_checked });
+
+const longDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+/** When it is due, and what else there is to know about it. */
+const aboutBill = (b) => [
+  b.done ? "Paid" : b.overdue ? `Was due ${longDay(b.due)}` : b.due ? longDay(b.due) : b.closes ? `Statement ${shortDay(b.closes)}` : b.item?.billing_day ? `Due day ${b.item.billing_day}` : "Any day this month",
+  !b.done && b.paid > 0 && `Paid ${fmtAmount(b.paid)} of ${fmtAmount(b.total)}`,
+  !b.done && !b.covered && "Not covered by what you have now"].filter(Boolean);
+
+const KIND_PAGE = { installment: "installments", loan: "loans", card: "credit-card", donation: "donations" };
+const billMark = (b) => b.kind === "budget" ? Looks.mark(b.item || {}, catIcon(catOf(b.item?.category || b.category)))
+  : `<span class="cat-chip">${document.querySelector(`#navMoreSheet [data-nav="${KIND_PAGE[b.kind]}"] svg`)?.outerHTML || ""}</span>`;
+const paidSwitch = (b) => `<label class="toggle"><input type="checkbox" aria-label="${esc(b.name)} paid" ${b.done ? "checked" : ""} data-tick="${esc(b.key)}"><span class="toggle-track"></span><span class="toggle-thumb"></span></label>`;
+const billTile = (b) => `<div class="bl-tile ${b.done ? "bg-paid" : ""}">
+    <button type="button" class="bl-open" data-bill="${esc(b.key)}">${billMark(b)}<span class="bl-text"><b class="list-item-title"><bdi>${esc(b.name)}</bdi></b>${aboutBill(b).map(t => `<small>${t}</small>`).join("")}</span><strong class="row-amount">${fmtAmount(b.amount)}</strong></button>
+    ${paidSwitch(b)}</div>`;
 
 function drawViews() {
   const btn = $("viewBtn"), says = `Shown as ${VIEWS[view].name}. Tap for ${VIEWS[nextView()].name}.`;
-  btn.hidden = allItems.length < 2 || by !== "category";
+  btn.hidden = allItems.length < 2 || by === "category";
   btn.title = says;
   btn.setAttribute("aria-label", says);
   btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${VIEWS[view].path}"/></svg>`;
+  $("byBar").hidden = !allItems.length && !openBills.length;
+  document.querySelectorAll("#byBar [data-by]").forEach(b => { b.classList.toggle("active", b.dataset.by === by); b.setAttribute("aria-pressed", b.dataset.by === by); });
 }
-// One button that goes round: cards, collapsed. It shows the view that is on.
-const VIEWS = {
-  cards: { name: "Cards", path: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
-  closed: { name: "Collapsed", path: "M4 5h16v3H4zM4 10.5h16v3H4zM4 16h16v3H4z" },
-};
-const nextView = () => { const all = Object.keys(VIEWS); return all[(all.indexOf(view) + 1) % all.length]; };
 $("viewBtn").addEventListener("click", () => {
   view = nextView();
-  localStorage.setItem("budget-view", view);
-  groupOpen.clear();
+  localStorage.setItem("bills-view", view);
   renderItems();
 });
 
@@ -376,69 +383,54 @@ $("byBar").addEventListener("click", (e) => {
   if (!btn) return;
   by = btn.dataset.by;
   localStorage.setItem("bills-by", by);
-  renderTabs();
   renderItems();
 });
 
-function itemRow(item, withCategory = false, icon = true) {
-  const paid = !!item.is_checked;
-  const part = !paid && item.paid_amount > 0;
-  const name = item.description || item.category;
-  const sub = [
-    withCategory === true && item.description ? item.category : "",
-    item.billing_day > 0 ? `Due day ${item.billing_day}` : "",
-    priceNote(item),
-    item.is_subscription ? "Charged by itself" : "",
-    part ? `Paid ${fmtAmount(item.paid_amount)} of ${fmtAmount(item.amount)}` : "",
-  ].filter(Boolean).join(" · ");
+// A bill under its category, whose name needn't be said again.
+function itemRow(item, icon) {
+  const b = asBill(item);
+  const sub = [item.billing_day > 0 ? `Due day ${item.billing_day}` : "", priceNote(item), item.is_subscription ? "Charged by itself" : "",
+    !b.done && b.paid > 0 ? `Paid ${fmtAmount(b.paid)} of ${fmtAmount(b.total)}` : ""].filter(Boolean).join(" · ");
   return `
-    <div class="list-item row-pad ${paid ? "bg-paid" : ""}">
-      <label class="toggle">
-        <input type="checkbox" aria-label="${esc(name)} paid" ${paid ? "checked" : ""} data-id="${item.id}">
-        <div class="toggle-track"></div><div class="toggle-thumb"></div>
-      </label>
-      ${icon ? Looks.mark(item, catIcon(catOf(item.category))) : ""}
-      <div class="list-item-body">
-        <div class="list-item-title">${esc(name)}</div>
-        ${sub ? `<div class="list-item-sub">${esc(sub)}</div>` : ""}
-      </div>
-      <div class="list-item-right"><div class="row-amount">${fmtAmount(paid ? item.amount : leftOf(item))}</div></div>
-      ${rowMenu(name, item.id, [
-        { act: "pay", label: "Pay part of it", icon: "pay", disabled: paid },
-        { act: "edit", label: "Edit", icon: "edit" },
-        { act: "delete", label: "Delete", icon: "delete" },
-      ])}
+    <div class="list-item row-pad ${b.done ? "bg-paid" : ""}">
+      ${paidSwitch(b)}
+      <button type="button" class="bl-row" data-bill="${esc(b.key)}">
+        ${icon ? billMark(b) : ""}
+        <span class="list-item-body"><span class="list-item-title"><bdi>${esc(b.name)}</bdi></span>${sub ? `<span class="list-item-sub">${esc(sub)}</span>` : ""}</span>
+        <span class="row-amount">${fmtAmount(b.amount)}</span>
+      </button>
     </div>`;
 }
 
 function renderItems() {
-  $("emptyMsg").hidden = allItems.length > 0;
+  const all = bills();
+  $("emptyMsg").hidden = allItems.length > 0 || all.length > 0;
   drawViews();
-  const names = activeCategory ? [activeCategory] : usedCategories();
-  if (by !== "category" && allItems.length) {   // one list: what is still to pay first, by its day
-    const rows = allItems.filter(i => by === "date" || !i.is_checked)
-      .sort((a, b) => a.is_checked - b.is_checked || (a.billing_day || 99) - (b.billing_day || 99));
-    $("itemsList").innerHTML = rows.length ? `<div class="card row-card">${rows.map(i => itemRow(i, true)).join("")}</div>` : `<div class="empty">Every bill is paid.</div>`;
+  renderCards();
+  renderInstallments();
+  renderDonation();
+  if (by !== "category") {
+    const shown = by === "left" ? all.filter(b => !b.done) : all;
+    $("itemsList").innerHTML = shown.length ? `<div class="bl-tiles ${view}">${shown.map(billTile).join("")}</div>` : all.length ? `<div class="empty">Every bill is paid.</div>` : "";
     return;
   }
-  $("itemsList").innerHTML = allItems.length ? names.map(name => {
+  $("itemsList").innerHTML = usedCategories().map(name => {
     const cat = catOf(name);
     const items = allItems.filter(i => i.category === name);
     const total = items.reduce((s, i) => s + Number(i.amount), 0);
     const left = items.reduce((s, i) => s + leftOf(i), 0);
     const done = items.filter(i => i.is_checked).length;
     const allPaid = done === items.length;
-    const open = activeCategory ? true : (groupOpen.get(name) ?? (view === "cards" && !allPaid));
     return `
-    <details class="card bg-group ${allPaid ? "done" : ""}" data-cat="${esc(name)}" ${open ? "open" : ""}>
+    <details class="card bg-group ${allPaid ? "done" : ""}" data-cat="${esc(name)}" ${groupOpen.get(name) ?? !allPaid ? "open" : ""}>
       <summary>
         <span class="cat-chip">${allPaid ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>` : catIcon(cat)}</span>
         <span><b>${esc(name)}</b><small>${NEED_LABELS[cat.need]} · ${done} of ${items.length} paid</small></span>
         <span class="bg-sum"><b>${allPaid ? "Paid" : fmtAmount(left)}</b><small>${allPaid ? fmtAmount(total) : left < total ? `left of ${fmtAmount(total)}` : "to pay"}</small></span>
       </summary>
-      ${items.map(i => itemRow(i, false, items.some(Looks.brandOf))).join("")}
+      ${items.map(i => itemRow(i, items.some(Looks.brandOf))).join("")}
     </details>`;
-  }).join("") : "";
+  }).join("");
 }
 
 $("itemsList").addEventListener("click", (e) => {
@@ -446,48 +438,68 @@ $("itemsList").addEventListener("click", (e) => {
   if (summary) groupOpen.set(summary.parentElement.dataset.cat, !summary.parentElement.open);
 });
 
-$("catBar").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-cat]");
-  if (!btn) return;
-  activeCategory = btn.dataset.cat;
-  renderTabs();
-  renderItems();
-});
-
 // ─── Tick paid / unpaid ──────────────────────────────────────────────────────
-$("itemsList").addEventListener("change", async (e) => {
-  const cb = e.target.closest("[data-id]");
-  if (!cb) return;
-  const item = allItems.find(i => i.id === Number(cb.dataset.id));
+async function tick(item) {
   groupOpen.set(item.category, true);   // don't close the group under the finger
-  await call(`/api/budget/${cb.dataset.id}/check`, "POST");
+  await call(`/api/budget/${item.id}/check`, "POST");
   loadBudget();
+}
+$("itemsList").addEventListener("change", (e) => {
+  const bill = bills().find(b => b.key === e.target.dataset.tick);
+  if (bill?.item) { tick(bill.item); return; }
+  e.target.checked = false;            // the others are paid on a sheet or a page of their own
+  if (bill) openBill(bill);
 });
 
-$("donationList").addEventListener("change", async (e) => {
-  if (!e.target.closest("[data-donation-pay]")) return;
+async function giveDonation() {
   const r = await call("/api/budget/donation/pay", "POST");
   if (r) toast(r.recorded ? `Donation of ${egp(r.amount)} recorded` : "Already given this month");
   loadBudget();
+}
+$("donationList").addEventListener("change", (e) => { if (e.target.closest("[data-donation-pay]")) giveDonation(); });
+
+// ─── One bill ────────────────────────────────────────────────────────────────
+let asked = null;                      // the bill whose sheet is open
+function openBill(b) {
+  if (b.kind === "loan") { location.href = `/loans?loan=${b.id}`; return; }
+  if (b.kind === "card") { location.href = b.href; return; }
+  asked = b;
+  const item = b.item, act = (name, label, look, icon = "") => `<button type="button" class="btn btn-${look}" data-act="${name}">${icon ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ROW_ICONS[icon]}"/></svg>` : ""}${label}</button>`;
+  $("billName").innerHTML = `${billMark(b)}<bdi>${esc(b.name)}</bdi>`;
+  $("billAbout").textContent = (item ? [b.name === item.category ? "" : item.category, priceNote(item), ...aboutBill(b), item.is_subscription ? "Charged by itself" : ""]
+    : [b.kind === "donation" ? "What is left of this month’s donation." : "This month’s installment."]).filter(Boolean).join(" · ");
+  $("billAmt").innerHTML = `<span dir="ltr"><small>${CUR}</small> ${bigAmount(b.amount)}</span>`;
+  $("billActs").innerHTML = (b.done ? act("tick", "Not paid after all", "secondary") : act("tick", b.kind === "donation" ? "I gave it" : "I paid it", "primary") + (item ? act("part", "Pay a part of it", "secondary") : ""))
+    + (item ? `<div>${act("edit", "Edit", "secondary", "edit")}${act("delete", "Delete", "secondary", "delete")}</div>` : "");
+  openModal("billModal");
+}
+
+$("itemsList").addEventListener("click", (e) => {
+  const open = e.target.closest("[data-bill]");
+  if (open) openBill(bills().find(b => b.key === open.dataset.bill));
 });
 
-// ─── Row menu ────────────────────────────────────────────────────────────────
-$("itemsList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-act]");
-  if (!btn) return;
-  const item = allItems.find(i => i.id === Number(btn.dataset.row));
-  if (!item) return;
-  const name = item.description || item.category;
-  if (btn.dataset.act === "edit") { openItem(item); return; }
-  if (btn.dataset.act === "delete") {
+$("billActs").addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-act]")?.dataset.act, { item, kind, id, name } = asked;
+  if (!act) return;
+  closeModal("billModal");
+  if (act === "edit") { openItem(item); return; }
+  if (act === "delete") {
     if (!await confirmAction(`Delete “${name}”?\nIt leaves your bills. What you already paid stays in the log.`, { confirmText: "Delete", danger: true })) return;
     if (await call(`/api/budget/${item.id}`, "DELETE")) toast("Item deleted");
     loadBudget();
     return;
   }
+  if (act === "tick") {
+    if (item) { tick(item); return; }
+    if (kind === "donation") { giveDonation(); return; }
+    if (await call(`/api/installments/${id}/pay-month`, "POST")) toast("Payment recorded");
+    loadBudget();
+    return;
+  }
   const left = Math.round(leftOf(item) * 100) / 100;
   const amount = await askAmount({
-    title: "Pay part of it",
+    title: "Pay a part of it",
     subtitle: `${name} · left ${fmtAmount(left)}`,
     value: left,
     chips: left > 0 ? [{ label: `Pay all ${fmtAmount(left)}`, value: left }] : [],
@@ -511,7 +523,7 @@ function openItem(item = null) {
   editing = item;
   $("itemModalTitle").textContent = item ? "Edit item" : "Add a monthly item";
   $("saveItem").textContent = item ? "Save changes" : "Add item";
-  catField.set("itemCat", item ? item.category : activeCategory);
+  catField.set("itemCat", item ? item.category : "");
   $("itemDesc").value = item ? item.description || "" : "";
   $("itemAmt").value = !item ? "" : item.currency ? item.foreign_amount : item.amount;
   $("itemRate").value = item && item.currency && (item.fx_own || item.is_checked) ? item.fx_rate : "";
@@ -631,6 +643,7 @@ $("resetBtn").addEventListener("click", async () => {
   if (!await confirmAction("Mark all items unpaid?\nUse it when a new month starts.", { confirmText: "Mark all unpaid" })) return;
   if (!await call("/api/budget/reset", "POST")) return;
   groupOpen.clear();
+  closeModal("monthModal");
   toast("All items are unpaid again");
   loadBudget();
 });

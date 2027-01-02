@@ -1,17 +1,7 @@
 /* Loans & financing page. Theme variables only. */
-.loan-card { padding: 14px 16px; }
-.loan-card.closed { opacity: .6; }
-.loan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.loan-name { font-weight: 700; font-size: 1rem; overflow-wrap: anywhere; }
-.loan-owed { text-align: end; flex-shrink: 0; font-weight: 800; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
-.loan-owed small { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
-.loan-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.loan-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 12px; font-size: 15px; }
-.loan-facts small { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
-.loan-facts b { font-variant-numeric: tabular-nums; }
 .loan-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .loan-actions .btn { min-height: 44px; }
-.loan-actions .btn-success, .loan-actions .btn-primary { flex: 1 1 auto; }
+.loan-actions .btn { flex: 1 1 auto; }
 
 .loan-alert {
   margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.5;
@@ -60,7 +50,8 @@
 .loan-switch[hidden] { display: none; }
 .loan-result { margin-top: 12px; }
 .loan-result:empty { display: none; }
-.loan-schedule { max-height: 300px; overflow: auto; }
-.loan-schedule table { min-width: 0; font-variant-numeric: tabular-nums; font-size: 13px; }
-.loan-schedule th, .loan-schedule td { padding: 8px 6px; }
-.loan-schedule th { position: sticky; top: 0; background: var(--surface2); }
+.loan-ahead summary { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 16px; font-weight: 700; cursor: pointer; }
+.loan-ahead summary small { color: var(--muted); font-size: 14px; font-weight: 600; }
+.loan-ahead .row-pad { padding-inline: 0; }
+.card.loan-switch { margin-bottom: 12px; color: var(--text); }
+#payoffBody .tab-btn { flex: 1; white-space: normal; }

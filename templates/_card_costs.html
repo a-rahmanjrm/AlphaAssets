@@ -1,7 +1,7 @@
 {# Credit card page: what this card costs when it isn't paid in full (features/banks.py card_costs).
    Reads the page's selected card (`_card`) and follows it when the page redraws. #}
-<link rel="stylesheet" href="/static/features/banks.css?v=20270102-f">
-<div class="card bk-costs" id="cardCosts" style="margin-top:8px" hidden></div>
+<link rel="stylesheet" href="/static/features/banks.css?v=20270102-h">
+<div class="card bk-costs" id="cardCosts" hidden></div>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
   const box = document.getElementById("cardCosts");
@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!c || turn !== asked) return;
     const tip = c.islamic ? "" : `<p><b>How to avoid it:</b> pay the full statement by its due date${c.grace_days ? ` (up to ${Number(c.grace_days)} days after a purchase)` : ""}. Then there is no interest on purchases.</p>`;
     box.innerHTML = `<div class="card-title">What this card can cost</div>
-      ${c.ask_bank ? `<div class="bk-ask"><span>Which bank is it with?</span><a class="btn btn-secondary btn-sm" href="/accounts">Tell us the bank</a></div>` : ""}
+      ${c.ask_bank ? `<div class="bk-ask"><span>Which bank is it with?</span><a class="btn btn-secondary btn-sm" href="/accounts?account=${card.id}">Tell us the bank</a></div>` : ""}
       ${onlyMinimum(c)}
       <div class="ps-table">${line("Late payment fee", c.late_fee !== null ? egp(c.late_fee) : `<span class="muted">Not known</span>`)}</div>
       ${tip}
@@ -45,7 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <input type="number" id="ccForeign" step="0.01" min="0" placeholder="0.00" data-unit="" value="${esc(foreign)}"></div>
         <div class="form-group"><label for="ccCode">Currency</label><select id="ccCode">${codes.map(x => `<option ${x === currency ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div></div>` : `<p class="muted">There are no exchange rates yet.</p>`}
       ${f ? `<div class="ps-table">${line(`${esc(f.currency)} ${fmtAmount(f.amount)} × ${Number(f.rate)}`, egp(f.egp))}
-        ${line(`Foreign purchase fee${f.fee_known ? ` · ${Number(f.fee_percent)}%` : ""}`, f.fee_known ? egp(f.fee) : `<a href="/accounts">Not known. Add it</a>`)}
+        ${line(`Foreign purchase fee${f.fee_known ? ` · ${Number(f.fee_percent)}%` : ""}`, f.fee_known ? egp(f.fee) : `<a href="/accounts?account=${card.id}">Not known. Add it</a>`)}
         ${line("About", egp(f.total), "ps-strong")}</div>
         <p class="muted">Sell rate of ${esc(f.rate_day)}, ${esc(f.source_name)}. Your bank uses its own rate on the day it settles the purchase.</p>` : ""}`;
     box.hidden = false;
@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
     draw();
   });
   // loadCC() rewrites this figure every time it draws a card.
-  new MutationObserver(draw).observe(document.getElementById("ccOutstanding"), { childList: true });
+  new MutationObserver(draw).observe(document.getElementById("cardUsed"), { childList: true });
   draw();
 });
 </script>

@@ -8,6 +8,7 @@
     python docs/native/server/sandbox.py --more        # also a savings account, one in dollars, certificates, a bill in dollars and a card over its limit (with invented rates)
     python docs/native/server/sandbox.py --months      # as if nour had used it for four months, so the reports have something to compare
     python docs/native/server/sandbox.py --shared      # nour and sami keep debts together, with questions waiting on both sides
+    python docs/native/server/sandbox.py --live        # pages and scripts straight from this folder: a change shows when the page is loaded again
 
 It copies this checkout's code (never its databases) into a temporary folder, fills a new
 database there, and deletes the folder when it stops. Sign in with:
@@ -311,6 +312,7 @@ def main() -> None:
     ask.add_argument("--months", action="store_true", help="with four months of history")
     ask.add_argument("--shared", action="store_true", help="with debts that nour and sami keep together")
     ask.add_argument("--more", action="store_true", help="with savings, dollars, certificates and an over-limit card")
+    ask.add_argument("--live", action="store_true", help="pages and scripts straight from this folder")
     args = ask.parse_args()
     if args.code:
         sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
@@ -332,6 +334,10 @@ def main() -> None:
             more(wfa)
         if args.shared:
             shared(wfa)
+        if args.live:
+            here = Path(__file__).resolve().parents[3]
+            wfa.app.static_folder, wfa.app.jinja_loader.searchpath[:] = str(here / "static"), [str(here / "templates")]
+            wfa.app.config["TEMPLATES_AUTO_RELOAD"] = wfa.app.jinja_env.auto_reload = True
         host = "0.0.0.0" if args.lan else "127.0.0.1"
         print(f"Practice server: http://{host}:{args.port}   nour / {PASSWORD}   (Ctrl+C stops and deletes it)", flush=True)
         try:

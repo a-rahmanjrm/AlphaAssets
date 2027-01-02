@@ -1385,6 +1385,10 @@ def api_cc_add_transaction():
         raise InputError("Choose spent (Debit) or paid back (Credit)")
     description = text_in(data.get("description"), "description")
     txn_date = day_in(data.get("date"))
+    try:
+        category = ledger.parse_category(db, data.get("category")) if data.get("category") else ""
+    except _FeatureInputError as e:
+        raise InputError(str(e)) from None
 
     old_disc = db.get_discretionary_balance()["discretionary"]
     current_balance = db.get_card_state(card)["available"]
@@ -1398,6 +1402,8 @@ def api_cc_add_transaction():
     txn_id = db.add_transaction(amount=amount, txn_type=txn_type,
                                 description=description, txn_date=txn_date, card_id=card["id"])
     ledger.card_txn_added(db, txn_id)
+    if category:
+        ledger.sort_charge(db, txn_id, category)
     new_disc = db.get_discretionary_balance()["discretionary"]
     db.log_disc_event("CC Transaction", old_disc, new_disc, description)
     db.log_event("CreditCard", txn_type.lower(), entity_name=card["name"],
@@ -3440,8 +3446,8 @@ def api_bank_sms():
     iphone = auth.get_sms_token_info(g.user["id"], g.workspace["id"], "iphone")
     return jsonify({
         **lists,
-        "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"]}
-                     for a in accounts.values() if not a["is_archived"]],
+        "accounts": [{"id": a["id"], "name": a["name"], "kind": a["kind"], "sms_digits": a["sms_digits"],
+                      "is_primary": a["is_primary"]} for a in accounts.values() if not a["is_archived"]],
         "persons": [{"uid": p["uid"], "full_name": p["full_name"], "balance": round(float(p["balance"]), 2)}
                     for p in db.get_all_person_balances(False)],
         "token": dict(token) if token else None,

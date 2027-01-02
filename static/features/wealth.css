@@ -30,6 +30,7 @@
 .fr-top .card { margin: 0; padding: 12px; }
 .fr-top small { display: block; font-size: 13px; color: var(--muted); }
 .fr-top b { font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+@media screen and (max-width: 639px) { .fr-top { grid-template-columns: minmax(0, 1fr); } .fr-top .card { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; padding: 13px 16px; } .fr-top small { font-size: 15px; } }
 .fr-part { margin-bottom: 12px; break-inside: avoid; }
 .fr-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .fr-title svg { width: 34px; height: 34px; flex: 0 0 auto; padding: 7px; border-radius: 10px; background: var(--surface2); stroke: var(--accent-text); fill: none;

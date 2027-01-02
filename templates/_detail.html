@@ -1,0 +1,13 @@
+{# One thing of a list on a page of its own: detailPage() in static/app.js. {{ detail("person") }}, or with what never changes inside: {% call detail("payoff", "Shut it down") %}…{% endcall %} #}
+{% macro detail(name, title="") %}
+<section class="detail" data-detail="{{ name }}" role="dialog" aria-modal="true" aria-labelledby="{{ name }}Title" hidden>
+  <div class="detail-in">
+    <header class="detail-head">
+      <button type="button" class="back-btn" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4M11 5l-7 7 7 7"/></svg></button>
+      <h1 class="detail-title" id="{{ name }}Title">{{ title }}</h1>
+      <div class="detail-acts"></div>
+    </header>
+    <div class="detail-body" id="{{ name }}Body">{{ caller() if caller else "" }}</div>
+  </div>
+</section>
+{% endmacro %}

@@ -2,7 +2,7 @@
 {% block title %}Debts — AlphaAssets{% endblock %}
 {% block page_title %}Debts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20270102-a"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script><script src="/static/features/debt_report.js?v=20270102-a"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20270102-b"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-g"><script src="/static/features/looks.js?v=20270102-b"></script><script src="/static/features/debt_report.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" data-plus="Money with someone" onclick="openTxn()">+ Add</button>
@@ -60,15 +60,8 @@
   </div>
 </div>
 
-<!-- One person's history -->
-<div class="modal-overlay" id="personModal">
-  <div class="modal">
-    <button class="modal-close" type="button" aria-label="Close" onclick="closeModal('personModal')">✕</button>
-    <div class="modal-title" id="personModalTitle" translate="no">Transactions</div>
-    <div id="personShared"></div>
-    <div id="personTxnList"></div>
-  </div>
-</div>
+<!-- One person: what is open, what can be done about it, and their history -->
+{% from "_detail.html" import detail %}{{ detail("person") }}
 
 <!-- What someone is sent -->
 <div class="modal-overlay" id="reportModal">
@@ -114,7 +107,7 @@
 
 {% block scripts %}
 <script>
-let _shownPerson = null, _rows = [];
+let _rows = [];        // the entries of the person whose page is open
 const $ = (id) => document.getElementById(id);
 let _people = [];      // everyone, archived too: a name typed again finds its person
 let _picked = "";      // uid of the person the new entry is with
@@ -256,56 +249,40 @@ async function loadPeople() {
   $("peopleEmpty").hidden = any;
   const group = (title, people) => people.length ? `<h2 class="section-title">${title}</h2><div class="card row-card">${people.map(personRow).join("")}</div>` : "";
   $("peopleList").innerHTML = group("Outstanding debts", open) + group("Everyone else", others);
-  await loadAsks();
+  await Promise.all([loadAsks(), personPage.sync()]);
 }
 
 function personRow(p) {
   const balance = parseFloat(p.balance);
   const settled = Math.abs(balance) < 0.005;
-  const locked = !!p.is_archived || settled;
   return `
-    <div class="list-item row-pad">
+    <button type="button" class="list-item row-pad row-open" data-open="${esc(p.uid)}">
       ${Looks.face(p)}
-      <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
-        <span class="list-item-title" translate="no">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
-        ${p.next_due ? `<div class="list-item-sub">Due ${dueDay(p.next_due.day)}</div>` : ""}
-        ${p.user?.waiting ? `<div class="list-item-sub">Waiting for their answer</div>` : ""}
-      </button>
-      <div class="list-item-right">
-        <div class="row-amount ${settled ? "muted" : balance > 0 ? "tone-good" : "tone-bad"}">${fmtAmount(Math.abs(balance))}</div>
-        <div class="list-item-sub">${settled ? "Settled" : balance > 0 ? "Owes you" : "You owe"}</div>
-      </div>
-      ${rowMenu(p.full_name, p.uid, [
-        { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
-        { act: "report", label: "Send the debt report", icon: "send", disabled: !p.last_day },
-        { act: "face", label: p.face ? "Change the face" : "Add a face", icon: "edit" },
-        { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
-        { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
-        p.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
-        { act: "delete", label: "Delete", icon: "delete" },
-      ])}
-    </div>`;
+      <span class="list-item-body">
+        <span class="list-item-title" translate="no">${esc(p.full_name)}</span>
+        <span class="list-item-sub">${[settled ? "Settled" : balance > 0 ? "Owes you" : "You owe", p.next_due && `Due ${dueDay(p.next_due.day)}`, p.user?.waiting && "Waiting for their answer", p.is_archived && "Archived"].filter(Boolean).map(t => `<span>${t}</span>`).join(" · ")}</span>
+      </span>
+      <span class="row-amount ${settled ? "muted" : ""}">${fmtAmount(Math.abs(balance))}</span>
+    </button>`;
 }
 
 $("showArchivedPeople").addEventListener("change", loadPeople);
 
-$("peopleList").addEventListener("click", async (e) => {
+$("peopleList").addEventListener("click", (e) => {
   const open = e.target.closest("[data-open]");
-  if (open) { openPerson(open.dataset.open); return; }
-  const btn = e.target.closest("[data-act]");
-  if (!btn) return;
-  const uid = btn.dataset.row;
+  if (open) personPage.open(open.dataset.open);
+});
+
+/** What is done with a person: from the card on their page and from its menu. */
+async function personDo(act, uid) {
   const url = `/api/persons/${encodeURIComponent(uid)}`;
   const person = personOf(uid);
   const name = person.full_name;
   const balance = Math.round(Math.abs(parseFloat(person.balance)) * 100) / 100;
   let done = null;
-  switch (btn.dataset.act) {
+  switch (act) {
     case "add":
       openTxn(uid);
-      return;
-    case "report":
-      openReport(uid);
       return;
     case "face":
       Looks.editFace(person, loadPeople);
@@ -332,64 +309,71 @@ $("peopleList").addEventListener("click", async (e) => {
       break;
     case "archive":
     case "restore": {
-      const archived = btn.dataset.act === "archive";
+      const archived = act === "archive";
       done = await call(`${url}/archive`, "POST", { archived }) && (archived ? "Archived" : "Restored");
       break;
     }
     case "delete":
       if (!await confirmAction(`Delete ${name}?\nTheir whole history with you is deleted for good.`, { confirmText: "Delete", danger: true })) return;
-      done = await call(url, "DELETE") && "Deleted";
+      if (await call(url, "DELETE")) { toast("Deleted"); personPage.close(); }
   }
   if (done) toast(done);
   loadPeople();
-});
+}
 
-async function openPerson(uid) {
+// ─── One person's page ───────────────────────────────────────────────────────
+const personPage = detailPage("person", async (uid) => {
+  const person = personOf(uid), part = (kind) => document.querySelector(`[data-detail="person"] .detail-${kind}`);
+  if (!person) return false;
+  const balance = parseFloat(person.balance), settled = Math.abs(balance) < 0.005, locked = !!person.is_archived || settled;
+  part("title").innerHTML = `<bdi translate="no">${esc(person.full_name)}</bdi>`;
+  part("acts").innerHTML = rowMenu(person.full_name, uid, [
+    { act: "edit", label: "Name and number", icon: "edit" },
+    { act: "face", label: person.face ? "Change the face" : "Add a face", icon: "face" },
+    person.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
+    { act: "delete", label: "Delete", icon: "delete" },
+  ]);
+  const act = (name, label, off) => `<button type="button" class="out-act" data-act="${name}" data-row="${esc(uid)}" ${off ? "disabled" : ""}>${label}</button>`;
+  if (part("body").dataset.of !== uid) part("body").innerHTML = `<div id="personCard"></div><div id="personShared"></div><div id="personTxnList"></div>`;
+  part("body").dataset.of = uid;
+  $("personCard").innerHTML = `<div class="out-card"><div class="out-top"><h2>${settled ? "Settled" : balance > 0 ? "Owes you" : "You owe"}</h2>
+      <button type="button" class="person-look" data-act="face" data-row="${esc(uid)}" aria-label="${person.face ? "Change the face" : "Add a face"}">${Looks.face(person, 52)}</button></div>
+    <div class="out-figure">${bigAmount(Math.abs(balance))}</div>${person.next_due ? `<p>Due ${dueDay(person.next_due.day)}</p>` : ""}
+    <div class="out-acts">${act("add", "Add money", person.is_archived)}${act("pay", "Part paid back", locked)}${act("settle", "All paid back", locked)}</div></div>`;
+
   const data = await call(`/api/persons/${encodeURIComponent(uid)}/transactions`);
-  if (!data) return;
-  const person = personOf(data.person.uid), balance = parseFloat(person?.balance || 0);
-  _shownPerson = data.person.uid;
+  if (!data || !$("personTxnList")) return;
   _rows = data.transactions;
-  $("personModalTitle").innerHTML = `<button type="button" class="person-look" aria-label="${data.person.face ? "Change the face" : "Add a face"}">${Looks.face(data.person, 48)}</button><bdi>${esc(data.person.full_name)}</bdi>`;
-  $("personModalTitle").firstChild.onclick = () => { closeModal("personModal"); Looks.editFace(data.person, loadPeople); };
-  $("personShared").innerHTML = person ? sharedBox(person, data.person.shared) : "";
-  $("personTxnList").innerHTML = data.transactions.length
-    ? data.transactions.map(t => {
+  $("personShared").innerHTML = sharedBox(person, data.person.shared);
+  $("personTxnList").innerHTML = `<h2 class="section-title">History</h2>` + (data.transactions.length
+    ? `<div class="card row-card">${data.transactions.map(t => {
+        const gave = t.txn_type === "Gave";
         return recordRow({
-          title: t.txn_type === "Gave" ? "You gave" : "You got",
-          sub: [`${shortDay(t.txn_date)} ${String(t.txn_date).slice(0, 4)}`, t.description, t.due_date && `Due ${dueDay(t.due_date)}`].filter(Boolean).join(" · "),
-          amount: fmtAmount(t.amount), tone: t.txn_type === "Gave" ? "good" : "bad",
+          title: t.description || (gave ? "You gave" : "You got"),
+          sub: [`${gave ? "You gave" : "You got"}, ${shortDay(t.txn_date)} ${String(t.txn_date).slice(0, 4)}`, t.due_date && `Due ${dueDay(t.due_date)}`].filter(Boolean).join(" · "),
+          amount: `${gave ? "+" : "−"}${fmtAmount(t.amount)}`,
           amountSub: t.due_ask ? "New day: waiting for them" : SHARED_TAGS[t.shared],
           menu: rowMenu("this entry", t.id, [
             (t.txn_type === "Gave" ? balance > 0.005 : balance < -0.005) && { act: "due", label: t.due_date ? "Change the day" : "Day to pay it back", icon: "edit" },
             { act: "delete", label: "Delete", icon: "delete" }]),
         });
-      }).join("")
-    : '<div class="empty">Nothing recorded yet.</div>';
-  openModal("personModal");
-}
+      }).join("")}</div>`
+    : '<div class="empty">Nothing recorded yet.</div>');
+});
 
-$("personTxnList").addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-act]");
-  if (!btn) return;
+document.querySelector('[data-detail="person"]').addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]"), uid = personPage.key, act = btn?.dataset.act || e.target.closest("[data-do]")?.dataset.do;
+  if (!act) return;
+  if (!btn || act === "edit") { if (await personAction(uid, act)) loadPeople(); return; }
+  if (!btn.closest("#personTxnList")) { personDo(act, uid); return; }
   const row = _rows.find(t => String(t.id) === btn.dataset.row);
-  if (btn.dataset.act === "due") { openDue(row, _shownPerson); return; }
+  if (act === "due") { openDue(row); return; }
   const told = row?.shared === "agreed" ? "\nThey are told, and decide about their own list." : "";
   if (!await confirmAction(`Delete this entry?${told}`, { confirmText: "Delete", danger: true })) return;
   if (await call(`/api/debt-transaction/${btn.dataset.row}`, "DELETE")) toast("Deleted");
-  closeModal("personModal");
   loadPeople();
 });
-
-$("personShared").addEventListener("click", async (e) => {
-  const button = e.target.closest("[data-do]");
-  if (!button) return;
-  const uid = _shownPerson;
-  if (!await personAction(uid, button.dataset.do)) return;
-  await loadPeople();
-  openPerson(uid);
-});
 </script>
-<script src="/static/features/shared_debts.js?v=20270102-a"></script>
+<script src="/static/features/shared_debts.js?v=20270102-b"></script>
 <script>loadPeople();</script>
 {% endblock %}

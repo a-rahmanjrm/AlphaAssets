@@ -2,34 +2,28 @@
 {% block title %}{% if one %}Please confirm{% else %}Bank SMS{% endif %} — AlphaAssets{% endblock %}
 {% block page_title %}{% if one %}Please confirm{% else %}Bank SMS{% endif %}{% endblock %}
 {% block body_class %}{% if one %}one-question{% endif %}{% endblock %}
-{% block top_right %}<span class="one-count" id="oneCount"></span>{% endblock %}
+{% block top_right %}{% if one %}<span class="one-count" id="oneCount"></span>{% else %}<span class="top-acts"><span id="smsMenu"></span><button type="button" class="btn btn-primary btn-sm" data-plus="Paste messages" onclick="openPaste()">Paste</button></span>{% endif %}{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20270102-f">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20270102-g">{% endblock %}
 
 {% block content %}
 
 <div class="one-steps" id="oneSteps" aria-hidden="true"></div>
 
-<div class="sms-toolbar">
-  <button class="btn btn-primary" data-plus="Paste messages" onclick="openPaste()">Paste messages</button>
-  <button class="btn btn-secondary" onclick="openPhone()" id="phoneBtn" hidden>This phone</button>
-  <button class="btn btn-secondary" onclick="openShortcut()" id="shortcutBtn">iPhone Shortcut</button>
-  <button class="btn btn-secondary" onclick="openSenders()">Bank senders</button>
+{% if not one %}<div class="tab-bar ms-tabs" id="smsTabs" role="group" aria-label="Show messages">
+  <button type="button" class="tab-btn active" data-tab="all">All</button>
+  <button type="button" class="tab-btn" data-tab="pending">Waiting</button>
+  <button type="button" class="tab-btn" data-tab="ignored">Ignored</button>
+  <button type="button" class="tab-btn" data-tab="charges" hidden>Monthly charges</button>
 </div>
 
 <button type="button" class="card rd-chip" id="readerChip" onclick="openReader()" hidden>
   <span class="rd-dot" id="readerDot"></span><span id="readerText"></span><span class="rd-more">Settings</span>
-</button>
-
-<div id="subsBox"></div>
-
-<div class="tab-bar" id="smsTabs" role="tablist">
-  <button class="tab-btn active" data-tab="pending" role="tab">Waiting</button>
-  <button class="tab-btn" data-tab="applied" role="tab">Recorded</button>
-  <button class="tab-btn" data-tab="ignored" role="tab">Ignored</button>
-</div>
+</button>{% endif %}
 
 <div id="smsList"><div class="empty">Loading…</div></div>
+
+{% from "_detail.html" import detail %}{% if not one %}{{ detail("msg") }}{% endif %}
 
 <!-- Paste one or more messages -->
 <div class="modal-overlay" id="pasteModal">
@@ -163,15 +157,9 @@
 <script>
 let smsData = { pending: [], applied: [], ignored: [], accounts: [], persons: [], token: null, ingest_url: "",
   reader: { state: "checking", queued: 0, enabled: true, learned: 0 }, subscriptions: [], banks: [] };
-let smsTab = "pending";
+let smsTab = "all", settled = false;      // settled: the conversation was opened at its place
 let freshToken = "";
 
-const KIND_PILL = {
-  card_charge: "pill-purple", card_refund: "pill-green", card_payment: "pill-blue",
-  debit_card: "pill-red", debit_card_refund: "pill-green", instapay_out: "pill-red", instapay_in: "pill-green",
-  account_debit: "pill-red", account_credit: "pill-green", ad: "pill-blue", notice: "pill-blue",
-  unknown: "pill-yellow",
-};
 const NOTHING = ["ad", "notice", "unknown"];   // kinds that move no money
 
 function when(stamp) {
@@ -488,38 +476,72 @@ function effectLines(m) {
 // Why it waits. For a transfer with nothing odd about it the question says it all.
 const whyHere = (m) => m.plain ? "" : m.reason;
 
-function messageCard(m) {
-  const sub = [m.reader !== "rules" && m.bank ? esc(m.bank) : "", m.account_name ? esc(m.account_name) : "", m.digits ? "•" + esc(m.digits) : ""].filter(Boolean).join(" · ");
-  const pair = m.pair ? `<div class="sms-effect">Pairs with the ${esc(m.pair.kind_label.toLowerCase())} SMS of ${when(m.pair.event_at)}${m.pair.account_name ? ` (${esc(m.pair.account_name)})` : ""}.</div>` : "";
-  let body = "", actions = "";
-  if (m.status === "pending") {
-    body = `${whyHere(m) ? `<div class="sms-reason">${esc(whyHere(m))}</div>` : ""}${pair}${pendingControls(m)}`;
-    const canApply = !NOTHING.includes(m.kind);
-    const both = m.kind === "card_payment" && m.pair && m.pair.status === "pending";
-    actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${both ? "Apply both" : m.check_reading ? "Yes, record it" : m.suggest ? "Confirm" : "Apply"}</button>` : ""}
-      ${m.kind === "unknown" ? `<button class="btn btn-primary btn-sm" onclick="openRead(${m.id})">Record it</button>`
-        : m.choices.length ? `<button class="btn btn-secondary btn-sm" onclick="openRead(${m.id})">Not right</button>` : ""}
-      <button class="btn btn-secondary btn-sm" onclick="ignoreMsg(${m.id})">Ignore</button>`;
-  } else if (m.status === "applied") {
-    body = effectLines(m) + (m.kind === "card_payment" ? pair : "");
-    actions = `<button class="btn btn-secondary btn-sm" onclick="undoMsg(${m.id})">Undo</button>`;
-  } else {
-    actions = `<button class="btn btn-secondary btn-sm" onclick="restoreMsg(${m.id})">Move to waiting</button>`;
-  }
-  return `<div class="card sms-card" id="msg-${m.id}">
-    <div class="sms-head"><span class="pill ${KIND_PILL[m.kind] || "pill-blue"}">${esc(m.kind_label)}</span>
-      <span class="small muted">${when(m.event_at)}${SOURCE_TAG[m.source] || ""}</span></div>
-    <div class="sms-main"><div class="sms-title" dir="auto">${esc(m.title)}</div>${signedAmount(m)}</div>
-    ${sub ? `<div class="list-item-sub">${sub}</div>` : ""}
-    ${tagPills(m)}
-    ${body}
-    <details class="sms-raw" ${m.check_reading || (m.kind === "unknown" && m.status === "pending") ? "open" : ""}><summary>SMS</summary><div dir="auto" translate="no">${esc(m.raw_text)}</div></details>
-    <div class="ws-actions">${actions}</div>
-  </div>`;
+const ONE = {{ (one or false)|tojson }};
+const stampOf = (m) => m.event_at || m.received_at || "";
+const nameOf = (m) => m.title || m.kind_label;
+const findMsg = (id) => [...smsData.pending, ...smsData.applied, ...smsData.ignored].find(m => m.id === id);
+const pairLine = (m) => m.pair ? `<div class="sms-effect">Pairs with the ${esc(m.pair.kind_label.toLowerCase())} SMS of ${when(m.pair.event_at)}${m.pair.account_name ? ` (${esc(m.pair.account_name)})` : ""}.</div>` : "";
+const smsText = (m, open) => `<details class="sms-raw" ${open ? "open" : ""}><summary>What the bank wrote</summary><div dir="auto" translate="no">${esc(m.raw_text)}</div></details>`;
+
+// ── The conversation: what the bank wrote on one side, what the app did or has to know on the other ──
+/** The color an account's card has in the wallet: cards, cash, then bank accounts, each time the main one last. */
+function cardColor(id) {
+  const held = (kind) => smsData.accounts.filter(a => a.kind === kind).sort((a, b) => a.is_primary - b.is_primary).map(a => a.id);
+  const order = [...held("card"), 0, ...held("bank")], i = order.indexOf(id), at = i < 0 ? 5 : cardShade(i, order.length - 1);
+  return `style="--c:var(--card${at});--ci:var(--card${at}-ink)"`;
+}
+
+/** Where a recorded message leaves its account. */
+function recordedLine(m) {
+  const r = m.result || {}, acc = esc(m.account_name), left = m.check?.matched && m.check.explained_by == null ? m.check.bank_says : r.available_after;
+  return r.after != null && !TO_CONFIRM ? `Recorded. ${acc} is ${egp(r.after)}.` : left != null ? `Recorded. ${acc} has ${egp(left)} left.` : acc ? `Recorded for ${acc}.` : "Recorded.";
+}
+
+function replyTo(m) {
+  const top = `<span class="ms-top"><b dir="auto">${esc(nameOf(m))}</b>${signedAmount(m)}</span>`;
+  if (m.status === "pending") return `<div class="ms-out asks">${top}
+      <p>${esc(whyHere(m)) || (!m.suggest ? "Is this right?" : m.direction === "in" ? "What is this money?" : "What was it for?")}</p>
+      <div class="ms-acts"><button type="button" class="btn btn-primary" data-open="${m.id}">Answer</button><button type="button" class="btn btn-secondary" onclick="ignoreMsg(${m.id})">Ignore</button></div></div>`;
+  if (m.status === "applied") return `<button type="button" class="ms-out done" data-open="${m.id}" ${cardColor(m.account_id)}>${top}<span>${recordedLine(m)}</span>
+      ${/sms-warn|realAmount/.test(effectLines(m)) ? `<span class="ms-look">Something here needs a look</span>` : ""}</button>`;
+  return `<div class="ms-out"><p>Ignored. <span>${esc(m.kind_label)}</span></p><button type="button" class="btn btn-secondary" onclick="restoreMsg(${m.id})">Move to waiting</button></div>`;
+}
+
+const messageRow = (m) => `<div class="ms-row" id="row-${m.id}"><div class="ms-in"><p dir="auto" translate="no">${esc(m.raw_text)}</p><small>${stampOf(m).slice(11, 16)}${SOURCE_TAG[m.source] || ""}</small></div>${replyTo(m)}</div>`;
+
+function dayLabel(iso) {
+  const days = Math.round((new Date(`${localToday()}T00:00:00`) - new Date(`${iso}T00:00:00`)) / 864e5);
+  return days === 0 ? "Today" : days === 1 ? "Yesterday" : iso.slice(0, 4) === localToday().slice(0, 4) ? shortDay(iso) : fullDay(iso);
+}
+
+const olderBox = (list) => {
+  const n = list.filter(m => m.status === "pending" && m.older).length;
+  return n < 2 ? "" : `<div class="card sms-bulk"><p class="small muted">${n} messages are older than the balances you last checked, so those balances already include them.</p>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="ignoreOlder(${n})">Ignore these ${n}</button></div>`;
+};
+
+// ── One message on a page of its own: its question, or all that it did ──
+const msgPage = ONE ? null : detailPage("msg", (id) => {
+  const m = findMsg(Number(id));
+  if (!m || m.status === "ignored") return false;
+  const title = document.getElementById("msgTitle"), body = document.getElementById("msgBody");
+  if (m.status === "pending") { title.textContent = "Please confirm"; body.innerHTML = oneCard(m, true); return true; }
+  title.innerHTML = `<bdi>${esc(nameOf(m))}</bdi>`;
+  const about = [nameOf(m) !== m.kind_label && esc(m.kind_label), m.reader !== "rules" && m.bank && esc(m.bank), m.account_name && esc(m.account_name), m.digits && "•" + esc(m.digits), when(stampOf(m))].filter(Boolean);
+  body.innerHTML = `<p class="muted">${about.map(t => `<span>${t}</span>`).join(" · ")}</p>
+    ${m.amount == null ? "" : `<div class="one-amount">${signedAmount(m)}</div>`}${tagPills(m)}
+    <div class="ms-did">${effectLines(m)}${m.kind === "card_payment" ? pairLine(m) : ""}</div>
+    ${smsText(m, true)}
+    <button type="button" class="btn btn-secondary btn-full ms-undo" onclick="undoMsg(${m.id})">Undo</button>`;
+});
+
+/** After an answer: back to the conversation, with what it is now. */
+function done() {
+  if (msgPage?.key) msgPage.close();
+  return load();
 }
 
 // ── One question at a time (/confirm) ──
-const ONE = {{ (one or false)|tojson }};
 let _later = new Set(), _done = 0;
 const questions = () => smsData.pending.filter(m => !(m.kind === "unknown" && m.reader_state === "queued") && !_later.has(m.id))
   .sort((a, b) => (a.event_at || a.received_at).localeCompare(b.event_at || b.received_at) || a.id - b.id);
@@ -534,14 +556,14 @@ function oneCard(m, last) {
       <div class="one-amount">${m.amount == null ? esc(m.title) : signedAmount(m)}</div>
       ${m.title && m.amount != null ? `<p class="one-title" dir="auto">${esc(m.title)}</p>` : ""}
       ${from ? `<p class="small muted">${esc(from)}</p>` : ""}
-      <details class="sms-raw" ${odd ? "open" : ""}><summary>What the bank wrote</summary><div dir="auto" translate="no">${esc(m.raw_text)}</div></details>
+      ${smsText(m, odd || !ONE)}
     </div>
     ${whyHere(m) ? `<p class="one-why">${esc(whyHere(m))}</p>` : ""}
-    ${pendingControls(m)}
+    ${m.pair && !ONE ? pairLine(m) : ""}${pendingControls(m)}
     <p class="small muted one-note">Your balances stay hidden until this is answered.</p>
     <div class="one-foot">
       <button type="button" class="btn btn-primary btn-full" onclick="${go[1]}">${go[0]}</button>
-      <button type="button" class="link-btn" onclick="askLater(${m.id})">I don't know yet, ask me later</button>
+      <button type="button" class="link-btn" onclick="${ONE ? `askLater(${m.id})` : "msgPage.close()"}">I don't know yet, ask me later</button>
       <div class="one-more">${m.kind !== "unknown" && m.choices.length ? `<button type="button" class="link-btn" onclick="openRead(${m.id})">It was read wrong</button>` : ""}
         <button type="button" class="link-btn" onclick="ignoreMsg(${m.id})">Ignore this message</button></div>
     </div>`;
@@ -572,28 +594,32 @@ function renderOne() {
 function render() {
   holdBalance(smsData.pending.length);
   if (ONE) return renderOne();
-  const list = smsData[smsTab] || [];
+  const subs = (smsData.subscriptions || []).length, waiting = smsData.pending.length, label = { all: "All", pending: waiting ? `Waiting ${waiting}` : "Waiting", ignored: "Ignored", charges: "Monthly charges" };
+  if (smsTab === "charges" && !subs) smsTab = "all";
   document.querySelectorAll("#smsTabs .tab-btn").forEach(b => {
-    const n = (smsData[b.dataset.tab] || []).length;
     b.classList.toggle("active", b.dataset.tab === smsTab);
-    b.textContent = { pending: "Waiting", applied: "Recorded", ignored: "Ignored" }[b.dataset.tab]
-      + (b.dataset.tab === "pending" && n ? ` (${n})` : "");
+    b.setAttribute("aria-pressed", b.dataset.tab === smsTab);
+    b.textContent = label[b.dataset.tab];
   });
-  const empty = {
-    pending: "Nothing waiting. New bank messages show up here when they need you.",
-    applied: "No messages recorded yet.",
-    ignored: "No ignored messages.",
-  }[smsTab];
-  const older = smsTab === "pending" ? list.filter(m => m.older).length : 0;
-  const bulk = older > 1 ? `<div class="card sms-bulk">
-      <p class="small muted">${older} messages are older than the balances you last checked, so those balances already include them.</p>
-      <button class="btn btn-secondary btn-sm" onclick="ignoreOlder(${older})">Ignore these ${older}</button>
-    </div>` : "";
-  document.getElementById("smsList").innerHTML = list.length ? bulk + list.map(messageCard).join("") : `<div class="empty">${empty}</div>`;
-  const t = smsData.token;
+  document.querySelector('#smsTabs [data-tab="charges"]').hidden = !subs;
   renderReader();
-  renderSubs();
-  document.getElementById("shortcutBtn").textContent = t ? "iPhone Shortcut ✓" : "iPhone Shortcut";
+  document.getElementById("smsMenu").innerHTML = rowMenu("Bank SMS", 0, [phoneApp && { act: "phone", label: "This phone", icon: "send" },
+    { act: "shortcut", label: smsData.token ? "iPhone Shortcut ✓" : "iPhone Shortcut", icon: "send" }, { act: "senders", label: "Bank senders", icon: "edit" }, { act: "reader", label: "Message reader", icon: "settle" }]);
+  const box = document.getElementById("smsList");
+  if (smsTab === "charges") { box.innerHTML = subsList(); return; }
+  const list = (smsTab === "all" ? [...smsData.pending, ...smsData.applied] : smsData[smsTab]).slice().sort((a, b) => stampOf(a).localeCompare(stampOf(b)) || a.id - b.id);
+  const first = list.find(m => m.status === "pending"), none = { all: "No messages yet. Paste one, or let your phone send them.",
+    pending: "Nothing waiting. New bank messages show up here when they need you.", ignored: "No ignored messages." }[smsTab];
+  let day = "";
+  box.innerHTML = list.map(m => {
+    const its = stampOf(m).slice(0, 10), head = its === day ? "" : `<p class="ms-day">${dayLabel(day = its)}</p>`;
+    return (m === first ? olderBox(list) : "") + head + messageRow(m);
+  }).join("") || `<div class="empty">${none}</div>`;
+  if (!settled && list.length) {      // it opens at the first one that needs the person, else at the newest
+    settled = true;
+    const at = document.getElementById(`row-${(first || list.at(-1)).id}`);
+    if (first) at.scrollIntoView({ block: "center" }); else scrollTo(0, document.documentElement.scrollHeight);
+  }
 }
 
 async function load() {
@@ -601,28 +627,24 @@ async function load() {
   if (!data) return;
   _done += smsData.pending.filter(m => !_later.has(m.id) && !data.pending.some(n => n.id === m.id)).length;
   smsData = data;
-  listTouched = false;
   render();
   if (!ONE) pollReader();
 }
 
 // While the reader works, look again now and then. Never redraw under the user's hands.
 let readerTimer = 0;
-let listTouched = false;
-document.getElementById("smsList").addEventListener("change", () => { listTouched = true; });
 function pollReader() {
   clearTimeout(readerTimer);
   if (!["reading", "checking"].includes(smsData.reader.state)) return;
   readerTimer = setTimeout(async () => {
-    const busy = document.querySelector(".modal-overlay.open, .modal-overlay.active")
+    const busy = msgPage.key || document.querySelector(".modal-overlay.open, .modal-overlay.active")
       || ["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement?.tagName);
     if (document.hidden || busy) return pollReader();
     try {
       const fresh = await api("/api/bank-sms");
       const changed = JSON.stringify([fresh.pending, fresh.applied, fresh.ignored]) !== JSON.stringify([smsData.pending, smsData.applied, smsData.ignored]);
-      if (changed && listTouched) smsData.reader = fresh.reader;   // keep what the user picked in a card
-      else smsData = fresh;
-      if (changed && !listTouched) render(); else renderReader();
+      smsData = fresh;
+      if (changed) render(); else renderReader();
     } catch {}
     pollReader();
   }, 8000);
@@ -638,7 +660,7 @@ function renderReader() {
     offline: n ? `Reader offline · ${some} waiting` : "Reader offline",
     missing: "No reader on this server",
   }[rd.state];
-  document.getElementById("readerChip").hidden = false;
+  document.getElementById("readerChip").hidden = !(rd.state === "reading" || rd.state === "offline" && n);      // its settings are in the ⋯ menu
   document.getElementById("readerText").textContent = text;
   document.getElementById("readerDot").className = "rd-dot " + rd.state;
   document.getElementById("readerOn").checked = rd.enabled;
@@ -667,7 +689,7 @@ async function forgetLearned() {
 }
 
 async function markChecked(id) {
-  if (await call(`/api/bank-sms/${id}/checked`, "POST", {})) load();
+  if (await call(`/api/bank-sms/${id}/checked`, "POST", {})) done();
 }
 
 // ── say what a message is ──
@@ -703,28 +725,20 @@ async function saveReading() {
     { kind: value("readKind"), amount: value("readAmount"), digits: value("readDigits"), name: value("readName") });
   if (!res) return;
   closeModal("readModal");
+  if (res.ignored) { toast("Moved to Ignored"); return done(); }
   await load();
-  if (res.ignored) toast("Moved to Ignored");
-  else document.getElementById(`msg-${readId}`)?.scrollIntoView({ block: "center" });
+  msgPage?.sync();
 }
 
 // ── monthly charges ──
-function renderSubs() {
-  const subs = smsData.subscriptions || [];
-  const box = document.getElementById("subsBox");
-  if (!subs.length) { box.innerHTML = ""; return; }
-  const fresh = subs.filter(s => !s.budget_item).length;
-  box.innerHTML = `<details class="card rd-subs" ${box.querySelector("details")?.open ? "open" : ""}>
-    <summary><span class="card-title">Monthly charges found</span><span class="small muted">${fresh ? `${fresh} not in your budget` : `${subs.length} in your budget`}</span></summary>
-    ${subs.map((s, i) => `<div class="list-item">
+const subsList = () => `<div class="card">${smsData.subscriptions.map((s, i) => `<div class="list-item rd-sub">
       <div class="list-item-body"><div class="list-item-title" dir="auto">${esc(s.name)}</div>
         <div class="list-item-sub">${s.currency === CUR ? egp(s.charged) : `${esc(s.currency)} ${fmtAmount(s.charged)}`} · day ${s.day}
           · ${s.sure ? `${s.times} months in a row` : "looks like a subscription"}</div></div>
       ${s.budget_item ? `<span class="pill pill-green">In budget</span>` : `<div class="rd-sub-actions">
         <button class="btn btn-primary btn-sm" aria-label="Add ${esc(s.name)} to the budget" onclick="addSub(${i})">Add to budget</button>
         <button class="btn btn-secondary btn-sm" aria-label="Hide ${esc(s.name)}" onclick="hideSub(${i})">Hide</button></div>`}
-    </div>`).join("")}</details>`;
-}
+    </div>`).join("")}</div>`;
 
 async function addSub(i) {
   const s = smsData.subscriptions[i];
@@ -740,12 +754,16 @@ async function hideSub(i) {
   if (await call("/api/bank-sms/subscriptions", "POST", { key: smsData.subscriptions[i].key, hide: true })) load();
 }
 
-document.getElementById("smsTabs").addEventListener("click", (e) => {
+document.getElementById("smsTabs")?.addEventListener("click", (e) => {
   const btn = e.target.closest(".tab-btn");
   if (!btn) return;
   smsTab = btn.dataset.tab;
+  settled = false;
+  scrollTo(0, 0);
   render();
 });
+document.getElementById("smsList").addEventListener("click", (e) => { const row = e.target.closest("[data-open]"); if (row) msgPage.open(row.dataset.open); });
+document.getElementById("smsMenu")?.addEventListener("click", (e) => ({ phone: openPhone, shortcut: openShortcut, senders: openSenders, reader: openReader })[e.target.closest("[data-act]")?.dataset.act]?.());
 
 // ── actions ──
 async function applyMsg(id) {
@@ -792,50 +810,50 @@ async function applyMsg(id) {
   const res = await call(`/api/bank-sms/${id}/apply`, "POST", body);
   if (!res) return;
   toast(res.also_applied ? `Recorded, and ${res.also_applied} more like it` : "Recorded");
-  load();
+  done();
 }
 
 async function realAmount(id) {
   const m = smsData.applied.find(x => x.id === id);
   const amount = await askAmount({ title: "What did the bank take?", subtitle: `${m.title}: ${m.currency} ${fmtAmount(m.amount)}. Include the foreign fee.`, value: m.result.amount, confirmText: "Save" });
   if (amount == null) return;
-  if (await call(`/api/bank-sms/${id}/real-amount`, "POST", { amount })) { toast("Saved"); load(); }
+  if (await call(`/api/bank-sms/${id}/real-amount`, "POST", { amount })) { toast("Saved"); done(); }
 }
 
 async function ignoreMsg(id) {
-  if (await call(`/api/bank-sms/${id}/ignore`, "POST", {})) { toast("Ignored"); load(); }
+  if (await call(`/api/bank-sms/${id}/ignore`, "POST", {})) { toast("Ignored"); done(); }
 }
 
 async function ignoreOlder(n) {
   if (!await confirmAction(`Ignore ${n} older messages?\nThey stay under Ignored, and you can move any of them back.`, { confirmText: "Ignore" })) return;
   const res = await call("/api/bank-sms/ignore-older", "POST", {});
-  if (res) { toast(`Ignored ${res.ignored}`); load(); }
+  if (res) { toast(`Ignored ${res.ignored}`); done(); }
 }
 
 async function restoreMsg(id) {
-  if (await call(`/api/bank-sms/${id}/restore`, "POST", {})) { toast("Moved to waiting"); load(); }
+  if (await call(`/api/bank-sms/${id}/restore`, "POST", {})) { toast("Moved to waiting"); done(); }
 }
 
 async function undoMsg(id) {
   const m = smsData.applied.find(x => x.id === id);
   if (!await confirmAction(`Undo ${m.title}?\nIts balance changes are reversed and the message goes back to Waiting.`, { confirmText: "Undo", danger: true })) return;
-  if (await call(`/api/bank-sms/${id}/undo`, "POST", {})) { toast("Undone"); load(); }
+  if (await call(`/api/bank-sms/${id}/undo`, "POST", {})) { toast("Undone"); done(); }
 }
 
 async function matchBank(id) {
   const m = smsData.applied.find(x => x.id === id);
   if (!await confirmAction(`Use the bank's figure?\nSet ${m.account_name}'s available limit to ${egp(m.check.bank_says)}. The difference is logged as a card transaction.`, { confirmText: "Use it" })) return;
-  if (await call(`/api/bank-sms/${id}/match-bank`, "POST", {})) { toast("Matched"); load(); }
+  if (await call(`/api/bank-sms/${id}/match-bank`, "POST", {})) { toast("Matched"); done(); }
 }
 
 async function answerSub(id, yes) {
   if (await call(`/api/bank-sms/${id}/subscription`, "POST", {yes})) {
-    toast(yes ? "Marked paid in the budget" : "OK, the app will remember that"); load();
+    toast(yes ? "Marked paid in the budget" : "OK, the app will remember that"); done();
   }
 }
 
 async function updateSub(id) {
-  if (await call(`/api/bank-sms/${id}/update-subscription`, "POST", {})) { toast("Budget updated"); load(); }
+  if (await call(`/api/bank-sms/${id}/update-subscription`, "POST", {})) { toast("Budget updated"); done(); }
 }
 
 // ── paste ──
@@ -862,7 +880,8 @@ async function submitPaste() {
   if (res.codes) bits.push(`${res.codes} security code${res.codes === 1 ? "" : "s"} not kept`);
   toast(bits.join(", ") || "Nothing added");
   closeModal("pasteModal");
-  smsTab = res.waiting ? "pending" : res.applied ? "applied" : smsTab;
+  smsTab = "all";
+  settled = false;
   load();
 }
 
@@ -985,8 +1004,6 @@ async function stopPhone() {
   }
 }
 
-if (phoneApp) document.getElementById("phoneBtn").hidden = false;
-
 // ── Shortcut ──
 function renderShortcut() {
   const t = smsData.token;
@@ -1023,7 +1040,7 @@ async function dropToken() {
   }
 }
 
-load();
+load().then(() => msgPage?.sync());
 </script>
 {% include "_sms_senders.html" %}
 {% endblock %}

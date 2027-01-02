@@ -180,13 +180,6 @@ const BankForm = (() => {
     return out;
   }
 
-  // ── account cards ──
-  function head(a) {
-    const bank = BankIcons.get(a.mark), bits = [bank && BankIcons.nameOf(bank), a.product_label, a.tier, a.bank?.islamic ? "Islamic bank" : ""].filter(Boolean);
-    return `<div class="bk-head">${BankIcons.tile(a.mark, 44)}<div><div class="list-item-title">${esc(a.name)}</div>
-      ${bits.length ? `<div class="list-item-sub">${bits.map(esc).join(" · ")}</div>` : ""}</div></div>`;
-  }
-
   function notes(a) {
     const low = a.below_min ? `<div class="bk-low">⚠ ${esc(a.below_min.text)}</div>` : "";
     const save = a.savings_note ? `<div class="bk-note" translate="no" lang="en" dir="ltr"><span lang="ar" dir="rtl">ربا</span>: ${esc(a.savings_note.text)}
@@ -253,5 +246,5 @@ const BankForm = (() => {
   });
   $("feeSection").addEventListener("click", feeClick);
 
-  return { ready, start, values, head, notes, loadFees };
+  return { ready, start, values, notes, loadFees };
 })();
