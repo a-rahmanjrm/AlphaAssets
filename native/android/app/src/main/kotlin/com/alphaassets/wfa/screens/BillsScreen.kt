@@ -252,7 +252,7 @@ private fun words(bill: Due): String = listOfNotNull(
 @Composable
 private fun Tile(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) = Box(modifier.clip(RoundedCornerShape(18.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onOpen).fillMaxWidth().heightIn(122.dp)) {
     Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)) {
-        Sign(icon(bill), 24, shades.word)
+        BillMark(bill)
         Gap(10)
         Words(bill.name, 15, 700, line = 20, lines = 2)
         Words(words(bill), 13, 500, shades.sub, line = 18)
@@ -277,7 +277,7 @@ private fun Compact(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () ->
 @Composable
 private fun ListRow(bill: Due, waits: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) = Box(modifier.clip(RoundedCornerShape(16.dp)).background(shades.panel).clickable(role = Role.Button, onClick = onOpen).fillMaxWidth().heightIn(72.dp)) {
     Row(Modifier.padding(start = 14.dp, end = 72.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Sign(icon(bill), 22, shades.word)
+        BillMark(bill)
         Column(Modifier.weight(1f)) {
             Words(bill.name, 15, 700, line = 20, lines = 1)
             Words(words(bill).replace("\n", " · ") + if (waits) " · " + stringResource(R.string.not_sent) else "", 13, 500, shades.sub, line = 18)

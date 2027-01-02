@@ -136,7 +136,8 @@ interface Standing {
 @Serializable data class BudgetItem(
     val id: Int, val category: String, val description: String = "", val amount: Amount, /** 0: any day. */ val billingDay: Int = 0, val isChecked: Flag = false, /** The part of it that is paid. */ val paidAmount: Amount? = null,
     /** Taken by itself every month. */ val isSubscription: Flag = false,
-    /** Its price in another currency; empty when it is in the main one. [amount] is what that comes to at [fxRate]. */ val currency: String = "", val foreignAmount: Amount? = null, val fxRate: Amount? = null, /** That rate is the person's own, not the published one. */ val fxOwn: Flag = false) {
+    /** Its price in another currency; empty when it is in the main one. [amount] is what that comes to at [fxRate]. */ val currency: String = "", val foreignAmount: Amount? = null, val fxRate: Amount? = null, /** That rate is the person's own, not the published one. */ val fxOwn: Flag = false,
+    /** The icon that was chosen for it ([Brands.of]), empty when its name decides, null on a server that doesn't keep it. */ val icon: String? = null) {
     val foreign get() = currency.isNotEmpty() && (foreignAmount?.signum() ?: 0) > 0
     val name get() = description.ifEmpty { category }
     val left: BigDecimal get() = if (isChecked) BigDecimal.ZERO else (amount - (paidAmount ?: BigDecimal.ZERO)).max(BigDecimal.ZERO)
@@ -374,7 +375,8 @@ interface Standing {
 /** The same with how much. [balance] is above zero when they owe the person using the app. */
 @Serializable data class Person(
     val uid: String, val fullName: String, val balance: Amount, val isArchived: Flag = false, val phone: String = "", /** The same number with spaces, as people read it. */ val phoneShown: String = "",
-    /** Their account, when the two keep the debt together. */ val user: Linked? = null, val nextDue: NextDue? = null)
+    /** Their account, when the two keep the debt together. */ val user: Linked? = null, val nextDue: NextDue? = null,
+    /** A drawn face or a picture ([Face]), empty without one, null on a server that doesn't keep them. */ val face: String? = null)
 @Serializable data class PersonHistory(val person: Who, val transactions: List<Lent> = emptyList())
 /** [shared]: what became of it on the other side: waiting, agreed, declined, closed, or empty when they were never asked. [dueAsk]: the new day they are asked about. */
 @Serializable data class Lent(val id: Int, val amount: Amount, val txnType: String, val txnDate: Day = null, val description: String = "", val dueDate: Day = null, val shared: String = "", val dueAsk: Day = null) { val gave get() = txnType == GAVE }

@@ -597,7 +597,7 @@ the bank's published figures for one product.
   },
   donation: {amount: n, paid: b, target: n}, installment_period: month, installments: [Installment],
   items: [{
-    amount: n, billing_day: i, category, description, id: i, is_checked: i, is_subscription: i,
+    amount: n, billing_day: i, category, description, icon, id: i, is_checked: i, is_subscription: i,
     last_auto_deducted, paid_amount: n,
     currency: text|"", foreign_amount: n, fx_rate: n, fx_own: i     (a price in another currency: section 22)
   }],
@@ -608,7 +608,7 @@ the bank's published figures for one product.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/budget` | `{category, description, amount, billing_day: 0–31, is_subscription: b}` | `{ok, id, past_due: b}`; past due = its day already passed this month |
+| `POST /api/budget` | `{category, description, amount, billing_day: 0–31, is_subscription: b, icon?}`; `icon` (PUT too): "" = the brand its name says, "none" = its category's, or a `key` of `static/shared/brands.json`; anything else is 400 | `{ok, id, past_due: b}`; past due = its day already passed this month |
 | `PUT /api/budget/{id}` | only what changes, `paid_amount` too | `{ok}` |
 | `DELETE /api/budget/{id}` | | `{ok}` |
 | `POST /api/budget/{id}/check` | `{to: b}` | `{ok, is_checked: b}` |
@@ -684,9 +684,11 @@ each want, `saved` what that gives, `fit_months` over how many months the debts 
 
 ## 9. Debts (people)
 
-`GET /api/persons` → `[{balance: n, full_name, is_archived: i, uid, phone, phone_shown, user: {username, waiting: i}|null,
+`GET /api/persons` → `[{balance: n, full_name, is_archived: i, uid, face, phone, phone_shown, user: {username, waiting: i}|null,
 next_due: {day: date, amount: n, owed_to_me: b}|null}]`. A positive balance is owed **to** the person using the app. `phone` is
-`+201012345678` or empty, `phone_shown` the same with spaces. `user`: the account this person is connected with; `waiting` = what
+`+201012345678` or empty, `phone_shown` the same with spaces. `face` (also on the rows of `debts` in `/api/next-month`): empty,
+`d:skin-hair-color-beard-glasses-clothes` (numbers from 0 into the lists of `static/shared/faces.json`), or a square picture as
+`data:image/png|jpeg|webp;base64,…` of at most 48,000 letters; anything else is 422. An older server leaves it out. `user`: the account this person is connected with; `waiting` = what
 that person hasn't answered yet.
 `GET /api/persons/{uid}` and `GET /api/persons/{uid}/transactions`:
 
@@ -708,7 +710,7 @@ off their list. `due_ask` = the new day the other is asked about. Older servers 
 | Call | Body | Answer |
 |---|---|---|
 | `POST /api/persons` | `{full_name, phone?}` | `{ok, uid, full_name, match: {username}\|null}` |
-| `PUT /api/persons/{uid}` | `{full_name?, phone?}`; `phone: ""` takes it away | `{ok, person}` |
+| `PUT /api/persons/{uid}` | `{full_name?, phone?, face?}`; `phone: ""` or `face: ""` takes it away | `{ok, person}` |
 | `POST /api/debt-transaction` | `{uid, type: "Gave"\|"Got", amount, date, description, due?}`; `name` (and `phone?`) instead of `uid` adds a new person | `{ok, uid, id: i, balance: n, asked, match: {username}\|null}` |
 | `PUT /api/debt-transaction/{id}/due` | `{due: date\|""}`: the day to pay it back | `{ok, due}` |
 | `DELETE /api/debt-transaction/{id}` | | `{ok}` |

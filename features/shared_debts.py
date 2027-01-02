@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 
 from flask import g, has_request_context, jsonify
 
-from features import phones
+from features import looks, phones
 from features.spending import InputError, json_body, json_errors
 from money_words import CUR
 
@@ -472,7 +472,7 @@ def register(app, ctx) -> None:
     @app.route("/api/persons/<uid>", methods=["PUT"])
     @json_errors
     def api_person_edit(uid):
-        """{full_name?, phone?}: phone "" takes the number away."""
+        """{full_name?, phone?, face?}: "" takes the number or the face away."""
         person, data = person_or_error(uid), json_body()
         if "full_name" in data:
             name = " ".join(helpers.text_in(data["full_name"], "name", 80, required=True).split())
@@ -482,6 +482,11 @@ def register(app, ctx) -> None:
             db.update_person(person["uid"], name)
         if "phone" in data:
             db._execute("UPDATE persons SET phone = ? WHERE uid = ?", (number_in(data["phone"]), person["uid"]))
+        if "face" in data:
+            face = looks.face_in(data["face"])
+            if face is None:
+                raise InputError("This picture can't be used. Choose a smaller one")
+            db._execute("UPDATE persons SET face = ? WHERE uid = ?", (face, person["uid"]))
         person = person_or_error(uid)
         return jsonify({"ok": True, "person": {**person, "phone_shown": phones.show(person["phone"])}})
 

@@ -1,15 +1,16 @@
 package com.alphaassets.wfa.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -31,7 +32,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -57,12 +59,14 @@ import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.BigCard
+import com.alphaassets.wfa.design.FaceOr
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
+import com.alphaassets.wfa.design.Portrait
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Sign
@@ -128,12 +132,8 @@ private fun OnePerson(person: Person, modifier: Modifier) {
     val today = LocalWallet.current.today()
     val about = listOfNotNull(stringResource(when { settled -> R.string.settled; person.balance.signum() > 0 -> R.string.owes_you; else -> R.string.you_owe }), person.nextDue?.day?.let { stringResource(R.string.due_by, days.short(it, today)) },
         stringResource(R.string.waits_for_them).takeIf { (person.user?.waiting ?: 0) > 0 }).joinToString(", ")
-    Item(person.fullName, about, if (settled) "" else Money.amount(person.balance.abs()), modifier, { go(Place.Person(person.uid)) }) { Initials(person.fullName) }
+    Item(person.fullName, about, if (settled) "" else Money.amount(person.balance.abs()), modifier, { go(Place.Person(person.uid)) }) { Portrait(person.fullName, person.face) }
 }
-
-/** The square next to a name. */
-@Composable
-private fun Initials(name: String) = Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.up).clearAndSetSemantics { }, Alignment.Center) { Words(initials(name), 14, 800, shades.word) }
 
 /** "owes you EGP 650.00", "you owe them EGP 650.00" or "settled", to go on after a name. */
 @Composable
@@ -167,13 +167,18 @@ fun PersonPage(uid: String, ask: String, onBack: () -> Unit) {
     ListPage(name, history, listOf(Paths.PEOPLE, Paths.person(uid)), onBack, {
         if (person != null) More(name, listOfNotNull(
             Option(stringResource(R.string.name_and_number), Icons.edit) { sheet = "name" }.takeIf { able },
+            Option(stringResource(if (person.face.isNullOrEmpty()) R.string.face_add else R.string.face_change), Icons.person) { sheet = "face" }.takeIf { person.face != null },
             Option(stringResource(R.string.disconnect), Icons.close) { sheet = "disconnect" }.takeIf { shared != null },
             if (person.isArchived) Option(stringResource(R.string.restore), Icons.restore) { archive(false) } else Option(stringResource(R.string.archive), Icons.archive) { archive(true) },
             Option(stringResource(R.string.delete), Icons.trash) { sheet = "delete" }))
     }) {
         item("card") {
             BigCard(if (balance == null) name else stringResource(when { !open -> R.string.settled; balance.signum() > 0 -> R.string.owes_you; else -> R.string.you_owe }), Icons.debts, balance?.abs(), if (person?.isArchived == true) stringResource(R.string.archived) else "",
-                listOfNotNull(Act(stringResource(R.string.add_money)) { go(Place.AddDebt(uid)) }, Act(stringResource(R.string.part_paid_back)) { sheet = "part" }.takeIf { open }, Act(stringResource(R.string.all_paid_back)) { sheet = "all" }.takeIf { open }))
+                listOfNotNull(Act(stringResource(R.string.add_money)) { go(Place.AddDebt(uid)) }, Act(stringResource(R.string.part_paid_back)) { sheet = "part" }.takeIf { open }, Act(stringResource(R.string.all_paid_back)) { sheet = "all" }.takeIf { open }),
+                face = person?.takeIf { it.face != null }?.let { one -> {
+                    val says = stringResource(if (one.face.isNullOrEmpty()) R.string.face_add else R.string.face_change)
+                    Box(Modifier.clip(RoundedCornerShape(19.dp)).clickable(onClickLabel = says, role = Role.Button) { sheet = "face" }.semantics { contentDescription = says }) { Portrait(name, one.face, 56) }
+                } })
             Refusal(doing, Modifier.padding(top = 8.dp))
         }
         if (able && person != null && history.value != null) item("together") {
@@ -204,6 +209,7 @@ fun PersonPage(uid: String, ask: String, onBack: () -> Unit) {
         doing.go({ wallet.change("DELETE", "/api/persons/$uid/connect") }) { voice.say(res.getString(R.string.disconnected)); close() }
     }
     if (person != null && sheet == "name") NameAndNumber(person, close)
+    if (person != null && sheet == "face") FaceSheet(person, close)
     if (person != null && sheet == "connect") Connect(person, ask, close)
     dating?.let { one ->
         fun save(day: LocalDate?) = doing.go({ wallet.change("PUT", "/api/debt-transaction/${one.id}/due", body("due" to day?.toString().orEmpty())) }) { voice.say(res.getString(if (day == null) R.string.saved else R.string.reminded_that_morning)) }
@@ -291,7 +297,7 @@ fun AddDebt(uid: String, onClose: () -> Unit) {
         Gap(if (low) 6 else fit(8, 12))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             item("new") { Square(if (person == null && new.isNotEmpty()) new.substringBefore(' ') else stringResource(R.string.someone_else), person == null && new.isNotEmpty(), { naming = true }) { color -> if (person == null && new.isNotEmpty()) Words(initials(new), 17, 800, color) else Sign(Icons.plus, 24, color) } }
-            items(people.filter { !it.isArchived || it.uid == who }.bySize(), key = { it.uid }) { one -> Square(one.fullName.substringBefore(' ').ifEmpty { one.fullName }, one.uid == who, { who = one.uid; new = ""; phone = "" }, one.fullName) { Words(initials(one.fullName), 17, 800, it) } }
+            items(people.filter { !it.isArchived || it.uid == who }.bySize(), key = { it.uid }) { one -> Square(one.fullName.substringBefore(' ').ifEmpty { one.fullName }, one.uid == who, { who = one.uid; new = ""; phone = "" }, one.fullName) { color -> FaceOr(one.face, Modifier.fillMaxSize().padding(if (one.uid == who) 3.dp else 0.dp).clip(RoundedCornerShape(17.dp))) { Words(initials(one.fullName), 17, 800, color) } } }
         }
         Gap(fit(4, 8))
         if (session?.phone != null) QuietButton(due?.let { stringResource(R.string.due_by_big, days.short(it, wallet.today())) } ?: stringResource(R.string.day_to_pay_back), { dating = true }, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 8.dp), Icons.clock, high = if (low) 44.dp else 46.dp)

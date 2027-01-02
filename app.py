@@ -54,6 +54,7 @@ from features import sms_guard  # noqa: E402
 from features import fx  # noqa: E402
 from features import card_plan as feature_card_plan  # noqa: E402
 from features import debt_plan as feature_debt_plan  # noqa: E402
+from features import looks as feature_looks  # noqa: E402
 from features import metals  # noqa: E402
 from features import savings as feature_savings  # noqa: E402
 from features import currency as feature_currency  # noqa: E402
@@ -4093,6 +4094,16 @@ def _price_note(price: dict | None) -> str:
     return f" ({price['currency']} {price['foreign_amount']:,.2f} at {price['fx_rate']:g})" if price else ""
 
 
+def _icon_in(data: dict) -> str | None:
+    """The icon chosen for a bill, or None when the request says nothing about it."""
+    if "icon" not in data:
+        return None
+    icon = feature_looks.icon_in(data["icon"])
+    if icon is None:
+        raise InputError("This icon isn't in the list")
+    return icon
+
+
 @app.route("/api/budget", methods=["POST"])
 @atomic
 def api_budget_add():
@@ -4102,11 +4113,14 @@ def api_budget_add():
     billing_day = whole_in(data.get("billing_day") or 0, "billing day", 0, 31)
     price = _foreign_price(data)
     amount = price["amount"] if price else amount_in(data.get("amount"))
+    icon = _icon_in(data)
     old_disc = disc_now()
     item_id = db.add_budget_item(category=category, description=description, amount=amount,
                                  billing_day=billing_day,
                                  is_subscription=data.get("is_subscription") is True,
                                  **{k: v for k, v in (price or {}).items() if k != "amount"})
+    if icon:
+        db._execute("UPDATE budget_items SET icon = ? WHERE id = ?", (icon, item_id))
     db.log_disc_event("Budget Add", old_disc, disc_now(),
                       f"[{category}] {description} {CUR} {amount:,.2f}" + _price_note(price))
     db.log_event("Budget", "item_added", entity_name=category,
@@ -4176,8 +4190,11 @@ def api_budget_update(row_id):
         fields["paid_amount"] = amount_in(data["paid_amount"], "paid amount", zero=True)
     if isinstance(data.get("is_subscription"), bool):
         fields["is_subscription"] = data["is_subscription"]
+    icon = _icon_in(data)
     old_disc = disc_now()
     db.update_budget_item(row_id, **fields)
+    if icon is not None:
+        db._execute("UPDATE budget_items SET icon = ? WHERE id = ?", (icon, row_id))
     if price:
         db.set_budget_item_currency(row_id, **price)
     elif item["currency"] and ("currency" in data or "amount" in fields):    # now priced in the main currency

@@ -44,7 +44,7 @@ fun Spending.of(held: Held): List<Spent> = items.filter { if (held.place == Held
 /** One bill of the month, still to pay or paid. */
 data class Due(
     val kind: String, val id: Int?, val name: String, val amount: BigDecimal, val category: String = "", val due: LocalDate? = null, val overdue: Boolean = false, val covered: Boolean = true,
-    /** A part of it is paid already: [paid] of [total]. */ val paid: BigDecimal? = null, val total: BigDecimal? = null, val closes: LocalDate? = null, val done: Boolean = false) {
+    /** A part of it is paid already: [paid] of [total]. */ val paid: BigDecimal? = null, val total: BigDecimal? = null, val closes: LocalDate? = null, val done: Boolean = false, /** As in [BudgetItem]. */ val icon: String = "") {
     val key: String get() = "$kind:${id ?: name}"
     companion object { const val BUDGET = "budget"; const val LOAN = "loan"; const val INSTALLMENT = "installment"; const val CARD = "card"; const val DONATION = "donation" }
 }
@@ -66,10 +66,10 @@ fun bills(bills: Bills, budget: Budget?, ticked: Map<Int, Boolean> = emptyMap())
     val items = budget?.items.orEmpty().associateBy { it.id }
     val open = bills.items.map { b ->
         Due(b.kind, b.id, b.name, b.amount, if (b.kind == Due.BUDGET) items[b.id]?.category.orEmpty() else "", b.due, b.overdue, b.covered, b.paid?.takeIf { it.signum() > 0 }, b.total, b.closes,
-            done = b.kind == Due.BUDGET && ticked[b.id] == true)
+            done = b.kind == Due.BUDGET && ticked[b.id] == true, icon = if (b.kind == Due.BUDGET) items[b.id]?.icon.orEmpty() else "")
     }
     val paid = budget?.items.orEmpty().filter { (it.isChecked || ticked[it.id] == true) && open.none { o -> o.kind == Due.BUDGET && o.id == it.id } }.map {
-        Due(Due.BUDGET, it.id, it.description.ifEmpty { it.category }, it.amount, it.category, done = ticked[it.id] != false)
+        Due(Due.BUDGET, it.id, it.description.ifEmpty { it.category }, it.amount, it.category, done = ticked[it.id] != false, icon = it.icon.orEmpty())
     }
     return open + paid
 }

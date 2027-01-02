@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.alphaassets.wfa.design.Drawn
+import kotlinx.coroutines.Dispatchers
 import com.alphaassets.wfa.design.settle
 import com.alphaassets.wfa.screens.Door
 import com.alphaassets.wfa.screens.Place
@@ -43,6 +45,7 @@ class MainActivity : FragmentActivity() {
         if (saved == null) enter(intent)
         lifecycleScope.launch { app.wallet.settings.map { it.lock }.distinctUntilChanged().collect(::hide) }
         lifecycleScope.launch { app.wallet.settings.map { it.moves != false }.distinctUntilChanged().collect { pace.anyway = it } }
+        lifecycleScope.launch(Dispatchers.IO) { Drawn.load(applicationContext) }
         pace.ask(this)
         setContent(window.decorView.createLifecycleAwareWindowRecomposer(pace, lifecycle)) { CompositionLocalProvider(LocalPace provides pace) { Root(app.wallet, app.lock, app.scope, canLock, door, ::unlock) } }
     }

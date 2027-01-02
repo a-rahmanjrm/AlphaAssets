@@ -11,10 +11,12 @@ android {
         applicationId = "com.alphaassets.wfa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 112
-        versionName = "2.10"
+        versionCode = 113
+        versionName = "2.11"
         manifestPlaceholders["name"] = "AlphaAssets"
     }
+    // Faces and brand icons: the same drawings as the web page's.
+    sourceSets["main"].assets.srcDir("../../../static/shared")
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes {

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bills — AlphaAssets{% endblock %}
 {% block page_title %}Bills{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-a"><script src="/static/features/looks.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" onclick="openItem()">+ Add</button>
@@ -106,6 +107,7 @@
       <label for="itemDesc">What is it?</label>
       <input type="text" id="itemDesc" maxlength="200" placeholder="e.g. Electricity">
     </div>
+    <button type="button" class="cat-field" id="itemIcon" style="margin-bottom:14px"></button>
     <div class="row-2">
       <div class="form-group">
         <label for="itemAmt" id="itemAmtLabel">Amount ({{ CUR }})</label>
@@ -157,7 +159,7 @@ const leftOf = (i) => i.is_checked ? 0 : Math.max(0, i.amount - (i.paid_amount |
 
 // ─── Load & render ──────────────────────────────────────────────────────────
 async function loadBudget() {
-  const data = await api("/api/budget");
+  const [data] = await Promise.all([api("/api/budget"), Looks.ready()]);
   allItems = data.items;
   // Card plans show only inside their card's statement (that's where they count);
   // this list keeps the plans paid straight from the bank.
@@ -378,7 +380,7 @@ $("byBar").addEventListener("click", (e) => {
   renderItems();
 });
 
-function itemRow(item, withCategory = false) {
+function itemRow(item, withCategory = false, icon = true) {
   const paid = !!item.is_checked;
   const part = !paid && item.paid_amount > 0;
   const name = item.description || item.category;
@@ -395,6 +397,7 @@ function itemRow(item, withCategory = false) {
         <input type="checkbox" aria-label="${esc(name)} paid" ${paid ? "checked" : ""} data-id="${item.id}">
         <div class="toggle-track"></div><div class="toggle-thumb"></div>
       </label>
+      ${icon ? Looks.mark(item, catIcon(catOf(item.category))) : ""}
       <div class="list-item-body">
         <div class="list-item-title">${esc(name)}</div>
         ${sub ? `<div class="list-item-sub">${esc(sub)}</div>` : ""}
@@ -433,7 +436,7 @@ function renderItems() {
         <span><b>${esc(name)}</b><small>${NEED_LABELS[cat.need]} · ${done} of ${items.length} paid</small></span>
         <span class="bg-sum"><b>${allPaid ? "Paid" : fmtAmount(left)}</b><small>${allPaid ? fmtAmount(total) : left < total ? `left of ${fmtAmount(total)}` : "to pay"}</small></span>
       </summary>
-      ${items.map(i => itemRow(i)).join("")}
+      ${items.map(i => itemRow(i, false, items.some(Looks.brandOf))).join("")}
     </details>`;
   }).join("") : "";
 }
@@ -517,9 +520,22 @@ function openItem(item = null) {
   $("itemPaid").value = item ? item.paid_amount || 0 : 0;
   $("itemPaidGroup").hidden = !item || !!item.is_checked;
   $("itemSub").checked = !!(item && item.is_subscription);
+  chosenIcon = item?.icon || "";
   syncForm();
   openModal("itemModal");
 }
+
+// ─── Its icon: the brand its name says, unless another one is chosen ────────
+let chosenIcon = "";
+const asItem = () => ({ description: $("itemDesc").value, icon: chosenIcon });
+async function drawIcon() {
+  await Looks.ready();
+  const brand = Looks.brandOf(asItem());
+  $("itemIcon").innerHTML = `${Looks.mark(asItem(), itsCategory())}<span>${brand ? `<bdi translate="no">${esc(brand.name)}</bdi>` : "Icon of its category"}</span><small>Change</small>`;
+}
+$("itemIcon").addEventListener("click", () => Looks.pickIcon(asItem(), itsCategory(), (key) => { chosenIcon = key; drawIcon(); }));
+$("itemDesc").addEventListener("input", drawIcon);
+const itsCategory = () => { const cat = catOf(catField.get("itemCat")); return cat.icon ? catIcon(cat) : "?"; };
 
 // ─── A price in another currency: an estimate until it is paid ───────────────
 async function fillCurrencies(code) {
@@ -557,6 +573,7 @@ function syncForm() {
   const always = cat.name === "Subscriptions";
   if (always) $("itemSub").checked = true;
   $("itemSub").disabled = always;
+  drawIcon();
 }
 
 $("itemCat").addEventListener("catchange", () => { $("itemSub").checked = !!(editing && editing.is_subscription); syncForm(); });
@@ -566,6 +583,7 @@ $("itemPresets").addEventListener("click", (e) => {
   if (!chip) return;
   document.querySelectorAll("#itemPresets .chip-btn").forEach(b => b.classList.toggle("active", b === chip));
   $("itemDesc").value = saidName(chip.dataset.preset);
+  drawIcon();
   const preset = catOf(catField.get("itemCat")).presets.find(p => p.name === chip.dataset.preset);
   if (!$("itemSub").disabled) $("itemSub").checked = !!preset.subscription;
 });
@@ -585,7 +603,7 @@ $("saveItem").addEventListener("click", async () => {
   if (!description) { toast("Say what it is", true); $("itemDesc").focus(); return; }
   const amount = parseFloat($("itemAmt").value);
   if (!(amount > 0)) { toast("Enter the amount", true); return; }
-  const fields = { category, description, amount, billing_day: parseInt($("itemDay").value) || 0, is_subscription: $("itemSub").checked };
+  const fields = { category, description, amount, billing_day: parseInt($("itemDay").value) || 0, is_subscription: $("itemSub").checked, icon: chosenIcon };
   const code = $("itemCur").value;
   if (code !== CUR) {
     const rate = parseFloat($("itemRate").value) || 0;

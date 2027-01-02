@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Next Month — AlphaAssets{% endblock %}
 {% block page_title %}Next Month{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-a"><script src="/static/features/looks.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" onclick="openItem()">+ Add</button>
@@ -175,7 +176,7 @@ let plan = null;
 const signedEgp = (n) => (n < 0 ? "−" : n > 0 ? "+" : "") + egp(Math.abs(n));
 
 async function loadPlan() {
-  plan = await api("/api/next-month");
+  [plan] = await Promise.all([api("/api/next-month"), Looks.ready()]);
   allItems = plan.items;
   document.getElementById("periodLabel").textContent = `· ${monthLabel(plan.period)}`;
 
@@ -347,7 +348,7 @@ function renderDebts() {
     document.getElementById(id).innerHTML = `<span>${egp(way.pay)} next month</span>` + (!plan.expected ? "" :
       `<br><span>${way.new_disc >= 0 ? `${egp(way.new_disc)} left` : `${egp(-way.new_disc)} short`}</span>`);
   document.getElementById("debtList").innerHTML = d.rows.map(r => `
-    <div class="list-item row-pad">
+    <div class="list-item row-pad">${Looks.face(r)}
       <div class="list-item-body"><div class="list-item-title"><bdi>${esc(r.name)}</bdi></div>
         ${[parts() ? `${egp(r.owed)} in all, ${r.ahead.months === 1 ? "1 month" : `${r.ahead.months} months`}` : "",
            parts() && r.cost ? `${egp(r.cost)} of it is fees and interest, ${egp(r.ahead.cost)} until the end` : "",

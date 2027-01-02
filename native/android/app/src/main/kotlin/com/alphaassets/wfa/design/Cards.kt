@@ -129,7 +129,7 @@ val cardEdge: Color @Composable get() = Color.White.copy(alpha = if (shades.nigh
 
 /** What is on an open card: its name, its figure, a line about it, how far it is, and its buttons. [more]: what a tap anywhere else on it opens. */
 @Composable
-fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act>, least: Dp = 0.dp, done: Float? = null, more: Act? = null, beside: @Composable RowScope.() -> Unit = {}) = Column(
+fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act>, least: Dp = 0.dp, done: Float? = null, more: Act? = null, face: (@Composable () -> Unit)? = null, beside: @Composable RowScope.() -> Unit = {}) = Column(
     Modifier.fillMaxWidth().then(if (more != null) Modifier.clickable(onClickLabel = more.name, onClick = more.go) else Modifier).heightIn(least).padding(18.dp, fit(12, 16).dp)) {
     val look = shades.front
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -137,7 +137,7 @@ fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String,
             Words(name, 18, 800, look.ink, Modifier.weight(1f, fill = false).semantics { heading() }, lines = 2, tight = -1f)
             beside()
         }
-        Sign(icon, 26, look.sub)
+        face?.invoke() ?: Sign(icon, 26, look.sub)
     }
     Spacer(Modifier.weight(1f))
     if (least == 0.dp) Gap(8)
@@ -149,10 +149,10 @@ fun CardFace(name: String, icon: ImageVector, figure: BigDecimal?, line: String,
     Acts(acts)
 }
 
-/** One thing that has a page of its own, as the front card of the wallet. */
+/** One thing that has a page of its own, as the front card of the wallet. [face]: stands in the corner instead of the [icon]. */
 @Composable
-fun BigCard(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act> = emptyList(), done: Float? = null, beside: @Composable RowScope.() -> Unit = {}) =
-    Box(Modifier.fillMaxWidth().card(shades.front.bg)) { CardFace(name, icon, figure, line, acts, done = done, beside = beside) }
+fun BigCard(name: String, icon: ImageVector, figure: BigDecimal?, line: String, acts: List<Act> = emptyList(), done: Float? = null, face: (@Composable () -> Unit)? = null, beside: @Composable RowScope.() -> Unit = {}) =
+    Box(Modifier.fillMaxWidth().card(shades.front.bg)) { CardFace(name, icon, figure, line, acts, done = done, face = face, beside = beside) }
 
 /** Up to three buttons on a card. */
 @Composable

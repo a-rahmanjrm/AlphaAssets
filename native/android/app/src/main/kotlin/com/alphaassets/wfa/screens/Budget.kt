@@ -133,8 +133,9 @@ fun Fold(open: Boolean, onTurn: () -> Unit, modifier: Modifier = Modifier, start
 
 /** One line of a fold, with a switch at its end. */
 @Composable
-fun Switched(name: String, sub: String, amount: String, on: Boolean, says: String, onSwitch: ((Boolean) -> Unit)?, quiet: Boolean = false, can: Boolean = true, onOpen: () -> Unit) = Row(
+fun Switched(name: String, sub: String, amount: String, on: Boolean, says: String, onSwitch: ((Boolean) -> Unit)?, quiet: Boolean = false, can: Boolean = true, start: (@Composable () -> Unit)? = null, onOpen: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(52.dp).padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    if (start != null) Box(Modifier.padding(end = 6.dp)) { start() }
     Beside({ Words(amount, 15, 700, if (quiet) shades.sub else shades.ink, line = 20, lines = 1) }, Modifier.weight(1f).padding(end = if (onSwitch == null) 10.dp else 0.dp), middle = true) {
         Column {
             Words(name, 15, 600, if (quiet) shades.sub else shades.ink, line = 20, lines = 2)
@@ -152,8 +153,10 @@ internal fun Group(category: Category, items: List<BudgetItem>, waits: Set<Int>,
     val all = paid == items.size
     Fold(open, onTurn, modifier, { CategoryMark(category.name, all) }, categoryName(category.name), stringResource(R.string.kind_paid, needName(category.need), paid, items.size), if (all) stringResource(R.string.paid) else Money.amount(left),
         if (all) Money.amount(total) else if (left < total) stringResource(R.string.left_of_total, Money.amount(total)) else stringResource(R.string.to_pay)) {
+        // The category's sign is over them already. So only where one of them has a mark of its own do all of them get one.
+        val marks = items.any { brand(it) != null }
         items.forEach { item ->
-            Switched(LocalResources.current.called(item.name), about(item, item.id in waits), Money.amount(if (item.isChecked) item.amount else item.left), item.isChecked, stringResource(R.string.paid_switch, item.name), { onSwitch(item, it) }, quiet = item.isChecked) { onOpen(item) }
+            Switched(LocalResources.current.called(item.name), about(item, item.id in waits), Money.amount(if (item.isChecked) item.amount else item.left), item.isChecked, stringResource(R.string.paid_switch, item.name), { onSwitch(item, it) }, quiet = item.isChecked, start = if (marks) ({ ItemMark(item) }) else null) { onOpen(item) }
         }
     }
 }

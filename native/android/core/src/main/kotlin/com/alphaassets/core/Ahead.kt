@@ -19,7 +19,7 @@ import kotlinx.serialization.Serializable
 /** One person who gets money back. [part]: off the debt next month, [cost]: its fees and interest, [pay]: both. [own]: the person chose this, it isn't the app's six months. */
 @Serializable data class Owed(
     val uid: String, val name: String, val owed: Amount, val own: Boolean = false, val monthly: Amount, val fee: Amount = BigDecimal.ZERO, /** Percent a month of what is left. */ val rate: Amount = BigDecimal.ZERO,
-    /** Still to pay out of this month's money. */ val thisMonth: Amount = BigDecimal.ZERO, val part: Amount, val cost: Amount = BigDecimal.ZERO, val pay: Amount, val ahead: Ahead = Ahead(), /** Has to be back by a day. */ val due: Due? = null) {
+    /** Still to pay out of this month's money. */ val thisMonth: Amount = BigDecimal.ZERO, val part: Amount, val cost: Amount = BigDecimal.ZERO, val pay: Amount, val ahead: Ahead = Ahead(), /** Has to be back by a day. */ val due: Due? = null, val face: String = "") {
     @Serializable data class Ahead(val months: Int = 0, /** All fees and interest together. */ val cost: Amount = BigDecimal.ZERO)
     @Serializable data class Due(val amount: Amount, val day: Day = null)
     /** The day asks for more than the plan pays until then. */

@@ -37,6 +37,7 @@ import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Pick
+import com.alphaassets.wfa.design.Portrait
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
 import com.alphaassets.wfa.design.Two
@@ -65,13 +66,13 @@ fun DebtWays(n: NextMonth, can: Boolean, onPick: (String) -> Unit) {
 /** One person who gets money back. Only an installment has something to change. */
 @Composable
 fun OneDebt(one: Owed, inParts: Boolean, modifier: Modifier, onOpen: () -> Unit) {
-    if (!inParts) return Item(one.name, amount = Money.amount(one.owed), modifier = modifier)
+    if (!inParts) return Item(one.name, amount = Money.amount(one.owed), modifier = modifier) { Portrait(one.name, one.face) }
     val says = listOfNotNull(
         stringResource(R.string.owed_in_all, Money.amount(one.owed), pluralStringResource(R.plurals.months_count, one.ahead.months, one.ahead.months)),
         if (one.cost.signum() > 0) stringResource(R.string.cost_of_it, Money.amount(one.cost), Money.amount(one.ahead.cost)) else null,
         if (one.thisMonth.signum() > 0) stringResource(R.string.still_this_month, Money.amount(one.thisMonth)) else null,
         one.tooLate?.let { due -> due.day?.let { stringResource(R.string.back_by, Money.amount(due.amount), days.short(it)) } })
-    Item(one.name, says.joinToString("\n"), Money.amount(one.pay), modifier, onOpen, lines = 8)
+    Item(one.name, says.joinToString("\n"), Money.amount(one.pay), modifier, onOpen, lines = 8) { Portrait(one.name, one.face) }
 }
 
 /** How one person is paid back: over so many months or so much a month, and what that costs. */

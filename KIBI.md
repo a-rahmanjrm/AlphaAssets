@@ -1,7 +1,7 @@
 # KIBI: AlphaAssets WFA
 > Know It, Build It. Read this first; open only what the Code Map points to.
 
-**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Credit cards in next month's plan: in full, the minimum or in installments" commit on `main`   **Branch:** main
+**Last updated:** 2027-01-02   **Last synced commit:** the 2027-01-02 "Faces for people in Debts, brand icons for bills (2.11)" commit on `main`   **Branch:** main
 
 ## 1. Purpose
 WFA ("Web Finance App") is a personal-finance web app for its owner and the people he approves (open sign-up, approval, 3 databases each). Every total is in one main currency per database (EGP unless the person changes it); a bank account can be in another. It shares its main database with the older AlphaAssets desktop app (`../main.py`). Phones reach it through an Android WebView wrapper or as a PWA, over the home network or Tailscale until `deploy/go-public.sh` gives it a public address. A fully native Android app is being built in `native/android/` (steps 1 to 4 of 5 done, 2026-12-25). It reads bank SMS too, and replaces the wrapper once it has proved itself with real messages.
@@ -66,6 +66,7 @@ Native Android app ──HTTP + token───────►   │ before_reque
 | LLM reader | `llm_reader.py`, `features/sms_reader.py`, `deploy/llm/`; `docs/modules/llm.md` | Model output is only fields, checked against the SMS text |
 | Next month's plan around debts, usual spending | `features/debt_plan.py`, `app.py` `_next_month_plan()`, `templates/next_month.html`; table `debt_plans`, setting `next_month_debts`; tests `test_debt_plan.py` | Changes the plan only, never "Free to spend"; the forecast is counted, no AI |
 | Credit cards in next month's plan | `features/card_plan.py`, `app.py` `_next_month_plan()` (`cards`), `templates/next_month.html` (`#cardSection`), app `CardPlan.kt` and `Ahead.kt`; table `card_plans`; tests `test_card_plan.py` | In full, the minimum, or installments with flat interest and a fee. Figures from Accounts or the bank's published ones, else asked for. A choice holds for one month |
+| Faces of people, brand icons of bills | `features/looks.py` (what may be kept), `static/features/looks.js` + `looks.css` (`Looks.face`, `.mark`, `.editFace`, `.pickIcon`), `static/shared/faces.json` (drawn by hand), `static/shared/brands.json` (made by `data/build_brands.py`); app `Looks.kt` in `core` and `screens`, `design/Drawn.kt`; columns `persons.face`, `budget_items.icon`; tests `test_looks.py`, `LooksTest.kt` | The app packs `static/shared/` as its assets, so both draw the same. A bill's brand is found by its name unless one was chosen; the matching is written twice, in `looks.js` and `Looks.kt`. Shapes: Simple Icons (CC0), the marks belong to their owners |
 | Gold and silver prices, what one's own is worth | `features/metals.py`, `templates/metals.html`; `assets.purity`; prices in `../metal_prices.json`; tests `test_metals.py` | World price from gold-api.com in the main currency; a typed value changes only when the person taps |
 | Exchange rates, foreign charges | `features/fx.py`; `app.py` `_sms_fx*`; rates in `../fx_rates.json` | `python3 -m features.fx` tries the sources; `WFA_FX=0` turns fetching off |
 | **How the person is paid, where "this month" starts** | `features/paydays.py` (`month_of`, `as_json`, `is_side`, `brief`: the two lines in the menu), `templates/paydays.html`; `docs/modules/paydays.md` | The only place that knows where a month starts. Until the person answers, months are the calendar's |
@@ -141,11 +142,11 @@ All finance tables are created and migrated in `db_manager._initialize_schema()`
 - `installments`: plans (`total_amount`, `fee_amount`, `months`, `monthly_amount`, `remaining_months`, `is_cc_installment`, `card_id`, `last_paid_month`, `statement_paid_through`, `auto_bill_skip_period`, `status`).
 - `statement_payments` (keyed by card txn id) and `statement_payment_covers` (per-installment `prev_paid_through` and `prebilled`, so a payment can be undone exactly).
 - `certificates` (`auto_add` = its interest goes into the account by itself, for what is due from `auto_from` on; `donate` = the donation share comes off it) and `certificate_payouts` (`kind` interest/principal/`held` = taken back, never added by itself again; `auto`, `message_id`, `donation`), both in `features/certificates.py`.
-- `budget_items` (`is_checked`, `paid_amount`, `currency` + `foreign_amount` + `fx_rate` + `fx_own` for a price in another currency, `billing_day`, `last_auto_deducted`) and `budget_history`.
+- `budget_items` (`is_checked`, `paid_amount`, `currency` + `foreign_amount` + `fx_rate` + `fx_own` for a price in another currency, `billing_day`, `last_auto_deducted`, `icon` = the brand chosen for it) and `budget_history`.
 - `next_month_items` (`is_included`).
 - `pay_sources` (the person's paychecks: day, main, shares) and `pay_cycles` (when each budget month really started). Settings `pay_times`, `pay_since`, `pay_ask`.
 - `paycheck_runs` (`source_id`, `is_side`, `status` pending/applied/skipped/undone, `cycle_period`, plus `before_json`, `after_json` and `split_json` with the restore values for undo).
-- `persons` (3-letter `uid`, `is_archived`, `phone`) and `debt_transactions` (`Gave`/`Got`, `due_date` = the day to pay it back); `debts` is legacy.
+- `persons` (3-letter `uid`, `is_archived`, `phone`, `face` = a drawn one or a small picture) and `debt_transactions` (`Gave`/`Got`, `due_date` = the day to pay it back); `debts` is legacy.
 - `donations`, `bucketlist`, `assets`, `draft_transactions`.
 - `marriage_purchases`, `marriage_contributions`, `marriage_monthly_savings`.
 - `disc_log` (before/after DISC), `event_log` (generic audit), `app_settings` (key/value).
@@ -353,6 +354,13 @@ There are no lint, build or migrate commands for the web app: schema migrations 
 - Backups: the user keeps dated copies such as `../finance.db.bak-YYYY-MM-DD-<reason>` before risky data fixes. Do the same before any migration or data repair on the live DB, and only with the user's approval.
 
 ## 12. Session Log (newest first)
+
+### 2027-01-02: Faces for people in Debts, brand icons for bills (web and app 2.11)
+- **Request:** point 7 of the seven: "In Debts, you can add a Memoji for the person linked to each debt. In Budget or Bills, you can add brand icons, such as Spotify, Uber, and so on." Step 6 of 6; 2.11 also brings step 5 (cards in next month's plan) to the app.
+- **Changed:** see "Faces of people, brand icons of bills" in the Code Map. A face is put together in the app or is any picture; it stands in Debts, on the person's page, in "Money with someone" and next month's debts. 130 brands.
+- **Decided by me:** Apple lets nobody else make Memoji, so the faces are our own, and a Memoji saved as a picture works, too. A group of bills shows icons only when one of its bills has a brand, because the category's icon is over them already. Amazon, Disney+, Microsoft, LinkedIn, OpenAI, Adobe and others asked Simple Icons to take their marks out, and Shahid, WE, Etisalat, Talabat, noon and Careem were never in it: they show their category's icon.
+- **Found on the way:** Compose's path reader goes on from the wrong place after a closed shape on Android 9, so `Drawn.kt` uses AndroidX's; `build_brands.py` writes the flags of arcs apart.
+- **Tested:** `test_looks.py`, `LooksTest.kt`, the Python suite, the core tests against the practice server; web dark and light, Arabic at 320 px; the S8 in `.test`, Arabic: all 130 marks against Chrome's, another icon for a bill, a face, a picture from the phone.
 
 ### 2027-01-02: Credit cards in next month's plan (web; the app with 2.11)
 - **Request:** point 1 of the seven: card purchases "whether paid in full or in installments. Don't forget the late fees, the installment options, and their interest." Step 5 of 6.

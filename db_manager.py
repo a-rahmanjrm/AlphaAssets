@@ -1760,6 +1760,7 @@ class DatabaseManager:
                 p.full_name,
                 p.is_archived,
                 p.phone,
+                p.face,
                 COALESCE(SUM(CASE WHEN dt.txn_type = 'Gave' THEN  dt.amount ELSE 0 END), 0)
               - COALESCE(SUM(CASE WHEN dt.txn_type = 'Got'  THEN  dt.amount ELSE 0 END), 0)
               AS balance

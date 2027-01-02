@@ -76,7 +76,7 @@ def debts(db, period: str) -> list[dict]:
         left = _round(owed - now)
         part = min(left, p["monthly"])
         cost = _round(p["fee"] + left * p["rate"] / 100) if left > 0 else 0.0
-        out.append({"uid": person["uid"], "name": person["full_name"], "owed": owed, "own": plan is not None,
+        out.append({"uid": person["uid"], "name": person["full_name"], "face": person["face"], "owed": owed, "own": plan is not None,
                     "monthly": p["monthly"], "fee": p["fee"], "rate": p["rate"], "this_month": now,
                     "part": part, "cost": cost, "pay": _round(part + cost), "later": _round(left - part),
                     "ahead": ahead(left, p["monthly"], p["fee"], p["rate"]), "due": due.get(person["uid"])})

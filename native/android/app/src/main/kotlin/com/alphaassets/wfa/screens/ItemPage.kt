@@ -47,6 +47,8 @@ import com.alphaassets.core.body
 import com.alphaassets.core.nth
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Beside
+import com.alphaassets.wfa.design.BrandMark
+import com.alphaassets.wfa.design.Drawn
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -108,13 +110,14 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
     var day by rememberSaveable { mutableStateOf(item?.billingDay ?: 0) }
     var paid by rememberSaveable { mutableStateOf(item?.paidAmount ?: BigDecimal.ZERO) }
     var auto by rememberSaveable { mutableStateOf(item?.isSubscription == true) }
+    var icon by rememberSaveable { mutableStateOf(item?.icon.orEmpty()) }
     var asked by rememberSaveable { mutableStateOf("") }
     /** It is on the server now, and its day has passed: was it paid? */
     var added by rememberSaveable { mutableStateOf<Int?>(null) }
     val now = all.find { it.name == category } ?: Category(category, "need")
     val what = name.text.toString().trim()
     val changed = added == null && if (item == null) what.isNotEmpty() || amount != null || day != 0 else
-        category != item.category || what != item.description || !samePrice || day != item.billingDay || paid.compareTo(item.paidAmount ?: BigDecimal.ZERO) != 0 || auto != item.isSubscription
+        category != item.category || what != item.description || !samePrice || day != item.billingDay || paid.compareTo(item.paidAmount ?: BigDecimal.ZERO) != 0 || auto != item.isSubscription || icon != item.icon.orEmpty()
     val leave = leaving(step == FORM && changed, onBack)
     val again = step == PICK && category.isNotEmpty()              // the form was on the screen already, so the way back leads there
     BackHandler(again) { step = FORM }
@@ -125,7 +128,7 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
             else -> body("currency" to currency, "foreign_amount" to amount, "fx_rate" to rate)
         }
         val fields = if (next) body("category" to category, "description" to what, "amount" to amount) else JsonObject(body("category" to category, "description" to what, "billing_day" to day,
-            "is_subscription" to (auto || now.auto), "paid_amount" to paid.takeIf { item != null && !item.isChecked }) + price)
+            "is_subscription" to (auto || now.auto), "paid_amount" to paid.takeIf { item != null && !item.isChecked }, "icon" to icon) + price)
         val path = if (next) "/api/next-month" else "/api/budget"
         doing.go({ if (item == null) wallet.change("POST", path, fields) else wallet.change("PUT", "$path/${item.id}", fields) }) { answer ->
             if (answer.json.word("past_due") == "true") added = answer.json.word("id").toIntOrNull()
@@ -159,6 +162,21 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
         } else Gap(8)
         Field(name, stringResource(R.string.what_is_it), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), hint = now.presets.firstOrNull()?.name.orEmpty())
         Gap(8)
+        if (!next) {
+            val brand = Drawn.brands?.of(what, icon)
+            Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), { asked = "icon" }) {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    if (brand != null) BrandMark(brand, 40) else CategoryMark(category)
+                    Beside({ Words(stringResource(R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
+                        Column {
+                            Words(stringResource(R.string.bill_icon), 13, 600, shades.sub, line = 18)
+                            Words(brand?.name ?: stringResource(R.string.icon_category), 15, 700, line = 21)
+                        }
+                    }
+                }
+            }
+            Gap(8)
+        }
         Two({ Pick(stringResource(R.string.amount), amount?.let { a -> if (foreign) Money.of(currency, a) else Money.amount(a) }.orEmpty(), { asked = "amount" }, it, "0.00") },
             if (next) null else ({ Pick(stringResource(R.string.its_due_day), if (day == 0) "" else nth(day), { asked = "day" }, it, stringResource(R.string.none)) }))
         if (currencies != null || foreign) {
@@ -185,6 +203,7 @@ private fun Filling(item: BudgetItem?, next: Boolean, all: List<Category>, onBac
 
     val close = { asked = "" }
     when (asked) {
+        "icon" -> IconSheet(what, category, icon, close) { icon = it; close() }
         "amount" -> AskNumber(stringResource(R.string.amount), amount, close, Accepts(min = if (next) BigDecimal.ZERO else BigDecimal("0.01")), if (foreign) currency else "") { amount = it }
         "currency" -> OneCurrency(stringResource(R.string.priced_in), currencies, currency, close) { if (it != currency) { currency = it; rate = null } }
         "rate" -> RateSheet(currency, rate, currencies?.find(currency)?.sellRate, close) { rate = it }

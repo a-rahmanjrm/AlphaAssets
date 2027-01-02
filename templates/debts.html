@@ -2,7 +2,7 @@
 {% block title %}Debts — AlphaAssets{% endblock %}
 {% block page_title %}Debts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20261227-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20261227-a"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-a"><script src="/static/features/looks.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" onclick="openTxn()">+ Add</button>
@@ -180,7 +180,7 @@ $("submitTxn").addEventListener("click", async (e) => {
 
 // ─── People list ─────────────────────────────────────────────────────────────
 async function loadPeople() {
-  _people = await api("/api/persons?include_archived=1");
+  [_people] = await Promise.all([api("/api/persons?include_archived=1"), Looks.ready()]);
   const shown = _people.filter(p => !p.is_archived || $("showArchivedPeople").checked);
   const sum = (sign) => _people.reduce((s, p) => s + Math.max(0, sign * parseFloat(p.balance)), 0);
   const any = _people.length > 0;
@@ -196,6 +196,7 @@ async function loadPeople() {
     const locked = !!p.is_archived || settled;
     return `
       <div class="list-item row-pad">
+        ${Looks.face(p)}
         <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
           <span class="list-item-title" translate="no">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
           ${p.next_due ? `<div class="list-item-sub">Due ${dueDay(p.next_due.day)}</div>` : ""}
@@ -207,6 +208,7 @@ async function loadPeople() {
         </div>
         ${rowMenu(p.full_name, p.uid, [
           { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
+          { act: "face", label: p.face ? "Change the face" : "Add a face", icon: "edit" },
           { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
           { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
           p.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
@@ -233,6 +235,9 @@ $("peopleList").addEventListener("click", async (e) => {
   switch (btn.dataset.act) {
     case "add":
       openTxn(uid);
+      return;
+    case "face":
+      Looks.editFace(person, loadPeople);
       return;
     case "pay": {
       const amount = await askAmount({
@@ -274,7 +279,8 @@ async function openPerson(uid) {
   const person = personOf(data.person.uid), balance = parseFloat(person?.balance || 0);
   _shownPerson = data.person.uid;
   _rows = data.transactions;
-  $("personModalTitle").textContent = data.person.full_name;
+  $("personModalTitle").innerHTML = `<button type="button" class="person-look" aria-label="${data.person.face ? "Change the face" : "Add a face"}">${Looks.face(data.person, 48)}</button><bdi>${esc(data.person.full_name)}</bdi>`;
+  $("personModalTitle").firstChild.onclick = () => { closeModal("personModal"); Looks.editFace(data.person, loadPeople); };
   $("personShared").innerHTML = person ? sharedBox(person, data.person.shared) : "";
   $("personTxnList").innerHTML = data.transactions.length
     ? data.transactions.map(t => {

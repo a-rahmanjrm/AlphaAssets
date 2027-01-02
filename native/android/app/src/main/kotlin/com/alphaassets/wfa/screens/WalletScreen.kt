@@ -252,7 +252,7 @@ private fun NextToPay(d: Dashboard) {
         Words(stringResource(R.string.next_to_pay), 17, 800, modifier = Modifier.weight(1f).semantics { heading() }, line = 24)
         Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { go(Place.Main(Tab.BILLS)) }.heightIn(44.dp).padding(horizontal = 8.dp), Alignment.Center) { Words(stringResource(R.string.all_bills), 14, 700, shades.word, lines = 1) }
     }
-    for (bill in next) Item(bill.name, whenDue(bill), Money.amount(bill.amount), Modifier.padding(bottom = 6.dp), { door.bill = bill.key; go(Place.Main(Tab.BILLS)) }) { Sign(icon(bill), 22, shades.word) }
+    for (bill in next) Item(bill.name, whenDue(bill), Money.amount(bill.amount), Modifier.padding(bottom = 6.dp), { door.bill = bill.key; go(Place.Main(Tab.BILLS)) }) { BillMark(bill) }
 }
 
 /** What is on the card. Cash that nobody ever counted is unknown, not zero. */
