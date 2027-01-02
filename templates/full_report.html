@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Full report — AlphaAssets{% endblock %}
 {% block page_title %}Full report{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-f">{% endblock %}
 {% block top_right %}<button class="btn btn-secondary btn-sm fr-noprint" id="frPrint">Print or PDF</button>{% endblock %}
 
 {% block content %}
@@ -35,7 +35,7 @@ const part = (icon, title, sum, body) => `<section class="card fr-part"><div cla
   if (!r) return;
   document.getElementById("frWhen").textContent = `${dayName(r.today)}. Every amount is in ${r.main} unless it says otherwise.`;
   document.getElementById("frTop").innerHTML = [["You have", r.have], ["You owe", r.owe], ["The difference", r.net]]
-    .map(([name, n]) => `<div class="card"><small>${name}</small><b ${n < 0 ? 'style="color:var(--red)"' : ""}>${fmtAmount(n)}</b></div>`).join("");
+    .map(([name, n]) => `<div class="card"><small>${name}</small><b ${n < 0 ? 'style="color:var(--text)"' : ""}>${fmtAmount(n)}</b></div>`).join("");
   const b = r.bank_debts, p = r.people, c = r.certificates, k = r.cards, m = r.cash, i = r.bills, d = r.donation, n = r.installments;
   document.getElementById("frParts").innerHTML = [
     part("bank", "Owed to banks", egp(b.total),

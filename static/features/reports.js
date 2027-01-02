@@ -373,13 +373,12 @@ $("report").addEventListener("click", async (e) => {
   } else b.disabled = false;
 });
 
-/* Paper is light: print with the light version of the theme, and with the tables open. */
-let mode = "", opened = [];
+/* Print with the tables open. (Paper always gets the colors of the day: palette.py.) */
+let opened = [];
 addEventListener("beforeprint", () => {
-  mode = document.documentElement.dataset.mode; document.documentElement.dataset.mode = "light";
   opened = [...document.querySelectorAll("#report details:not([open])")]; opened.forEach(d => { d.open = true; });
 });
-addEventListener("afterprint", () => { document.documentElement.dataset.mode = mode; opened.forEach(d => { d.open = false; }); });
+addEventListener("afterprint", () => { opened.forEach(d => { d.open = false; }); });
 
 const start = new URLSearchParams(location.search);
 load(start.get("kind") || "", start.get("period") || "");

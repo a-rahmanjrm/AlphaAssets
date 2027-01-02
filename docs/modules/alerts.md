@@ -1,7 +1,7 @@
 # alerts (branch `alerts`)
 **What it is.** /alerts (Now, Can I buy?, Limits, History), unread badge in the nav, top alert on the dashboard, alerts sent back to the phone with a bank SMS.
 
-**Files.** New: features/alerts.py, templates/alerts.html, `_alerts_badge.html` (included in base.html before `scripts`), `_alerts_strip.html` (included in dashboard.html after `#cardWarning`), static/features/alerts.css, alerts_badge.js, tests/test_alerts.py. Edited: features/loans.py (`attention(db)`, `_missed`), features/__init__.py, privacy.html (one phrase), tests/test_auth.py (one line: finance.db may not exist yet), Android SmsLink.kt, MainActivity.kt, strings.xml.
+**Files.** New: features/alerts.py, templates/alerts.html, `_alerts_badge.html` (included in base.html before `scripts`), static/features/alerts.css, alerts_badge.js, tests/test_alerts.py. Edited: features/loans.py (`attention(db)`, `_missed`), features/__init__.py, privacy.html (one phrase), tests/test_auth.py (one line: finance.db may not exist yet), Android SmsLink.kt, MainActivity.kt, strings.xml.
 
 **Hook.** One after_request: every successful unsafe /api call, plus the first request of the day. teardown_appcontext covers work outside a request (the SMS reader's thread, which sets g.workspace). Paths under /api/account/, /api/users, /api/invites, /api/workspaces are skipped, so a just-deleted database isn't opened again. Failures are logged; a check that fails leaves its open alerts alone. `WFA_STRICT_ALERTS=1` lets errors through (tests).
 

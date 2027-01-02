@@ -267,7 +267,7 @@ function renderPlanner() {
         <div class="list-item-sub">${egp(gift.amount)} • ${gift.is_received ? "Received" : `Expected ${formatMonth(gift.expected_month)}`}</div>
       </div>
       ${gift.overdue ? `<span class="pill pill-red">Overdue</span>` : ""}
-      <button class="btn btn-secondary btn-sm" data-gift-edit="${gift.id}" type="button" aria-label="Edit">✏️</button>
+      <button class="btn btn-secondary btn-sm" data-gift-edit="${gift.id}" type="button" aria-label="Edit">✎</button>
       <button class="btn btn-danger btn-sm" data-gift-delete="${gift.id}" type="button" aria-label="Delete">✕</button>
     </div>
   `).join("");
@@ -288,7 +288,7 @@ function itemRow(item) {
         <div class="list-item-sub">${status}${item.overdue ? ` <span class="pill pill-red">Overdue</span>` : ""}</div>
       </div>
       <select class="mp-month" data-item-month="${item.id}" aria-label="Month to buy ${esc(item.name)}">${monthOptions(item.planned_month)}</select>
-      <button class="btn btn-secondary btn-sm" data-item-edit="${item.id}" type="button" aria-label="Edit">✏️</button>
+      <button class="btn btn-secondary btn-sm" data-item-edit="${item.id}" type="button" aria-label="Edit">✎</button>
       <button class="btn btn-danger btn-sm" data-item-delete="${item.id}" type="button" aria-label="Delete">✕</button>
     </div>`;
 }

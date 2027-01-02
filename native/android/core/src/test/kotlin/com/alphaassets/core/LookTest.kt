@@ -1,7 +1,12 @@
 package com.alphaassets.core
 
+import java.io.File
 import kotlin.math.abs
 import kotlin.random.Random
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +38,25 @@ class LookTest {
         check(Look("mono").day, "plus #05773B short #BE1219")
         assertEquals(Look("blue").night.bg, Look().night.bg)
         assertEquals("an unknown set from a newer server", Look("blue").night.bg, Look("sunset").night.bg)
+    }
+
+    /** The website works its colors out in palette.py: both read the same file (tests/palettes.json, made by tests/test_palette.py). */
+    @Test fun `the website has the same colors`() {
+        val looks = Json.parseToJsonElement(File("../../../tests/palettes.json").readText()).jsonArray.map { it.jsonObject }
+        assertTrue(looks.size > 10)
+        for (o in looks) {
+            val look = Look(o.getValue("set").jsonPrimitive.content, o["colors"]?.jsonArray.orEmpty().map { Tone.of(it.jsonPrimitive.content) })
+            for ((time, p) in listOf("night" to look.night, "day" to look.day)) {
+                val front = p.skin(p.cards.last())
+                val own = mapOf("bg" to p.bg, "panel" to p.panel, "up" to p.up, "line" to p.line, "rest" to p.rest, "edge" to p.edge, "quiet" to p.quiet, "ink" to p.ink, "sub" to p.sub, "word" to p.word,
+                    "accent" to p.accent, "on_accent" to p.onAccent, "mark" to p.mark, "needs" to p.needs, "wants" to p.wants, "plus" to p.plus, "short" to p.short,
+                    "leather" to p.leather, "leather_low" to p.leatherLow, "leather_sub" to p.onLeatherSub, "leather_plus" to p.leatherPlus, "leather_short" to p.leatherShort, "front_sub" to front.sub, "front_act" to front.act) +
+                    p.cards.flatMapIndexed { i, card -> listOf("card$i" to card, "card${i}_ink" to p.skin(card).ink) }
+                val site = o.getValue(time).jsonObject
+                assertEquals(site.keys, own.keys)
+                for ((name, tone) in own) same("$look $time $name", site.getValue(name).jsonPrimitive.content, tone)
+            }
+        }
     }
 
     @Test fun `a color survives the way to lightness, strength and hue and back`() {

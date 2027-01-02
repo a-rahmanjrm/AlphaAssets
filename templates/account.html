@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-b">
-<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20270102-f">
+<style>{{ look_samples|safe }}</style>{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -43,32 +43,29 @@
   {% endif %}
 </div>
 
-<!-- Theme -->
-<div class="section-title">Theme</div>
-<div id="themeGrid" class="theme-grid"><div class="empty">Loading…</div></div>
+<!-- Colors: the same ones as in the phone app (palette.py) -->
+<h2 class="section-title" id="colors">Colors</h2>
 <div class="card" style="margin-bottom:16px">
-  <div class="card-title">Add theme</div>
-  <p class="small muted" style="margin:6px 0 10px">Three hex colors: background, card tint and accent.</p>
-  <div class="form-group">
-    <label for="newThemeName">Name</label>
-    <input type="text" id="newThemeName" maxlength="40" placeholder="e.g. Ocean">
+  <div class="tab-bar" role="group" aria-label="Light or dark">
+    {% for key, label in [("auto", "Like the device"), ("light", "Light"), ("dark", "Dark")] %}
+    <button type="button" class="tab-btn {% if look.shade == key %}active{% endif %}" aria-pressed="{{ 'true' if look.shade == key else 'false' }}" data-shade="{{ key }}">{{ label }}</button>
+    {% endfor %}
   </div>
-  {% for label, default in [("Background", "#101820"), ("Card tint", "#2a6f97"), ("Accent", "#f2aa4c")] %}
-  <div class="form-group color-row">
-    <span class="color-row-label">{{ label }}</span>
-    <input type="color" class="theme-color-pick" value="{{ default }}" aria-label="{{ label }} color">
-    <input type="text" class="theme-color-hex" value="{{ default }}" maxlength="7" autocapitalize="off" spellcheck="false" aria-label="{{ label }} hex">
+  <div class="look-sets">
+    {% for key, label in [("blue", "Blue"), ("green", "Green"), ("mono", "Black and white"), ("own", "My own")] %}
+    <label class="look-set"><input type="radio" name="look" value="{{ key }}" {% if look.set == key %}checked{% endif %}>
+      <span class="look-view look-{{ key }}" aria-hidden="true"><i></i><i></i><i></i><i></i></span>{{ label }}</label>
+    {% endfor %}
   </div>
-  {% endfor %}
-  <div class="theme-swatch" id="newThemePreview" style="margin-bottom:12px"><span></span><span></span><span></span></div>
-  <button class="btn btn-primary btn-full" id="saveThemeBtn" onclick="saveTheme()">+ Save &amp; apply theme</button>
-</div>
-
-<!-- Dashboard view -->
-<h2 class="section-title" id="dashboard-view">Dashboard view</h2>
-<div class="card" style="margin-bottom:16px">
-  <p class="small muted" style="margin-bottom:10px">The same figures, in the order that helps you most. Only you see this choice.</p>
-  {% with picker_style = "list" %}{% include "_mood_picker.html" %}{% endwith %}
+  <div class="own-colors" id="lookOwn" {% if look.set != "own" %}hidden{% endif %}>
+    {% set own = look.colors %}
+    <label class="own-pick"><span>Cards</span><input type="color" value="{{ own[0]|lower if own else '#2f6fc8' }}"></label>
+    <label class="own-pick"><span>Buttons</span><input type="color" value="{{ own[1]|lower if own else '#ffc04f' }}"></label>
+    <label class="check-row"><input type="checkbox" id="lookGround" {% if own|length > 2 %}checked{% endif %}> Choose the background too</label>
+    <label class="own-pick" id="lookGroundPick" {% if own|length < 3 %}hidden{% endif %}><span>Background</span><input type="color" value="{{ own[2]|lower if own|length > 2 else '#f2f5fb' }}"></label>
+    <button type="button" class="btn btn-primary btn-full" id="lookSave" style="margin-top:8px">Use these colors</button>
+  </div>
+  <p class="small muted" style="margin-top:12px">These are also the colors of your phone app. Light or dark is only for this browser.</p>
 </div>
 
 <!-- Language: this person's, on the web pages -->
@@ -79,9 +76,9 @@
 </div>
 
 <!-- Bottom bar -->
-<div class="section-title" id="bottom-bar">Bottom buttons (phone)</div>
+<div class="section-title" id="bottom-bar">The five buttons</div>
 <div class="card" style="margin-bottom:16px">
-  <p class="small muted" style="margin-bottom:10px">Up to 5 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 2 of your own.</p>
+  <p class="small muted" style="margin-bottom:10px">Wallet, + and Menu always stay. Choose up to 2 of your own. On a phone they are at the bottom, in a wider window at the side.</p>
   <div class="pin-list">
     {% for key, href, label, icon in nav_items if key != "dashboard" %}
     <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %}> {{ label }}</label>
@@ -231,7 +228,6 @@
 
 {% block scripts %}
 <script src="/static/features/accounts.js?v=20261225-b"></script>
-<script src="/static/features/moods.js?v=20261227-a"></script>
 {% include "_delete_account_js.html" %}
 <script>
 const ME = {{ current_user.id }};
@@ -431,75 +427,32 @@ async function changePassword() {
   }
 }
 
-/* ── Theme ─────────────────────────────────────────────────────────────── */
-const HEX = /^#[0-9a-f]{6}$/i;
-let themeData = null;
+/* ── Colors ────────────────────────────────────────────────────────────── */
+const ownColors = () => [...document.querySelectorAll("#lookOwn input[type=color]")].map(i => i.value).slice(0, document.getElementById("lookGround").checked ? 3 : 2);
 
-function swatch(t) {
-  return `<span style="background:${t.c1}"></span><span style="background:${t.c2}"></span><span style="background:${t.c3}"></span>`;
+function showOwn() {
+  const [cards, buttons, ground] = ownColors();
+  document.getElementById("lookGroundPick").hidden = !ground;
+  const view = document.querySelector(".look-own");   // the small picture of "My own"
+  for (const [name, value] of Object.entries({ "--card5": cards, "--card3": `color-mix(in srgb, ${cards} 45%, var(--bg))`, "--card1": `color-mix(in srgb, ${cards} 25%, var(--bg))`, "--accent": buttons, "--bg": ground || "" }))
+    view.style.setProperty(name, value);
 }
 
-async function loadThemes() {
-  themeData = await call("/api/account/themes");
-  if (!themeData) return;
-  const all = [...themeData.presets, ...themeData.custom];
-  document.getElementById("themeGrid").innerHTML = all.map(t => `
-    <button type="button" class="theme-card ${t.ref === themeData.current.ref ? "active" : ""}" onclick="pickTheme('${t.ref}')">
-      <span class="theme-swatch">${swatch(t)}</span>
-      ${esc(t.name)}
-      ${t.ref.startsWith("custom:") ? `<span class="theme-card-del" role="button" aria-label="Delete theme" onclick="event.stopPropagation();deleteTheme(${t.id})">✕</span>` : ""}
-    </button>`).join("");
+async function saveLook(look) {
+  if (await call("/api/mobile/look", "PUT", look)) location.reload();
 }
 
-async function pickTheme(ref) {
-  const res = await call("/api/account/theme", "POST", { theme: ref });
-  if (!res) return;
-  applyTheme(res.theme.c1, res.theme.c2, res.theme.c3);
-  loadThemes();
-}
-
-function deleteTheme(id) {
-  const t = themeData.custom.find(x => x.id === id);
-  askConfirm(`Delete theme “${t.name}”?`, "If it is your current theme, you'll switch back to Neon.", async () => {
-    if (!await call(`/api/account/themes/${id}`, "DELETE")) return;
-    if (themeData.current.ref === t.ref) location.reload(); else loadThemes();
-  });
-}
-
-function newThemeColors() {
-  return [...document.querySelectorAll(".theme-color-hex")].map(i => i.value.trim().toLowerCase());
-}
-
-function refreshThemeForm() {
-  const colors = newThemeColors();
-  document.querySelectorAll(".theme-color-hex").forEach((input, i) => input.classList.toggle("invalid", !HEX.test(colors[i])));
-  const [c1, c2, c3] = colors.map(c => HEX.test(c) ? c : "transparent");
-  document.getElementById("newThemePreview").innerHTML = swatch({ c1, c2, c3 });
-  document.getElementById("saveThemeBtn").disabled = !colors.every(c => HEX.test(c));
-}
-
-document.querySelectorAll(".color-row").forEach(row => {
-  const pick = row.querySelector(".theme-color-pick");
-  const hex = row.querySelector(".theme-color-hex");
-  pick.addEventListener("input", () => { hex.value = pick.value; refreshThemeForm(); });
-  hex.addEventListener("input", () => {
-    let v = hex.value.trim();
-    if (v && !v.startsWith("#")) { v = "#" + v; hex.value = v; }
-    if (HEX.test(v)) pick.value = v.toLowerCase();
-    refreshThemeForm();
-  });
-});
-
-async function saveTheme() {
-  const name = document.getElementById("newThemeName").value.trim();
-  if (!name) { toast("Give the theme a name", true); return; }
-  const res = await call("/api/account/themes", "POST", { name, colors: newThemeColors() });
-  if (!res) return;
-  applyTheme(res.theme.c1, res.theme.c2, res.theme.c3);
-  document.getElementById("newThemeName").value = "";
-  toast(`Theme “${name}” applied`);
-  loadThemes();
-}
+document.querySelectorAll("[data-shade]").forEach(b => b.addEventListener("click", () => {
+  document.cookie = `shade=${b.dataset.shade};path=/;max-age=31536000;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`;
+  location.reload();
+}));
+document.querySelectorAll("[name=look]").forEach(r => r.addEventListener("change", () => {
+  document.getElementById("lookOwn").hidden = r.value !== "own";
+  if (r.value !== "own") saveLook({ set: r.value });
+}));
+document.getElementById("lookOwn").addEventListener("input", showOwn);
+document.getElementById("lookSave").addEventListener("click", () => saveLook({ set: "own", colors: ownColors() }));
+showOwn();
 
 /* ── Bottom bar ────────────────────────────────────────────────────────── */
 const PIN_MAX = 2;
@@ -559,8 +512,6 @@ loadWorkspaces();
 loadInvites();
 loadSessions();
 loadBlocked();
-loadThemes();
-refreshThemeForm();
 refreshPins();
 </script>
 {% endblock %}

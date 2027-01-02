@@ -2,7 +2,7 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20261225-b">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20270102-f">{% endblock %}
 
 {% block content %}
 
@@ -129,7 +129,7 @@ async function loadAccounts() {
       <div class="list-item-sub">Statement day: ${cutoffLabel(c.cutoff_day)} · next ${cutoffDue(c)} · est. ${egp(c.statement_estimate)}</div>
       ${smsLine(c)}
       ${BankForm.notes(c)}
-      ${c.warning ? `<div class="small" style="color:var(--yellow);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
+      ${c.warning ? `<div class="small" style="color:var(--text);margin-top:4px">⚠ ${esc(c.warning)}</div>` : ""}
       ${accountActions(c)}
     </div>`).join("") || none("No credit card yet.");
   BankForm.loadFees();

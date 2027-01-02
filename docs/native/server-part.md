@@ -17,7 +17,7 @@ code since 2026-12-24. The calls themselves are in [api-contract.md](api-contrac
 | `ETag` on every GET with a token | The apps keep a copy of every screen's answer. One that didn't change comes back as 304 without a body, which saves mobile data. |
 | `GET /api/mobile/start` | Everything before the first screen: person, databases, colors, navigation, switches. |
 | `GET /api/mobile/summary` | About 800 bytes for widgets, tiles and watches. |
-| `PUT /api/mobile/look`, column `users.app_look` | The colors a person chose for the app, so their other devices follow. The web pages keep their own theme. |
+| `PUT /api/mobile/look`, column `users.app_look` | The colors a person chose, for all their devices and the website (`palette.py`). |
 | `{"to": true\|false}` on three tick calls | "Tick this" sent twice stays ticked. Without `to` they still flip, so the web pages don't change. |
 | SMS key for `iphone`, and `iphone_token` in `GET /api/bank-sms` | The iPhone app gets its own key, so the old Shortcut keeps working, and it may say when a message arrived. |
 | `code` in some refusals | Apps can tell `terms`, `two_step`, `two_step_setup`, `no_workspace`, `pending` and the retry cases apart without reading sentences. |

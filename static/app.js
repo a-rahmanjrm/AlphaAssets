@@ -134,33 +134,25 @@ document.addEventListener("click", (e) => {
     a.setAttribute("aria-current", "page");
     here = a.dataset.nav;
   });
-  // On phones a page that isn't in the bar lives in the menu, so that is highlighted instead.
-  if (here && !document.querySelector(".phone-bar .active")) document.querySelector(".nav-more")?.classList.add("active");
+  // A page without a button of its own lives in the menu, so that is highlighted instead.
+  const inMenu = here && !document.querySelector(".main-nav .active"), more = document.querySelector(".nav-more"), menu = document.getElementById("navMoreSheet");
+  if (inMenu) more?.classList.add("active");
+  // The menu opens like a page of its own. The button closes it again, and so does Esc.
+  const show = (open) => {
+    menu.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+    document.querySelector(".page").inert = document.querySelector(".top-bar").inert = open;
+    document.documentElement.style.overflow = open ? "hidden" : "";
+    document.querySelectorAll(".main-nav .nav-item[href]").forEach((a) => a.classList.toggle("active", !open && a.dataset.nav === here));
+    more.classList.toggle("active", open || !!inMenu);
+    if (open) menu.scrollTop = 0;
+  };
+  more?.addEventListener("click", () => show(menu.hidden));
+  addEventListener("pageshow", (e) => { if (e.persisted && !menu.hidden) show(false); });   // back from a page that was opened from it
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); more.focus(); } });
   // The page opened last fills an empty place in the bar (_recent_page in app.py).
   if (here && here !== "dashboard") document.cookie = `recent_page=${here};path=/;max-age=31536000;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`;
 })();
-
-/* ── Theme helpers (mirror themes.py) ───────────────────────────────────── */
-function hexLuminance(hex) {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function applyTheme(c1, c2, c3) {
-  const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  const accent = hexLuminance(c3);
-  const ink = contrast(accent, hexLuminance("#0a0a0a")) >= contrast(accent, 1) ? "#0a0a0a" : "#ffffff";
-  const root = document.documentElement;
-  root.style.setProperty("--t1", c1);
-  root.style.setProperty("--t2", c2);
-  root.style.setProperty("--t3", c3);
-  root.style.setProperty("--t3-ink", ink);
-  root.dataset.mode = hexLuminance(c1) > 0.4 ? "light" : "dark";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", c1);
-}
 
 /* confirmAction(), askAmount() and askText() live in static/sheets.js (in-app sheets). */
 
@@ -223,10 +215,9 @@ function positionPersonMenu(menu) {
   const trigger = menu.querySelector(".person-action-trigger");
   const flyout = menu.querySelector(".person-action-flyout");
   const triggerRect = trigger.getBoundingClientRect();
-  const bottomNav = document.querySelector(".bottom-nav");
-  const bottomBoundary = bottomNav
-    ? Math.min(window.innerHeight, bottomNav.getBoundingClientRect().top)
-    : window.innerHeight;
+  // The buttons are at the bottom of a phone, and at the side of anything wider.
+  const navTop = document.querySelector(".main-nav")?.getBoundingClientRect().top || 0;
+  const bottomBoundary = navTop > 0 ? Math.min(window.innerHeight, navTop) : window.innerHeight;
   const margin = 8;
   flyout.style.width = "";
   flyout.style.maxHeight = `${Math.max(0, bottomBoundary - margin * 2)}px`;

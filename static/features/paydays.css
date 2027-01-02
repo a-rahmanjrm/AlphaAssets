@@ -1,10 +1,10 @@
 /* How you're paid (paydays.html), and what it adds to Spending and Add paycheck */
 .pd-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
 .pd-pick button {
-  min-height: 56px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--border); background: transparent;
+  min-height: 56px; padding: 10px 12px; border: 0; border-radius: 18px; background: var(--field);
   color: var(--text); font: inherit; font-weight: 700; cursor: pointer;
 }
-.pd-pick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.pd-pick button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .pd-row { padding: 12px 0; border-top: 1px solid var(--border); }
 .pd-row:first-child { border-top: 0; padding-top: 0; }
 .pd-names { display: grid; grid-template-columns: minmax(0, 1fr) 96px; grid-auto-flow: column; grid-auto-columns: 44px; gap: 8px; align-items: end; }

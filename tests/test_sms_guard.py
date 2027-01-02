@@ -130,8 +130,8 @@ def test_summary_says_it_looks_unusual(ready):
 
 @pytest.mark.parametrize("path,body", [
     ("/api/bank-sms/1/apply", {"account_id": "x"}), ("/api/bank-sms/1/apply", {"account_id": 2 ** 70}),
-    ("/api/bank-sms/1/reading", {"kind": []}), ("/api/account/theme", {"theme": [1]}),
-    ("/api/account/theme", 5), ("/api/account/nav", "x"), ("/api/budget", {"amount": 1, "category": "\ud800"}),
+    ("/api/bank-sms/1/reading", {"kind": []}), ("/api/workspaces", {"name": [1]}),
+    ("/api/account/language", 5), ("/api/account/nav", "x"), ("/api/budget", {"amount": 1, "category": "\ud800"}),
     ("/api/paycheck/apply", {"run_id": 1e308}),
 ])
 def test_odd_bodies_are_refused_not_a_crash(ready, path, body):

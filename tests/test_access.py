@@ -17,7 +17,7 @@ PUBLIC = {"static", "login", "login_code", "signup", "forgot", "reset_link", "pr
 GREEDY = {
     "role": "owner", "is_admin": True, "status": "active", "max_workspaces": 50, "terms_version": "x",
     "username": "admin", "password": "wrong-password-1", "name": "Taken over", "amount": 1, "target": 1,
-    "day": 1, "enabled": True, "text": "hello", "theme": "preset:midnight", "pins": [], "mood": "calm",
+    "day": 1, "enabled": True, "text": "hello", "pins": [],
     "yes": True, "who": "walk.victim", "phone": "+201000000009", "phone_confirmed": True, "due": "2027-01-01", "on": True,
 }
 
@@ -32,7 +32,7 @@ def urls(wfa, ids):
                 values = {}
                 for name in rule.arguments:
                     number = type(rule._converters[name]).__name__ == "IntegerConverter"
-                    words = {"answer": "accept", "change": "restore", "mood": "calm", "month": "2026-12"}
+                    words = {"answer": "accept", "change": "restore", "month": "2026-12"}
                     values[name] = i if number else words.get(name, "PRV")
                 with wfa.app.test_request_context():
                     yield rule.endpoint, method, wfa.app.url_map.bind("localhost").build(rule.endpoint, values, method=method)

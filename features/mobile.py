@@ -11,6 +11,7 @@ from html.parser import HTMLParser
 
 from flask import Response, current_app, g, jsonify, request
 
+import palette
 import themes
 from features import accounts_auth, alerts, moods
 
@@ -145,7 +146,7 @@ def register(app, ctx) -> None:
 
     @app.route("/api/mobile/look", methods=["PUT"])
     def api_mobile_look():
-        """The app's colors this person chose, so their tablet and watch follow their phone:
+        """The colors this person chose, for the website and every device with the app:
         one of the sets, or two or three colors of their own (cards, buttons, background)."""
         body = request.get_json(silent=True)
         body = body if isinstance(body, dict) else {}
@@ -201,7 +202,7 @@ def register(app, ctx) -> None:
             "enjoy": {k: None if manager.count_pending_bank_messages() else enjoy.get(k) for k in ("state", "today", "pool", "text")},
             "alerts": {"unread": alerts.unread_count(manager),
                        "top": {k: top[0][k] for k in ("id", "level", "title")} if top else None},
-            "theme": themes.resolve(g.user["theme"], auth.list_user_themes(g.user["id"])),
+            "theme": palette.three(json.loads(g.user["app_look"] or "null")),
         }
         tag = f'"{_sha(json.dumps([data, request.headers.get("X-Language")], sort_keys=True, default=str))[:20]}"'
         if request.headers.get("If-None-Match") == tag:

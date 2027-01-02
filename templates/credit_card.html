@@ -25,7 +25,7 @@
   <div class="card-value green" id="ccBalance">—</div>
   <div class="mt8 small muted">Limit: <span id="ccLimit">—</span> &nbsp;|&nbsp; Used: <span id="ccUtil">—</span></div>
   <div class="progress-wrap mt8"><div class="progress-bar" id="ccBar" style="width:0%"></div></div>
-  <div class="small" id="ccWarning" style="margin-top:8px;color:var(--yellow)" hidden></div>
+  <div class="small" id="ccWarning" style="margin-top:8px;color:var(--text)" hidden></div>
 </div>
 
 <!-- The statement: purchases + installment months, and the one Pay button -->
@@ -41,7 +41,7 @@
     <span>Statement day: <span id="ccCutoffRule">—</span> · purchases today go on the <span id="ccStatement">—</span> statement</span>
     <button class="btn btn-secondary btn-sm" onclick="openStatementDayModal()">✎ Statement day</button>
   </div>
-  <div class="small" id="ccCutoffHint" style="margin-top:4px;color:var(--yellow)" hidden>
+  <div class="small" id="ccCutoffHint" style="margin-top:4px;color:var(--text)" hidden>
     Using the default day. Set your card's real statement day from your bank statement for an accurate estimate.
   </div>
 </div>
@@ -85,7 +85,7 @@
       <label for="ccBalAmt">New available balance ({{ CUR }})</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
-    <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
+    <div id="ccBalHint" style="font-size:13px;margin-bottom:10px;min-height:18px"></div>
     <div class="form-group">
       <label for="ccBalDesc">Description <span class="muted small">(required if changed)</span></label>
       <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
@@ -234,10 +234,10 @@ function onCCBalInput() {
   if (isNaN(val)) { hint.textContent = ""; return; }
   const diff = val - _card.available;
   if (diff < 0) {
-    hint.style.color = "var(--red)";
+    hint.style.color = "var(--text)";
     hint.textContent = `↓ ${egp(Math.abs(diff))} spent (Debit will be recorded)`;
   } else if (diff > 0) {
-    hint.style.color = "var(--green)";
+    hint.style.color = "var(--muted)";
     hint.textContent = `↑ ${egp(diff)} payment / refund (Credit will be recorded)`;
   } else {
     hint.style.color = "var(--muted)";
@@ -321,7 +321,7 @@ function updatePayPreview() {
     `Left to pay now: <strong>${egp(Math.max(total - amount, 0))}</strong>`,
     covered.length ? `Marks paid: ${covered.map(m => `${esc(m.product)} (${monthLabel(m.period)})`).join(", ")}` : "",
     bank && TO_CONFIRM ? "" : bank ? `${esc(bank.name)} after payment: ${egp(bank.balance - amount)}` : "Your bank balance won't change.",
-    left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--yellow)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
+    left > 0.005 && amount > total + 0.005 ? `<span style="color:var(--text)">The extra ${egp(amount - total)} stays as credit on the card. It covers new purchases; the next statement still bills its installment months in full.</span>` : "",
     `<span class="muted">What you're free to spend stays the same: this money was already set aside.</span>`,
   ];
   preview.innerHTML = rows.filter(Boolean).join("<br>");

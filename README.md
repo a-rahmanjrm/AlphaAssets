@@ -19,9 +19,9 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - **Loans and financing:** what a loan really costs, compounding, a payoff plan, and why interest is ربا.
 - **Spending, reports and a progress score**, with suggestions from your own figures.
 - **Alerts:** limits you set yourself, bills due, an إسراف guard, and "Can I buy this?".
-- **Five dashboard views:** Bills first, Calm, Enjoy with peace of mind, Debt-free, Full map.
+- **The wallet** first: every account and card in its slot, what is free to spend, what needs a look and what to pay next.
 - Activity logs and CSV exports.
-- Open sign-up with approval by the owner, up to 3 databases per person, sharing by invitation, custom colour themes and a bottom bar you can customise.
+- Open sign-up with approval by the owner, up to 3 databases per person, sharing by invitation, colours of your own (the same on the website and in the app) and up to two buttons of your own in the bar.
 - Works on phones and desktops, and installs as a PWA. An Android app (a Kotlin WebView wrapper) is included, and a fully native one is being built in [`native/android/`](native/android/README.md).
 - Speaks English, Arabic (right to left) and Spanish. Each person picks their own; digits stay 0 to 9.
 
@@ -64,7 +64,7 @@ The app keeps its data in the **parent** folder of this one (for example `AlphaA
 | File | Contents |
 | --- | --- |
 | `finance.db` | The **Main** database (shared with the desktop app) |
-| `auth.db` | Users, databases, sharing and themes |
+| `auth.db` | Users, databases, sharing and colours |
 | `workspaces/*.db` | Other databases, created with **Start fresh database** or for new users |
 | `workspaces/_deleted/` | Deleted databases (erased 30 days after deletion) |
 | `.wfa_secret_key` | Session signing key, unless `WFA_SECRET_KEY` is set |
@@ -80,7 +80,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 - **Share:** give another user full access to one of your databases. They can leave it later, or you can remove them.
 - **Rename / Delete:** owner only. The Main database can't be deleted.
 - **Life plan:** turn the backup and savings waterfall on or off for yourself.
-- **Theme** and **bottom bar:** choose colours and up to 2 pages of your own next to Wallet, + and Menu on phones.
+- **Colors** and **the five buttons:** choose colours, light or dark, and up to 2 pages of your own next to Wallet, + and Menu.
 - **People** (admins only): approve, pause or remove people and set their database limit. Only the owner can make someone an admin; nobody can sign up as one.
 
 ## Pages
@@ -104,7 +104,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 | Alerts | `/alerts` | Alerts, limits, Can I buy this? |
 | Reports | `/reports` | Reports, suggestions, progress score |
 | Bank SMS | `/bank-sms` | CIB alerts: waiting, recorded and ignored; paste box; iPhone Shortcut setup |
-| Account | `/account` | Databases, sharing, Life plan, theme, password, users |
+| Account | `/account` | Databases, sharing, Life plan, colours, password, users |
 
 `/` redirects to the dashboard.
 
@@ -121,7 +121,7 @@ The pages are thin. Each one loads JSON from `/api/...`:
 - `/api/installments...`, `/api/donations...`, `/api/bucketlist...`, `/api/marriage...`
 - `/api/disc-log`, `/api/log/...`, `/api/export/...`: history and CSV exports
 - `/api/bank-sms...`: bank SMS inbox (paste, apply, undo, ignore) and the Shortcut token; `/api/bank-sms/ingest` takes a token instead of a session
-- `/api/account/...`, `/api/users...`, `/api/workspaces...`: password, theme, bottom bar, Life plan, users, databases, sharing
+- `/api/account/...`, `/api/users...`, `/api/workspaces...`: password, bottom bar, Life plan, users, databases, sharing
 
 Finance endpoints act on the signed-in user's active database. Without a session they return `401`. Validation errors return `{"error": "..."}` with status 400 or 422.
 
@@ -157,7 +157,7 @@ Or open `android/` in Android Studio and press **Run**.
 
 - On first launch, enter the server address, for example `https://app.example.com` or `my-pc:5050`.
 - To change the server later, long-press the app icon and choose **Server settings**, or tap **Change server** on the "Can't reach AlphaAssets" screen.
-- Sessions last 31 days. Pull down to refresh. CSV exports go to **Downloads**. The status bar follows your theme.
+- Sessions last 31 days. Pull down to refresh. CSV exports go to **Downloads**. The status bar follows your colours.
 
 The web app also installs as a PWA: in Chrome on the phone, choose **⋮ → Add to Home screen**.
 
@@ -167,8 +167,9 @@ The web app also installs as a PWA: in Chrome on the phone, choose **⋮ → Add
 WFA/
 ├── app.py                 # Flask pages, JSON API, paycheck flow, CSV exports
 ├── db_manager.py          # SQLite schema, migrations and data operations (one DB per workspace)
-├── auth_store.py          # Users, databases (workspaces), sharing, themes
-├── themes.py              # Theme presets and bottom-bar pages
+├── auth_store.py          # Users, databases (workspaces), sharing
+├── palette.py             # The colours of the website, the same as in the app
+├── themes.py              # The pages, the five buttons and the menu
 ├── bank_sms.py            # Reads CIB SMS alerts (English and Arabic) into fields
 ├── marriage_template.py   # Starter checklist for the marriage planner
 ├── requirements.txt

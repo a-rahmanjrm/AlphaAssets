@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ language }}" dir="{{ language_dir }}" data-mode="{{ theme.mode }}" style="--t1:{{ theme.c1 }};--t2:{{ theme.c2 }};--t3:{{ theme.c3 }};--t3-ink:{{ theme.ink }}">
+<html lang="{{ language }}" dir="{{ language_dir }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="{{ theme.c1 }}">
+  {% for color, when in look.bars %}<meta name="theme-color" content="{{ color }}"{% if when %} media="{{ when }}"{% endif %}>
+  {% endfor -%}
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   {% if language_file %}<script src="{{ language_file }}"></script>
   <script src="/static/i18n.js?v=20261225-b"></script>{% endif %}
   <title>{% block title %}AlphaAssets{% endblock %}</title>
@@ -13,14 +14,15 @@
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
-  <link rel="stylesheet" href="/static/style.css?v=20270102-c">
+  <style>{{ look.css|safe }}</style>
+  <link rel="stylesheet" href="/static/style.css?v=20270102-f">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
   <header class="top-bar {% block top_bar_class %}{% endblock %}">
     <h1>{% block page_title %}AlphaAssets{% endblock %}
-      {% if current_workspace %}<br><a class="ws-chip" href="/account" title="Switch database"><span class="dot"></span><span class="name">{% if shared_by %}{{ shared_by }} · {% endif %}{{ current_workspace.name }}</span></a>{% endif %}
+      {% if current_workspace and (many_databases or shared_by) %}<br><a class="ws-chip" href="/account" title="Switch database"><span class="name">{% if shared_by %}{{ shared_by }} · {% endif %}{{ current_workspace.name }}</span></a>{% endif %}
     </h1>
     {% block top_right %}<span></span>{% endblock %}
   </header>
@@ -31,44 +33,35 @@
     {% block after_content %}{% endblock %}
   </main>
 
-  <!-- Bottom navigation. On phones: the person's own pages around the wallet, the + and the menu. Wider: every page. -->
+  <!-- Five buttons at most: the wallet, the + and the menu, and the person's own pages around them. At the bottom of a phone, at the side of anything wider. -->
   {% macro bar_item(key) %}{% for k, href, label, icon in nav_items if k == key %}<a href="{{ href }}" class="nav-item pinned" data-nav="{{ k }}"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg><span>{{ label }}</span></a>
     {% endfor %}{% endmacro %}
-  <nav class="bottom-nav phone-bar" aria-label="Main pages">
+  <nav class="main-nav" aria-label="Main pages">
     {% for key in nav_sides[0] %}{{ bar_item(key) }}{% endfor %}
     {{ bar_item("dashboard") }}
     <a href="/spending?add=1" class="nav-add" aria-label="Add spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
-    <button type="button" class="nav-item nav-more" onclick="openModal('navMoreSheet')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
+    <button type="button" class="nav-item nav-more" aria-expanded="false" aria-controls="navMoreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
     {% for key in nav_sides[1] %}{{ bar_item(key) }}{% endfor %}
   </nav>
-  <nav class="bottom-nav wide-bar" aria-label="All pages">
-    {% for key, href, label, icon in nav_items %}
-    <a href="{{ href }}" class="nav-item" data-nav="{{ key }}">
-      <svg viewBox="0 0 24 24">{{ icon|safe }}</svg>
-      {{ label }}
-    </a>
-    {% endfor %}
-  </nav>
-
-  <div class="modal-overlay" id="navMoreSheet">
-    <div class="modal">
-      <button class="modal-close" aria-label="Close" onclick="closeModal('navMoreSheet')">✕</button>
-      <div class="modal-title">All pages</div>
+  <!-- The menu: every page in its group. It opens like a page of its own, next to the buttons. -->
+  <div class="menu-page" id="navMoreSheet" role="dialog" aria-labelledby="menuTitle" hidden>
+    <div class="menu-inside">
+      <div class="menu-head"><h1 id="menuTitle">Menu</h1><a class="btn btn-secondary" href="/account#bottom-bar">Choose the buttons</a></div>
+      <div class="menu-groups">
       {% for group, items in nav_groups %}
-      <h2 class="section-title nav-sheet-title">{{ group }}</h2>
-      <div class="nav-sheet-grid">
+      <section>
+        <h2 class="section-title">{{ group }}</h2>
+        <div class="card row-card">
         {% for key, href, label, icon in items %}
         <a href="{{ href }}" class="nav-sheet-item" data-nav="{{ key }}">
           <svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg>
-          {{ label }}
-          {% for fact, name in nav_facts(key) %}<small>{{ fact }}{% if name %} <span translate="no">{{ name }}</span>{% endif %}</small>{% endfor %}
+          <span>{{ label }}{% for fact, name in nav_facts(key) %}<small>{{ fact }}{% if name %} <span translate="no">{{ name }}</span>{% endif %}</small>{% endfor %}</span>
         </a>
         {% endfor %}
-      </div>
+        {% if loop.last and current_workspace and not marriage_plan %}<a href="/marriage" class="nav-sheet-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.350-8-10.200A4.300 4.300 0 0 1 12 7.200a4.300 4.300 0 0 1 8 3.600C20 16.650 12 21 12 21Z"/></svg><span>Planning a marriage?</span></a>{% endif %}
+        </div>
+      </section>
       {% endfor %}
-      <div class="nav-sheet-links">
-        <a href="/account#bottom-bar">Choose the bottom buttons</a>
-        {% if current_workspace and not marriage_plan %}<a href="/marriage">Planning a marriage?</a>{% endif %}
       </div>
     </div>
   </div>
@@ -78,7 +71,7 @@
   <script>window.MAIN_CURRENCY = {{ CUR|tojson }}; window.RIBA_VIEW = {{ riba_view|tojson }};
   window.TO_CONFIRM = {{ (to_confirm or 0)|tojson }};  // bank messages that wait: no balance is shown until there are none
   const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20270102-b"></script>
+  <script src="/static/app.js?v=20270102-f"></script>
   <script src="/static/sheets.js?v=20261225-b"></script>
   {% include "_alerts_badge.html" %}
   {% block scripts %}{% endblock %}

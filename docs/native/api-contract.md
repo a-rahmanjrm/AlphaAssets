@@ -137,7 +137,7 @@ newest.
 
 `shared_by` is the owner's name when someone else shared this database, else empty. `today` is the server's day: use it
 for "today", not the phone's. `two_step.must`: this account has to use it (the owner's rule for everyone, or an admin on
-a public server), so after turning it off the next call asks to set it up again. `theme` is the web pages' theme.
+a public server), so after turning it off the next call asks to set it up again. `theme` is the look in three colors, for older apps: use `look`.
 `riba_view`: this person sees bank interest as riba; `riba_asked: false` = never asked (section 22). `language` is their choice
 for the web pages, null when they never chose. `main_currency` names every total. A server from before 2026-12-25 leaves these
 four out: true, true, null and `EGP`. `phone` (since 2026-12-27; no field at all from an older server) is the person's own
@@ -339,7 +339,7 @@ What the fixed values are:
     bills: {
       count: i, credit: n, done: i,
       items: [{
-        amount: n, covered: b, due: date|"", href, id?: i, kind, name, need?, overdue: b, paid?: n,
+        amount: n, category?: text, covered: b, due: date|"", href, icon?: text, id?: i, kind, name, need?, overdue: b, paid?: n,
         total?: n, closes?: date
       }],
       total: n
@@ -390,24 +390,6 @@ What the fixed values are:
 - `overview.flow_in[].kind`: `bank` `cash` `owed` `credit`. `flow_out[].kind`: `owe` `card` `budget` `installments`
   `loan` `donation`.
 - `href` values are web paths, sometimes with a query: map them to native screens (`/credit-card?card=4`).
-
-**`GET /api/account/moods`** The five dashboard views and their layouts.
-
-```
-{
-  blocks: {bills, cards, cycle, debt, enjoy, free, goals, hand, installments, links, people, where},
-  chosen: b, mood, moods: [{hidden: [text], key, line, name, order: [text], own: b}]
-}
-```
-
-`order` lists block keys; everything after `fold` is folded under "Everything else". `own` = the person changed it.
-`mood` is the chosen view, `chosen: false` = never asked yet.
-
-| Call | Body | Answer |
-|---|---|---|
-| `POST /api/account/moods` | `{mood}` | same as the GET |
-| `PUT /api/account/moods/{mood}/layout` | `{order: [text, "fold" included], hidden: [text]}` | same as the GET |
-| `DELETE /api/account/moods/{mood}/layout` | none: back to the original | same as the GET |
 
 **`GET /api/setup`** First steps; keys `bank` `cash` `payday` `bills`. Hide with `POST /api/setup/hide {}`.
 
@@ -1275,20 +1257,9 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 ## 20. Account, people and databases
 
 `GET /api/account/sessions` → `[{created_at: i, current: b, device, id: i, last_seen: i}]` (seconds since 1970).
-`GET /api/account/themes`:
-
-```
-{
-  current: {c1, c2, c3, ink, mode, ref}, custom: [{c1, c2, c3, id: i, name, ref}],
-  presets: [{c1, c2, c3, name, ref}]
-}
-```
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/account/theme` | `{theme: "preset:<key>"\|"custom:<id>"}` (a theme's `ref`) | `{ok, theme}` |
-| `POST /api/account/themes` | `{name, colors: ["#rrggbb" × 3]}`: background, tint, accent | `{ok, id, theme}` |
-| `DELETE /api/account/themes/{id}` | | `{ok}` |
 | `POST /api/account/nav` | `{pins: [1 to 3 page keys, "dashboard" always among them]}` | `{ok}` |
 | `POST /api/account/language` | `{language: "en"\|"ar"\|"es"}`: the web pages of this person. The app keeps its own choice on the phone and sends `X-Language` | `{ok, language}` |
 | `POST /api/account/riba-view` | `{enabled: b}` | `{ok, enabled}` |

@@ -1,13 +1,8 @@
-"""Dashboard moods: same figures in every view, and "You can enjoy" is never more than is safe."""
+"""The figures behind the wallet: what to pay next, and "You can enjoy" is never more than is safe."""
 import datetime as dt
-import json
 import random
 
 import pytest
-
-from conftest import ADMIN, USER
-
-MOODS = ["bills", "calm", "enjoy", "debt", "full"]
 
 
 @pytest.fixture(autouse=True)
@@ -241,76 +236,8 @@ def test_a_failure_leaves_the_dashboard_open(admin, monkeypatch):
     assert admin.get("/api/dashboard")["moods"] is None
 
 
-# ── the choice ──
-
-@pytest.fixture
-def clean(wfa, admin):
-    yield admin
-    wfa.auth._execute("UPDATE dashboard_moods SET mood = 'full', layout_json = '{}'")
-
-
-def test_every_mood_leaves_the_figures_alone(clean):
-    clean.bank(3000)
-    before = clean.get("/api/dashboard")
-    for mood in MOODS:
-        assert clean.post("/api/account/moods", {"mood": mood})["mood"] == mood
-        assert clean.get("/api/dashboard") == before
-        page = clean.http.get("/dashboard").get_data(as_text=True)
-        assert f'data-mood-pick="{mood}" aria-pressed="true"' in page
-
-
-def test_people_from_before_keep_the_full_map_and_new_ones_are_asked(wfa, clean, user):
-    from features import moods
-    assert clean.get("/api/account/moods")["mood"] == "full"
-    state = user.get("/api/account/moods")
-    assert (state["mood"], state["chosen"]) == ("bills", False)
-    moods._create_table(wfa.auth)   # a restart doesn't turn them into an old user
-    assert user.get("/api/account/moods")["chosen"] is False
-    user.post("/api/account/moods", {"mood": "calm"})
-    assert user.get("/api/account/moods")["chosen"] is True
-    assert clean.get("/api/account/moods")["mood"] == "full", "one person's choice only"
-    wfa.auth._execute("DELETE FROM dashboard_moods WHERE user_id = ?", (wfa.auth.get_user_by_name(USER[0])["id"],))
-
-
-def test_arrange_and_reset(clean):
-    start = next(m for m in clean.get("/api/account/moods")["moods"] if m["key"] == "full")
-    order = start["order"][::-1]
-    got = clean.put("/api/account/moods/full/layout", {"order": order, "hidden": ["people"]})
-    full = next(m for m in got["moods"] if m["key"] == "full")
-    assert (full["order"], full["hidden"], full["own"]) == (order, ["people"], True)
-    assert not any(m["own"] for m in got["moods"] if m["key"] != "full")
-    got = clean.delete("/api/account/moods/full/layout")
-    assert next(m for m in got["moods"] if m["key"] == "full") == start
-
-
-@pytest.mark.parametrize("body", [{}, {"order": []}, {"order": ["free"], "hidden": []}, {"order": "free", "hidden": []},
-                                  {"order": [1], "hidden": []}, {"order": [["free"]], "hidden": []}])
-def test_bad_arrangements_are_refused(clean, body):
-    clean.put("/api/account/moods/full/layout", body, status=400)
-
-
-def test_bad_moods_are_refused(clean):
-    for mood in ("nope", 5, None, ["full"]):
-        clean.post("/api/account/moods", {"mood": mood}, status=400)
-    clean.put("/api/account/moods/nope/layout", {}, status=400)
-    order = clean.get("/api/account/moods")["moods"][0]["order"]
-    clean.put("/api/account/moods/full/layout", {"order": order, "hidden": ["attention"]}, status=400)
-
-
-def test_an_old_or_broken_arrangement_still_opens(wfa, clean):
-    uid = wfa.auth.get_user_by_name(ADMIN[0])["id"]
-    for stored in ('{"full": {"order": ["people", "gone", "free", 3], "hidden": ["gone"]}}', "[]", "broken", '{"full": 1}'):
-        wfa.auth._execute("UPDATE dashboard_moods SET layout_json = ? WHERE user_id = ?", (stored, uid))
-        full = clean.get("/api/account/moods")["moods"][-1]
-        assert sorted(full["order"]) == sorted(["fold", *json.loads(clean.http.get("/api/account/moods").data)["blocks"]])
-        assert "people" in full["order"] and full["hidden"] == ["enjoy", "debt"]
-
-
-def test_whoever_arranged_the_accounts_keeps_them_in_the_wallet(wfa):
-    """"On hand" and "Credit cards" were blocks of their own until 2027-01-02."""
-    from features import moods
-    preset = next(m["preset"] for m in moods.MOODS if m["key"] == "full")
-    shown = moods._clean_layout({"order": ["hand", "cards", "free", "fold", "goals"], "hidden": ["free", "goals"]}, preset)
-    assert "free" not in shown["hidden"] and "goals" in shown["hidden"] and not {"hand", "cards"} & {*shown["order"]}
-    gone = moods._clean_layout({"order": ["hand", "cards", "free", "fold"], "hidden": ["free", "hand", "cards"]}, preset)
-    assert "free" in gone["hidden"]
+def test_what_to_pay_next_has_its_icon(admin):
+    admin.bank(1000)
+    admin.budget(100, "Netflix", category="Subscriptions", due_day=20)
+    bill = next(i for i in admin.get("/api/dashboard")["moods"]["bills"]["items"] if i["name"] == "Netflix")
+    assert bill["category"] == "Subscriptions" and "icon" in bill

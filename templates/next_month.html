@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Next Month — AlphaAssets{% endblock %}
 {% block page_title %}Next Month{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-b"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" onclick="openItem()">+ Add</button>
@@ -16,7 +16,7 @@
 <div class="card" data-balance>
   <div class="card-title">Paycheck you need <span class="small muted" id="periodLabel"></span></div>
   <div class="card-value red" id="neededValue">—</div>
-  <div style="font-size:12px;color:var(--muted);margin-top:2px" id="neededSub">Covers donation{{ ", Life" if life_plan }} and your planned expenses</div>
+  <div style="font-size:13px;color:var(--muted);margin-top:2px" id="neededSub">Covers donation{{ ", Life" if life_plan }} and your planned expenses</div>
   <!-- Where that paycheck goes: donation, the three Life buckets, expenses -->
   <div class="ps-table" id="neededBreakdown" style="margin:10px 0 0" hidden></div>
 </div>
@@ -280,13 +280,13 @@ function autoLoans() {
   return `
     <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
       <span>Loan payments <span class="small muted" style="font-weight:400">· automatic</span></span>
-      <span style="font-weight:400;font-size:12px;color:var(--red)">${egp(plan.loans_total)}</span>
+      <span style="font-weight:400;font-size:13px;color:var(--text)">${egp(plan.loans_total)}</span>
     </div>
     <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
       ${plan.loans.map(i => `
         <a class="list-item" href="/loans" style="padding:10px 12px;color:inherit;text-decoration:none">
           <div class="list-item-body"><div class="list-item-title">${esc(i.name)}</div></div>
-          <div class="list-item-right" style="font-weight:700;color:var(--red)">${egp(i.amount)}</div>
+          <div class="list-item-right" style="font-weight:700;color:var(--text)">${egp(i.amount)}</div>
         </a>`).join("")}
     </div>`;
 }
@@ -299,7 +299,7 @@ function renderAutoInstallments() {
   box.innerHTML += `
     <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">
       <span>Installments <span class="small muted" style="font-weight:400">· automatic</span></span>
-      <span style="font-weight:400;font-size:12px;color:var(--red)">${egp(plan.installments_total)}</span>
+      <span style="font-weight:400;font-size:13px;color:var(--text)">${egp(plan.installments_total)}</span>
     </div>
     <div class="card" style="padding:0;overflow:hidden;margin-bottom:4px">
       ${plan.installments.map((i, idx) => `
@@ -308,7 +308,7 @@ function renderAutoInstallments() {
             <div class="list-item-title">${esc(i.product)}</div>
             <div class="list-item-sub">${i.on_card ? `On your ${esc(i.card_name)} statement` : "Paid directly"}</div>
           </div>
-          <div class="list-item-right" style="text-align:end"><div style="font-weight:700;color:var(--red)">${egp(i.amount)}</div></div>
+          <div class="list-item-right" style="text-align:end"><div style="font-weight:700;color:var(--text)">${egp(i.amount)}</div></div>
         </div>`).join("")}
     </div>`;
 }

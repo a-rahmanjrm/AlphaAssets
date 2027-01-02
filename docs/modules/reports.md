@@ -18,5 +18,5 @@
 - Budget item paid by a charge that the ledger didn't link shows as not paid (same limit as spending.md).
 - Installment history comes from event_log by product name: two plans with one name mix.
 - A new GET route list test needs the four GET routes above.
-**Colours.** Theme tokens, so not every preset passes the palette validator (needs/wants/not sorted in Royal, wants/not sorted in Neon). Relief: values beside swatches, gaps, legends, tables.
+**Colours.** From `palette.py` (`--needs`, `--wants`, `--quiet`), each at least 3:1 on a panel in every look. Relief: values beside swatches, gaps, legends, tables.
 **Untested.** Real phone and the Android download of CSV/JSON; the merged core branch (new categories); a copy of the real database; speed on the Core Duo. Print was checked as a Chrome PDF; the button is hidden in the Android app.

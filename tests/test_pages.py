@@ -14,7 +14,7 @@ APIS = ["/api/dashboard", "/api/fx", "/api/dashboard/cash", "/api/marriage", "/a
         "/api/donations/start-month", "/api/bucketlist", "/api/paycheck/readiness",
         "/api/paycheck/split?amount=10000", "/api/life", "/api/savings", "/api/disc-log", "/api/log/disc",
         "/api/log/cc", "/api/log/budget", "/api/log/debts", "/api/log/donations", "/api/log/savings",
-        "/api/log/events", "/api/account/themes", "/api/users", "/api/workspaces"]
+        "/api/log/events", "/api/users", "/api/workspaces"]
 EXPORTS = ["drafts", "dashboard", "cc", "budget", "debts", "donations", "bucketlist", "savings", "disclog"]
 
 
@@ -146,11 +146,34 @@ def test_account_preferences(admin):
     admin.post("/api/account/nav", {"pins": ["dashboard"]})                 # only the wallet, the + and the menu
     admin.post("/api/account/nav", {"pins": ["budget", "life"]}, status=400)
     admin.post("/api/account/nav", {"pins": ["dashboard", "budget", "life", "debts"]}, status=400)
-    theme = admin.post("/api/account/themes", {"name": "Mine", "colors": ["#112233", "#ddeeff", "#ff8800"]})
-    admin.post("/api/account/themes", {"name": "Bad", "colors": ["red", "x", "y"]}, status=400)
-    assert admin.http.get("/dashboard").status_code == 200
-    admin.delete(f"/api/account/themes/{theme['id']}")
     admin.post("/api/account/password", {"current": "wrong", "new": "123456"}, status=400)
+
+
+def test_the_pages_wear_the_colors_of_the_app(admin):
+    import palette
+    page = lambda url="/dashboard": admin.http.get(url).get_data(as_text=True)   # noqa: E731
+    both = page()
+    assert palette.sheet(None, True) in both and palette.sheet(None, False) in both and "prefers-color-scheme:dark" in both
+    look = {"set": "own", "colors": ["#123456", "#ff8800", "#101010"]}
+    try:
+        admin.put("/api/mobile/look", look)
+        admin.http.set_cookie("shade", "dark")
+        assert f":root{{{palette.sheet(look, True)}}}" in page() and "prefers-color-scheme" not in page()
+        assert 'value="#ff8800"' in page("/account")
+        admin.http.set_cookie("shade", "purple</style>")
+        assert "purple" not in page()
+    finally:
+        admin.http.delete_cookie("shade")
+        admin.put("/api/mobile/look", {"set": "blue"})
+    assert admin.http.get("/login").status_code in (200, 302)
+
+
+def test_five_buttons_at_most(admin):
+    import re
+    admin.post("/api/account/nav", {"pins": ["dashboard", "budget", "debts"]})
+    page = admin.http.get("/loans").get_data(as_text=True)
+    nav = page[page.index('<nav class="main-nav"'):page.index("</nav>")]
+    assert len(re.findall(r'class="nav-(?:item|add)', nav)) == 5
 
 
 def test_json_is_browser_safe_on_fresh(fresh):

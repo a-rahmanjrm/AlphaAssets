@@ -1,21 +1,16 @@
-"""Dashboard moods: five arrangements of the same true figures.
+"""What the first page says about this month: the bills in the order to pay them, what needs a look, what can
+be enjoyed, what is owed and where the money is.
 
-A mood decides order, emphasis and wording. It never has a figure of its own: every number
-here comes from get_discretionary_balance(), get_disc_breakdown() and the modules that own
-the rest, so switching moods can't change what the user has.
+It never has a figure of its own: every number here comes from get_discretionary_balance(), get_disc_breakdown()
+and the modules that own the rest.
 
 "You can enjoy EGP X" is the one derived figure. It starts at Free to spend and only ever
 takes money away: everything the app knows about that Free to spend doesn't count yet.
 So it is never above Free to spend and never below zero, and its lines add up.
-
-The choice belongs to the person, not the database: table dashboard_moods in auth.db.
 """
-import json
 import logging
 import math
 from datetime import timedelta
-
-from flask import g, jsonify
 
 import categories
 import db_manager
@@ -27,109 +22,7 @@ from money_words import CUR
 log = logging.getLogger(__name__)
 STRICT = False   # tests: let errors through
 
-# In an order list, everything after FOLD sits folded under "Everything else".
-FOLD = "fold"
-BLOCKS = {
-    "bills": "Bills to finish",
-    "enjoy": "What you can enjoy",
-    "debt": "What you owe",
-    "free": "Your wallet",
-    "where": "Where your money is",
-    "cycle": "This cycle",
-    "installments": "Installments",
-    "goals": "Goals",
-    "people": "People",
-    "links": "More pages",
-}
-
-
-def _preset(shown: str, folded: str = "") -> dict:
-    order = [*shown.split(), FOLD, *folded.split()]
-    hidden = [key for key in BLOCKS if key not in order]   # there to be turned on
-    return {"order": order + hidden, "hidden": hidden}
-
-
-MOODS = [
-    {"key": "bills", "name": "Bills first", "line": "Finish what's due, one by one. Free money comes after.",
-     "preset": _preset("bills free where", "cycle installments people goals links")},
-    {"key": "calm", "name": "Calm", "line": "One number and one sentence. The rest is folded away.",
-     "preset": _preset("free", "where bills cycle installments people goals links")},
-    {"key": "enjoy", "name": "Enjoy", "line": "What you can spend on yourself today, and the treat you planned.",
-     "preset": _preset("enjoy where goals", "free bills cycle installments people links")},
-    {"key": "debt", "name": "Debt-free", "line": "What you owe, riba first, and when it ends.",
-     "preset": _preset("debt free where", "bills installments people cycle goals links")},
-    {"key": "full", "name": "Full map", "line": "Everything on one page.",
-     "preset": _preset("free bills where cycle installments goals people links")},
-]
-_BY_KEY = {m["key"]: m for m in MOODS}
-FOR_EXISTING, FOR_NEW = "full", "bills"
-
 _helpers = None   # app.py's shared functions, set by register()
-
-
-# ── the person's choice (auth.db) ────────────────────────────────────────────
-
-def _create_table(auth) -> None:
-    """People who are here when the table is made keep the dashboard they know; anyone
-    without a row later on is new and gets asked."""
-    if auth._execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'dashboard_moods'", fetch="one"):
-        return
-    with auth._transaction() as conn:
-        conn.execute("""CREATE TABLE IF NOT EXISTS dashboard_moods (
-            user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-            mood        TEXT NOT NULL,
-            layout_json TEXT NOT NULL DEFAULT '{}'      -- {mood: {"order": [...], "hidden": [...]}}
-        )""")
-        conn.execute("INSERT OR IGNORE INTO dashboard_moods (user_id, mood) SELECT id, ? FROM users", (FOR_EXISTING,))
-
-
-def _clean_layout(stored, preset: dict) -> dict:
-    """A stored arrangement that still fits today's blocks: unknown ones are dropped, new
-    ones are added hidden or not, as the preset has them."""
-    if not isinstance(stored, dict) or not isinstance(stored.get("order"), list):
-        return {**preset, "own": False}
-    hidden = stored.get("hidden") if isinstance(stored.get("hidden"), list) else []
-    # The accounts had blocks of their own until 2027-01-02. They are in the wallet now, so whoever showed them keeps it in sight.
-    if any(k in stored["order"] and k not in hidden for k in ("hand", "cards")):
-        hidden = [k for k in hidden if k != "free"]
-    known = [FOLD, *BLOCKS]
-    order = [k for k in dict.fromkeys(k for k in stored["order"] if isinstance(k, str)) if k in known]
-    missing = [k for k in preset["order"] if k not in order]
-    return {"order": order + missing, "own": True,
-            "hidden": [k for k in BLOCKS if k in hidden or k in missing and k in preset["hidden"]]}
-
-
-def state(auth, user_id: int) -> dict:
-    """What the page needs: {mood, chosen, moods: [{key, name, line, order, hidden, own}], blocks}."""
-    row = auth._execute("SELECT mood, layout_json FROM dashboard_moods WHERE user_id = ?", (user_id,), fetch="one")
-    try:
-        stored = json.loads(row["layout_json"]) if row else {}
-    except ValueError:
-        stored = {}
-    stored = stored if isinstance(stored, dict) else {}
-    chosen = bool(row and row["mood"] in _BY_KEY)
-    return {"mood": row["mood"] if chosen else FOR_NEW, "chosen": chosen, "blocks": BLOCKS,
-            "moods": [{"key": m["key"], "name": m["name"],
-                       "line": m["line"] if loans.riba_view() else m["line"].replace("riba first", "the costliest first"),
-                       **_clean_layout(stored.get(m["key"]), m["preset"])} for m in MOODS]}
-
-
-def _save(auth, user_id: int, mood: str | None = None, layout: tuple | None = None) -> None:
-    """*layout* is (mood, arrangement or None for the preset). Arranging a mood is choosing it."""
-    with auth._transaction() as conn:
-        row = conn.execute("SELECT * FROM dashboard_moods WHERE user_id = ?", (user_id,)).fetchone()
-        try:
-            stored = json.loads(row["layout_json"]) if row else {}
-        except ValueError:
-            stored = {}
-        stored = stored if isinstance(stored, dict) else {}
-        if layout:
-            stored.pop(layout[0], None)
-            if layout[1]:
-                stored[layout[0]] = layout[1]
-        conn.execute("INSERT INTO dashboard_moods (user_id, mood, layout_json) VALUES (?, ?, ?)"
-                     " ON CONFLICT(user_id) DO UPDATE SET mood = excluded.mood, layout_json = excluded.layout_json",
-                     (user_id, mood or (row["mood"] if row else layout[0]), json.dumps(stored)))
 
 
 # ── the figures ──────────────────────────────────────────────────────────────
@@ -201,7 +94,7 @@ def _bills(f: Facts) -> dict:
         need = names.setdefault(r["category"], categories.need_of(r["category"], f.db))
         add("budget", total - paid, r["description"] or r["category"], {"need": 1, "save": 3}.get(need, 4), "/budget",
             _day_in(f.period, r["billing_day"]) if r["billing_day"] else None,
-            id=r["id"], need=need, paid=paid, total=total)
+            id=r["id"], need=need, paid=paid, total=total, category=r["category"], icon=r["icon"])
     for r in f.db.get_this_month_installments():
         add("installment", float(r["monthly_amount"]), r["product"], 1, "/installments",
             _day_in(f.period, r["payment_day"]), id=r["id"])
@@ -606,44 +499,3 @@ def _figures(f: Facts) -> dict:
 def register(app, ctx) -> None:
     global _helpers
     _helpers = ctx.helpers
-    auth, InputError = ctx.auth, ctx.helpers.InputError
-    _create_table(auth)
-
-    @app.context_processor
-    def inject_moods():
-        user = g.get("user")
-        return {"mood_state": state(auth, user["id"]) if user else None}
-
-    def known(mood) -> str:
-        if not isinstance(mood, str) or mood not in _BY_KEY:
-            raise InputError("Choose one of the five views")
-        return mood
-
-    # Under /api/account: the choice is the person's, with or without an open database.
-    @app.route("/api/account/moods")
-    def api_moods():
-        return jsonify(state(auth, g.user["id"]))
-
-    @app.route("/api/account/moods", methods=["POST"])
-    def api_moods_choose():
-        _save(auth, g.user["id"], mood=known(ctx.helpers.body().get("mood")))
-        return jsonify({"ok": True, **state(auth, g.user["id"])})
-
-    @app.route("/api/account/moods/<mood>/layout", methods=["PUT"])
-    def api_moods_arrange(mood):
-        known(mood)
-        data = ctx.helpers.body()
-        order, hidden = data.get("order"), data.get("hidden")
-        everything = {FOLD, *BLOCKS}
-        if not isinstance(order, list) or not all(isinstance(k, str) for k in order) \
-                or len(order) != len(everything) or set(order) != everything:
-            raise InputError("The order must name every block once")
-        if not isinstance(hidden, list) or not all(isinstance(k, str) and k in BLOCKS for k in hidden):
-            raise InputError("Choose the blocks to hide from the list")
-        _save(auth, g.user["id"], layout=(mood, {"order": order, "hidden": sorted(set(hidden))}))
-        return jsonify({"ok": True, **state(auth, g.user["id"])})
-
-    @app.route("/api/account/moods/<mood>/layout", methods=["DELETE"])
-    def api_moods_reset(mood):
-        _save(auth, g.user["id"], layout=(known(mood), None))
-        return jsonify({"ok": True, **state(auth, g.user["id"])})

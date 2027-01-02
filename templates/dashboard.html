@@ -1,90 +1,62 @@
 {% extends "base.html" %}
 {% block title %}Wallet — AlphaAssets{% endblock %}
 {% block body_class %}dashboard-body{% endblock %}
-{% block top_bar_class %}dashboard-top-bar{% endblock %}
-{% block page_title %}
-  <div class="dashboard-heading">
-    <div class="dashboard-header-meta">
-      <span id="dashboardDate"></span>
-      <span>Amounts in {{ CUR }}</span>
-    </div>
-    <span class="dashboard-title">Wallet</span>
-  </div>
-{% endblock %}
+{% block page_title %}<span id="dashboardDate"></span>{% endblock %}
 
 {% block top_right %}
-  <a href="/api/export/dashboard" class="btn btn-secondary btn-sm export-btn" download title="Download CSV Report" aria-label="Download CSV report">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  <a class="bell" href="/alerts" data-nav="alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.700 21a2 2 0 0 1-3.400 0"/></svg></a>
 {% endblock %}
 
 {% block head_extra %}{% if question %}<script>
 // Something has to be confirmed: straight there, unless the person just said "ask me later".
 { let s = {}; try { s = JSON.parse(sessionStorage.confirmLater || "{}"); } catch {}
   if (s.last !== {{ question|tojson }} || Date.now() - s.at > 36e5) location.replace("/confirm"); }
-</script>{% endif %}<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
+</script>{% endif %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-f">{% endblock %}
 
 {% block content %}
 
 {% if waiting %}<a class="card page-notice" href="/account/people">{{ waiting }} {{ "person is" if waiting == 1 else "people are" }} waiting for your approval</a>{% endif %}
 {% for i in invites %}<a class="card page-notice" href="/account"><strong>{{ i.from_name }}</strong> wants to share “{{ i.workspace_name }}” with you</a>{% endfor %}
 <div class="dashboard-content">
-  {% include "_mood_blocks.html" %}
   <!-- First steps: only until a new database is set up (features/setup.py) -->
-  <section class="card setup-card" id="setupCard" data-block="setup" aria-labelledby="setupHeading" hidden></section>
+  <section class="card setup-card" id="setupCard" aria-labelledby="setupHeading" hidden></section>
 
   <!-- The wallet: every account in a slot of its own, and Free to spend (DISC in the code) on the leather under them. A tap takes a card out. -->
-  <section class="wallet" id="discHero" aria-label="Your wallet" data-block="free">
+  <section class="wallet" id="discHero" aria-label="Your wallet">
     <div class="wallet-out" id="walletOut" aria-live="polite" hidden></div>
     <div class="holder">
       <div id="walletSlots"></div>
       <div class="holder-lip">
         <div class="holder-free">
-          <div data-balance>
-            <div class="disc-label" id="mDiscLabel">Free to spend</div>
-            <div class="disc-number"><span class="disc-currency">{{ CUR }}</span><div class="disc-value" id="mDisc">—</div></div>
-            <p class="disc-sub" id="discSub"></p>
-            <p class="disc-sub disc-later" id="discLater" hidden></p>
-          </div>
+          <button type="button" class="holder-how" id="discToggle" data-balance aria-haspopup="dialog" title="How it adds up">
+            <span class="disc-label" id="mDiscLabel">Free to spend</span>
+            <strong class="disc-value" id="mDisc">—</strong>
+            <span class="disc-sub" id="discSub"></span>
+            <span class="disc-sub" id="discLater" hidden></span>
+          </button>
           <a class="holder-held" href="/confirm"><span class="disc-label">Free to spend</span><strong>Hidden</strong></a>
-          <button type="button" class="mm-link" id="discToggle" data-balance aria-expanded="false" aria-controls="walletHow">See how it adds up</button>
         </div>
         <a class="holder-plan" id="walletPlan" data-balance href="/next-month" aria-label="Plan next month" title="Plan next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM16 2v4M8 2v4M3 10h18M10 13l3 2.5L10 18"/></svg></a>
       </div>
     </div>
-    <div class="mm-hero wallet-how" id="walletHow" data-balance hidden>
-      <div class="mm-flows" id="mmFlows"></div>
-      <div class="disc-explain" id="discExplain" aria-live="polite"></div>
-    </div>
   </section>
 
-  <a href="/accounts" class="card card-warning" id="cardWarning" hidden></a>
-  {% include "_alerts_strip.html" %}
+  <!-- What needs a look: the first thing in sight, the rest behind it. -->
+  <div id="homeNotes" role="status"></div>
 
-  <section class="dashboard-section" data-block="cycle" aria-labelledby="cycleHeading">
-    <h2 class="section-title" id="cycleHeading">This cycle</h2>
-    <div class="mm-rings" id="mmRings"></div>
+  <section id="nextPay" aria-labelledby="nextPayHeading" hidden>
+    <div class="section-head"><h2 class="section-title" id="nextPayHeading">Next to pay</h2><a class="link-btn" href="/budget">All bills</a></div>
+    <div class="card row-card" id="nextPayRows"></div>
   </section>
+  <a class="link-btn" href="/api/export/dashboard" download>Download as CSV</a>
+</div>
 
-  <section class="dashboard-section" data-block="installments" id="plansSection" aria-labelledby="plansHeading">
-    <div class="mm-section-head">
-      <h2 class="section-title" id="plansHeading">Installments</h2>
-      <span id="mmPlansTotal"></span>
-    </div>
-    <a href="/installments" class="mm-panel" id="mmPlans"></a>
-  </section>
-
-  <section class="dashboard-section" data-block="goals" aria-labelledby="goalsHeading">
-    <h2 class="section-title" id="goalsHeading">Goals</h2>
-    <div class="mm-goals" id="mmGoals"></div>
-  </section>
-
-  <section class="dashboard-section" data-block="people" aria-labelledby="peopleHeading">
-    <h2 class="section-title" id="peopleHeading">People</h2>
-    <a href="/debts" class="mm-panel" id="mmPeople"></a>
-  </section>
-
-  <nav class="mm-links" id="mmLinks" data-block="links" aria-label="More pages"></nav>
+<div class="modal-overlay" id="walletHow">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="walletHowTitle">
+    <button class="modal-close" aria-label="Close" onclick="closeModal('walletHow')">✕</button>
+    <div class="modal-title" id="walletHowTitle">How it adds up</div>
+    <div class="disc-explain" id="discExplain"></div>
+  </div>
 </div>
 
 <!-- ── PAYROLL MODAL ──────────────────────────────────────────────────────── -->
@@ -186,7 +158,7 @@
       <label for="ccBalAmt">New available balance ({{ CUR }})</label>
       <input type="number" id="ccBalAmt" placeholder="0.00" step="0.01" min="0" oninput="onCCBalInput()">
     </div>
-    <div id="ccBalHint" style="font-size:12px;margin-bottom:10px;min-height:18px"></div>
+    <div id="ccBalHint" style="font-size:13px;margin-bottom:10px;min-height:18px"></div>
     <div class="form-group">
       <label for="ccBalDesc">Description <span class="muted small">(required if changed)</span></label>
       <input type="text" id="ccBalDesc" placeholder="e.g. Paid at Carrefour">
@@ -204,7 +176,7 @@
 {% block scripts %}
 {% include "_paycheck_split.html" %}
 {% include "_cash_in.html" %}
-<script src="/static/features/moods.js?v=20261227-a"></script>
+<script src="/static/features/looks.js?v=20270102-b"></script>
 <script>
 let DENOMS = [];             // the main currency's notes and coins, largest first
 let cashData   = {};
@@ -212,10 +184,9 @@ let _banks     = [];
 let _cards     = [];
 let _editBank  = null;
 let _editCard  = null;
-const EDIT_ICON = `<svg viewBox="0 0 24 24"><path d="m16 4 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></svg>`;
 const dashboardAmount = fmtAmount;
 document.getElementById("dashboardDate").textContent =
-  new Date().toLocaleDateString("en-EG", { weekday: "long", day: "numeric", month: "long" });
+  new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(/^(\S+) /, "$1, ").replace(",,", ",");
 
 // ─── Load dashboard ─────────────────────────────────────────────────────────
 let _overviewKey = "";
@@ -239,32 +210,18 @@ async function loadDashboard() {
     document.getElementById("mDiscLabel").textContent = d.disc >= 0 ? "Free to spend" : "Short by";
     document.getElementById("walletPlan").classList.toggle("short", d.disc < 0);
     discEl.textContent = dashboardAmount(Math.abs(d.disc));
-    discEl.className   = `disc-value ${freeTone(d.disc)}`;
+    discEl.className = `disc-value ${freeTone(d.disc)}`;
     renderDiscExplain(d.disc_breakdown);
     const later = document.getElementById("discLater");
     later.textContent = freeLater(d.coming);
     later.hidden = !later.textContent;
 
-    const cards = d.cards.filter(c => !c.unused);
-    const warned = cards.filter(c => c.warning);
-    const warnEl = document.getElementById("cardWarning");
-    warnEl.hidden = !warned.length;
-    warnEl.textContent = warned.map(c => `⚠ ${c.name}: ${c.warning}`).join(" ");
-
-    const o = d.overview;
-    renderFlows(o);
     renderWallet(d);
+    const o = d.overview, aside = Math.max(d.disc_breakdown.to_pay.total, 0);
     const started = o.flow_in.length > 0 || o.flow_out.length > 0;
-    document.getElementById("discSub").textContent = started
-      ? d.disc >= 0 ? "After your bills, cards and what you owe" : "Your bills, cards and what you owe need more than you have"
-      : "Add your bank and cash to see your number";
-    document.getElementById("discToggle").hidden = !started;
-    renderRings(o);
-    renderPlans(o.installments);
-    renderGoals(o, d.life);
-    renderPeople(o.people);
-    renderLinks(o);
-    moods.render(d);   // static/features/moods.js
+    document.getElementById("discSub").textContent = !started ? "Add your bank and cash to see your number" : aside ? `${amt(aside)} set aside` : "";
+    renderNotes(d);
+    await renderNextPay(d.moods?.bills.items || []);
   } catch (e) {
     console.error("Dashboard load error:", e);
     toast("Failed to load dashboard", true);
@@ -272,27 +229,34 @@ async function loadDashboard() {
 }
 
 const amt = dashboardAmount;
-const bar = (pct, tone = "accent") =>
-  `<span class="mm-bar" aria-hidden="true"><span class="seg-${tone}" style="width:${pct}%"></span></span>`;
 
-// ─── Money in and out as two bars (in − out = free to spend) ─────────────────
-function renderFlows(o) {
-  const total = (list) => list.reduce((s, f) => s + f.amount, 0);
-  const inTotal = total(o.flow_in), outTotal = total(o.flow_out);
-  const scale = Math.max(inTotal, outTotal);
-  const row = (label, list, sum) => `
-    <div class="mm-flow">
-      <div class="mm-flow-head"><span>${label}</span><span>${amt(sum)}</span></div>
-      <div class="mm-flow-bar" style="width:${pctOf(sum, scale)}%" role="img"
-           aria-label="${esc(label)}: ${list.map(f => `${esc(f.name)} ${amt(f.amount)}`).join(", ")}">
-        ${list.map(f => `<span class="seg-${f.kind}" style="width:${pctOf(f.amount, sum)}%"></span>`).join("")}
-      </div>
-      <div class="mm-legend">
-        ${list.map(f => `<span><i class="seg-${f.kind}"></i><bdi>${esc(f.name)}</bdi> ${amt(f.amount)}</span>`).join("")}
-      </div>
-    </div>`;
-  document.getElementById("mmFlows").innerHTML =
-    scale > 0 ? row("On hand + owed to you", o.flow_in, inTotal) + row("Going out", o.flow_out, outTotal) : "";
+// ─── What needs a look: late payments, a bank under its minimum, a card's warning ───
+const RIGHT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+function renderNotes(d) {
+  const notes = [...(d.moods?.attention || []), ...d.cards.filter(c => !c.unused && c.warning).map(c => ({ title: c.name, text: c.warning, href: `/credit-card?card=${c.id}` }))];
+  const sign = `<span class="notice-sign"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></span>`;
+  const whole = (n) => `<a class="list-item row-pad" href="${esc(n.href)}"><span class="list-item-body"><span class="list-item-title">${esc(n.title)}</span><span class="list-item-sub">${esc(n.text)}</span></span>${RIGHT}</a>`;
+  const open = document.querySelector("#homeNotes details")?.open;
+  document.getElementById("homeNotes").innerHTML = !notes.length ? ""
+    : `<details class="card notice"${open ? " open" : ""}><summary>${sign}<span>${esc(notes[0].title)}</span>${notes.length > 1 ? `<small aria-label="and ${notes.length - 1} more">+${notes.length - 1}</small>` : ""}${RIGHT}</summary>${notes.map(whole).join("")}</details>`;
+}
+
+// ─── The next three bills ────────────────────────────────────────────────────
+const KIND_PAGE = { installment: "installments", loan: "loans", card: "credit-card", donation: "donations", budget: "budget" };
+let _categories = null;
+async function renderNextPay(bills) {
+  const next = bills.slice(0, 3);
+  document.getElementById("nextPay").hidden = !next.length;
+  if (!next.length) return;
+  _categories ??= await api("/api/categories").catch(() => []);
+  await Looks.ready();
+  const pageIcon = (key) => document.querySelector(`#navMoreSheet [data-nav="${key}"] svg`)?.outerHTML || "";
+  const icon = (b) => { const own = _categories.find(c => c.name === b.category)?.icon; return own ? `<svg viewBox="0 0 24 24" aria-hidden="true">${own}</svg>` : pageIcon(KIND_PAGE[b.kind]); };
+  const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  document.getElementById("nextPayRows").innerHTML = next.map(b => `<a class="list-item row-pad" href="${esc(b.href)}">
+    ${b.kind === "budget" ? Looks.mark({ description: b.name, icon: b.icon }, icon(b)) : `<span class="cat-chip">${icon(b)}</span>`}
+    <span class="list-item-body"><span class="list-item-title"><bdi>${esc(b.name)}</bdi></span><span class="list-item-sub">${b.overdue ? `Was due ${day(b.due)}` : b.due ? day(b.due) : "Any day this month"}</span></span>
+    <span class="row-amount">${amt(b.amount)}</span></a>`).join("");
 }
 
 // ─── Free to spend, explained: what you have, what's still to pay, the rest to enjoy ────
@@ -344,12 +308,7 @@ function renderDiscExplain(b) {
   document.getElementById("discExplain").innerHTML = lines.join("");
 }
 
-document.getElementById("discToggle").addEventListener("click", (e) => {
-  const open = document.getElementById("discHero").classList.toggle("open");
-  document.getElementById("walletHow").hidden = !open;
-  e.currentTarget.setAttribute("aria-expanded", String(open));
-  e.currentTarget.textContent = open ? "Hide" : "See how it adds up";
-});
+document.getElementById("discToggle").addEventListener("click", () => openModal("walletHow"));
 
 // ─── The wallet: savings at the back, then cards and cash, the main bank in front ─
 let _out = "", _wallet = [];
@@ -381,11 +340,14 @@ function renderWallet(d) {
   drawWallet();
 }
 
+/** Which of the six card colors: the last card has the strongest. More than five behind it share the other five evenly. */
+const shade = (i, last) => i === last ? 5 : last <= 5 ? 5 - (last - i) : Math.round(4 * i / (last - 1));
+
 function drawWallet() {
   const last = _wallet.length - 1;
   const figure = (c) => c.figure === null ? "<span>Hidden</span>" : c.figure;
   // The shade says where a card belongs, also while another one is out.
-  document.getElementById("walletSlots").innerHTML = _wallet.map((c, i) => c.key === _out ? "" : `<button type="button" class="slot" data-slot="${esc(c.key)}" style="--shade:${last ? Math.round(i / last * 100) : 100}%">
+  document.getElementById("walletSlots").innerHTML = _wallet.map((c, i) => c.key === _out ? "" : `<button type="button" class="slot" data-slot="${esc(c.key)}" style="--c:var(--card${shade(i, last)});--ci:var(--card${shade(i, last)}-ink)">
       <span class="slot-name">${c.key.includes(":") ? `<bdi>${esc(c.name)}</bdi>` : `<span>${c.name}</span>`}${c.tag ? ` <small>${c.tag}</small>` : ""}</span><strong>${figure(c)}</strong></button>`).join("")
     + (_wallet.some(c => c.key.startsWith("bank:")) ? "" : `<a class="slot slot-add" href="/accounts"><span>Add your bank</span><strong aria-hidden="true">+</strong></a>`);
   const box = document.getElementById("walletOut");
@@ -415,115 +377,6 @@ function limitOf(c) {
   return `<span class="mm-bar mm-bar-lg" aria-hidden="true"><span class="out-held" style="width:${pctOf(c.amount_on_hold, limit)}%"></span><span class="out-owed" style="width:${pctOf(owed, limit)}%"></span></span>
     <div class="out-facts"><span>Limit<b>${amt(c.credit_limit)}</b></span><span>Held<b>${amt(c.amount_on_hold)}</b></span>
       ${c.credit > 0 ? `<span>In credit<b>${amt(c.credit)}</b></span>` : `<span>Owed now<b>${amt(owed)}</b></span>`}<span>Statement ${shortDay(c.next_cutoff)}<b>${amt(c.statement_estimate)}</b></span></div>`;
-}
-
-// ─── This cycle: budget, donation and next month as rings ────────────────────
-// `pct` null = nothing to measure yet: an empty grey ring, not a full green one.
-function ring(href, page, center, sub, pct) {
-  const r = 26, circ = 2 * Math.PI * r;
-  const unset = pct === null;
-  const tone = pct >= 99.5 ? "good" : pct >= 60 ? "hold" : "bad";
-  return `<a href="${href}" class="mm-ring${unset ? " unset" : ""}">
-    <span class="mm-ring-chart">
-      <svg viewBox="0 0 64 64" role="img" aria-label="${esc(page)}: ${esc(sub)}">
-        <circle cx="32" cy="32" r="${r}" class="mm-ring-track"></circle>
-        ${unset ? "" : `<circle cx="32" cy="32" r="${r}" class="mm-ring-fill ring-${tone}"
-                stroke-dasharray="${(circ * pct / 100).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 32 32)"></circle>`}
-      </svg>
-      <span>${esc(center)}</span>
-    </span>
-    <strong>${esc(page)}</strong>
-    <small>${esc(sub)}</small>
-  </a>`;
-}
-
-function renderRings(o) {
-  const b = o.budget, dn = o.donation, nm = o.next_month;
-  const budgetPct = b.total ? pctOf(b.paid, b.total) : null;
-  const donatePct = dn.target > 0 ? pctOf(dn.given, dn.target) : null;
-  const nextPct = TO_CONFIRM ? null : nm.needed > 0 ? pctOf(nm.expected, nm.needed) : nm.planned ? 100 : null;
-  document.getElementById("mmRings").innerHTML = [
-    ring("/budget", "Bills", b.total ? `${b.paid}/${b.total}` : "–",
-         !b.total ? "Add your bills" : b.unpaid > 0 ? `${amt(b.unpaid)} left` : "All items paid", budgetPct),
-    ring("/donations", "Donations", dn.target > 0 ? `${Math.round(donatePct)}%` : "–",
-         dn.target > 0 ? `${amt(dn.given)} of ${amt(dn.target)}` : "No target set", donatePct),
-    ring("/next-month", "Next month", nextPct === null ? "–" : `${Math.round(nextPct)}%`,
-         TO_CONFIRM ? "Hidden" : nextPct === null ? "Not planned yet" : nm.needed > 0 ? `${amt(nm.expected)} of ${amt(nm.needed)} needed` : "Covered", nextPct),
-  ].join("");
-}
-
-// ─── Installments: each plan's progress and what the cards still hold ────────
-function renderPlans(inst) {
-  document.getElementById("plansSection").hidden = !inst.plans.length;
-  document.getElementById("mmPlansTotal").textContent = inst.plans.length ? `${amt(inst.monthly)} / month` : "";
-  document.getElementById("mmPlans").innerHTML = inst.plans.length
-    ? inst.plans.map(p => `
-        <span class="mm-plan">
-          <span class="mm-plan-head"><strong>${esc(p.name)}</strong>
-            <small>month ${p.done} of ${p.months} · ends ${monthLabel(p.ends)}</small></span>
-          ${bar(pctOf(p.done, p.months), "card")}
-        </span>`).join("") +
-      (inst.held > 0 ? `<small class="mm-note">${amt(inst.held)} still held on your cards</small>` : "")
-    : `<small class="mm-note">No active installments.</small>`;
-}
-
-// ─── Goals: marriage, Life (stage only, no amounts) and the bucket list ──────
-// `life` is null while the person's Life plan is off, `o.marriage` while this
-// database's marriage plan is off: no tile then.
-function renderGoals(o, life) {
-  const m = o.marriage, bk = o.bucket;
-  const target = m && m.target ? monthLabel(m.target) : "";
-  const marriageSub = !m ? "" : !target ? "Set a target month on the Marriage page"
-    : m.gap > 0 ? `Projected ${amt(m.projected)} by ${target} · short ${amt(m.gap)}`
-    : `Projected ${amt(m.projected)} by ${target}`;
-  document.getElementById("mmGoals").innerHTML = `
-    ${m ? `<a href="/marriage" class="mm-panel mm-goal-wide">
-      <span class="mm-goal-head"><strong>Marriage fund</strong><small>${m.monthly > 0 ? `+${amt(m.monthly)}/mo` : ""}</small></span>
-      <b class="mm-big">${amt(m.fund)}</b>
-      ${m.items ? bar(pctOf(m.bought, m.items)) : ""}
-      <small>${m.items ? `${m.bought} of ${m.items} items bought · ` : ""}${marriageSub}</small>
-    </a>` : ""}
-    ${life ? `<a href="/life" class="mm-panel">
-      <small>Life</small>
-      <b>${esc(lifeStageShort(life))}</b>
-      <small>Stage only, no amounts</small>
-    </a>` : ""}
-    <a href="/bucket-list" class="mm-panel${life ? "" : " mm-goal-wide"}">
-      <small>Bought or done</small>
-      <b>${bk.done} of ${bk.total}</b>
-      ${bk.total ? bar(pctOf(bk.done, bk.total), "bank") : ""}
-      <small>${bk.left_cost > 0 ? `${amt(bk.left_cost)} still to go` : bk.total ? "All done" : "Nothing planned yet"}</small>
-    </a>`;
-}
-
-// ─── People: who owes you against who you owe ────────────────────────────────
-function renderPeople(p) {
-  const total = p.owed_to_me + p.i_owe;
-  const net = p.owed_to_me - p.i_owe;
-  const plural = (n) => n === 1 ? "person" : "people";
-  document.getElementById("mmPeople").innerHTML = total > 0 ? `
-    <span class="mm-people-head">
-      <span class="tone-good">${p.owed_to_me_count} ${plural(p.owed_to_me_count)} ${p.owed_to_me_count === 1 ? "owes" : "owe"} you ${amt(p.owed_to_me)}</span>
-      ${p.i_owe > 0 ? `<span class="tone-bad">You owe ${p.i_owe_count} ${plural(p.i_owe_count)} ${amt(p.i_owe)}</span>` : ""}
-    </span>
-    <span class="mm-bar mm-bar-lg" aria-hidden="true">
-      <span class="seg-bank" style="width:${pctOf(p.owed_to_me, total)}%"></span>
-      <span class="seg-owe" style="width:${pctOf(p.i_owe, total)}%"></span>
-    </span>
-    <small class="mm-note">Net ${net < 0 ? "−" : ""}${amt(Math.abs(net))}</small>`
-    : `<small class="mm-note">Nobody owes anything. All settled.</small>`;
-}
-
-// ─── More pages ──────────────────────────────────────────────────────────────
-function renderLinks(o) {
-  const link = (href, label, path) => `<a href="${href}" class="mm-link-tile">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><span>${label}</span></a>`;
-  document.getElementById("mmLinks").innerHTML = [
-    link("/accounts", "Accounts", "M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z"),
-    link("/disc-log", `Log · ${o.log_today} today`, "M22 12h-4l-3 9L9 3l-3 9H2"),
-    link("/bank-sms", o.bank_sms_waiting ? `Bank SMS · ${o.bank_sms_waiting} waiting` : "Bank SMS",
-         "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"),
-  ].join("");
 }
 
 // Taps on the bank, cash and card tiles open their editors.
@@ -1078,10 +931,10 @@ function onCCBalInput() {
   if (isNaN(val)) { hint.textContent = ""; return; }
   const diff = val - _editCard.available;
   if (diff < 0) {
-    hint.style.color = "var(--red)";
+    hint.style.color = "var(--text)";
     hint.textContent = `↓ ${egp(Math.abs(diff))} spent (Debit will be recorded)`;
   } else if (diff > 0) {
-    hint.style.color = "var(--green)";
+    hint.style.color = "var(--muted)";
     hint.textContent = `↑ ${egp(diff)} payment / refund (Credit will be recorded)`;
   } else {
     hint.style.color = "var(--muted)";
@@ -1129,7 +982,7 @@ async function loadSetup() {
       if (s.done) return `<div class="setup-step done">${inner}</div>`;
       return s.href ? `<a class="setup-step" href="${esc(s.href)}">${inner}</a>`
         : `<button type="button" class="setup-step" data-setup="${esc(s.key)}">${inner}</button>`;
-    }).join("") + moods.question();
+    }).join("");
 }
 
 document.getElementById("setupCard").addEventListener("click", async (e) => {

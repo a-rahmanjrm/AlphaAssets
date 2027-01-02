@@ -1,11 +1,7 @@
 """
 themes.py
 ---------
-Color themes and bottom-nav items for the WFA web app.
-
-A theme is three hex colors: background, surface tint and accent.
-Everything else (text, borders, light/dark mode) is derived from them,
-partly here and partly in style.css via color-mix().
+The pages and their places: the five buttons, and the groups of the menu. (The colors are in palette.py.)
 """
 
 import re
@@ -15,76 +11,12 @@ import features
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
-PRESETS: dict[str, dict[str, str]] = {
-    "neon":  {"name": "Neon",  "c1": "#0a0a0a", "c2": "#007ba7", "c3": "#ff2d95"},
-    "ember": {"name": "Ember", "c1": "#171717", "c2": "#06110c", "c3": "#a31c1b"},
-    "royal": {"name": "Royal", "c1": "#dde3e8", "c2": "#3a0f34", "c3": "#eaaa00"},
-}
-DEFAULT_THEME = "preset:neon"
-
-INK_DARK = "#0a0a0a"
-INK_LIGHT = "#ffffff"
-
 
 def normalize_hex(value: Any) -> str | None:
     """Return *value* as a lowercase '#rrggbb' string, or None if it is not one."""
     if not isinstance(value, str) or not HEX_RE.match(value.strip()):
         return None
     return value.strip().lower()
-
-
-def relative_luminance(hex_color: str) -> float:
-    """WCAG relative luminance of '#rrggbb' (0 = black, 1 = white)."""
-    channels = []
-    for i in (1, 3, 5):
-        c = int(hex_color[i:i + 2], 16) / 255
-        channels.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
-    r, g, b = channels
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def _contrast(l1: float, l2: float) -> float:
-    hi, lo = max(l1, l2), min(l1, l2)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-def describe(c1: str, c2: str, c3: str) -> dict[str, str]:
-    """Full render info for a 3-color theme."""
-    accent_lum = relative_luminance(c3)
-    ink = (
-        INK_DARK
-        if _contrast(accent_lum, relative_luminance(INK_DARK))
-        >= _contrast(accent_lum, relative_luminance(INK_LIGHT))
-        else INK_LIGHT
-    )
-    return {
-        "c1": c1, "c2": c2, "c3": c3,
-        "mode": "light" if relative_luminance(c1) > 0.4 else "dark",
-        "ink": ink,
-    }
-
-
-def theme_exists(theme_ref: str, custom_rows: Iterable[Any]) -> bool:
-    kind, _, key = (theme_ref or "").partition(":")
-    if kind == "preset":
-        return key in PRESETS
-    if kind == "custom":
-        return any(str(row["id"]) == key for row in custom_rows)
-    return False
-
-
-def resolve(theme_ref: str | None, custom_rows: Iterable[Any] = ()) -> dict[str, str]:
-    """Render info for *theme_ref* ('preset:<key>' | 'custom:<id>'), default if unknown."""
-    kind, _, key = (theme_ref or "").partition(":")
-    if kind == "custom":
-        for row in custom_rows:
-            if str(row["id"]) == key:
-                return {**describe(row["c1"], row["c2"], row["c3"]), "ref": theme_ref}
-    elif kind == "preset" and key in PRESETS:
-        p = PRESETS[key]
-        return {**describe(p["c1"], p["c2"], p["c3"]), "ref": theme_ref}
-    p = PRESETS[DEFAULT_THEME.partition(":")[2]]
-    return {**describe(p["c1"], p["c2"], p["c3"]), "ref": DEFAULT_THEME}
 
 
 # ── Bottom navigation ────────────────────────────────────────────────────────

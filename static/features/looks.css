@@ -1,25 +1,25 @@
 /* Faces in Debts and brand icons of bills: features/looks.py, looks.js */
 .look-face { flex: 0 0 var(--look); width: var(--look); height: var(--look); border-radius: calc(var(--look) * .34); overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--dashboard-assets-bg); color: var(--accent-text); }
+  background: var(--surface2); color: var(--accent-text); }
 .look-face svg, .look-face img { width: 100%; height: 100%; display: block; object-fit: cover; }
 .look-face b { font-size: calc(var(--look) * .36); font-weight: 800; }
-.look-brand { flex: 0 0 36px; width: 36px; height: 36px; border-radius: var(--dashboard-chip-radius); display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
+.look-brand { flex: 0 0 42px; width: 42px; height: 42px; border-radius: var(--radius-s); display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
 .look-brand svg { width: 20px; height: 20px; fill: currentColor; }
-.look-app { position: relative; overflow: hidden; background: var(--dashboard-assets-bg); }
+.look-app { position: relative; overflow: hidden; background: var(--surface2); }
 .look-app img { width: 100%; height: 100%; display: block; }
 .look-app::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
 .look-top { display: flex; align-items: center; gap: 16px; margin: 12px 0 8px; }
 .look-top > div { display: flex; flex-wrap: wrap; gap: 8px; }
 #faceParts .field-label { margin-top: 12px; }
 .look-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.look-pick, .look-dot { padding: 0; border: 0; cursor: pointer; width: 46px; height: 46px; border-radius: 15px; overflow: hidden; background: var(--dashboard-assets-bg); }
+.look-pick, .look-dot { padding: 0; border: 0; cursor: pointer; width: 46px; height: 46px; border-radius: 15px; overflow: hidden; background: var(--surface2); }
 .look-dot { border-radius: 50%; width: 44px; height: 44px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, .35); }
 .look-pick svg { width: 100%; height: 100%; display: block; }
-.look-pick[aria-pressed="true"], .look-dot[aria-pressed="true"], .look-icons [aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.look-pick[aria-pressed="true"], .look-dot[aria-pressed="true"], .look-icons [aria-pressed="true"] { outline: 3px solid var(--mark); outline-offset: 2px; }
 .look-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; max-height: 52vh; overflow-y: auto; padding: 5px; }
 .look-icons button { display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 68px; padding: 6px 2px; border: 0; border-radius: 14px; background: none; color: var(--text); font: inherit; cursor: pointer; }
-.look-icons small { font-size: .72rem; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
-.list-item > .look-brand, .list-item > .cat-chip { flex-basis: 32px; width: 32px; height: 32px; }
+.look-icons small { font-size: 13px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.list-item > .look-brand, .list-item > .cat-chip { flex-basis: 38px; width: 38px; height: 38px; }
 .bg-paid .look-brand, .bg-paid .cat-chip { opacity: .55; }
 #personModalTitle { display: flex; align-items: center; gap: 12px; padding-inline-end: 48px; }
 .person-look { flex: none; padding: 0; border: 0; background: none; border-radius: 17px; cursor: pointer; }

@@ -111,10 +111,10 @@ function cardStatus(item, settled) {
   const next = settled || !item.next_month_no ? ""
     : ` · month ${item.next_month_no} bills ${shortDate(item.next_billing_date)}`;
   if (item.billing_stage === "billed")
-    return `<span class="pill pill-yellow" style="font-size:10px">${monthLabel(item.last_paid_month)} billed · due with that statement</span>`;
+    return `<span class="pill pill-yellow" style="font-size:13px">${monthLabel(item.last_paid_month)} billed · due with that statement</span>`;
   if (item.billing_stage === "paid")
-    return `<span class="pill pill-green" style="font-size:10px">✓ ${monthLabel(item.last_paid_month)} paid${item.statement_paid_on ? " " + shortDate(item.statement_paid_on) : ""}${next}</span>`;
-  return `<span class="pill pill-blue" style="font-size:10px">Month 1 bills ${shortDate(item.next_billing_date)}</span>`;
+    return `<span class="pill pill-green" style="font-size:13px">✓ ${monthLabel(item.last_paid_month)} paid${item.statement_paid_on ? " " + shortDate(item.statement_paid_on) : ""}${next}</span>`;
+  return `<span class="pill pill-blue" style="font-size:13px">Month 1 bills ${shortDate(item.next_billing_date)}</span>`;
 }
 
 function cardPlanDetails(item, settled) {
@@ -124,7 +124,7 @@ function cardPlanDetails(item, settled) {
   return `
     <div class="small muted" style="margin-top:6px">
       ${item.billed_count} of ${item.months} months billed${lastNote}
-      ${settled ? "" : ` · <span style="color:var(--yellow)">${egp(item.held_balance)} held on the card</span>`}
+      ${settled ? "" : ` · <span style="color:var(--text)">${egp(item.held_balance)} held on the card</span>`}
     </div>
     <div class="progress-wrap" style="margin-top:4px"><div class="progress-bar${pct >= 100 ? " complete" : ""}" style="width:${pct}%"></div></div>`;
 }
@@ -151,14 +151,14 @@ async function loadInstallments() {
     // "Mark Settled" still has months left and can't be undone.
     const canUndo = !!item.last_paid_month && !(settled && item.remaining_months > 0)
       && (!isCC || item.billing_stage === "billed");
-    const ccTag = isCC ? `<span class="pill pill-blue" style="font-size:10px;margin-inline-start:4px">${escapeHtml(item.card_name)}</span>` : "";
+    const ccTag = isCC ? `<span class="pill pill-blue" style="font-size:13px;margin-inline-start:4px">${escapeHtml(item.card_name)}</span>` : "";
     let payAction = "";
     if (isCC) {
       payAction = (!settled || item.billing_stage === "billed") ? cardStatus(item, settled) : "";
     } else if (!settled) {
       payAction = paidThisMonth
-        ? `<span class="pill pill-green" style="font-size:10px">✓ Paid ${item.last_paid_month}</span>`
-        : `<button class="btn btn-success btn-sm" data-pay="${item.id}" style="font-size:11px">Pay Month</button>`;
+        ? `<span class="pill pill-green" style="font-size:13px">✓ Paid ${item.last_paid_month}</span>`
+        : `<button class="btn btn-success btn-sm" data-pay="${item.id}" style="font-size:13px">Pay Month</button>`;
     }
     return `
       <div class="card" style="margin-bottom:10px;padding:12px 14px;${settled ? 'opacity:0.55' : ''}">
@@ -167,11 +167,11 @@ async function loadInstallments() {
             <div style="font-weight:600;font-size:.95rem">${escapeHtml(item.product)} ${ccTag}</div>
             <div class="small muted" style="margin-top:2px">
               ${item.plan_type === "triple_zero" ? "0% interest" : "With fees"} ·
-              ${settled ? '<span style="color:var(--green)">Settled</span>' : `<span style="color:var(--red)">${item.remaining_months} mo left</span>`} ·
+              ${settled ? '<span style="color:var(--accent-text)">Settled</span>' : `<span style="color:var(--text)">${item.remaining_months} mo left</span>`} ·
               ${isCC ? `last statement ${monthLabel(item.last_statement_period)}` : `ends ${item.end_date}`}
             </div>
             ${isCC ? cardPlanDetails(item, settled) : ""}
-            ${item.last_paid_month ? `<div class="small muted" style="margin-top:4px">Last ${doneWord.toLowerCase()}: ${isCC ? monthLabel(item.last_paid_month) + " statement" : item.last_paid_month}${canUndo ? ` · <button class="btn btn-secondary btn-sm" data-unpay="${item.id}" style="font-size:10px;padding:1px 6px">Undo</button>` : ""}</div>` : ""}
+            ${item.last_paid_month ? `<div class="small muted" style="margin-top:4px">Last ${doneWord.toLowerCase()}: ${isCC ? monthLabel(item.last_paid_month) + " statement" : item.last_paid_month}${canUndo ? ` · <button class="pc-link" data-unpay="${item.id}">Undo</button>` : ""}</div>` : ""}
             ${item.note ? `<div class="small" style="margin-top:6px;white-space:pre-wrap">${escapeHtml(item.note)}</div>` : ""}
           </div>
           <div style="text-align:end;flex-shrink:0">
@@ -179,10 +179,10 @@ async function loadInstallments() {
           </div>
         </div>
         <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;align-items:center">
-          <button class="btn btn-secondary btn-sm" data-note="${item.id}" style="font-size:11px">${item.note ? "Edit Note" : "Add Note"}</button>
+          <button class="btn btn-secondary btn-sm" data-note="${item.id}" style="font-size:13px">${item.note ? "Edit Note" : "Add Note"}</button>
           ${payAction}
-          ${!settled ? `<button class="btn btn-secondary btn-sm" data-settle="${item.id}" style="font-size:11px">Mark Settled</button>` : ""}
-          <button class="btn btn-danger btn-sm" data-del-inst="${item.id}" style="font-size:11px;margin-inline-start:auto">✕ Delete</button>
+          ${!settled ? `<button class="btn btn-secondary btn-sm" data-settle="${item.id}" style="font-size:13px">Mark Settled</button>` : ""}
+          <button class="btn btn-danger btn-sm" data-del-inst="${item.id}" style="margin-inline-start:auto">Delete</button>
         </div>
       </div>`;
   }).join("");

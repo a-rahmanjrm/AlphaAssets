@@ -48,6 +48,7 @@ from features import loans as feature_loans  # noqa: E402
 from features import banks as bank_terms  # noqa: E402
 from features import accounts_auth  # noqa: E402
 from features import moods as feature_moods  # noqa: E402
+import palette  # noqa: E402
 import themes  # noqa: E402
 from features import sms_reader  # noqa: E402
 from features import sms_guard  # noqa: E402
@@ -467,10 +468,7 @@ def _rerun_auto_billing(log_disc: bool = True) -> None:
 def inject_account():
     workspace = g.get("workspace")
     user = g.get("user")
-    if user:
-        theme = themes.resolve(user["theme"], auth.list_user_themes(user["id"]))
-    else:
-        theme = themes.resolve(None)
+    look = json.loads(user["app_look"] or "null") if user else None
     items, pins = _nav_items_for_user(), _nav_pins_for(user)
     return {
         "current_user": user,
@@ -479,7 +477,9 @@ def inject_account():
         "shared_by": _shared_by(user, workspace),
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
-        "theme": theme,
+        "look": palette.page(look, request.cookies.get("shade")),
+        "theme": palette.three(look),
+        "many_databases": bool(user) and len(auth.list_workspaces_for(user["id"])) > 1,
         "nav_items": items,
         "nav_groups": themes.group_nav(items),
         "nav_pins": pins,
@@ -6158,52 +6158,6 @@ def _discard_workspace_file(db_file: str) -> None:
     os.makedirs(DELETED_DIR, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     shutil.move(db_file, os.path.join(DELETED_DIR, f"{stamp}_{os.path.basename(db_file)}"))
-
-
-@app.route("/api/account/themes")
-def api_account_themes():
-    custom = auth.list_user_themes(g.user["id"])
-    presets = [{"ref": f"preset:{key}", **p} for key, p in themes.PRESETS.items()]
-    return jsonify({
-        "presets": presets,
-        "custom": [{"ref": f"custom:{row['id']}", **dict(row)} for row in custom],
-        "current": themes.resolve(g.user["theme"], custom),
-    })
-
-
-@app.route("/api/account/theme", methods=["POST"])
-def api_account_set_theme():
-    theme_ref = text_in(body().get("theme"), "theme")
-    custom = auth.list_user_themes(g.user["id"])
-    if not themes.theme_exists(theme_ref, custom):
-        return jsonify({"ok": False, "error": "Unknown theme"}), 400
-    auth.set_theme(g.user["id"], theme_ref)
-    return jsonify({"ok": True, "theme": themes.resolve(theme_ref, custom)})
-
-
-@app.route("/api/account/themes", methods=["POST"])
-def api_account_add_theme():
-    data = body()
-    name = str(data.get("name") or "").strip()
-    colors = data.get("colors")
-    if not 1 <= len(name) <= 40:
-        return jsonify({"ok": False, "error": "Name must be 1–40 characters"}), 400
-    if not isinstance(colors, list) or len(colors) != 3:
-        return jsonify({"ok": False, "error": "A theme needs exactly 3 colors"}), 400
-    hexes = [themes.normalize_hex(c) for c in colors]
-    if None in hexes:
-        return jsonify({"ok": False, "error": "Colors must be hex like #1a2b3c"}), 400
-    theme_id = auth.add_user_theme(g.user["id"], name, *hexes)
-    theme_ref = f"custom:{theme_id}"
-    auth.set_theme(g.user["id"], theme_ref)
-    theme = themes.resolve(theme_ref, auth.list_user_themes(g.user["id"]))
-    return jsonify({"ok": True, "id": theme_id, "theme": theme})
-
-
-@app.route("/api/account/themes/<int:theme_id>", methods=["DELETE"])
-def api_account_delete_theme(theme_id):
-    auth.delete_user_theme(g.user["id"], theme_id)
-    return jsonify({"ok": True})
 
 
 @app.route("/api/account/nav", methods=["POST"])

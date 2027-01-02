@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Bills — AlphaAssets{% endblock %}
 {% block page_title %}Bills{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-b"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
 
 {% block top_right %}
   <button class="btn btn-primary btn-sm" type="button" onclick="openItem()">+ Add</button>
@@ -223,7 +223,7 @@ function renderCards() {
   if (section.hidden) return;
   const total = allCards.reduce((s, c) => s + c.owed, 0);
   document.getElementById("cardsSummary").innerHTML =
-    `<span style="color:var(--red)">${egp(total)}</span> · <a href="/credit-card">Pay</a>`;
+    `<span style="color:var(--text)">${egp(total)}</span> · <a href="/credit-card">Pay</a>`;
   const line = (label, amount, muted = false) => `
     <div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;${muted ? "color:var(--muted)" : ""}">
       <span>${label}</span><span>${amount < 0 ? "−" : ""}${egp(Math.abs(amount))}</span>
@@ -245,7 +245,7 @@ function renderCards() {
       <div class="card" style="padding:10px 12px;margin-bottom:6px">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
           <div style="font-weight:600">${esc(c.name)} <span class="small muted">· statement ${shortDay(c.next_cutoff)}</span></div>
-          <div style="font-weight:700;color:var(--red)">${egp(c.estimate)}</div>
+          <div style="font-weight:700;color:var(--text)">${egp(c.estimate)}</div>
         </div>
         <div class="small" style="margin-top:6px">${rows || `<span class="muted">Nothing on this statement yet.</span>`}${credit}</div>
         ${c.credit > 0 || c.held > 0 ? `<div class="small" style="display:flex;justify-content:space-between;font-weight:600;border-top:1px solid var(--border);margin-top:4px;padding-top:4px"><span>Set aside now</span><span>${egp(c.owed)}</span></div>` : ""}
@@ -294,7 +294,7 @@ function renderInstallments() {
   const isDone = (i) => i.last_paid_month >= installmentPeriod;
   const instLeft = allInstallments.filter(i => !isDone(i) && i.status === "active")
     .reduce((s, i) => s + (parseFloat(i.monthly_amount) || 0), 0);
-  summary.innerHTML = `<span style="color:var(--red)">${egp(instLeft)} still to come</span> · <a href="/installments">Manage</a>`;
+  summary.innerHTML = `<span style="color:var(--text)">${egp(instLeft)} still to come</span> · <a href="/installments">Manage</a>`;
   list.innerHTML = allInstallments.map((item, idx) => {
     const done = isDone(item);
     const status = done ? "Paid this month" : `Due day ${item.payment_day} · pay it on the Installments page`;
@@ -305,7 +305,7 @@ function renderInstallments() {
           <div class="list-item-sub">${status} · ${item.remaining_months} month${item.remaining_months === 1 ? "" : "s"} left</div>
         </div>
         <div class="list-item-right" style="text-align:end">
-          <div style="font-weight:700;${done ? 'color:var(--muted)' : 'color:var(--red)'}">${fmtAmount(item.monthly_amount)}</div>
+          <div style="font-weight:700;${done ? 'color:var(--muted)' : 'color:var(--text)'}">${fmtAmount(item.monthly_amount)}</div>
         </div>
       </div>`;
   }).join("");

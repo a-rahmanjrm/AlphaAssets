@@ -282,7 +282,7 @@ Cards the person doesn't use stay out. The latest spending from the open card st
 **Each person picks their own colors,** on a page that is offered once after the first sign-in and then lives in the
 menu. Three ready sets, or two or three colors of their own: the cards, the buttons and, if they like, the background.
 The server keeps the choice (`look`, section 3 of the contract), so their other devices follow. Light, dark or "Like
-the phone" is chosen on each device. The web pages keep their own theme: the apps don't use `theme`.
+the phone" is chosen on each device. The website wears the same colors (`palette.py`); the apps don't use `theme`.
 
 | Set | Dark: page, open card, button | Light: page, open card, button |
 |---|---|---|
@@ -414,10 +414,8 @@ How it looks is in section 8. What it holds:
   shown, "+2" for the others. Then the changes that wait to be sent.
 - **The cards** and their buttons.
 
-**The web's dashboard has more:** five views to choose from (**Bills first, Calm, Enjoy, Debt-free, Full map**), each
-ordering the same blocks in its own way. The owner approved the wallet instead, so the apps don't have the views. What
-their blocks say goes to the page it belongs to; here is where it comes from (`templates/dashboard.html`,
-`static/features/moods.js`, `GET /api/account/moods`):
+**More figures than the wallet shows:** the web's first page had five views until 2027-01-02. Now it is the wallet, as
+in the apps. What their blocks said goes to the page it belongs to, with the figures of `moods` in `GET /api/dashboard`:
 
 - **Bills to finish:** "3 of 10 budget items finished", the next one with **I paid it** (budget items) or **Open it**,
   then four more, the rest folded. After ticking, offer Undo and remind them to update the bank's balance.
@@ -828,7 +826,7 @@ You need this to understand screens and to notice a wrong figure while testing. 
 | Held | Part of a card's limit the bank blocks for installments not billed yet |
 | Direct plan | An installment plan with a shop, not on a card |
 | Life plan, backup fund | The optional saving plan; its first bucket, kept "off record" |
-| Mood | One of the five views of the web's dashboard. The apps have the wallet instead |
+| Mood | One of the five views the web's first page had until 2027-01-02. `moods` still holds their figures |
 | Look | The colors a person chose for the app |
 | InstaPay | Egypt's instant bank transfers |
 | Riba (ربا) | Interest, which the owner avoids. Say it only where the server does |

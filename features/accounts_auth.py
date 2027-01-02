@@ -27,6 +27,7 @@ from flask import (
 from itsdangerous import BadSignature, URLSafeSerializer
 from werkzeug.serving import WSGIRequestHandler
 
+import palette
 import two_step
 import vault
 from auth_store import TERMS_OPERATOR
@@ -790,7 +791,7 @@ def register(app, ctx) -> None:
     def account():
         limit = auth.workspace_limit(g.user)
         return render_template(
-            "account.html", ws_owned=len(auth.workspaces_owned_by(g.user["id"])), ws_limit=limit,
+            "account.html", look_samples=palette.samples(request.cookies.get("shade")), ws_owned=len(auth.workspaces_owned_by(g.user["id"])), ws_limit=limit,
             recovery_left=auth.recovery_codes_left(g.user["id"]), phone=phones.show(g.user["phone"]), whatsapp=whatsapp_code(auth, g.user),
             pending_users=auth.pending_count() if g.user["is_admin"] else 0)
 

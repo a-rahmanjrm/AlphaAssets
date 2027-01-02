@@ -203,9 +203,9 @@ def test_ordinary_user_has_no_admin_routes(wfa, A, person):
         assert http.post(f"/api/users/{victim}/{path}", json={"role": "admin", "password": PW}).status_code == 403
         assert http.post(f"/api/users/{uid}/{path}", json={"role": "admin", "password": PW}).status_code == 403
     assert http.delete(f"/api/users/{victim}", json={"password": PW}).status_code == 403
-    for path in ("password", "theme", "life-plan", "nav"):
+    for path in ("password", "life-plan", "nav"):
         http.post(f"/api/account/{path}", json={"current": PW, "new": PW + "!", "is_admin": 1, "role": "admin",
-                                                "theme": "preset:neon", "enabled": True,
+                                                "enabled": True,
                                                 "pins": ["dashboard", "budget", "debts"]})
     user = A.get_user(uid)
     assert (user["role"], user["is_admin"]) == ("user", 0)
