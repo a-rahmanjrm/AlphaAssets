@@ -47,7 +47,8 @@ data class Settings(
     val copiedAt: Long = 0, /** The report goes from paycheck to paycheck, not from month to month. */ val reportCycles: Boolean = false, /** Sending bank messages was offered once. */ val smsAsked: Boolean = false,
     /** The phone tells the bills of the day, and what the server noticed. */ val billNotes: Boolean = false, val alertNotes: Boolean = false, /** The first of them was offered once. */ val notesAsked: Boolean = false,
     /** Said on the sign-in page until someone signs in: what was kept here is lost. */ val emptied: Boolean = false,
-    /** The two places at the bottom that the person fills, by the app's own names. Wallet, + and Bills are always there. */ val bar: List<String> = emptyList(), /** How the bills are laid out. */ val bills: String = "",
+    /** The two places at the bottom that the person filled until 2.7, when the bills were always there too. */ val bar: List<String> = emptyList(),
+    /** The person's own pages at the bottom, by the app's own names, see [BottomBar]. Null: as it was until 2.7. */ val buttons: List<String>? = null, /** The page opened last, of those that aren't there. */ val recent: String = "", /** How the bills are laid out. */ val bills: String = "",
     /** On a phone with its animations off: the app moves all the same, unless this is false. Null: never picked. */ val moves: Boolean? = null) {
     @Serializable enum class Shade { AUTO, LIGHT, DARK }
 }

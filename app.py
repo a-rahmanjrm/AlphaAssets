@@ -468,6 +468,7 @@ def inject_account():
         theme = themes.resolve(user["theme"], auth.list_user_themes(user["id"]))
     else:
         theme = themes.resolve(None)
+    items, pins = _nav_items_for_user(), _nav_pins_for(user)
     return {
         "current_user": user,
         "current_workspace": workspace,
@@ -476,9 +477,10 @@ def inject_account():
         "is_main_workspace": bool(workspace)
         and os.path.abspath(workspace["db_file"]) == os.path.abspath(DB_PATH),
         "theme": theme,
-        "nav_items": _nav_items_for_user(),
-        "nav_groups": themes.group_nav(_nav_items_for_user()),
-        "nav_pins": _nav_pins_for(user),
+        "nav_items": items,
+        "nav_groups": themes.group_nav(items),
+        "nav_pins": pins,
+        "nav_sides": themes.nav_sides(pins, _recent_page(), [item[0] for item in items]),
         "nav_facts": _nav_facts,
         "life_plan": _life_plan_on(),
         "marriage_plan": _marriage_plan_on(),
@@ -537,6 +539,12 @@ def _nav_items_for_user() -> list[tuple]:
 def _nav_facts(key: str) -> list[tuple[str, str]]:
     """What the menu says under a page's name. Asked by the menu itself, so a page without one reads nothing."""
     return feature_paydays.brief(db) if key == "paydays" and g.get("workspace") else []
+
+
+def _recent_page() -> str:
+    """The page opened last that isn't in the bar by choice: this one, or what app.js wrote down."""
+    here = next((i[0] for i in themes.NAV_ITEMS if i[1] == request.path), "")
+    return here if here and here not in (*themes.NAV_ALWAYS, *_nav_pins_for(g.get("user"))) else request.cookies.get("recent_page", "")
 
 
 def _nav_pins_for(user) -> list[str]:
@@ -6141,7 +6149,7 @@ def api_account_nav():
     if pins is None:
         return jsonify({
             "ok": False,
-            "error": f"Pick {themes.NAV_PINS_MIN}–{themes.NAV_PINS_MAX} pages. Dashboard and Budget always stay.",
+            "error": f"Choose up to {themes.NAV_PINS_MAX - 1} pages of your own. Wallet, + and Menu always stay.",
         }), 400
     auth.set_nav_pins(g.user["id"], json.dumps(pins))
     return jsonify({"ok": True})

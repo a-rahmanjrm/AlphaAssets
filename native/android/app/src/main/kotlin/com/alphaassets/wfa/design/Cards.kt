@@ -72,23 +72,24 @@ fun Modifier.card(fill: Color, round: Dp = 18.dp): Modifier {
         .clip(shape).background(color).border(1.dp, Brush.verticalGradient(0f to cardEdge, 1f to Color.Transparent, endY = with(LocalDensity.current) { 14.dp.toPx() }), shape)
 }
 
-/** A [card] that moves and grows without being built or measured again: [fill] and [high] (in pixels) are asked only while it is drawn. What is on it is cut off at its edges when [cut] says that it could stick out. Its shadow is a [CardShadow] under it. */
-fun Modifier.movingCard(fill: () -> Color, high: Density.() -> Float, cut: () -> Boolean, edge: Color, round: Dp = 18.dp): Modifier = graphicsLayer {
+/** A [card] that moves and grows without being built or measured again: [fill] and [high] (in pixels) are asked only while it is drawn. What is on it is cut off at its edges when [cut] says that it could stick out. [side]: how much narrower it is on each side. Its shadow is a [CardShadow] under it. */
+fun Modifier.movingCard(fill: () -> Color, high: Density.() -> Float, cut: () -> Boolean, edge: Color, round: Dp = 18.dp, side: Density.() -> Float = { 0f }): Modifier = graphicsLayer {
     clip = cut()
-    shape = CutAt(high(), round.toPx())
+    shape = CutAt(high(), round.toPx(), side())
 }.drawWithCache {
     val line = 1.dp.toPx()
     val light = Brush.verticalGradient(0f to edge, 1f to Color.Transparent, endY = 14.dp.toPx())
     onDrawWithContent {
-        drawRoundRect(fill(), size = Size(size.width, high()), cornerRadius = CornerRadius(round.toPx()))
+        val (left, wide) = side().let { it to size.width - 2 * it }
+        drawRoundRect(fill(), Offset(left, 0f), Size(wide, high()), cornerRadius = CornerRadius(round.toPx()))
         drawContent()
-        drawRoundRect(light, Offset(line / 2, line / 2), Size(size.width - line, high() - line), CornerRadius(round.toPx() - line / 2), style = Stroke(line))
+        drawRoundRect(light, Offset(left + line / 2, line / 2), Size(wide - line, high() - line), CornerRadius(round.toPx() - line / 2), style = Stroke(line))
     }
 }
 
 /** Rounded, and as high as it says, whatever is in it. */
-private data class CutAt(val high: Float, val round: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(0f, 0f, size.width, high, CornerRadius(round)))
+private data class CutAt(val high: Float, val round: Float, val side: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = Outline.Rounded(RoundRect(side, 0f, size.width - side, high, CornerRadius(round)))
 }
 
 /** The soft shadow that a card in a stack throws on the one behind it: one picture for all of them, painted once. Blurring it for each card, or anew at every step, is too much for an older phone. */

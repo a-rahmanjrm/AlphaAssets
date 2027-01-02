@@ -1,5 +1,6 @@
 package com.alphaassets.wfa.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -8,13 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Attention
 import com.alphaassets.core.Breakdown
+import com.alphaassets.core.Budget
 import com.alphaassets.core.Coming
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.FirstSteps
@@ -56,6 +58,7 @@ import com.alphaassets.core.Spending
 import com.alphaassets.core.Spent
 import com.alphaassets.core.Unread
 import com.alphaassets.core.Waiting
+import com.alphaassets.core.bills
 import com.alphaassets.core.held
 import com.alphaassets.core.hideBanks
 import com.alphaassets.core.of
@@ -96,7 +99,7 @@ private const val ATTENTION = "attention"
 private const val HOW = "how"
 private const val FIRST_BANK = "first"
 
-/** The first screen: what is free to spend, what needs a look, and every account as a card of one wallet. */
+/** The first screen: the wallet with every account in it and what is free to spend on it, what needs a look, and what is to be paid next. [front]: the card that was taken out, empty when they are all in the wallet. */
 @Composable
 fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Unit) {
     val wallet = LocalWallet.current
@@ -111,13 +114,30 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
     AllSet(steps.value)
     LaunchedEffect(unread.at) { unread.value?.let { wallet.unread(it.unread) } }
     var sheet by rememberSaveable { mutableStateOf("") }
-    Pull(listOf(Paths.DASHBOARD, Paths.SPENDING, Paths.UNREAD, Paths.SETUP)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Header(dashboard, count ?: unread.value?.unread ?: 0, { go(Place.Alerts()) }, { go(Place.Menu) })
+    val scroll = rememberScrollState()
+    val hide = balanceHidden()
+    val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
+    val cards = remember(dashboard.value, cash, saved, hide) { dashboard.value?.held(cash, saved).orEmpty().let { if (hide) it.hideBanks() else it } }
+    val out = cards.find { it.key == front }
+    BackHandler(out != null) { onFront("") }
+    LaunchedEffect(out?.key) { if (out != null) scroll.animateScrollTo(0) }
+    Pull(listOf(Paths.DASHBOARD, Paths.SPENDING, Paths.UNREAD, Paths.SETUP, Paths.BUDGET)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(scroll).padding(horizontal = 16.dp)) {
+            Header(dashboard, count ?: unread.value?.unread ?: 0, out?.name, { go(Place.Alerts()) }, { onFront("") })
             val d = dashboard.value
             if (d == null) { Nothing(dashboard); return@Column }
-            val hide = balanceHidden()
-            if (hide) HiddenFree(onMessages) else Free(d) { sheet = HOW }
+            // Until the first answer about the steps nothing is asked for, so that one box doesn't turn into another.
+            if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
+            else if (cards.none { it.place == Held.Place.BANK } && (steps.value != null || steps.failure != null)) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
+            val counted = steps.value?.steps?.any { it.key == "cash" && !it.done } != true
+            /** Entries of this database that the server doesn't have yet, by the card they were paid from. */
+            fun unsent(card: Held) = entries.filter { it.detail == card.name }
+            Gap(fit(2, 6))
+            Holder(cards, out?.key.orEmpty(), onFront, counted, remember(d, go) { Acts(d) { held, what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } },
+                { Lip(d, hide, onMessages, { sheet = HOW }) { go(Place.NextMonth) } }) {
+                landed(out)?.let { card -> Crossfade(card, Modifier.fillMaxWidth(), tween(180), "about") { Moves(unsent(it), spending.value?.of(it).orEmpty()) { sheet = "$MOVES ${it.key}" } } }
+            }
+            Gap(fit(10, 14))
             val notes = d.moods?.attention.orEmpty() + d.cards.filter { !it.unused && it.warning.isNotEmpty() }.map { Attention("warn", it.name, it.warning) }
             if (notes.isNotEmpty()) { Notice(notes.first().title, Icons.info, { sheet = ATTENTION }, more = notes.size - 1); Gap(8) }
             if (phoneLine().stopped) { Notice(stringResource(R.string.messages_stopped), Icons.phone, { go(Place.Phone) }, loud = notes.isEmpty()); Gap(8) }
@@ -125,21 +145,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
             visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
             if (d.overview.bankSmsWaiting > 0 && notes.isEmpty() && !hide) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
-            Gap(fit(0, 4))
-            val (cash, saved) = stringResource(R.string.cash) to stringResource(R.string.savings)
-            val cards = remember(d, cash, saved, hide) { d.held(cash, saved).let { if (hide) it.hideBanks() else it } }
-            val open = cards.find { it.key == front } ?: cards.last()
-            // Until the first answer about the steps nothing is asked for, so that one box doesn't turn into another.
-            if (steps.value?.show == true) { FirstStepsCard(steps.value!!) { sheet = FIRST_BANK }; Gap(12) }
-            else if (cards.none { it.place == Held.Place.BANK } && (steps.value != null || steps.failure != null)) { FirstBank { sheet = FIRST_BANK }; Gap(12) }
-            val counted = steps.value?.steps?.any { it.key == "cash" && !it.done } != true
-            Stack(cards, open.key, onFront, counted, remember(d, go) { Acts(d) { held, what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } })
-            /** Entries of this database that the server doesn't have yet, by the card they were paid from. */
-            fun unsent(card: Held) = entries.filter { it.detail == card.name }
-            // Its place stays when a card has no movement, so that the page keeps its height while the cards glide.
-            Crossfade(landed(open), Modifier.fillMaxWidth().heightIn(if (entries.isEmpty() && spending.value?.items.isNullOrEmpty()) 0.dp else 52.dp), tween(180), "movement") { card ->
-                Movement(unsent(card).firstOrNull(), spending.value?.of(card)?.firstOrNull()) { sheet = "$MOVES ${card.key}" }
-            }
+            if (out == null) NextToPay(d)
             Gap(barRoom().value.toInt())
 
             val about = cards.find { it.key == sheet.substringAfter(' ') }
@@ -157,20 +163,21 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
     }
 }
 
-/** The day, where the figures come from when that isn't obvious, the alerts, and the menu. */
+/** The day, where the figures come from when that isn't obvious, and the alerts. Over a card that was taken [out], its name and the way back into the wallet. */
 @Composable
-private fun Header(shown: Shown<*>, alerts: Int, onAlerts: () -> Unit, onMenu: () -> Unit) {
+private fun Header(shown: Shown<*>, alerts: Int, out: String?, onAlerts: () -> Unit, onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val session by wallet.session.collectAsStateWithLifecycle()
     val old = asOf(shown)
     val second = old ?: session?.takeIf { it.databases.size > 1 }?.database?.name.orEmpty()
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = fit(2, 6).dp).heightIn(fit(48, 52).dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
+            if (out != null) { Words(stringResource(R.string.taken_out), 13, 600, shades.sub, line = 18, lines = 1); OneLine(out, 18, 14, 800, Color.Unspecified, align = TextAlign.Start); return@Column }
             Words(days.full(wallet.today()), 16, 700, line = 22)
             if (second.isNotEmpty()) Words(second, 13, 600, shades.sub, line = 18, lines = if (old != null) 2 else 1)
         }
-        IconButton(Icons.bell, if (alerts > 0) pluralStringResource(R.plurals.alerts_unread, alerts, alerts) else stringResource(R.string.alerts), onAlerts, badge = alerts)
-        IconButton(Icons.person, stringResource(R.string.menu), onMenu)
+        if (out != null) IconButton(Icons.close, stringResource(R.string.put_back), onBack)
+        else IconButton(Icons.bell, if (alerts > 0) pluralStringResource(R.plurals.alerts_unread, alerts, alerts) else stringResource(R.string.alerts), onAlerts, badge = alerts)
     }
 }
 
@@ -192,53 +199,60 @@ private fun ColumnScope.Waiting() {
     val says = stringResource(R.string.loading)
     Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = says }) {
         Gap(12)
-        Box(Modifier.fillMaxWidth(.6f).height(58.dp).clip(RoundedCornerShape(16.dp)).background(shades.panel)); Gap(20)
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(shades.panel)); Gap(28)
-        repeat(3) { Box(Modifier.fillMaxWidth().height(if (it == 2) 196.dp else 60.dp).clip(RoundedCornerShape(18.dp)).background(shades.panel)); Gap(8) }
+        Box(Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(26.dp)).background(shades.panel)); Gap(20)
+        repeat(3) { Box(Modifier.fillMaxWidth().height(58.dp).clip(RoundedCornerShape(16.dp)).background(shades.panel)); Gap(6) }
     }
 }
 
-/** Where the figure stands while a bank message waits: what to do to see it. */
+/**
+ * What is written on the wallet under the cards: what is free to spend or missing, and how much is set aside. A tap tells how it adds up.
+ * Next to it the way to next month's plan: red when something is missing, and there as well when money is left that could be saved.
+ */
 @Composable
-private fun HiddenFree(onMessages: () -> Unit) {
-    val count = messagesWaiting().coerceAtLeast(1)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClick = onMessages).padding(horizontal = 4.dp)) {
-        Words(stringResource(R.string.free_to_spend), 15, 600, shades.sub, line = 20)
-        Words(stringResource(R.string.hidden), fit(34, 40), 800, tight = -3f, line = fit(44, 50))
-        Words(pluralStringResource(R.plurals.confirm_to_see, count, count), 14, 600, shades.sub, line = 19)
-        Gap(fit(8, 12))
-    }
-}
-
-@Composable
-private fun ColumnScope.Free(d: Dashboard, onHow: () -> Unit) {
+private fun Lip(d: Dashboard, hide: Boolean, onMessages: () -> Unit, onHow: () -> Unit, onPlan: () -> Unit) {
     val aside = d.discBreakdown.toPay.total.max(BigDecimal.ZERO)
     val short = d.disc.signum() < 0
-    val how = stringResource(R.string.how_it_adds_up)
-    // Nothing entered yet: that is unknown, not zero, and nothing is "covered" either.
-    if (d.disc.signum() == 0 && aside.signum() == 0 && d.discBreakdown.have.total.signum() == 0 && d.banks.all { it.unused }) return Column(Modifier.padding(horizontal = 4.dp)) {
-        Words(stringResource(R.string.free_to_spend), 15, 600, shades.sub, line = 20)
-        Figure(null, fit(46, 54), fit(23, 26))
-        Gap(12)
-    }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClickLabel = how, role = Role.Button, onClick = onHow).padding(horizontal = 4.dp)) {
-        // Below zero the label says so, and the amount is what is missing (never a bare minus under "Free to spend").
-        Words(stringResource(if (short) R.string.short_by_label else R.string.free_to_spend), 15, 600, shades.sub, line = 20)
-        Figure(d.disc.abs(), fit(46, 54), fit(23, 26), color = shades.left(d.disc))
-        Gap(fit(4, 6))
-        Row(Modifier.fillMaxWidth().height(8.dp).clearAndSetSemantics { }, Arrangement.spacedBy(3.dp)) {
-            if (d.disc.signum() > 0) Box(Modifier.weight(d.disc.toFloat()).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(shades.plus))
-            if (d.disc.signum() <= 0 || aside.signum() > 0) Box(Modifier.weight(if (d.disc.signum() > 0) aside.toFloat().coerceAtLeast(d.disc.toFloat() * .01f) else 1f).fillMaxSize().clip(RoundedCornerShape(4.dp)).background(if (short) shades.short else shades.rest))
+    // Nothing entered yet: that is unknown, not zero.
+    val empty = d.disc.signum() == 0 && aside.signum() == 0 && d.discBreakdown.have.total.signum() == 0 && d.banks.all { it.unused }
+    val (ink, sub) = shades.onLeather to shades.onLeatherSub
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).then(if (empty) Modifier else Modifier.clickable(onClickLabel = if (hide) null else stringResource(R.string.how_it_adds_up), role = Role.Button, onClick = if (hide) onMessages else onHow)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            if (hide) {
+                val count = messagesWaiting().coerceAtLeast(1)
+                Words(stringResource(R.string.free_to_spend), 15, 700, ink, line = 20)
+                Words(stringResource(R.string.hidden), fit(28, 32), 800, ink, tight = -3f, line = fit(36, 40))
+                Words(pluralStringResource(R.plurals.confirm_to_see, count, count), 14, 600, sub, line = 19)
+                return@Column
+            }
+            // Below zero the label says so, and the amount is what is missing (never a bare minus under "Free to spend").
+            Words(stringResource(if (short) R.string.short_by_label else R.string.free_to_spend), 15, 700, ink, line = 20)
+            Figure(if (empty) null else d.disc.abs(), fit(34, 40), fit(18, 21), color = shades.leftOnLeather(d.disc), tight = -3f)
+            if (aside.signum() > 0) Words(stringResource(R.string.set_aside, Money.amount(aside)), 14, 600, sub, line = 19)
+            val later = laterFree(d.coming)
+            if (later.isNotEmpty()) Words(later, 14, 600, sub, line = 19)
         }
-        Gap(fit(5, 7))
-        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Words(stringResource(if (short) R.string.month_short else R.string.month_covered), 14, 600, shades.sub, Modifier.padding(end = 12.dp), line = 19)
-            if (aside.signum() > 0) Words(stringResource(R.string.set_aside, Money.amount(aside)), 14, 600, shades.sub, line = 19)
+        if (!empty && !hide) {
+            val says = stringResource(R.string.plan_next_month)
+            val (fill, sign) = if (short) Color(0xFFC8322B) to Color.White else shades.accent to shades.onAccent
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(17.dp)).background(fill).clickable(onClickLabel = says, role = Role.Button, onClick = onPlan).semantics { contentDescription = says }, Alignment.Center) { Sign(Icons.nextMonth, 25, sign) }
         }
-        val later = laterFree(d.coming)
-        if (later.isNotEmpty()) Words(later, 14, 600, shades.sub, Modifier.padding(top = 2.dp), line = 19)
-        Gap(fit(8, 12))
     }
+}
+
+/** The next three bills. A tap on one opens it on the page with all of them. */
+@Composable
+private fun NextToPay(d: Dashboard) {
+    val moods = d.moods ?: return
+    val budget = known<Budget>(Paths.BUDGET)
+    val next = bills(moods.bills, budget.value, rememberTicks(budget.value).all).filter { !it.done }.take(3)
+    if (next.isEmpty()) return
+    val go = LocalGo.current
+    val door = LocalDoor.current
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Words(stringResource(R.string.next_to_pay), 17, 800, modifier = Modifier.weight(1f).semantics { heading() }, line = 24)
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { go(Place.Main(Tab.BILLS)) }.heightIn(44.dp).padding(horizontal = 8.dp), Alignment.Center) { Words(stringResource(R.string.all_bills), 14, 700, shades.word, lines = 1) }
+    }
+    for (bill in next) Item(bill.name, whenDue(bill), Money.amount(bill.amount), Modifier.padding(bottom = 6.dp), { door.bill = bill.key; go(Place.Main(Tab.BILLS)) }) { Sign(icon(bill), 22, shades.word) }
 }
 
 /** What is on the card. Cash that nobody ever counted is unknown, not zero. */
@@ -284,35 +298,27 @@ internal fun acts(card: Held, d: Dashboard, onAsk: (String) -> Unit): List<Act> 
     }.map { (name, what) -> Act(stringResource(name)) { onAsk(what) } }
 }
 
-/** The open card, once it has arrived in front: what is said under the stack changes then, not while the cards are moving. */
+/** The card that was taken out, once it has arrived: what is said under it changes then, not while the cards are moving. */
 @Composable
-private fun landed(open: Held): Held {
+private fun landed(out: Held?): Held? {
     val pace = LocalPace.current
-    var there by remember { mutableStateOf(open.key) }
-    var before by remember { mutableStateOf(open) }
-    LaunchedEffect(open.key) { if (there != open.key) { delay((450 * pace.scaleFactor).toLong()); there = open.key } }
-    if (there == open.key) before = open
-    return before
+    var there by remember { mutableStateOf(out) }
+    LaunchedEffect(out) {
+        val before = there
+        if (out == null) { delay((500 * pace.scaleFactor).toLong()); there = null }
+        else { if (before != null && before.key != out.key) delay((350 * pace.scaleFactor).toLong()); there = out }
+    }
+    return there ?: out
 }
 
-/** The newest movement of the open card, or the one that still waits to be sent. */
+/** The newest movements of the card that was taken out, and what still waits to be sent. */
 @Composable
-private fun Movement(unsent: Waiting?, spent: Spent?, onClick: () -> Unit) {
-    if (unsent == null && spent == null) return
+private fun Moves(unsent: List<Waiting>, spent: List<Spent>, onAll: () -> Unit) = Column(Modifier.fillMaxWidth()) {
     val label = stringResource(R.string.all_this_month)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = label, role = Role.Button, onClick = onClick).heightIn(48.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (unsent != null) {
-            Sign(Icons.clock, 18, shades.word)
-            OneLine(unsent.title, 15, 12, 600, Color.Unspecified, Modifier.weight(1f), TextAlign.Start)
-            Words(stringResource(R.string.not_sent), 15, 600, shades.sub, lines = 1)
-        } else if (spent != null) {
-            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                OneLine(spent.label, 15, 12, 600, Color.Unspecified, Modifier.weight(1f, fill = false), TextAlign.Start)
-                Words(near(spent.day), 15, 600, shades.sub, lines = 1)
-            }
-            Words(signed(spent), 15, 600, lines = 1)
-        }
-    }
+    Words(stringResource(if (unsent.isEmpty() && spent.isEmpty()) R.string.no_moves else R.string.this_month), 15, 700, if (unsent.isEmpty() && spent.isEmpty()) shades.sub else Color.Unspecified, Modifier.padding(start = 4.dp, bottom = 6.dp), line = 21)
+    for (change in unsent.take(2)) Item(change.title, stringResource(R.string.not_sent), modifier = Modifier.padding(bottom = 6.dp), onClick = onAll) { Sign(Icons.clock, 22, shades.word) }
+    for (move in spent.take(3 - unsent.size.coerceAtMost(2))) Item(move.label, near(move.day).replaceFirstChar(Char::uppercase), signed(move), Modifier.padding(bottom = 6.dp), onAll) { Sign(Icons.category(move.category), 22, shades.word) }
+    if (spent.size + unsent.size > 3) Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onAll).heightIn(44.dp).padding(horizontal = 8.dp), Alignment.CenterStart) { Words(label, 14, 700, shades.word, lines = 1) }
 }
 
 /** −125.00 for something bought, +125.00 for money back. */

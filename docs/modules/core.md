@@ -10,9 +10,9 @@ Branch `core`
 - `ctx.helpers`: `body, amount_in, whole_in, text_in, day_in, not_found, InputError (-> 400), csv_cell`. `ctx.db.transaction()`: all or nothing, nestable, holds the DB lock: no network/LLM inside.
 - app.py `@atomic`: billing lock then DB transaction. Never take `_sms_lock` inside it (take it first).
 - app.js: `rowMenu(name,id,actions)` + `[data-act]`/`data-row`, `recordRow({...})` (escapes), `localToday()`, `shortDay`, `monthLabel`, `pctOf`.
-- themes: `NAV_GROUPS`/`group_nav()` for the More sheet (unknown keys go to Plan), `fill_nav_pins()`.
+- themes: `NAV_GROUPS`/`group_nav()` for the More sheet (unknown keys go to Plan), `fill_nav_pins()`, `nav_sides(pins, recent)` = the bar left and right of +.
 - CSS: `.bg-group .cat-chip .cat-field .choice-row .chip-row .link-btn .row-card .row-pad .top-figures .section-head`, `[hidden]` now always hides.
-- dashboard sections have `data-block` (free, setup, hand, cards, cycle, installments, goals, people, links) for moods.
+- dashboard sections have `data-block` (free = the wallet, setup, cycle, installments, goals, people, links) for moods.
 
 ## Routes
 New: GET/POST /api/categories, DELETE /api/categories/<id>; GET /api/setup, POST /api/setup/hide; POST /api/marriage/plan {enabled}; GET /api/export/drafts, POST /api/export/drafts/hide. `/drafts` redirects to /dashboard; `/api/drafts*` removed.

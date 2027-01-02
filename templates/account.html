@@ -2,7 +2,7 @@
 {% block title %}Account — AlphaAssets{% endblock %}
 {% block page_title %}Account{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/static/features/accounts.css?v=20261225-b">
-<link rel="stylesheet" href="/static/features/moods.css?v=20261225-b">{% endblock %}
+<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
 {% block top_right %}
 <form method="post" action="/logout"><button type="submit" class="btn btn-secondary btn-sm">Log out</button></form>
 {% endblock %}
@@ -79,16 +79,16 @@
 </div>
 
 <!-- Bottom bar -->
-<div class="section-title" id="bottom-bar">Bottom bar (phone)</div>
+<div class="section-title" id="bottom-bar">Bottom buttons (phone)</div>
 <div class="card" style="margin-bottom:16px">
-  <p class="small muted" style="margin-bottom:10px">Pick 3–5 pages to pin. Dashboard and Budget always stay. Everything else is under <strong>More</strong>.</p>
+  <p class="small muted" style="margin-bottom:10px">Up to 7 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 4 of your own.</p>
   <div class="pin-list">
-    {% for key, href, label, icon in nav_items %}
-    <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %} {% if key in ("dashboard", "budget") %}data-fixed disabled{% endif %}> {{ label }}</label>
+    {% for key, href, label, icon in nav_items if key != "dashboard" %}
+    <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %}> {{ label }}</label>
     {% endfor %}
   </div>
   <div class="small muted" id="pinCount" style="margin-bottom:10px"></div>
-  <button class="btn btn-secondary btn-full" id="savePinsBtn" onclick="savePins()">Save bottom bar</button>
+  <button class="btn btn-secondary btn-full" id="savePinsBtn" onclick="savePins()">Save the buttons</button>
 </div>
 
 <!-- Life plan: opt-in per person, off by default -->
@@ -502,14 +502,18 @@ async function saveTheme() {
 }
 
 /* ── Bottom bar ────────────────────────────────────────────────────────── */
-const PIN_MIN = 3, PIN_MAX = 5;
+const PIN_MAX = 4;
+let pins = {{ nav_pins|tojson }}.filter(k => k !== "dashboard");   // in the order they stand in
 
 function refreshPins() {
   const boxes = [...document.querySelectorAll(".nav-pin")];
-  const n = boxes.filter(b => b.checked).length;
-  boxes.forEach(b => { b.disabled = "fixed" in b.dataset || !b.checked && n >= PIN_MAX; });
-  document.getElementById("pinCount").textContent = `${n} pinned (${PIN_MIN}–${PIN_MAX})`;
-  document.getElementById("savePinsBtn").disabled = n < PIN_MIN;
+  pins = [...pins.filter(k => boxes.some(b => b.value === k && b.checked)), ...boxes.filter(b => b.checked && !pins.includes(b.value)).map(b => b.value)];
+  boxes.forEach(b => { b.disabled = !b.checked && pins.length >= PIN_MAX; });
+  // The bar as it will be, from one side to the other.
+  const half = Math.ceil(pins.length / 2);
+  const name = (k) => boxes.find(b => b.value === k).parentElement.textContent.trim();
+  const own = pins.map(name).concat(pins.length % 2 ? ["The page opened last"] : []);
+  document.getElementById("pinCount").innerHTML = [...own.slice(0, half), "Wallet", "+", "Menu", ...own.slice(half)].map(n => `<span>${esc(n)}</span>`).join(" · ");
 }
 
 document.querySelectorAll(".nav-pin").forEach(b => b.addEventListener("change", refreshPins));
@@ -537,8 +541,7 @@ async function saveRibaView(box) {
 })();
 
 async function savePins() {
-  const pins = [...document.querySelectorAll(".nav-pin:checked")].map(b => b.value);
-  if (await call("/api/account/nav", "POST", { pins })) location.reload();
+  if (await call("/api/account/nav", "POST", { pins: ["dashboard", ...pins] })) location.reload();
 }
 
 // Reload on success: the bottom bar label (Life / Savings) follows the switch.

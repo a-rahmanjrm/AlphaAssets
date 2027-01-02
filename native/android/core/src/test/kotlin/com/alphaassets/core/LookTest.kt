@@ -56,6 +56,7 @@ class LookTest {
             for ((name, ground) in listOf("page" to p.bg, "panel" to p.panel, "raised" to p.up)) { reads("ink on $name", p.ink, ground, 7.0); reads("sub on $name", p.sub, ground, 4.5); reads("word on $name", p.word, ground, 4.5) }
             for ((name, ground) in listOf("page" to p.bg, "panel" to p.panel)) { reads("left over on $name", p.plus, ground, 4.5); reads("missing on $name", p.short, ground, 4.5) }
             rule("left over is green and missing is red", hueGap(p.plus.lch.hue, 152.0) < 12 && hueGap(p.short.lch.hue, 27.0) < 12 && p.plus.lch.strength > .08 && p.short.lch.strength > .10, "${p.plus.hex} and ${p.short.hex}")
+            for (ground in listOf(p.leather, p.leatherLow)) { reads("words on the wallet", p.onLeather, ground, 7.0); reads("small words on the wallet", p.onLeatherSub, ground, 4.5); reads("left over on the wallet", p.leatherPlus, ground, 4.5); reads("missing on the wallet", p.leatherShort, ground, 4.5) }
             reads("words on a button", p.onAccent, p.accent, 4.5)
             reads("needs", p.needs, p.panel, 3.0); reads("wants", p.wants, p.panel, 3.0); reads("mark", p.mark, p.panel, 3.0); reads("quiet", p.quiet, p.panel, 2.9)
             for (skin in List(8) { p.back(it + 1, 8) } + List(3) { p.back(it + 1, 3) } + p.front) {

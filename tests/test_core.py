@@ -239,21 +239,44 @@ def test_old_drafts_are_offered_once(fresh):
 
 @pytest.mark.parametrize("stored,expected", [
     (["dashboard", "drafts", "life", "budget", "account"], ["dashboard", "life", "budget", "account"]),
-    # Dashboard and Budget always stay: a bar without them gets them in front
-    (["drafts", "life", "accounts"], ["dashboard", "budget", "life", "accounts"]),
-    (["net-worth", "a-page-that-left", "disc-log", "debts"], ["dashboard", "budget", "life", "disc-log", "debts"]),
+    # The wallet always stays: a bar without it gets it in front
+    (["drafts", "life", "accounts"], ["dashboard", "life", "accounts"]),
+    (["net-worth", "a-page-that-left", "disc-log", "debts"], ["dashboard", "life", "disc-log", "debts"]),
     (["life", "debts", "budget"], ["dashboard", "life", "debts", "budget"]),
-    (["life", "debts", "loans", "goals", "account"], ["dashboard", "budget", "life", "debts", "loans"]),
+    (["life", "debts", "loans", "goals", "account"], ["dashboard", "life", "debts", "loans", "account"]),
 ])
 def test_removed_pages_never_reset_the_bar(wfa, stored, expected):
     import themes
     assert themes.valid_nav_pins(themes.migrate_nav_pins(stored)) == expected
 
 
+def test_the_plus_is_always_in_the_middle(wfa):
+    import themes
+    keys = [k for k in themes.NAV_KEYS if k != "marriage"]
+    for own in range(5):
+        for recent in ("goals", "loans", keys[1], "dashboard", "a-page-that-left", "", None):
+            before, after = themes.nav_sides(["dashboard", *keys[1:1 + own]], recent, keys)
+            assert len(before) == len(after) <= 2, (own, recent)
+            assert len({*before, *after, "dashboard"}) == len(before) * 2 + 1
+    assert themes.nav_sides(["dashboard", "budget", "debts", "life"], "loans", keys) == (["budget", "debts"], ["life", "loans"])
+
+
+def test_the_page_opened_last_fills_the_empty_place(newborn):
+    def bar(path):
+        return re.findall(r'nav-item pinned" data-nav="([^"]+)"', newborn.http.get(path).get_data(as_text=True))
+    assert newborn.post("/api/account/nav", {"pins": ["dashboard", "life"]})["ok"]
+    assert bar("/loans") == ["life", "dashboard", "loans"]      # the page itself, at once
+    newborn.http.set_cookie("recent_page", "debts")             # what app.js wrote down there
+    assert bar("/dashboard") == ["life", "dashboard", "debts"]
+    newborn.http.delete_cookie("recent_page")
+    assert newborn.http.post("/api/account/nav", json={"pins": ["life", "debts"]}).status_code == 400
+    newborn.app.auth.set_nav_pins(1, json.dumps(["dashboard", "budget", "debts"]))
+
+
 def test_hidden_marriage_pin_is_replaced(newborn):
     newborn.app.auth.set_nav_pins(1, json.dumps(["marriage", "life", "accounts"]))
     html = newborn.http.get("/dashboard").get_data(as_text=True)
-    assert html.count("nav-item pinned") == 4        # Dashboard and Budget, then the two left
+    assert html.count("nav-item pinned") == 3        # the wallet, then the two left
     newborn.app.auth.set_nav_pins(1, json.dumps(["dashboard", "budget", "debts"]))
 
 

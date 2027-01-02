@@ -90,9 +90,8 @@ def resolve(theme_ref: str | None, custom_rows: Iterable[Any] = ()) -> dict[str,
 # ── Bottom navigation ────────────────────────────────────────────────────────
 # (key, href, label, inner SVG markup)
 NAV_ITEMS: list[tuple[str, str, str, str]] = [
-    ("dashboard", "/dashboard", "Dashboard",
-     '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
-     '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+    ("dashboard", "/dashboard", "Wallet",
+     '<path d="M18 9V6a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V7M17 14h.01"/>'),
     ("credit-card", "/credit-card", "Cards",
      '<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>'),
     ("accounts", "/accounts", "Accounts",
@@ -132,9 +131,9 @@ NAV_ITEMS: list[tuple[str, str, str, str]] = [
 NAV_ITEMS[-1:-1] = features.nav_items()
 NAV_KEYS = [item[0] for item in NAV_ITEMS]
 DEFAULT_NAV_PINS = ["dashboard", "budget", "debts"]
-NAV_ALWAYS = ("dashboard", "budget")      # the two pages everything else hangs on
-NAV_PINS_MIN = 3
-NAV_PINS_MAX = 5
+NAV_ALWAYS = ("dashboard",)    # the wallet. The + and the menu are in the bar too, but are no pages
+NAV_PINS_MIN = 1
+NAV_PINS_MAX = 5              # with the + and the menu: seven buttons
 # Pages folded into another one: a stored pin follows its page.
 LEGACY_NAV_KEYS = {"savings-assets": "life", "net-worth": "life"}
 
@@ -162,16 +161,23 @@ def group_nav(items: Iterable[tuple]) -> list[tuple[str, list[tuple]]]:
 
 
 def fill_nav_pins(pins: list) -> list:
-    """Add the pages that are always there, then default ones until there are enough."""
+    """Add the page that is always there, and keep no more than there is room for."""
     pins = [k for k in NAV_ALWAYS if k not in pins] + list(pins)
     while len(pins) > NAV_PINS_MAX:
         pins.remove(next(p for p in reversed(pins) if p not in NAV_ALWAYS))
-    for pin in DEFAULT_NAV_PINS:
-        if len(pins) >= NAV_PINS_MIN:
-            break
-        if pin not in pins:
-            pins.append(pin)
     return pins
+
+
+def nav_sides(pins: list, recent: str | None, keys: list) -> tuple[list, list]:
+    """What stands before the wallet and what after the menu, as many on each side so that the + is in the exact
+    middle. An odd number of own pages leaves a place empty: the page opened last fills it, or the first one
+    that isn't there yet. The app has the same rule (BottomBar.kt)."""
+    own = [p for p in pins if p not in NAV_ALWAYS and p in keys]
+    if len(own) % 2:
+        free = [k for k in keys if k not in own and k not in NAV_ALWAYS]
+        own += [recent] if recent in free else free[:1]
+    half = len(own) // 2
+    return own[:half], own[half:]
 
 
 def migrate_nav_pins(pins: Any) -> Any:
@@ -180,7 +186,7 @@ def migrate_nav_pins(pins: Any) -> Any:
     if not isinstance(pins, list):
         return pins
     if all(p in NAV_KEYS for p in pins):        # saved before two pages became fixed: add them
-        return pins if all(k in pins for k in NAV_ALWAYS) else fill_nav_pins(pins)
+        return fill_nav_pins(pins)
     migrated: list = []
     for pin in pins:
         pin = LEGACY_NAV_KEYS.get(pin, pin) if isinstance(pin, str) else None
@@ -190,7 +196,7 @@ def migrate_nav_pins(pins: Any) -> Any:
 
 
 def valid_nav_pins(pins: Any) -> list[str] | None:
-    """Return *pins* if it is a list of 3–5 unique known keys with the two that stay, else None."""
+    """Return *pins* if it is a list of unique known keys, the wallet and up to four others, else None."""
     if not isinstance(pins, list) or not all(isinstance(p, str) for p in pins):
         return None
     if len(set(pins)) != len(pins) or not NAV_PINS_MIN <= len(pins) <= NAV_PINS_MAX:

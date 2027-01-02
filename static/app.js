@@ -127,14 +127,17 @@ document.addEventListener("click", (e) => {
 // Mark active nav item
 (function () {
   const path = location.pathname.replace(/\/$/, "") || "/dashboard";
-  let activeIsPinned = true;
+  let here = "";
   document.querySelectorAll(".nav-item[href], .nav-sheet-item").forEach((a) => {
     if (a.getAttribute("href") !== path) return;
     a.classList.add("active");
-    if (a.classList.contains("nav-item") && !a.classList.contains("pinned")) activeIsPinned = false;
+    a.setAttribute("aria-current", "page");
+    here = a.dataset.nav;
   });
-  // On phones an unpinned page lives under "More", so highlight that instead.
-  if (!activeIsPinned) document.querySelector(".nav-more")?.classList.add("active");
+  // On phones a page that isn't in the bar lives in the menu, so that is highlighted instead.
+  if (here && !document.querySelector(".phone-bar .active")) document.querySelector(".nav-more")?.classList.add("active");
+  // The page opened last fills an empty place in the bar (_recent_page in app.py).
+  if (here && here !== "dashboard") document.cookie = `recent_page=${here};path=/;max-age=31536000;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`;
 })();
 
 /* ── Theme helpers (mirror themes.py) ───────────────────────────────────── */

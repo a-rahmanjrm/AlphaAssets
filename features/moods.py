@@ -33,10 +33,8 @@ BLOCKS = {
     "bills": "Bills to finish",
     "enjoy": "What you can enjoy",
     "debt": "What you owe",
-    "free": "Free to spend",
+    "free": "Your wallet",
     "where": "Where your money is",
-    "hand": "On hand",
-    "cards": "Credit cards",
     "cycle": "This cycle",
     "installments": "Installments",
     "goals": "Goals",
@@ -53,15 +51,15 @@ def _preset(shown: str, folded: str = "") -> dict:
 
 MOODS = [
     {"key": "bills", "name": "Bills first", "line": "Finish what's due, one by one. Free money comes after.",
-     "preset": _preset("bills free where hand", "cards cycle installments people goals links")},
+     "preset": _preset("bills free where", "cycle installments people goals links")},
     {"key": "calm", "name": "Calm", "line": "One number and one sentence. The rest is folded away.",
-     "preset": _preset("free", "where bills hand cards cycle installments people goals links")},
+     "preset": _preset("free", "where bills cycle installments people goals links")},
     {"key": "enjoy", "name": "Enjoy", "line": "What you can spend on yourself today, and the treat you planned.",
-     "preset": _preset("enjoy where goals", "free bills hand cards cycle installments people links")},
+     "preset": _preset("enjoy where goals", "free bills cycle installments people links")},
     {"key": "debt", "name": "Debt-free", "line": "What you owe, riba first, and when it ends.",
-     "preset": _preset("debt free where", "bills hand cards installments people cycle goals links")},
+     "preset": _preset("debt free where", "bills installments people cycle goals links")},
     {"key": "full", "name": "Full map", "line": "Everything on one page.",
-     "preset": _preset("free hand where cards cycle installments goals people links")},
+     "preset": _preset("free bills where cycle installments goals people links")},
 ]
 _BY_KEY = {m["key"]: m for m in MOODS}
 FOR_EXISTING, FOR_NEW = "full", "bills"
@@ -91,6 +89,9 @@ def _clean_layout(stored, preset: dict) -> dict:
     if not isinstance(stored, dict) or not isinstance(stored.get("order"), list):
         return {**preset, "own": False}
     hidden = stored.get("hidden") if isinstance(stored.get("hidden"), list) else []
+    # The accounts had blocks of their own until 2027-01-02. They are in the wallet now, so whoever showed them keeps it in sight.
+    if any(k in stored["order"] and k not in hidden for k in ("hand", "cards")):
+        hidden = [k for k in hidden if k != "free"]
     known = [FOLD, *BLOCKS]
     order = [k for k in dict.fromkeys(k for k in stored["order"] if isinstance(k, str)) if k in known]
     missing = [k for k in preset["order"] if k not in order]
@@ -244,12 +245,9 @@ def _missed(f: Facts) -> list[dict]:
 
 
 def _attention(f: Facts, bills: dict, missed: list[dict]) -> list[dict]:
-    """Shown on top in every mood, and can't be hidden."""
+    """Shown on top in every mood, and can't be hidden. A month that is short isn't
+    here: the wallet itself says it, with its red icon to next month."""
     rows = []
-    disc = f.breakdown["disc"]
-    if disc < 0:
-        rows.append({"level": "bad", "title": f"Short by {_egp(-disc)} this month",
-                     "text": "What is still to pay is more than what you have.", "href": "/next-month"})
     late = [i for i in bills["items"] if i["overdue"]]
     if late:
         names = ", ".join(i["name"] for i in late[:3]) + (f" and {len(late) - 3} more" if len(late) > 3 else "")

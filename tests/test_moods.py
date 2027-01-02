@@ -50,8 +50,7 @@ def figures(api) -> dict:
     assert sum(r["owed"] for r in m["debt"]["rows"]) == near(m["debt"]["total"])
     order = [r["riba"] for r in m["debt"]["rows"]]
     assert order == sorted(order, reverse=True), "riba first"
-    if disc < 0:
-        assert m["attention"][0]["title"].startswith("Short by")
+    assert not any(a["title"].startswith("Short by") for a in m["attention"]), "the wallet says it already"
     return m
 
 
@@ -180,7 +179,7 @@ def test_short_is_kind_and_has_a_next_step(admin):
     assert m["enjoy"]["changes_on"] == "2027-01-01"
     assert [i["name"] for i in m["bills"]["items"]] == ["Rent", "Cinema"]
     assert m["bills"]["items"][0]["overdue"] and not m["bills"]["items"][0]["covered"]
-    assert len(m["attention"]) == 2
+    assert [a["title"][:12] for a in m["attention"]] == ["1 payment is"]
     admin.get("/api/alerts/unread")
     assert figures(admin)["told"] == ["Rent was due on 2 Dec"], "the alert strip needn't repeat it"
 
@@ -304,4 +303,14 @@ def test_an_old_or_broken_arrangement_still_opens(wfa, clean):
         wfa.auth._execute("UPDATE dashboard_moods SET layout_json = ? WHERE user_id = ?", (stored, uid))
         full = clean.get("/api/account/moods")["moods"][-1]
         assert sorted(full["order"]) == sorted(["fold", *json.loads(clean.http.get("/api/account/moods").data)["blocks"]])
-        assert "people" in full["order"] and full["hidden"] == ["bills", "enjoy", "debt"]
+        assert "people" in full["order"] and full["hidden"] == ["enjoy", "debt"]
+
+
+def test_whoever_arranged_the_accounts_keeps_them_in_the_wallet(wfa):
+    """"On hand" and "Credit cards" were blocks of their own until 2027-01-02."""
+    from features import moods
+    preset = next(m["preset"] for m in moods.MOODS if m["key"] == "full")
+    shown = moods._clean_layout({"order": ["hand", "cards", "free", "fold", "goals"], "hidden": ["free", "goals"]}, preset)
+    assert "free" not in shown["hidden"] and "goals" in shown["hidden"] and not {"hand", "cards"} & {*shown["order"]}
+    gone = moods._clean_layout({"order": ["hand", "cards", "free", "fold"], "hidden": ["free", "hand", "cards"]}, preset)
+    assert "free" in gone["hidden"]

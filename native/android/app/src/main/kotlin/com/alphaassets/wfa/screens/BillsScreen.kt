@@ -154,6 +154,10 @@ fun BillsScreen() {
 
 fun icon(bill: Due): ImageVector = when (bill.kind) { Due.LOAN -> Icons.loan; Due.INSTALLMENT -> Icons.installment; Due.CARD -> Icons.wallet; Due.DONATION -> Icons.donation; else -> Icons.category(bill.category) }
 
+/** When it is due, in a few words. */
+@Composable
+internal fun whenDue(bill: Due): String = words(bill).substringBefore("\n")
+
 /** When it is due, and what else there is to know. */
 @Composable
 private fun words(bill: Due): String = listOfNotNull(

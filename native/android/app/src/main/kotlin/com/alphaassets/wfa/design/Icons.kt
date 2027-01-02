@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 /** The web app's own icons, drawn as lines. */
 object Icons {
     val wallet = icon("M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM2 10L22 10")
+    /** The wallet itself, where [wallet] is a card in it. */
+    val purse = icon("M18 9V6a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V7M17 14h.01")
     val bank = icon("M3 21h18M5 21V10m5 11V10m4 11V10m5 11V10M3 10l9-6 9 6H3z")
     val certificate = icon("M4 4h16v11H4zM8 8h8M8 11h5M13 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0zM14.5 18.5l-.5 3.5 2-1 2 1-.5-3.5")
     val call = icon("M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z")
@@ -34,6 +36,7 @@ object Icons {
     val bell = icon("M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8M10.5 20a2 2 0 0 0 3 0")
     val person = icon("M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z")
     val plus = icon("M12 5v14M5 12h14")
+    val menu = icon("M4 7h16M4 12h16M4 17h16")
     val minus = icon("M5 12h14")
     val check = icon("M5 12.5l4.5 4.5L19 7.5")
     /** Something to look at: an exclamation mark. */

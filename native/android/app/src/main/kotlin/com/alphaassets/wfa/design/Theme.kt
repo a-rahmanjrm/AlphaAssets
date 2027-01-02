@@ -53,10 +53,13 @@ class Shades(val palette: Palette) {
     val mark = palette.mark.color; val needs = palette.needs.color; val wants = palette.wants.color
     val plus = palette.plus.color; val short = palette.short.color
     val front = CardShades(palette.front)
+    val leather = palette.leather.color; val leatherLow = palette.leatherLow.color; val onLeather = palette.onLeather.color; val onLeatherSub = palette.onLeatherSub.color
     fun back(fromFront: Int, count: Int) = CardShades(palette.back(fromFront, count))
 
     /** The color of what is left over: green, red when it is missing, and none of them at zero. */
     fun left(amount: BigDecimal): Color = when (amount.signum()) { 1 -> plus; -1 -> short; else -> ink }
+    /** The same on the wallet. */
+    fun leftOnLeather(amount: BigDecimal): Color = when (amount.signum()) { 1 -> palette.leatherPlus.color; -1 -> palette.leatherShort.color; else -> onLeather }
 }
 
 @Immutable

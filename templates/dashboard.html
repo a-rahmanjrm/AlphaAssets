@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Dashboard — AlphaAssets{% endblock %}
+{% block title %}Wallet — AlphaAssets{% endblock %}
 {% block body_class %}dashboard-body{% endblock %}
 {% block top_bar_class %}dashboard-top-bar{% endblock %}
 {% block page_title %}
@@ -8,7 +8,7 @@
       <span id="dashboardDate"></span>
       <span>Amounts in {{ CUR }}</span>
     </div>
-    <span class="dashboard-title">Money map</span>
+    <span class="dashboard-title">Wallet</span>
   </div>
 {% endblock %}
 
@@ -18,7 +18,7 @@
   </a>
 {% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20261225-b">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
 
 {% block content %}
 
@@ -29,42 +29,33 @@
   <!-- First steps: only until a new database is set up (features/setup.py) -->
   <section class="card setup-card" id="setupCard" data-block="setup" aria-labelledby="setupHeading" hidden></section>
 
-  <!-- Free to spend (DISC in the code): the number, the money in and out behind it, and the equation one tap away -->
-  <section class="mm-hero" id="discHero" data-balance aria-label="Free to spend" data-block="free">
-    <div class="disc-heading">
-      <div class="disc-label" id="mDiscLabel">Free to spend</div>
+  <!-- The wallet: every account in a slot of its own, and Free to spend (DISC in the code) on the leather under them. A tap takes a card out. -->
+  <section class="wallet" id="discHero" aria-label="Your wallet" data-block="free">
+    <div class="wallet-out" id="walletOut" aria-live="polite" hidden></div>
+    <div class="holder">
+      <div id="walletSlots"></div>
+      <div class="holder-lip">
+        <div class="holder-free">
+          <div data-balance>
+            <div class="disc-label" id="mDiscLabel">Free to spend</div>
+            <div class="disc-number"><span class="disc-currency">{{ CUR }}</span><div class="disc-value" id="mDisc">—</div></div>
+            <p class="disc-sub" id="discSub"></p>
+            <p class="disc-sub disc-later" id="discLater" hidden></p>
+          </div>
+          <a class="holder-held" href="/bank-sms"><span class="disc-label">Free to spend</span><strong>Hidden</strong></a>
+          <button type="button" class="mm-link" id="discToggle" data-balance aria-expanded="false" aria-controls="walletHow">See how it adds up</button>
+        </div>
+        <a class="holder-plan" id="walletPlan" data-balance href="/next-month" aria-label="Plan next month" title="Plan next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM16 2v4M8 2v4M3 10h18M10 13l3 2.5L10 18"/></svg></a>
+      </div>
     </div>
-    <div class="disc-number">
-      <span class="disc-currency">{{ CUR }}</span>
-      <div class="disc-value" id="mDisc">—</div>
+    <div class="mm-hero wallet-how" id="walletHow" data-balance hidden>
+      <div class="mm-flows" id="mmFlows"></div>
+      <div class="disc-explain" id="discExplain" aria-live="polite"></div>
     </div>
-    <p class="disc-sub" id="discSub"></p>
-    <p class="disc-sub disc-later" id="discLater" hidden></p>
-    <div class="mm-flows" id="mmFlows"></div>
-    <button type="button" class="mm-link" id="discToggle" aria-expanded="false" aria-controls="discExplain">See how it adds up</button>
-    <div class="disc-explain" id="discExplain" aria-live="polite"></div>
   </section>
 
   <a href="/accounts" class="card card-warning" id="cardWarning" hidden></a>
   {% include "_alerts_strip.html" %}
-
-  <section class="dashboard-section" data-block="hand" aria-labelledby="handHeading">
-    <div class="mm-section-head">
-      <h2 class="section-title" id="handHeading">On hand</h2>
-      <span class="mm-head-links"><button type="button" class="link-btn" id="cashInBtn">+ Cash received</button>
-        <button type="button" class="link-btn" id="addPaycheckBtn">+ Add paycheck</button></span>
-    </div>
-    <div class="mm-hand" id="mmHand"></div>
-    <div id="mmSaved" hidden>
-      <h3 class="mm-sub-title">Savings accounts</h3>
-      <div class="mm-hand" id="mmSavedList"></div>
-    </div>
-  </section>
-
-  <section class="dashboard-section" data-block="cards" aria-labelledby="cardsHeading">
-    <h2 class="section-title" id="cardsHeading">Credit cards</h2>
-    <div class="mm-stack" id="mmCards"></div>
-  </section>
 
   <section class="dashboard-section" data-block="cycle" aria-labelledby="cycleHeading">
     <h2 class="section-title" id="cycleHeading">This cycle</h2>
@@ -242,7 +233,7 @@ async function loadDashboard() {
     const discEl = document.getElementById("mDisc");
     // Below zero the label says so and the figure is what's missing, not a minus under "Free to spend".
     document.getElementById("mDiscLabel").textContent = d.disc >= 0 ? "Free to spend" : "Short by";
-    document.getElementById("discHero").setAttribute("aria-label", d.disc >= 0 ? "Free to spend" : "Short by");
+    document.getElementById("walletPlan").classList.toggle("short", d.disc < 0);
     discEl.textContent = dashboardAmount(Math.abs(d.disc));
     discEl.className   = `disc-value ${freeTone(d.disc)}`;
     renderDiscExplain(d.disc_breakdown);
@@ -258,13 +249,12 @@ async function loadDashboard() {
 
     const o = d.overview;
     renderFlows(o);
-    renderHand(d);
+    renderWallet(d);
     const started = o.flow_in.length > 0 || o.flow_out.length > 0;
     document.getElementById("discSub").textContent = started
       ? d.disc >= 0 ? "After your bills, cards and what you owe" : "Your bills, cards and what you owe need more than you have"
       : "Add your bank and cash to see your number";
     document.getElementById("discToggle").hidden = !started;
-    renderCards(cards);
     renderRings(o);
     renderPlans(o.installments);
     renderGoals(o, d.life);
@@ -352,75 +342,75 @@ function renderDiscExplain(b) {
 
 document.getElementById("discToggle").addEventListener("click", (e) => {
   const open = document.getElementById("discHero").classList.toggle("open");
+  document.getElementById("walletHow").hidden = !open;
   e.currentTarget.setAttribute("aria-expanded", String(open));
   e.currentTarget.textContent = open ? "Hide" : "See how it adds up";
 });
 
-// ─── On hand: banks and cash, each opens its editor ──────────────────────────
-function renderHand(d) {
-  const tile = (attr, label, value, title, note = "") => `
-    <button type="button" class="mm-hand-tile" ${attr} aria-label="${esc(title)}">
-      <span class="mm-hand-top"><span>${esc(label)}</span><span class="mm-edit" aria-hidden="true">${EDIT_ICON}</span></span>
-      <strong>${value}</strong>${note ? `<small>${note}</small>` : ""}
-    </button>`;
+// ─── The wallet: savings at the back, then cards and cash, the main bank in front ─
+let _out = "", _wallet = [];
+function heldCards(d) {
   const bank = (b) => {
     const foreign = b.currency && b.currency !== CUR;
     const notes = [foreign && (b.in_main === null ? "No exchange rate yet" : `about ${egp(b.in_main)}`),
                    b.is_savings && (b.counts_in_disc ? "In Free to spend" : "Not in Free to spend")].filter(Boolean);
-    if (TO_CONFIRM) return `<a class="mm-hand-tile" href="/bank-sms"><span class="mm-hand-top"><bdi>${esc(b.name)}</bdi></span><strong>Hidden</strong></a>`;
-    return tile(`data-bank="${b.id}"`, b.name, foreign ? money(b.balance, b.currency) : amt(b.balance), `Update ${b.name} balance`, notes.join(" · "));
+    const hidden = !!TO_CONFIRM;
+    return { key: `bank:${b.id}`, name: b.name, digits: b.sms_digits, figure: hidden ? null : foreign ? money(b.balance, b.currency) : amt(b.balance), notes: hidden ? [] : notes,
+             acts: hidden ? [["a", 'href="/bank-sms"', "Confirm the messages"]]
+                 : [["button", `data-bank="${b.id}"`, "New balance"], ...(foreign ? [] : [["button", `data-paycheck="${b.id}"`, "Add paycheck"]]), ["a", 'href="/accounts"', "Details"]] };
   };
-  const saved = d.banks.filter(b => b.is_savings);
-  document.getElementById("mmHand").innerHTML =
-    d.banks.filter(b => !b.is_savings).map(b => b.unused ? `<a class="mm-hand-tile" href="/accounts"><span class="mm-hand-top"><span>Your bank</span></span><strong>Add it</strong></a>` : bank(b)).join("") +
-    tile("data-cash", "Cash", amt(d.cash), "Count cash");
-  document.getElementById("mmSaved").hidden = !saved.length;
-  document.getElementById("mmSavedList").innerHTML = saved.map(bank).join("");
+  const inUse = d.banks.filter(b => !b.unused);
+  const main = (list) => [...list].sort((a, b) => a.is_primary - b.is_primary);
+  return [
+    ...(d.savings ? [{ key: "savings", name: "Savings", figure: amt(d.savings), notes: ["Kept apart from Free to spend"], acts: [["a", 'href="/life"', "Open savings"]] }] : []),
+    ...inUse.filter(b => b.is_savings).map(bank),
+    ...main(d.cards.filter(c => !c.unused)).map(c => ({ key: `card:${c.id}`, name: c.name, digits: c.sms_digits, figure: amt(c.available), tag: c.available < 0 ? "over the limit" : "left to use", card: c, notes: [],
+      acts: [["button", `data-card="${c.id}"`, "Update"], ["a", `href="/credit-card?card=${c.id}"`, "Details"]] })),
+    { key: "cash", name: "Cash", figure: amt(d.cash), notes: [], acts: [["button", "data-cash", "Count cash"], ["button", "data-cash-in", "Cash received"]] },
+    ...main(inUse.filter(b => !b.is_savings)).map(bank),
+  ];
 }
 
-// ─── Credit cards: where the limit is (held, owed, free) and the next statement ─
-function renderCards(cards) {
-  if (!cards.length) {
-    document.getElementById("mmCards").innerHTML =
-      `<a class="mm-card-quiet" href="/accounts"><span><strong>Have a credit card?</strong><small>Add it to see its limit and statement here</small></span><b aria-hidden="true">+</b></a>`;
-    return;
-  }
-  document.getElementById("mmCards").innerHTML = cards.map(c => {
-    const owed = Math.max(c.outstanding, 0);
-    const quiet = c.amount_on_hold <= 0 && owed <= 0 && c.statement_estimate <= 0 && !c.credit;
-    if (quiet) {
-      return `<button type="button" class="mm-card-quiet" data-card="${c.id}" aria-label="Update ${esc(c.name)} available balance">
-        <span><strong>${esc(c.name)}</strong><small>Nothing owed</small></span>
-        <b>${amt(c.available)}</b>
-      </button>`;
-    }
-    const limit = c.credit_limit > 0 ? c.credit_limit : (c.amount_on_hold + owed + c.available);
-    const third = c.credit > 0
-      ? `<span><i class="seg-credit"></i>In credit<b>${amt(c.credit)}</b></span>`
-      : `<span><i class="seg-card-owed"></i>Owed now<b>${amt(owed)}</b></span>`;
-    return `<div class="mm-card">
-      <button type="button" class="mm-card-main" data-card="${c.id}" aria-label="Update ${esc(c.name)} available balance">
-        <span class="mm-card-top">
-          <span><strong>${esc(c.name)}</strong><small>Limit ${amt(c.credit_limit)}</small></span>
-          <span class="mm-edit" aria-hidden="true">${EDIT_ICON}</span>
-        </span>
-        <span class="mm-card-avail"><small>Available</small><b>${amt(c.available)}</b></span>
-        <span class="mm-bar mm-bar-lg" aria-hidden="true">
-          <span class="seg-card" style="width:${pctOf(c.amount_on_hold, limit)}%"></span>
-          <span class="seg-card-owed" style="width:${pctOf(owed, limit)}%"></span>
-          <span class="seg-bank" style="width:${pctOf(c.available, limit)}%"></span>
-        </span>
-        <span class="mm-legend3">
-          <span><i class="seg-card"></i>Held<b>${amt(c.amount_on_hold)}</b></span>
-          ${third}
-          <span><i class="seg-bank"></i>Free<b>${amt(c.available)}</b></span>
-        </span>
-      </button>
-      <a class="mm-card-foot" href="/credit-card?card=${c.id}">
-        <span>Statement ${shortDay(c.next_cutoff)}</span><b>${amt(c.statement_estimate)}</b>
-      </a>
-    </div>`;
-  }).join("");
+function renderWallet(d) {
+  _wallet = heldCards(d);
+  if (!_wallet.some(c => c.key === _out)) _out = "";
+  drawWallet();
+}
+
+function drawWallet() {
+  const last = _wallet.length - 1;
+  const figure = (c) => c.figure === null ? "<span>Hidden</span>" : c.figure;
+  // The shade says where a card belongs, also while another one is out.
+  document.getElementById("walletSlots").innerHTML = _wallet.map((c, i) => c.key === _out ? "" : `<button type="button" class="slot" data-slot="${esc(c.key)}" style="--shade:${last ? Math.round(i / last * 100) : 100}%">
+      <span class="slot-name">${c.key.includes(":") ? `<bdi>${esc(c.name)}</bdi>` : `<span>${c.name}</span>`}${c.tag ? ` <small>${c.tag}</small>` : ""}</span><strong>${figure(c)}</strong></button>`).join("")
+    + (_wallet.some(c => c.key.startsWith("bank:")) ? "" : `<a class="slot slot-add" href="/accounts"><span>Add your bank</span><strong aria-hidden="true">+</strong></a>`);
+  const box = document.getElementById("walletOut");
+  const c = _wallet.find(one => one.key === _out);
+  box.hidden = !c;
+  if (!c) { box.innerHTML = ""; return; }
+  const digits = (c.digits || "").split(",").filter(Boolean).pop();
+  box.innerHTML = `<div class="out-card"><div class="out-top"><h2>${c.key.includes(":") ? `<bdi>${esc(c.name)}</bdi>` : c.name}</h2>${digits ? `<span dir="ltr">•• ${esc(digits)}</span>` : ""}
+      <button type="button" data-put-back aria-label="Put it back in the wallet" title="Put it back in the wallet">✕</button></div>
+    <div class="out-figure">${figure(c)}${c.tag ? `<small>${c.tag}</small>` : ""}</div>${c.notes.map(n => `<p>${esc(n)}</p>`).join("")}${c.card ? limitOf(c.card) : ""}
+    <div class="out-acts">${c.acts.map(([tag, attr, label]) => `<${tag} ${tag === "button" ? 'type="button" ' : ""}class="out-act" ${attr}>${label}</${tag}>`).join("")}</div></div>`;
+}
+
+function takeOut(key) {
+  const before = _out;
+  _out = key;
+  drawWallet();
+  const box = document.getElementById("walletOut");
+  if (key) { box.querySelector("[data-put-back]").focus({ preventScroll: true }); if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: "start" }); }
+  else document.querySelector(`[data-slot="${CSS.escape(before)}"]`)?.focus({ preventScroll: true });
+}
+
+// Where a card's limit is (held, owed, free), and its next statement.
+function limitOf(c) {
+  const owed = Math.max(c.outstanding, 0);
+  const limit = c.credit_limit > 0 ? c.credit_limit : (c.amount_on_hold + owed + c.available);
+  return `<span class="mm-bar mm-bar-lg" aria-hidden="true"><span class="out-held" style="width:${pctOf(c.amount_on_hold, limit)}%"></span><span class="out-owed" style="width:${pctOf(owed, limit)}%"></span></span>
+    <div class="out-facts"><span>Limit<b>${amt(c.credit_limit)}</b></span><span>Held<b>${amt(c.amount_on_hold)}</b></span>
+      ${c.credit > 0 ? `<span>In credit<b>${amt(c.credit)}</b></span>` : `<span>Owed now<b>${amt(owed)}</b></span>`}<span>Statement ${shortDay(c.next_cutoff)}<b>${amt(c.statement_estimate)}</b></span></div>`;
 }
 
 // ─── This cycle: budget, donation and next month as rings ────────────────────
@@ -537,20 +527,24 @@ document.querySelector(".dashboard-content").addEventListener("click", (e) => {
   const bank = e.target.closest("[data-bank]");
   if (bank) { openBankModal(_banks.find(a => a.id === Number(bank.dataset.bank))); return; }
   if (e.target.closest("[data-cash]")) { _resumePaycheck = null; openCashModal(); return; }
+  if (e.target.closest("[data-cash-in]")) { openCashIn(() => { loadDashboard(); loadSetup(); }); return; }
+  if (e.target.closest("[data-paycheck]")) { addPaycheck(Number(e.target.closest("[data-paycheck]").dataset.paycheck)); return; }
+  const slot = e.target.closest("[data-slot]");
+  if (slot) { takeOut(slot.dataset.slot); return; }
+  if (e.target.closest("[data-put-back]")) { takeOut(""); return; }
   const card = e.target.closest("[data-card]");
   if (card) openCCBalModal(_cards.find(c => c.id === Number(card.dataset.card)));
 });
 
 // ─── Card tap handlers ───────────────────────────────────────────────────────
-document.getElementById("cashInBtn").addEventListener("click", () => openCashIn(() => { loadDashboard(); loadSetup(); }));
-document.getElementById("addPaycheckBtn").addEventListener("click", () => {
+function addPaycheck(id) {
   if (TO_CONFIRM) { location.href = "/bank-sms"; return; }      // the balance after it can't be known yet
   const own = _banks.filter(b => b.currency === CUR);
-  const account = own.find(b => b.id === _paycheckAccount) || own.find(b => !b.is_savings) || own[0];
+  const account = own.find(b => b.id === id) || own.find(b => b.id === _paycheckAccount) || own.find(b => !b.is_savings) || own[0];
   if (!account) return;
   openBankModal(account);
   setPayrollMode("paycheck");
-});
+}
 
 function openBankModal(account, restore = null) {
   _editBank = account;

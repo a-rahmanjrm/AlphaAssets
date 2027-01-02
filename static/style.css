@@ -1145,12 +1145,20 @@ label { font-weight: 600; }
   padding-bottom: env(safe-area-inset-bottom);
   justify-content: safe center;
 }
-.nav-more { display: none; background: none; border: 0; font: inherit; font-size: .65rem; cursor: pointer; }
+/* On phones a bar of its own: the + in the exact middle, the wallet before it and the menu after it, and up to two pages on each side */
+.nav-more { background: none; border: 0; font: inherit; font-size: .65rem; cursor: pointer; }
+.phone-bar { display: none; }
 @media (max-width: 639px) {
-  .bottom-nav { overflow: hidden; justify-content: stretch; }
-  .bottom-nav .nav-item:not(.pinned):not(.nav-more) { display: none; }
-  .bottom-nav .nav-more { display: flex; }
-  .bottom-nav .nav-item { flex: 1 1 0; min-width: 0; padding: 6px 4px; overflow: hidden; text-overflow: ellipsis; }
+  .wide-bar { display: none; }
+  .phone-bar { display: flex; overflow: visible; justify-content: stretch; }
+  .phone-bar .nav-item { flex: 1 1 0; min-width: 0; padding: 6px 1px; }
+  .phone-bar .nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .nav-add {
+    flex: 0 0 58px; height: 58px; margin: -20px 5px 0; display: flex; align-items: center; justify-content: center;
+    border-radius: 20px; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 5px var(--bg);
+  }
+  .nav-add svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
+  .phone-bar.many .nav-item { font-size: .6rem; }
 }
 .nav-sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; clear: both; }
 .nav-sheet-item {
@@ -1679,3 +1687,66 @@ html[lang="ar"] .pill > [lang="ar"] { display: none; }   /* the tag says it in A
 .balance-held [data-balance] { display: none !important; }
 .held-note small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
 .held-note[hidden] { display: none; }
+
+/* ── The wallet on the home page ──────────────────────────────────────────── */
+/* Its leather and its cards are made of the theme's second color, mixed so that every theme can be read. */
+.wallet {
+  --leather: color-mix(in srgb, var(--t2) 30%, #0a1222); --leather-low: color-mix(in srgb, var(--t2) 18%, #080d19);
+  --card-ink: color-mix(in srgb, var(--t2) 18%, #0a0a0a); --card-deep: color-mix(in srgb, var(--t2) 44%, #ffffff); --card-pale: color-mix(in srgb, var(--t2) 14%, #ffffff);
+}
+.holder {
+  position: relative; padding: 20px 20px 0; border-radius: 26px;
+  background: linear-gradient(var(--leather), var(--leather-low)); box-shadow: 0 12px 26px rgba(8, 14, 28, .24), inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.holder::after { content: ""; position: absolute; inset: 9px; border: 1.5px dashed rgba(255, 255, 255, .3); border-radius: 18px; pointer-events: none; }
+.slot {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 47px; margin-bottom: 5px; padding: 8px 14px;
+  border: 0; border-radius: 14px 14px 0 0; background: linear-gradient(transparent calc(100% - 7px), rgba(0, 0, 0, .26)), color-mix(in srgb, var(--card-deep) var(--shade), var(--card-pale));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .16); color: var(--card-ink); font: inherit; font-weight: 700; text-align: start; text-decoration: none; cursor: pointer;
+  transition: transform .18s;
+}
+.slot:hover { transform: translateY(-3px); }
+.slot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot small { font-size: 12px; font-weight: 600; }
+.slot strong { flex-shrink: 0; font-weight: 800; }
+.slot-add { --shade: 100%; }
+.slot:focus-visible, .holder-plan:focus-visible, .holder-held:focus-visible, .wallet .mm-link:focus-visible, .out-card :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.holder-lip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px 20px; }
+.holder-free { min-width: 0; }
+.dashboard-body .wallet .disc-label { margin: 0; color: #fff; font-size: 14px; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.wallet .disc-number { margin: 0; }
+.dashboard-body .wallet .disc-currency { color: #fff; font-size: 14px; }
+.dashboard-body .wallet .disc-value { color: #fff; font-size: clamp(27px, 9vw, 36px); overflow-wrap: anywhere; }
+.dashboard-body .wallet .disc-value.free-plus { color: #8fe3b6; }
+.dashboard-body .wallet .disc-value.free-short { color: #ffa79f; }
+.dashboard-body .wallet .disc-sub { margin-top: 2px; color: #d3dceb; font-size: 13px; }
+.holder .mm-link { margin: 0 0 -12px; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.holder-held { display: none; color: #fff; text-decoration: none; }
+.holder-held strong { font-size: 28px; line-height: 1.3; }
+.balance-held .holder-held { display: block; }
+.holder-plan { flex: 0 0 54px; height: 54px; display: flex; align-items: center; justify-content: center; border-radius: 17px; background: var(--accent); color: var(--on-accent); }
+.holder-plan.short { background: #c8322b; color: #fff; }
+.holder-plan svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wallet-how { margin-top: 12px; }
+.wallet-out { scroll-margin-top: 14px; }
+.out-card {
+  margin-bottom: 14px; padding: 16px 18px 18px; border-radius: 22px; color: #fff; background: linear-gradient(135deg, color-mix(in srgb, var(--t2) 44%, #0b1428), color-mix(in srgb, var(--t2) 34%, #0b1428));
+  box-shadow: 0 10px 22px rgba(8, 14, 28, .22); animation: take-out .28s ease-out;
+}
+@keyframes take-out { from { transform: translateY(70px) scale(.94); opacity: .3; } }
+.out-top { display: flex; align-items: center; gap: 10px; }
+.out-top h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 800; overflow-wrap: anywhere; }
+.out-top button { width: 44px; height: 44px; margin: -8px; margin-inline-end: -10px; border: 0; background: none; color: #fff; font: inherit; font-size: 17px; cursor: pointer; }
+.out-figure { margin: 6px 0 2px; font-size: 34px; font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
+.out-figure small { margin-inline-start: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.out-card p { font-size: 13px; font-weight: 600; }
+.out-card .mm-bar { margin-top: 10px; background: rgba(255, 255, 255, .28); }
+.out-held { background: #fff; opacity: .6; }
+.out-owed { background: #ffa79f; }
+.out-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin-top: 10px; }
+.out-facts span:last-child { grid-column: 1 / -1; }
+.out-facts span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 13px; font-weight: 600; }
+.out-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.out-act { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 46px; padding: 6px 12px; border: 0; border-radius: 14px; background: rgba(0, 0, 0, .34); color: #fff; font: inherit; font-size: 14px; font-weight: 700; text-align: center; text-decoration: none; cursor: pointer; }
+.out-act:first-child { background: var(--accent); color: var(--on-accent); }
+@media (prefers-reduced-motion: reduce) { .out-card { animation: none; } .slot { transition: none; } }

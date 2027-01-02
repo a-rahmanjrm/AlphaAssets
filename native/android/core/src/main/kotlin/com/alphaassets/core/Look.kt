@@ -110,6 +110,15 @@ class Palette(
     val plus: Tone = Look.clear(if (night) Tone.lch(.78, .18, 152.0) else Tone.lch(.50, .13, 152.0), listOf(bg, panel), 4.6, night)
     val short: Tone = Look.clear(if (night) Tone.lch(.67, .21, 25.0) else Tone.lch(.51, .20, 27.0), listOf(bg, panel), 4.6, night)
 
+    /** The wallet that holds the cards: the color of the open card, as dark as leather, and a darker one for its lower edge. */
+    val leather: Tone = cards.last().lch.let { (_, strength, hue) -> Tone.lch(if (night) .285 else .34, strength.coerceAtMost(.10), hue) }
+    val leatherLow: Tone = Tone.BLACK.mix(leather, .28)
+    /** What is written on it. It is dark by day too, so the figure has its night colors there. */
+    val onLeather: Tone = Tone.WHITE
+    val onLeatherSub: Tone = Tone.WHITE.mix(leather, .80)
+    val leatherPlus: Tone = Look.clear(Tone.lch(.84, .15, 152.0), listOf(leather, leatherLow), 4.6, true)
+    val leatherShort: Tone = Look.clear(Tone.lch(.78, .13, 25.0), listOf(leather, leatherLow), 4.6, true)
+
     /** The card [fromFront] places behind the open one, of [count] behind it. More than five spread evenly over the shades. */
     fun back(fromFront: Int, count: Int): Skin {
         val place = if (count <= 5) 5.0 - fromFront else 4.0 * (count - fromFront) / (count - 1)

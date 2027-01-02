@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -224,10 +225,10 @@ fun lead(href: String): Place? {
     }
 }
 
-/** The pages with a list. They keep the bar, and its + adds what the list is about. */
+/** The pages with a list, and the menu with the page about the bar itself. They keep the bar, and its + adds what the list is about. */
 private val Place.listed get() = when (this) {
     Place.Debts, Place.Installments, Place.Donations, Place.Budget, Place.NextMonth, Place.Life, Place.Metals, Place.Goals, is Place.Spending, is Place.Alerts,
-    Place.Log, Place.Loans, Place.Marriage, Place.Accounts, Place.Certificates, Place.Banks, Place.FullReport -> true
+    Place.Log, Place.Loans, Place.Marriage, Place.Accounts, Place.Certificates, Place.Banks, Place.FullReport, Place.Menu, Place.Bar -> true
     else -> false
 }
 
@@ -270,7 +271,8 @@ fun Pages(session: Session) {
             // It stays where it is while the pages over it change.
             AnimatedVisibility(barred, Modifier.align(Alignment.BottomCenter), enter = fadeIn(tween(200)), exit = fadeOut(tween(120))) {
                 val open = if (over) Tab.entries.find { it.page == top } else tab
-                Bar(open, pluses[if (over) top else tab], { voice.hush(); if (over) go(Place.Main(it)) else tab = it }) { act -> if (barred) { voice.hush(); act?.act?.invoke() ?: go(Place.Add(front)) } }
+                Recent(open)
+                Bar(open, top == Place.Menu, pluses[if (over) top else tab], { voice.hush(); if (over) go(Place.Main(it)) else tab = it }, { go(Place.Menu) }) { act -> if (barred) { voice.hush(); act?.act?.invoke() ?: go(Place.Add(front)) } }
             }
         }
     } }
@@ -376,9 +378,9 @@ private fun NewMonth(session: Session) {
 private fun <T> AnimatedContentTransitionScope<T>.forward(): ContentTransform = (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
 private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform = fadeIn(tween(200)) togetherWith (fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 12 })
 
-/** What can stand in the bar at the bottom. The wallet and the bills always do, the person picks the other two. [page]: what it shows, when that isn't a main screen. */
+/** What can stand in the bar at the bottom. The wallet always does, the person picks up to four others, see [BottomBar]. [page]: what it shows, when that isn't a main screen. */
 enum class Tab(val icon: ImageVector, val title: Int, val page: Place? = null) {
-    WALLET(Icons.wallet, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports),
+    WALLET(Icons.purse, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports),
     FULL_REPORT(Icons.page, R.string.full_report, Place.FullReport), BANKS(Icons.bank, R.string.my_banks, Place.Banks), CERTIFICATES(Icons.certificate, R.string.certificates, Place.Certificates), SAVINGS(Icons.category("Savings"), R.string.savings, Place.Life),
     SPENDING(Icons.spending, R.string.spending, Place.Spending()), BUDGET(Icons.bills, R.string.budget, Place.Budget), NEXT_MONTH(Icons.nextMonth, R.string.next_month, Place.NextMonth), DEBTS(Icons.debts, R.string.debts, Place.Debts),
     INSTALLMENTS(Icons.installment, R.string.installments, Place.Installments), LOANS(Icons.loan, R.string.loans, Place.Loans), GOALS(Icons.goal, R.string.goals, Place.Goals), DONATIONS(Icons.donation, R.string.donations, Place.Donations), ALERTS(Icons.bell, R.string.alerts, Place.Alerts())
@@ -410,20 +412,34 @@ private fun Home(session: Session, tab: Tab, onTab: (Tab) -> Unit, front: String
 @Composable
 fun barRoom(): Dp = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-/** The bar at the bottom. [tab]: the one that is open, null on a page that isn't in the bar. [plus]: what the + adds here, spending when the page has nothing of its own to add. */
+/** Remembers the page that was opened last, for an empty place in the bar. Only pages that aren't there by choice. */
 @Composable
-private fun Bar(tab: Tab?, plus: Pluses.One?, onTab: (Tab) -> Unit, onAdd: (Pluses.One?) -> Unit) {
+private fun Recent(open: Tab?) {
+    val wallet = LocalWallet.current
+    LaunchedEffect(open) {
+        val now = wallet.settings.value
+        if (open != null && open != Tab.WALLET && open !in now.own() && now.recent != open.name) try { wallet.set { it.copy(recent = open.name) } } catch (_: Failure) { /* only a convenience */ }
+    }
+}
+
+/** The bar at the bottom, the + in its exact middle. [tab]: the one that is open, null on a page that isn't in the bar. [menu]: the menu is. [plus]: what the + adds here, spending when the page has nothing of its own to add. */
+@Composable
+private fun Bar(tab: Tab?, menu: Boolean, plus: Pluses.One?, onTab: (Tab) -> Unit, onMenu: () -> Unit, onAdd: (Pluses.One?) -> Unit) {
     val waiting = messagesWaiting()
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
-    val own = settings.tabs()
-    // Five places share one row, and each has its icon.
+    val (before, after) = settings.sides()
+    val many = before.size > 1
+    @Composable fun RowScope.place(it: Tab) = One(it.icon, stringResource(it.title), it == tab, many, if (it == Tab.MESSAGES) waiting else 0) { onTab(it) }
+    // Up to seven places share one row, and each has its icon.
     UpTo(1.3f) {
         Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp).background(shades.panel).navigationBarsPadding().heightIn(66.dp), Arrangement.Center, Alignment.CenterVertically) {
-                Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
-                    One(Tab.WALLET, tab, onTab); One(Tab.BILLS, tab, onTab)
-                    Box(Modifier.weight(1f))
-                    own.forEach { One(it, tab, onTab, if (it == Tab.MESSAGES) waiting else 0) }
+                Row(Modifier.widthIn(max = 560.dp).padding(horizontal = if (many) 2.dp else 6.dp)) {
+                    before.forEach { place(it) }
+                    place(Tab.WALLET)
+                    Box(if (many) Modifier.width(72.dp) else Modifier.weight(1f))
+                    One(Icons.menu, stringResource(R.string.menu), menu, many, onClick = onMenu)
+                    after.forEach { place(it) }
                 }
             }
             val says = plus?.says ?: stringResource(R.string.add_spending)
@@ -435,15 +451,14 @@ private fun Bar(tab: Tab?, plus: Pluses.One?, onTab: (Tab) -> Unit, onAdd: (Plus
 }
 
 @Composable
-private fun RowScope.One(tab: Tab, open: Tab?, onTab: (Tab) -> Unit, badge: Int = 0) {
-    val on = tab == open
+private fun RowScope.One(icon: ImageVector, name: String, on: Boolean, many: Boolean, badge: Int = 0, onClick: () -> Unit) {
     val waits = if (badge > 0) stringResource(R.string.waiting_count, badge) else ""
-    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab) { onTab(tab) }
-        .heightIn(58.dp).padding(horizontal = 2.dp, vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab, onClick = onClick)
+        .heightIn(58.dp).padding(horizontal = if (many) 0.dp else 2.dp, vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
         Box {
-            Sign(tab.icon, 24, if (on) shades.ink else shades.sub)
+            Sign(icon, if (many) 22 else 24, if (on) shades.ink else shades.sub)
             if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset(13.dp, (-7).dp), waits)
         }
-        OneLine(stringResource(tab.title), 13, 9, if (on) 800 else 600, if (on) shades.ink else shades.sub)
+        OneLine(name, if (many) 11 else 13, if (many) 8 else 9, if (on) 800 else 600, if (on) shades.ink else shades.sub)
     }
 }

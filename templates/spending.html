@@ -127,6 +127,7 @@ async function load() {
   const got = await call(`/api/spending?${month ? `month=${encodeURIComponent(month)}` : `at=${at}`}`);
   if (!got) return;
   data = got;
+  if (addAsked) { addAsked = false; $("openAdd").click(); }
   if (category && !(category in data.by_category)) category = "";
   render();
 }
@@ -257,6 +258,7 @@ function paidFrom() {
     : "Leave it off if the balance already shows this.";
 }
 $("addFrom").onchange = paidFrom;
+let addAsked = new URLSearchParams(location.search).has("add");   // from the + at the bottom
 $("saveAdd").onclick = async () => {
   const amount = parseFloat($("addAmount").value);
   if (!(amount > 0)) { toast("Enter the amount", true); return; }

@@ -118,11 +118,7 @@
 .md-arrange { align-self: center; }
 
 /* Calm: the number has the screen to itself */
-[data-mood="calm"] #discHero { padding-block: 40px; align-items: center; text-align: center; }
-[data-mood="calm"] #discHero .mm-flows { display: none; }
-[data-mood="calm"] #discHero .disc-explain { width: 100%; text-align: start; }
-[data-mood="calm"] #discHero .mm-link { align-self: center; }
-[data-mood="calm"] #discSub { max-width: 30ch; margin-top: 0; font-size: 15px; color: var(--text); }
+[data-mood="calm"] #discSub { max-width: 30ch; margin-top: 0; font-size: 15px; }
 
 /* Arranging */
 .md-order { margin: 12px 0; padding: 0; list-style: none; }

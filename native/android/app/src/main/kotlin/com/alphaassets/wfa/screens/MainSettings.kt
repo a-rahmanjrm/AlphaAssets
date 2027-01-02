@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alphaassets.core.BottomBar
 import com.alphaassets.core.Currencies
 import com.alphaassets.core.Currency
 import com.alphaassets.core.Paths
@@ -27,12 +28,14 @@ import com.alphaassets.core.body
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.Speech
 import com.alphaassets.wfa.design.Gap
+import com.alphaassets.wfa.design.IconButton
 import com.alphaassets.wfa.design.Icons
 import com.alphaassets.wfa.design.MenuRow
 import com.alphaassets.wfa.design.Page
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sign
+import com.alphaassets.wfa.design.Toggle
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.shades
 import kotlinx.coroutines.launch
@@ -90,35 +93,48 @@ fun LanguageButton() {
     if (open) Languages { open = false }
 }
 
-/** What stands in the bar: the wallet, the bills, the + in the middle, and the two the person picked. */
-fun Settings.tabs(): List<Tab> {
-    val own = bar.mapNotNull { name -> Tab.entries.find { it.name == name } }.filter { it != Tab.WALLET && it != Tab.BILLS }.distinct()
-    return (own + listOf(Tab.MESSAGES, Tab.REPORTS).filter { it !in own }).take(2)
-}
+private val PLACES = Tab.entries.filter { it != Tab.WALLET }
+private val NAMES = PLACES.map { it.name }
 
-/** The two places at the bottom that are the person's own. The wallet, the bills and the + always stay. */
+/** The person's own pages in the bar. Whoever never chose keeps what was there until 2.7: the bills, and the two of their own. */
+fun Settings.own(): List<Tab> = BottomBar.own(buttons ?: (listOf(Tab.BILLS.name) + (bar + Tab.MESSAGES.name + Tab.REPORTS.name).filter { it != Tab.BILLS.name && it in NAMES }.distinct().take(2)), NAMES).map(Tab::valueOf)
+
+/** What stands before the wallet and after the menu. */
+fun Settings.sides(): Pair<List<Tab>, List<Tab>> = BottomBar.sides(own().map { it.name }, recent, NAMES).let { (before, after) -> before.map(Tab::valueOf) to after.map(Tab::valueOf) }
+
+/** Everything in the bar but the + and the menu. */
+fun Settings.tabs(): List<Tab> = sides().let { (before, after) -> before + Tab.WALLET + after }
+
+/** The person's own places at the bottom. The wallet, the + and the menu always stay, and the bar itself shows every change at once. */
 @Composable
 fun BarPage(onBack: () -> Unit) {
     val wallet = LocalWallet.current
     val settings by wallet.settings.collectAsStateWithLifecycle()
     val doing = rememberDoing()
-    val tabs = settings.tabs()
-    var place by rememberSaveable { mutableStateOf<Int?>(null) }
-    val names = listOf(stringResource(R.string.third_button), stringResource(R.string.fourth_button))
+    val own = settings.own()
+    fun set(to: List<Tab>) = doing.go({ wallet.set { it.copy(buttons = to.map(Tab::name)) } })
     Page(stringResource(R.string.bottom_buttons), onBack) {
         Words(stringResource(R.string.bottom_buttons_text), 16, 500, line = 23)
-        Gap(16)
+        Gap(12)
         Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
-            for (fixed in listOf(Tab.WALLET, Tab.BILLS)) MenuRow(fixed.icon, stringResource(fixed.title), stringResource(R.string.always_there)) { Sign(Icons.lock, 18, shades.sub) }
-            tabs.forEachIndexed { i, tab -> MenuRow(tab.icon, stringResource(tab.title), names[i], { place = i }) }
+            for ((icon, name) in listOf(Icons.purse to R.string.wallet, Icons.plus to R.string.add_button, Icons.menu to R.string.menu)) MenuRow(icon, stringResource(name), stringResource(R.string.always_there)) { Sign(Icons.lock, 18, shades.sub) }
         }
         Refusal(doing, Modifier.padding(top = 10.dp))
-        Gap(24)
-    }
-    place?.let { i ->
-        val other = tabs[1 - i]
-        OneOf(names[i], stringResource(R.string.which_page), Tab.entries.filter { it != Tab.WALLET && it != Tab.BILLS && it != other }.map { it to stringResource(it.title) }, tabs[i], { place = null }) { tab ->
-            doing.go({ wallet.set { it.copy(bar = if (i == 0) listOf(tab.name, other.name) else listOf(other.name, tab.name)) } })
+        Title(stringResource(R.string.your_own_buttons)); Gap(4)
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+            own.forEachIndexed { i, tab -> MenuRow(tab.icon, stringResource(tab.title)) {
+                if (i > 0) IconButton(Icons.up, stringResource(R.string.move_up, stringResource(tab.title)), { set(own.toMutableList().apply { add(i - 1, removeAt(i)) }) }, size = 20, color = shades.sub)
+                Toggle(true, { set(own - tab) }, stringResource(R.string.button_at_bottom, stringResource(tab.title)))
+            } }
+            BottomBar.filler(own.map { it.name }, settings.recent, NAMES)?.let(Tab::valueOf)?.let { MenuRow(it.icon, stringResource(it.title), stringResource(R.string.fills_place)) { Sign(Icons.clock, 18, shades.sub) } }
+            if (own.isEmpty()) MenuRow(Icons.info, stringResource(R.string.no_own_buttons))
         }
+        Title(stringResource(R.string.other_pages))
+        if (own.size == BottomBar.MOST) Words(stringResource(R.string.most_buttons), 14, 500, shades.sub, Modifier.padding(horizontal = 4.dp), line = 20)
+        Gap(4)
+        Panel(Modifier.fillMaxWidth(), PaddingValues(vertical = 4.dp)) {
+            for (tab in PLACES - own.toSet()) MenuRow(tab.icon, stringResource(tab.title)) { Toggle(false, { set(own + tab) }, stringResource(R.string.button_at_bottom, stringResource(tab.title)), enabled = own.size < BottomBar.MOST) }
+        }
+        Gap(24)
     }
 }
