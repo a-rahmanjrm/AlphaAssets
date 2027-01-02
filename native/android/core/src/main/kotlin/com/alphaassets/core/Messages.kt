@@ -15,8 +15,8 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class Message(
     val id: Int, val kind: String, val kindLabel: String = "", val status: String, val direction: String = "none", val title: String = "", val name: String = "", val amount: Amount? = null,
     val currency: String = "EGP", val accountId: Int? = null, val accountKind: String = "", val accountName: String = "", val digits: String = "", val bank: String = "",
-    val eventAt: String = "", val receivedAt: String = "", val rawText: String = "", val reason: String = "", val askWhose: Boolean = false, val checkReading: Boolean = false,
-    val choices: List<NumberChoice> = emptyList(), val digitChoices: List<String> = emptyList(), val suggestUid: String = "", val older: Boolean = false, val tags: List<String> = emptyList(),
+    val eventAt: String = "", val receivedAt: String = "", val rawText: String = "", val reason: String = "", /** [reason] only says what the question says as well. */ val plain: Boolean = false, val askWhose: Boolean = false, val checkReading: Boolean = false,
+    val choices: List<NumberChoice> = emptyList(), val digitChoices: List<String> = emptyList(), val suggestUid: String = "", val older: Boolean = false, /** "queued": the server still has to read it. */ val readerState: String = "", val tags: List<String> = emptyList(),
     val bankBalance: Amount? = null, val cardAvailable: Amount? = null, val bankPreview: BankPreview? = null, val cardPreview: CardPreview? = null, val holder: Holder? = null,
     val pair: Pair? = null, val fx: Fx? = null, val check: Check? = null, val differs: String = "", /** The bill it was matched with doesn't fit its price or day. */ val subDoubt: Boolean = false, val result: Result = Result(),
     /** The currency of the account it is about. */ val unit: String = "", /** Charged in another currency than that. An older server doesn't say. */ @SerialName("foreign") val charged: Boolean? = null,
@@ -26,7 +26,9 @@ import kotlinx.serialization.json.JsonObject
     @Serializable data class BankPreview(val before: Amount, val after: Amount, val included: Boolean = false, val figure: Boolean = false, val bankName: String = "")
     @Serializable data class CardPreview(val included: Boolean = false, val verified: Day = null)
     /** [about]: debt, none or own, and empty when nothing points to one. [people]: everyone, the likeliest first. [typed]: who has this very transfer in Debts already. */
-    @Serializable data class Suggestion(val about: String = "", val uid: String = "", val why: String = "", val people: List<String> = emptyList(), val typed: List<String> = emptyList())
+    @Serializable data class Suggestion(val about: String = "", val uid: String = "", val why: String = "", val people: List<String> = emptyList(), val typed: List<String> = emptyList(),
+        /** What a sent transfer can pay, and which of it this one probably does. */ val bills: List<OpenBill> = emptyList(), val bill: Int? = null)
+    @Serializable data class OpenBill(val id: Int, val name: String, val left: Amount = BigDecimal.ZERO)
     @Serializable data class Holder(val name: String, val label: String = "", val charge: Boolean = true)
     @Serializable data class Pair(val id: Int, val status: String = "", val kindLabel: String = "", val accountName: String = "", val eventAt: String = "")
     @Serializable data class Fx(val currency: String = "", val total: Amount? = null, val rate: Amount? = null, val rateDay: Day = null, val feePercent: Amount? = null, val estimated: Boolean = false)
@@ -54,30 +56,38 @@ import kotlinx.serialization.json.JsonObject
     fun money(value: BigDecimal): String = Money.of(unit.ifEmpty { Money.main }, value)
     /** An InstaPay transfer: never recorded before the person said what it is about. */
     val transfer: Boolean get() = kind == "instapay_in" || kind == "instapay_out"
+    /** What is unusual about it, or has to be known before it is recorded. */
+    val odd: String get() = if (plain) "" else reason
     val movesMoney: Boolean get() = kind !in NOTHING
     val estimated: Boolean get() = foreign && fx?.estimated == true
     /** What the card had left right after this: the bank's own figure when the card was set to it. */
     val left: BigDecimal? get() = check?.takeIf { it.matched && it.explainedBy == null }?.bankSays ?: result.availableAfter
 
-    companion object { const val DEBT = "debt"; const val NO_DEBT = "none"; const val OWN = "own"; private val NOTHING = setOf("ad", "notice", "unknown") }
+    companion object { const val DEBT = "debt"; const val BILL = "bill"; const val NO_DEBT = "none"; const val OWN = "own"; private val NOTHING = setOf("ad", "notice", "unknown") }
 }
 
 /** As in a conversation: the oldest first, and those of the same minute in the order they came in. */
 fun List<Message>.oldestFirst(): List<Message> = sortedWith(compareBy(Message::stamp, Message::id))
 
+/** What the person can answer now, the oldest first. One that is still being read can't be asked about yet. */
+fun BankMessages.questions(): List<Message> = pending.filterNot { it.kind == "unknown" && it.readerState == "queued" }.oldestFirst()
+
 /** The one thing to ask about a waiting message. When there is nothing left to ask, it can be recorded. */
-enum class Ask { WHICH_ACCOUNT, WHOSE_CARD, HOW_MUCH, ABOUT_DEBT, WITH_WHOM, THE_REST, IS_IT_RIGHT, WHAT_IS_IT, RECORD }
+enum class Ask { WHICH_ACCOUNT, WHOSE_CARD, HOW_MUCH, WHAT_FOR, WITH_WHOM, WHICH_BILL, THE_REST, IS_IT_RIGHT, WHAT_IS_IT, RECORD }
 
 /** What the person answered so far about one message. */
 @Serializable
 data class Given(
     val account: Int? = null, val holder: String? = null, val amount: Amount? = null,
-    /** What an InstaPay transfer is about: debt (with whom), none or own. */ val about: String? = null, val uid: String? = null, /** What is more than the debt: debt (owed the other way now) or none. */ val rest: String? = null,
+    /** What an InstaPay transfer is about: debt (with whom), bill (which), own, or none, with a few words for what it was. */ val bill: Int? = null, val words: String? = null, val about: String? = null, val uid: String? = null, /** What is more than the debt: debt (owed the other way now) or none. */ val rest: String? = null,
     /** "It already shows this": null leaves what the server thinks. */
     val already: Boolean? = null, val bankAlready: Boolean? = null)
 
-/** Where the questions start: with the likely answer of an InstaPay transfer, which the person still has to confirm. */
-fun Message.start(): Given = suggest?.takeIf { it.about.isNotEmpty() }?.let { Given(about = it.about, uid = it.uid.takeIf { _ -> it.about == Message.DEBT }) } ?: Given()
+/** Where the questions start: with the likely answer of an InstaPay transfer and the estimate of a foreign charge, which the person still has to confirm. */
+fun Message.start(): Given {
+    val about = suggest?.let { if (it.bill != null) Message.BILL else it.about.ifEmpty { null } }
+    return Given(about = about, uid = suggest?.uid?.takeIf { about == Message.DEBT }, bill = suggest?.bill, amount = fx?.total?.takeIf { foreign })
+}
 
 /** What a transfer does to the debt with [who]. [amount]: what stays open, what is new, or what is more than the debt. */
 data class Settles(val how: How, val amount: BigDecimal = BigDecimal.ZERO) { enum class How { TYPED, NEW, ALL, PART, MORE } }
@@ -100,7 +110,8 @@ fun Message.ask(given: Given, people: List<Who> = emptyList()): Ask = when {
     accountId == null && given.account == null -> Ask.WHICH_ACCOUNT
     accountId == null && askWhose && given.holder == null -> Ask.WHOSE_CARD
     foreign && given.amount == null -> Ask.HOW_MUCH
-    transfer && given.about == null -> Ask.ABOUT_DEBT
+    transfer && given.about == null -> Ask.WHAT_FOR
+    transfer && given.about == Message.BILL && given.bill == null -> Ask.WHICH_BILL
     transfer && given.about == Message.DEBT && given.uid == null -> Ask.WITH_WHOM
     transfer && given.about == Message.DEBT && given.rest == null && people.find { it.uid == given.uid }?.let { settles(it).how } == Settles.How.MORE -> Ask.THE_REST
     checkReading -> Ask.IS_IT_RIGHT
@@ -118,6 +129,8 @@ fun Message.applyBody(given: Given): JsonObject {
     if (foreign && given.amount != null) fields += "amount" to given.amount
     if (transfer) {
         fields += "about" to given.about
+        if (given.about == Message.BILL) fields += "bill_id" to given.bill
+        if (given.about == Message.NO_DEBT && !given.words.isNullOrBlank()) fields += "words" to given.words
         if (given.about == Message.DEBT) { fields += "uid" to given.uid; if (given.rest != null) fields += "extra" to given.rest }
     }
     val card = cardPreview?.let { given.already ?: it.included }
@@ -142,7 +155,7 @@ fun Message.moves(already: Boolean): Moves = when {
 /** Every sentence a recorded message can say. The words are in the app's strings, the choice is the web page's effectLines(). */
 enum class Say {
     PAIRED, LINKED, AVAILABLE_MOVED, REAL_AMOUNT_USED, ESTIMATE, COUNTED_ONCE, LIMIT_HAD_IT, LIMIT_HAD_IT_SINCE, LATER_ONE_COUNTS, SET_WITH_FEE, MATCHED_BANK, FOREIGN_OPEN, BANK_DIFFERS, BANK_DIFFERS_WAITING,
-    BANK_MOVED, BANK_BY_PAIR, BANK_BY_TRANSFER, STAYED, SET_TO_BANK, MOVED, HAD_IT, HIDDEN, SELF_TRANSFER, FEE, NO_DEBT, DEBT_WAS_THERE, PAID_BACK, PAID_YOU, YOU_PAID, YOU_OWE, OWES_YOU, IN_DEBTS, OWED_NOTHING, HOLDER_WAS_THERE, HOLDER_ADDED, HOLDER_TAKEN,
+    BANK_MOVED, BANK_BY_PAIR, BANK_BY_TRANSFER, STAYED, SET_TO_BANK, MOVED, HAD_IT, HIDDEN, SELF_TRANSFER, FEE, DEBT_WAS_THERE, PAID_BACK, PAID_YOU, YOU_PAID, YOU_OWE, OWES_YOU, IN_DEBTS, OWED_NOTHING, HOLDER_WAS_THERE, HOLDER_ADDED, HOLDER_TAKEN,
     BILL_PAID, BILL_WAS_PAID, BILL_UPDATED, BILL_DAY_DIFFERS, BILL_DIFFERS, BILL_DOUBT, BILL_MAYBE, CASH_OUT, READER_DIFFERS, INTEREST
 }
 
@@ -190,14 +203,13 @@ fun Message.effects(accounts: List<SmsAccount>, hide: Boolean = false): List<Lin
     }
     if (r.fee.signum() > 0) say(Say.FEE, egp(r.fee))
     if (r.selfTransfer) say(Say.SELF_TRANSFER)
-    if (r.about == Message.NO_DEBT) say(Say.NO_DEBT)
     r.person?.let { if (r.debtExisting) say(Say.DEBT_WAS_THERE, it.name) else if (r.about == Message.DEBT) {
         r.debtPaid?.let { paid -> say(if (direction == "in") Say.PAID_YOU else Say.YOU_PAID, it.name, egp(paid)) }
         r.debtNew?.let { more -> say(if (direction == "in") Say.YOU_OWE else Say.OWES_YOU, it.name, egp(more)) }
     } else if (it.auto) say(Say.PAID_BACK, it.name, egp(amount), egp(it.owed)) else say(Say.IN_DEBTS, it.name) }
     r.fromPerson?.let { say(Say.OWED_NOTHING, it.name) }
     r.holder?.let { if (r.holderDebtExisting) say(Say.HOLDER_WAS_THERE, it.name) else if (it.charge) say(Say.HOLDER_ADDED, it.name, it.label) else say(Say.HOLDER_TAKEN, it.name, it.label) }
-    val notThis = Fix.NOT_THIS_BILL.takeIf { r.subItemId != null }
+    val notThis = Fix.NOT_THIS_BILL.takeIf { r.subItemId != null && r.about != Message.BILL }     // the person's own choice: Undo takes it back
     if (r.subChecked) say(Say.BILL_PAID, r.subName, fix = notThis.takeUnless { subDoubt })
     if (r.subAlreadyPaid) say(Say.BILL_WAS_PAID, r.subName, fix = notThis.takeUnless { subDoubt })
     if (subDoubt) say(Say.BILL_DOUBT, r.subName, fix = notThis)

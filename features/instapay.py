@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-ABOUT = ("debt", "none", "own")     # someone's debt, just a payment, between the person's own accounts
+ABOUT = ("debt", "bill", "none", "own")     # someone's debt, a bill of the budget, something else, between the person's own accounts
 FEE_PERCENT, FEE_MIN, FEE_MAX = 0.1, 0.5, 20.0
 OPEN = 0.005                        # less than this is no debt
 LEARN_FROM = 5                      # the newest answers about the same sender or amount
@@ -77,6 +77,17 @@ def suggest(*, amount: float, name: str, incoming: bool, past: list[dict], peopl
     same = [p for p in past if abs(p["amount"] - amount) <= OPEN]
     found = learned(same, "amount_before") if len(same) >= SAME_AMOUNT else None
     return found or {"about": "", "uid": "", "why": ""}
+
+
+def likely_bill(amount: float, bills: list[dict], past: list[dict]) -> int | None:
+    """The bill this transfer probably pays: the one the same amount paid before, else the only one that
+    costs exactly this much. *bills*: what is still unpaid, {"id", "left"}; *past*: as in suggest(), with "bill"."""
+    still = {b["id"] for b in bills}
+    before = next((p for p in past if abs(p["amount"] - amount) <= OPEN), None)
+    if before and before["about"] == "bill":
+        return before["bill"] if before["bill"] in still else None
+    exact = [b["id"] for b in bills if abs(b["left"] - amount) <= OPEN]
+    return exact[0] if len(exact) == 1 else None
 
 
 def likely_people(amount: float, incoming: bool, people: list[dict], past: list[dict]) -> list[str]:

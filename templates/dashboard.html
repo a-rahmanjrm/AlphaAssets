@@ -18,7 +18,11 @@
   </a>
 {% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
+{% block head_extra %}{% if question %}<script>
+// Something has to be confirmed: straight there, unless the person just said "ask me later".
+{ let s = {}; try { s = JSON.parse(sessionStorage.confirmLater || "{}"); } catch {}
+  if (s.last !== {{ question|tojson }} || Date.now() - s.at > 36e5) location.replace("/confirm"); }
+</script>{% endif %}<link rel="stylesheet" href="/static/features/moods.css?v=20270102-a">{% endblock %}
 
 {% block content %}
 
@@ -42,7 +46,7 @@
             <p class="disc-sub" id="discSub"></p>
             <p class="disc-sub disc-later" id="discLater" hidden></p>
           </div>
-          <a class="holder-held" href="/bank-sms"><span class="disc-label">Free to spend</span><strong>Hidden</strong></a>
+          <a class="holder-held" href="/confirm"><span class="disc-label">Free to spend</span><strong>Hidden</strong></a>
           <button type="button" class="mm-link" id="discToggle" data-balance aria-expanded="false" aria-controls="walletHow">See how it adds up</button>
         </div>
         <a class="holder-plan" id="walletPlan" data-balance href="/next-month" aria-label="Plan next month" title="Plan next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2zM16 2v4M8 2v4M3 10h18M10 13l3 2.5L10 18"/></svg></a>
@@ -356,7 +360,7 @@ function heldCards(d) {
                    b.is_savings && (b.counts_in_disc ? "In Free to spend" : "Not in Free to spend")].filter(Boolean);
     const hidden = !!TO_CONFIRM;
     return { key: `bank:${b.id}`, name: b.name, digits: b.sms_digits, figure: hidden ? null : foreign ? money(b.balance, b.currency) : amt(b.balance), notes: hidden ? [] : notes,
-             acts: hidden ? [["a", 'href="/bank-sms"', "Confirm the messages"]]
+             acts: hidden ? [["a", 'href="/confirm"', "Confirm the messages"]]
                  : [["button", `data-bank="${b.id}"`, "New balance"], ...(foreign ? [] : [["button", `data-paycheck="${b.id}"`, "Add paycheck"]]), ["a", 'href="/accounts"', "Details"]] };
   };
   const inUse = d.banks.filter(b => !b.unused);
@@ -538,7 +542,7 @@ document.querySelector(".dashboard-content").addEventListener("click", (e) => {
 
 // ─── Card tap handlers ───────────────────────────────────────────────────────
 function addPaycheck(id) {
-  if (TO_CONFIRM) { location.href = "/bank-sms"; return; }      // the balance after it can't be known yet
+  if (TO_CONFIRM) { location.href = "/confirm"; return; }      // the balance after it can't be known yet
   const own = _banks.filter(b => b.currency === CUR);
   const account = own.find(b => b.id === id) || own.find(b => b.id === _paycheckAccount) || own.find(b => !b.is_savings) || own[0];
   if (!account) return;

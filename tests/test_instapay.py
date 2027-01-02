@@ -36,8 +36,8 @@ def test_nothing_counts_before_the_answer(ready, text):
     before = money(ready)
     assert ingest(ready, text) == "pending"
     assert money(ready) == before and ledger(ready) == [] and ready.get("/api/dashboard")["to_confirm"] == 1
-    assert "about a debt" in newest(ready, "pending")["reason"]
-    for wrong in ({}, {"about": "maybe"}, {"about": "debt"}, {"about": "debt", "uid": "QQQ"}):
+    assert "what this transfer was for" in newest(ready, "pending")["reason"]
+    for wrong in ({}, {"about": "maybe"}, {"about": "debt"}, {"about": "debt", "uid": "QQQ"}, {"about": "bill"}, {"about": "bill", "bill_id": 99}):
         assert answer(ready, 422, **wrong)["error"]
     assert money(ready) == before
 
@@ -94,6 +94,51 @@ def test_i_pay_back(ready, amount, extra, left, spent):
     assert sorted(ledger(ready)) == sorted([("InstaPay fee", fee)] + ([("InstaPay transfer", spent)] if spent else []))
     ready.post(f"/api/bank-sms/{newest(ready)['id']}/undo")
     assert money(ready) == before and ledger(ready) == []
+
+
+@pytest.mark.parametrize("amount", [400, 380, 450])
+def test_it_pays_a_bill(ready, amount):
+    bill = ready.budget(400, "Power", category="Utilities", billing_day=10)
+    before, free = money(ready), ready.disc
+    ingest(ready, insta_out(amount))
+    suggested = newest(ready, "pending")["suggest"]
+    assert suggested["bills"] == [{"id": bill, "name": "Power", "category": "Utilities", "left": 400}]
+    assert (suggested["about"], suggested["bill"]) == ("", bill if amount == 400 else None)
+    answer(ready, about="bill", bill_id=bill)
+    item = ready.get("/api/budget")["items"][0]
+    assert item["is_checked"] and ready.disc == round(free + 400 - amount - instapay.fee(amount), 2)
+    assert newest(ready)["title"] == "Power"
+    assert sum(a for _, a in ledger(ready)) == round(amount + instapay.fee(amount), 2), "the bill and the transfer are one spend"
+    assert_disc_adds_up(ready)
+    assert "Undo" in ready.post(f"/api/bank-sms/{newest(ready)['id']}/subscription", {"yes": False}, status=422)["error"]
+    ready.post(f"/api/bank-sms/{newest(ready)['id']}/undo")
+    assert money(ready) == before and ledger(ready) == [] and not ready.get("/api/budget")["items"][0]["is_checked"]
+
+
+def test_a_paid_bill_or_money_in_is_no_choice(ready):
+    bill = ready.budget(400, "Power", category="Utilities")
+    ingest(ready, insta_in(400))
+    assert newest(ready, "pending")["suggest"]["bills"] == []
+    answer(ready, 422, about="bill", bill_id=bill)
+    answer(ready, about="none")
+    ready.post(f"/api/budget/{bill}/check")
+    ingest(ready, insta_out(400))
+    assert newest(ready, "pending")["suggest"]["bills"] == []
+    answer(ready, 422, about="bill", bill_id=bill)
+
+
+def test_the_same_bill_next_time():
+    past = [{"name": "", "amount": 410, "about": "bill", "uid": "", "bill": 7}]
+    bills = [{"id": 3, "left": 410}, {"id": 7, "left": 400}]
+    assert instapay.likely_bill(410, bills, past) == 7
+    assert instapay.likely_bill(410, bills[:1], past) is None, "paid already, and another bill is only a guess"
+    assert instapay.likely_bill(410, bills, []) == 3 and instapay.likely_bill(99, bills, []) is None
+
+
+def test_a_few_words(ready):
+    ingest(ready, insta_out(200))
+    answer(ready, about="none", words="  A gift   for Mona ")
+    assert newest(ready)["title"] == "A gift for Mona" and ("A gift for Mona", 200) in ledger(ready)
 
 
 def test_a_loan_to_someone_is_no_spending(ready):

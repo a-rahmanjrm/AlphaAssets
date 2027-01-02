@@ -801,7 +801,7 @@ def index():
 @app.route("/dashboard")
 def dashboard():
     is_admin = g.user["role"] in ("owner", "admin")
-    return render_template("dashboard.html", invites=auth.invites_for(g.user["id"]),
+    return render_template("dashboard.html", question=db.newest_question(), invites=auth.invites_for(g.user["id"]),
                            waiting=auth.pending_count() if is_admin else 0)
 
 
@@ -1962,6 +1962,9 @@ def _bank_has_interest(account: dict, day: str, amount: float) -> bool:
     return False
 
 
+SMS_WHAT_FOR = "Say what this transfer was for. Nothing is counted before that."
+
+
 def _sms_waiting_reason(msg: dict) -> str:
     """Why a message can't apply on its own ('' = it can)."""
     kind, p = msg["kind"], msg["parsed"]
@@ -2001,8 +2004,7 @@ def _sms_waiting_reason(msg: dict) -> str:
                 "If it does, tick the box below, then apply.")
     if msg.get("note") == SMS_UNDONE:
         return "You undid this. Apply it again when it's right, or ignore it."
-    return _sms_unusual(msg, account) or ("Say whether this transfer is about a debt. Nothing is counted before that."
-                                          if kind in SMS_INSTAPAY else "")
+    return _sms_unusual(msg, account) or (SMS_WHAT_FOR if kind in SMS_INSTAPAY else "")
 
 
 def _sms_unusual(msg: dict, account: dict | None) -> str:
@@ -2147,8 +2149,18 @@ def _sms_answers(kind: str) -> list[dict]:
         about = r.get("about") or ("debt" if r.get("person") else "own" if r.get("self_transfer") else "")
         if m["kind"] == kind and about:
             out.append({"name": m["parsed"].get("counterparty", ""), "amount": m["parsed"].get("amount") or 0.0,
-                        "about": about, "uid": (r.get("person") or {}).get("uid", "")})
+                        "about": about, "uid": (r.get("person") or {}).get("uid", ""), "bill": r.get("sub_item_id")})
     return out
+
+
+def _sms_open_bills(msg: dict) -> list[dict]:
+    """The budget items a sent transfer can pay: unpaid, and none for a message from before the month began."""
+    reset = db.get_setting("budget_last_reset_date", "")
+    if msg["kind"] != "instapay_out" or reset and bank_sms.event_date(msg["event_at"]) < reset:
+        return []
+    return [{"id": i["id"], "name": i["description"] or i["category"], "category": i["category"],
+             "left": round(float(i["amount"]) - float(i["paid_amount"] or 0), 2)}
+            for i in db.get_all_budget_items() if not i["is_checked"]]
 
 
 def _sms_suggestion(msg: dict) -> dict:
@@ -2161,22 +2173,32 @@ def _sms_suggestion(msg: dict) -> dict:
     if _sms_own_transfer(msg):
         found = {"about": "own", "uid": "", "why": "reference"}
     else:
-        found = instapay.suggest(amount=amount, name=name, incoming=incoming, past=past, people=people,
-                                 named=_sms_person_for(name))
-    day = bank_sms.event_date(msg["event_at"])
-    return {**found, "people": instapay.likely_people(amount, incoming, people, past),
+        found = instapay.suggest(amount=amount, name=name, incoming=incoming, people=people,
+                                 past=[q for q in past if q["about"] != "bill"], named=_sms_person_for(name))
+    day, bills = bank_sms.event_date(msg["event_at"]), _sms_open_bills(msg)
+    bill = None if found["about"] in ("debt", "own") else instapay.likely_bill(amount, bills, past)
+    if bill:        # "about" stays empty: an app from before the bills would send it back without one
+        found = {"about": "", "uid": "", "why": "bill"}
+    return {**found, "bills": bills, "bill": bill, "people": instapay.likely_people(amount, incoming, people, past),
             # Already typed in Debts: it is joined with that entry, so nothing is left to ask about a rest.
             "typed": [q["uid"] for q in people if _sms_typed_debt(q["uid"], "Got" if incoming else "Gave", amount, day)]}
 
 
 def _sms_settle(msg: dict, account: dict, opts: dict, amount: float, when: str) -> dict:
     """What the user said an InstaPay transfer is about, checked: nothing is recorded without it.
-    opts: about (debt, none, own; older apps send as: person or money), uid, extra (what is more than the
-    debt: debt = now owed the other way, none = no debt)."""
+    opts: about (debt, bill, none, own; older apps send as: person or money), uid, extra (what is more than
+    the debt: debt = now owed the other way, none = no debt), bill_id, words (what "none" was, in short)."""
     about = opts.get("about") or {"person": "debt", "money": "none"}.get(opts.get("as"))
     if about not in instapay.ABOUT:
-        raise SmsError("Say first whether this transfer is about a debt. If this app doesn't ask, update it or use the web page.")
-    out = {"about": about, "person": None, "parts": [], "typed": None, "owed": 0.0}
+        raise SmsError("Say first what this transfer was for. If this app doesn't ask, update it or use the web page.")
+    out = {"about": about, "person": None, "parts": [], "typed": None, "owed": 0.0, "bill": None, "words": ""}
+    if about == "bill":
+        bill_id = opts.get("bill_id")
+        if bill_id not in [b["id"] for b in _sms_open_bills(msg)]:
+            raise SmsError("Choose a bill that isn't paid yet")
+        return {**out, "bill": db.get_budget_item(bill_id)}
+    if about == "none":
+        return {**out, "words": " ".join(str(opts.get("words") or "").split())[:60]}
     if about != "debt":
         return out
     incoming = msg["kind"] == "instapay_in"
@@ -2742,6 +2764,12 @@ def _apply_sms(msg: dict, opts: dict) -> dict:
             # What of it is spending: a debt paid back or a loan to someone isn't.
             in_debts = theirs if said["typed"] else sum(part for part, _ in said["parts"])
             result["spent"] = 0.0 if said["about"] == "own" else round(theirs - in_debts, 2)
+            if said["words"]:
+                result["words"] = said["words"]
+            if said["bill"]:        # all of it is paid, also when this was less or more than planned
+                bill = said["bill"]
+                result.update(_sms_pay_bill(bill, round(theirs + float(bill["paid_amount"] or 0), 2), int(when[8:10]), str(CUR), theirs))
+                notes.append(f"{result['sub_name']} paid")
         signed = _sms_signed_amount(msg)
         if preview["included"]:
             notes.append("already in the balance")
@@ -3293,8 +3321,8 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         "debit_card": p.get("merchant") or ("Cash withdrawal" if "cash" in p.get("tags", []) else ""),
         "card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
         "debit_card_refund": f"Refund from {p['merchant']}" if p.get("merchant") else "Refund",
-        "instapay_out": "InstaPay transfer",
-        "instapay_in": f"From {p.get('counterparty')}" if p.get("counterparty") else "InstaPay transfer",
+        "instapay_out": msg["result"].get("words") or (msg["result"].get("sub_name") if msg["result"].get("about") == "bill" else "") or "InstaPay transfer",
+        "instapay_in": msg["result"].get("words") or (f"From {p.get('counterparty')}" if p.get("counterparty") else "InstaPay transfer"),
         "account_debit": (p.get("detail") or "Transfer out").capitalize(),
         "account_credit": (p.get("detail") or "Money in").capitalize(),
         "card_payment": f"Paid {account['name']}" if account else f"Paid card ending {p.get('digits')}",
@@ -3313,6 +3341,7 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         "source": msg["source"], "status": msg["status"], "raw_text": msg["raw_text"],
         "counterparty": p.get("counterparty", ""), "name": p.get("merchant") or p.get("counterparty") or "", "result": r, "pair": None,
         "reason": _sms_waiting_reason(msg) if pending else "",
+        "plain": False,     # nothing odd about it: the question itself says it all
         "bank_preview": None, "card_preview": None,
         "suggest_uid": _sms_person_for(p.get("counterparty", "")) if pending and kind == "instapay_in" else "",
         "suggest": _sms_suggestion(msg) if pending and kind in SMS_INSTAPAY else None, "fee": _sms_fee(msg),
@@ -3325,6 +3354,7 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
         "sub_doubt": False,   # matched by its name alone before 2026-12-27: maybe a ride, not the subscription
         "check_reading": False, "choices": [], "digit_choices": [], "ask_whose": bool(pending and _sms_asks_whose(p)),
     }
+    view["plain"] = view["reason"] == SMS_WHAT_FOR
     if msg["status"] == "applied":
         view["differs"] = (msg.get("reader") or {}).get("differs", "")
         item = db.get_budget_item(r["sub_item_id"]) if r.get("sub_item_id") else None
@@ -3381,6 +3411,12 @@ def _sms_view(msg: dict, accounts: dict[int, dict]) -> dict:
 
 def _sms_accounts_by_id() -> dict[int, dict]:
     return {a["id"]: a for a in db.get_all_accounts()}   # archived ones too, for history
+
+
+@app.route("/confirm")
+def confirm_page():
+    """The waiting messages one at a time. The wallet leads here by itself."""
+    return render_template("bank_sms.html", one=True)
 
 
 @app.route("/bank-sms")
@@ -3638,6 +3674,8 @@ def api_bank_sms_subscription(msg_id):
         r = msg["result"]
         if msg["status"] != "applied" or not (r.get("sub_maybe") or (r.get("sub_item_id") and not yes)):
             return jsonify({"ok": False, "error": "There is nothing to answer here any more"}), 422
+        if r.get("about") == "bill":
+            return jsonify({"ok": False, "error": "You chose this bill yourself. Undo the message to choose again."}), 422
         if not yes:
             _sms_not_this_bill(msg)
             return jsonify({"ok": True})
@@ -3869,7 +3907,7 @@ def api_bank_sms_ingest():
         summary = "WFA: new message, reading it now"
     else:
         odd = msg.get("note") == sms_guard.HELD
-        summary = f"WFA: {what}{money} " + ("looks unusual. Check it in the app" if odd else "waits for you: is it about a debt?"
+        summary = f"WFA: {what}{money} " + ("looks unusual. Check it in the app" if odd else "waits for you: what was it for?"
                                             if msg["kind"] in SMS_INSTAPAY else "waits for you")
     return jsonify({"ok": True, "status": "duplicate" if out["duplicate"] else msg["status"],
                     "summary": summary})

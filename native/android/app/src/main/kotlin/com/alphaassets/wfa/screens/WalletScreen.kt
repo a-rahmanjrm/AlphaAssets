@@ -101,7 +101,7 @@ private const val FIRST_BANK = "first"
 
 /** The first screen: the wallet with every account in it and what is free to spend on it, what needs a look, and what is to be paid next. [front]: the card that was taken out, empty when they are all in the wallet. */
 @Composable
-fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Unit) {
+fun WalletScreen(front: String, onFront: (String) -> Unit) {
     val wallet = LocalWallet.current
     val go = LocalGo.current
     val dashboard = known<Dashboard>(Paths.DASHBOARD)
@@ -134,7 +134,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             fun unsent(card: Held) = entries.filter { it.detail == card.name }
             Gap(fit(2, 6))
             Holder(cards, out?.key.orEmpty(), onFront, counted, remember(d, go) { Acts(d) { held, what -> when (what) { SPEND -> go(Place.Add(held.key)); COUNT -> go(Place.Count); RECEIVED -> go(Place.CashIn); else -> sheet = "$what ${held.key}" } } },
-                { Lip(d, hide, onMessages, { sheet = HOW }) { go(Place.NextMonth) } }) {
+                { Lip(d, hide, { go(Place.Confirm()) }, { sheet = HOW }) { go(Place.NextMonth) } }) {
                 landed(out)?.let { card -> Crossfade(card, Modifier.fillMaxWidth(), tween(180), "about") { Moves(unsent(it), spending.value?.of(it).orEmpty()) { sheet = "$MOVES ${it.key}" } } }
             }
             Gap(fit(10, 14))
@@ -144,7 +144,7 @@ fun WalletScreen(front: String, onFront: (String) -> Unit, onMessages: () -> Uni
             unsentWords()?.let { Notice(it, Icons.clock, { go(Place.Unsent) }, loud = false); Gap(8) }
             if (visitors.people > 0) { Notice(pluralStringResource(R.plurals.people_waiting, visitors.people, visitors.people), Icons.person, { go(Place.People) }, loud = false); Gap(8) }
             visitors.invites.firstOrNull()?.let { Notice(stringResource(R.string.invite_from, it.fromName, it.workspaceName), Icons.base, { go(Place.Databases) }, loud = false, more = visitors.invites.size - 1); Gap(8) }
-            if (d.overview.bankSmsWaiting > 0 && notes.isEmpty() && !hide) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, onMessages, loud = false); Gap(8) }
+            if (d.overview.bankSmsWaiting > 0 && notes.isEmpty() && !hide) { Notice(pluralStringResource(R.plurals.messages_waiting, d.overview.bankSmsWaiting, d.overview.bankSmsWaiting), Icons.messages, { go(Place.Confirm()) }, loud = false); Gap(8) }
             if (out == null) NextToPay(d)
             Gap(barRoom().value.toInt())
 
@@ -209,14 +209,14 @@ private fun ColumnScope.Waiting() {
  * Next to it the way to next month's plan: red when something is missing, and there as well when money is left that could be saved.
  */
 @Composable
-private fun Lip(d: Dashboard, hide: Boolean, onMessages: () -> Unit, onHow: () -> Unit, onPlan: () -> Unit) {
+private fun Lip(d: Dashboard, hide: Boolean, onConfirm: () -> Unit, onHow: () -> Unit, onPlan: () -> Unit) {
     val aside = d.discBreakdown.toPay.total.max(BigDecimal.ZERO)
     val short = d.disc.signum() < 0
     // Nothing entered yet: that is unknown, not zero.
     val empty = d.disc.signum() == 0 && aside.signum() == 0 && d.discBreakdown.have.total.signum() == 0 && d.banks.all { it.unused }
     val (ink, sub) = shades.onLeather to shades.onLeatherSub
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 6.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).then(if (empty) Modifier else Modifier.clickable(onClickLabel = if (hide) null else stringResource(R.string.how_it_adds_up), role = Role.Button, onClick = if (hide) onMessages else onHow)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).then(if (empty) Modifier else Modifier.clickable(onClickLabel = if (hide) null else stringResource(R.string.how_it_adds_up), role = Role.Button, onClick = if (hide) onConfirm else onHow)).padding(horizontal = 10.dp, vertical = 4.dp)) {
             if (hide) {
                 val count = messagesWaiting().coerceAtLeast(1)
                 Words(stringResource(R.string.free_to_spend), 15, 700, ink, line = 20)

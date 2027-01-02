@@ -219,7 +219,7 @@ class ModelsTest {
         bankPreview = Message.BankPreview(BigDecimal("100"), BigDecimal("550")))
 
     @Test fun `a transfer is never recorded before the person said what it is about`() {
-        for (way in listOf("in", "out")) assertEquals(Ask.ABOUT_DEBT, transfer(way).ask(Given(), listOf(sam)))
+        for (way in listOf("in", "out")) assertEquals(Ask.WHAT_FOR, transfer(way).ask(Given(), listOf(sam)))
         val m = transfer()
         assertEquals(Ask.RECORD, m.ask(Given(about = "none"), listOf(sam)))
         assertEquals(Ask.WITH_WHOM, m.ask(Given(about = "debt"), listOf(sam)))
@@ -230,6 +230,11 @@ class ModelsTest {
         assertEquals(Given(about = "debt", uid = "SAM"), transfer(suggest = Message.Suggestion("debt", "SAM")).start())
         assertEquals(Given(about = "none"), transfer(suggest = Message.Suggestion("none", "SAM", "settled")).start())
         assertEquals(Given(), m.start())
+        val bill = transfer(suggest = Message.Suggestion(why = "bill", bills = listOf(Message.OpenBill(7, "Power", BigDecimal(450))), bill = 7))
+        assertEquals(Given(about = "bill", bill = 7), bill.start())
+        assertEquals(Ask.WHICH_BILL, bill.ask(Given(about = "bill")))
+        assertEquals("""{"about":"bill","bill_id":7,"already":false}""", bill.applyBody(bill.start()).toString())
+        assertEquals("""{"about":"none","words":"A gift","already":false}""", m.applyBody(Given(about = "none", words = "A gift")).toString())
     }
 
     @Test fun `what a transfer does to a debt`() {

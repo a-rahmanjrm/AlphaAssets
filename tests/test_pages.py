@@ -6,7 +6,7 @@ import pytest
 from conftest import strict_json
 
 PAGES = ["/dashboard", "/credit-card", "/accounts", "/budget", "/next-month", "/debts", "/installments",
-         "/donations", "/bucket-list", "/life", "/marriage", "/disc-log", "/bank-sms", "/account"]
+         "/donations", "/bucket-list", "/life", "/marriage", "/disc-log", "/bank-sms", "/confirm", "/account"]
 REDIRECTS = {"/drafts": "/dashboard", "/": "/dashboard", "/savings-assets": "/life", "/net-worth": "/life"}
 APIS = ["/api/dashboard", "/api/fx", "/api/dashboard/cash", "/api/marriage", "/api/cc/transactions", "/api/cc/balance",
         "/api/accounts", "/api/bank-sms", "/api/budget", "/api/budget/settings", "/api/categories", "/api/setup", "/api/next-month",

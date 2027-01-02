@@ -981,7 +981,7 @@ After the server part also `iphone_token`, like `token` (the Shortcut's) and `ph
 On a waiting message: `reason` says why it waits. `ask_whose` = ask who holds that card. `check_reading` = a new kind of
 message; show the reading and ask "Is this right?". `choices` and `digit_choices` are the numbers found in the text, for
 correcting it. On a recorded one, `sub_doubt` = the bill it was matched with doesn't fit its price or day; `result.sub_maybe`
-= the app asks whether it paid that bill. `suggest_uid` = who probably sent the money. `fee`: what InstaPay takes on top of a sent transfer. `suggest` (InstaPay only): `{about: "debt"|"none"|"own"|"", uid, why, people: [uid, the likeliest first], typed: [uid: already typed in Debts]}`; `why`: `reference` `name` `name_before` `amount_before` `exact` `settled`. `bank_preview`, `card_preview`: what recording it changes.
+= the app asks whether it paid that bill. `suggest_uid` = who probably sent the money. `fee`: what InstaPay takes on top of a sent transfer. `plain`: nothing odd about it, the question says enough, so `reason` needn't be shown. `suggest` (InstaPay only): `{about: "debt"|"none"|"own"|"", bills: [{id, name, category, left: what is still to pay}: open ones, money out only], bill: the likely one's id or null (then `about` is "" and `why` is `bill`), uid, why, people: [uid, the likeliest first], typed: [uid: already typed in Debts]}`; `why`: `reference` `name` `name_before` `amount_before` `exact` `settled`. `bank_preview`, `card_preview`: what recording it changes.
 
 | Call | Body | Answer |
 |---|---|---|
@@ -1000,7 +1000,7 @@ correcting it. On a recorded one, `sub_doubt` = the bill it was matched with doe
 | `POST /api/bank-sms/token` | `{device: "iphone"\|"android"\|"shortcut"}`; a new key ends that device's old one | `{ok, device, token}` |
 | `DELETE /api/bank-sms/token` | `{device}` | `{ok}` |
 
-**InstaPay, in or out: the person always says what it is about.** `apply` needs `about`: `debt` (with `uid`), `none` or `own`. `balance` above zero: they owe the user. More than is open (`balance` for money in, `-balance` for money out, when that is above zero and `uid` isn't in `typed`): also `extra`, `debt` (the rest is owed the other way) or `none`. Nothing open: it becomes a new debt. 422 says what is missing. The result has `about`, `fee`, `debt_paid`, `debt_new`, `debt_existing`, `person`.
+**InstaPay, in or out: the person always says what it is about.** `apply` needs `about`: `debt` (with `uid`), `bill` (with `bill_id`, money out only: it is marked paid), `none` (with `words` if they like, up to 60 letters: the name of the spending) or `own`. `balance` above zero: they owe the user. More than is open (`balance` for money in, `-balance` for money out, when that is above zero and `uid` isn't in `typed`): also `extra`, `debt` (the rest is owed the other way) or `none`. Nothing open: it becomes a new debt. 422 says what is missing. The result has `about`, `fee`, `debt_paid`, `debt_new`, `debt_existing`, `person`.
 
 **While anything waits** (`to_confirm` in `GET /api/dashboard`, or the length of `pending`), show no bank balance, no Free to spend and nothing worked out from them.
 

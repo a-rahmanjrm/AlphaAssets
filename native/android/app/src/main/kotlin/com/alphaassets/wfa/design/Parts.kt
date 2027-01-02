@@ -137,6 +137,10 @@ fun Words(text: String, size: Int, weight: Int = 600, color: Color = Color.Unspe
     Text(Money.inOrder(Money.tied(text)), modifier, color = pick(color), autoSize = if (large) Whole(size, size * 3 / 5) else null, style = type(size, weight, line, tight, facing(text)), maxLines = if (large && lines in 2..99) lines * 2 else lines, overflow = TextOverflow.Ellipsis, textAlign = side(align))
 }
 
+/** Someone else's words exactly as they wrote them, such as a bank message: the first letter decides the direction, also when Latin letters follow. */
+@Composable
+fun AsWritten(text: String, modifier: Modifier = Modifier) = Text(text, modifier, color = pick(Color.Unspecified), style = type(14, 500, 21, way = TextDirection.Content))
+
 /** Start and end are the page's, not the line's: on a page from right to left a name in Latin letters begins at the right too. */
 @Composable
 private fun side(align: TextAlign?): TextAlign? = if (LocalLayoutDirection.current == LayoutDirection.Ltr) align else when (align) { null, TextAlign.Unspecified, TextAlign.Start -> TextAlign.Right; TextAlign.End -> TextAlign.Left; else -> align }

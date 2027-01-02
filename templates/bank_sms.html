@@ -1,10 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Bank SMS — AlphaAssets{% endblock %}
-{% block page_title %}Bank SMS{% endblock %}
+{% block title %}{% if one %}Please confirm{% else %}Bank SMS{% endif %} — AlphaAssets{% endblock %}
+{% block page_title %}{% if one %}Please confirm{% else %}Bank SMS{% endif %}{% endblock %}
+{% block body_class %}{% if one %}one-question{% endif %}{% endblock %}
+{% block top_right %}<span class="one-count" id="oneCount"></span>{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20270102-a">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_sms.css?v=20270102-b">{% endblock %}
 
 {% block content %}
+
+<div class="one-steps" id="oneSteps" aria-hidden="true"></div>
 
 <div class="sms-toolbar">
   <button class="btn btn-primary" onclick="openPaste()">Paste messages</button>
@@ -297,7 +301,6 @@ function pendingControls(m) {
 }
 
 // ── What an InstaPay transfer is about: nothing counts before this is answered ──
-const ABOUT = { debt: "It's about a debt", none: "Not about a debt", own: "Between my own accounts" };
 const openDebt = (m, balance) => Math.max(m.direction === "in" ? balance : -balance, 0);
 
 function whyLine(m) {
@@ -307,7 +310,8 @@ function whyLine(m) {
     name_before: "Chosen because of what you said about this name before.",
     amount_before: "Chosen because of what you said about this amount before.",
     exact: m.direction === "in" ? `${who} owes you exactly this much.` : `You owe ${who} exactly this much.`,
-    settled: `Nothing is open with ${who}, so this is probably no debt.` }[s.why] || "";
+    settled: `Nothing is open with ${who}, so this is probably no debt.`,
+    bill: `It fits ${(s.bills.find(b => b.id === s.bill) || {}).name}.` }[s.why] || "";
 }
 
 function aboutBox(m) {
@@ -315,18 +319,36 @@ function aboutBox(m) {
   const people = order.map(uid => smsData.persons.find(p => p.uid === uid)).filter(Boolean);
   const option = (p) => `<option value="${esc(p.uid)}" ${p.uid === s.uid && s.about === "debt" ? "selected" : ""}>${esc(p.full_name)}${
     Math.abs(p.balance) > 0.005 ? ` (${p.balance > 0 ? "owes you" : "you owe"} ${egp(Math.abs(p.balance))})` : ""}</option>`;
-  const why = whyLine(m);
-  return `<fieldset class="sms-field sms-about" onchange="aboutChanged(${m.id})">
-    <legend>${m.direction === "in" ? "Is this money about a debt?" : "Did you send this for a debt?"}</legend>
-    ${why ? `<p class="small muted">${esc(why)}</p>` : ""}
-    ${Object.entries(ABOUT).map(([key, label]) => `<label class="radio-row"><input type="radio" name="about-${m.id}" value="${key}" ${s.about === key ? "checked" : ""}
-      ${key === "debt" && !people.length ? "disabled" : ""}> ${label}</label>`).join("")}
-    ${people.length ? `<div id="who-${m.id}" ${s.about === "debt" ? "" : "hidden"}><label for="uid-${m.id}">${m.direction === "in" ? "Who sent it?" : "Who did you send it to?"}</label>
+  const why = whyLine(m), incoming = m.direction === "in", likely = people.find(p => p.uid === s.uid && openDebt(m, p.balance) > 0.005);
+  const picked = s.bill ? "bill" : s.about;
+  const ways = [["debt", "A debt", !people.length ? "Add the person on the Debts page first" : likely && s.about === "debt" ? `${likely.full_name}, ${incoming ? "owes you" : "you owe"} ${egp(openDebt(m, likely.balance))}`
+      : incoming ? "They pay you back, or lend you money" : "You pay someone back, or lend them money", !people.length],
+    ...(incoming ? [] : [["bill", "A bill", s.bills.length ? "Choose which one" : "Nothing in your budget is unpaid", !s.bills.length]]),
+    ["own", "Between my own accounts", "It only changes places"],
+    ["none", "Something else", "A few words, if you like"]];
+  // What an answer asks for next stands right under it.
+  const more = {
+    debt: !people.length ? "" : `<div id="who-${m.id}" ${s.about === "debt" ? "" : "hidden"}><label for="uid-${m.id}">${incoming ? "Who sent it?" : "Who did you send it to?"}</label>
       <select id="uid-${m.id}"><option value="">Choose…</option>${people.map(option).join("")}</select>
-      <div id="rest-${m.id}" aria-live="polite">${restBox(m, s.about === "debt" ? s.uid : "")}</div></div>`
-      : `<p class="small muted">For a debt, add the person on the Debts page first.</p>`}
+      <div id="rest-${m.id}" aria-live="polite">${restBox(m, s.about === "debt" ? s.uid : "")}</div></div>`,
+    bill: !s.bills.length ? "" : `<div id="bills-${m.id}" ${picked === "bill" ? "" : "hidden"}><label for="bill-${m.id}">Which bill?</label>
+      <select id="bill-${m.id}"><option value="">Choose…</option>${s.bills.map(b => `<option value="${b.id}" ${b.id === s.bill ? "selected" : ""}>${esc(b.name)} (${egp(b.left)})</option>`).join("")}</select>
+      <p class="small" id="billsays-${m.id}" aria-live="polite">${billLine(m, s.bill)}</p></div>`,
+    none: `<div id="else-${m.id}" ${picked === "none" ? "" : "hidden"}><label for="words-${m.id}">What was it? (optional)</label>
+      <input type="text" id="words-${m.id}" maxlength="60" dir="auto" autocomplete="off"></div>`,
+  };
+  return `<fieldset class="sms-field sms-about" onchange="aboutChanged(${m.id})">
+    <legend>${incoming ? "What is this money?" : "What was it for?"}</legend>
+    ${why ? `<p class="small muted">${esc(why)}</p>` : ""}
+    ${ways.map(([key, label, sub, off]) => `<label class="pick-row"><input type="radio" name="about-${m.id}" value="${key}" ${picked === key ? "checked" : ""}
+      ${off ? "disabled" : ""}><span><b>${label}</b><small>${esc(sub)}</small></span></label>${more[key] || ""}`).join("")}
     ${m.fee ? `<p class="small muted">InstaPay's fee is ${egp(m.fee)}. The SMS doesn't say it, so the app worked it out.</p>` : ""}
   </fieldset>`;
+}
+
+function billLine(m, id) {
+  const b = m.suggest.bills.find(x => x.id === Number(id));
+  return !b ? "" : Math.abs(b.left - m.amount) <= 0.005 || isForeign(m) ? `${esc(b.name)} is marked paid.` : `${esc(b.name)} is marked paid. Your budget has ${egp(b.left)} for it.`;
 }
 
 // What it does to the debt, and what is left to ask when it was more.
@@ -345,9 +367,15 @@ function restBox(m, uid) {
 }
 
 function aboutChanged(id) {
-  const m = smsData.pending.find(x => x.id === id), who = document.getElementById(`who-${id}`);
+  const m = smsData.pending.find(x => x.id === id), who = document.getElementById(`who-${id}`), bills = document.getElementById(`bills-${id}`);
+  const about = document.querySelector(`input[name="about-${id}"]:checked`)?.value;
+  document.getElementById(`else-${id}`).hidden = about !== "none";
+  if (bills) {
+    bills.hidden = about !== "bill";
+    document.getElementById(`billsays-${id}`).innerHTML = billLine(m, document.getElementById(`bill-${id}`).value);
+  }
   if (!who) return;
-  who.hidden = document.querySelector(`input[name="about-${id}"]:checked`)?.value !== "debt";
+  who.hidden = about !== "debt";
   const uid = document.getElementById(`uid-${id}`).value, rest = document.getElementById(`rest-${id}`);
   if (rest.dataset.uid === uid) return;      // the answer about the rest stays
   rest.dataset.uid = uid;
@@ -412,7 +440,6 @@ function effectLines(m) {
   if (r.certificate) lines.push(`Interest from ${esc(r.certificate.name)}. It is marked as received on Certificates.`);
   if (r.fee) lines.push(`With InstaPay's fee of ${egp(r.fee)}, worked out by the app.`);
   if (r.self_transfer) lines.push("Between your own accounts.");
-  if (r.about === "none") lines.push("Not about a debt.");
   if (r.person) {
     const who = esc(r.person.name), incoming = m.direction === "in";
     if (r.debt_existing) lines.push(`Matches the payment from ${who} you already have in Debts, so nothing new was added.`);
@@ -446,7 +473,7 @@ function effectLines(m) {
   }
   if (r.sub_item_id && m.sub_doubt) lines.push(`<span class="sms-warn">Is this really ${esc(r.sub_name)}? Its price or day doesn’t fit.</span>
     <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">It isn't ${esc(r.sub_name)}</button>`);
-  else if (r.sub_item_id) lines.push(`<button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">It isn't ${esc(r.sub_name)}</button>`);
+  else if (r.sub_item_id && r.about !== "bill") lines.push(`<button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">It isn't ${esc(r.sub_name)}</button>`);
   if (r.sub_maybe) lines.push(`<span class="sms-warn">Did this pay ${esc(r.sub_maybe.name)}?</span>
     <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, true)">Yes</button>
     <button class="btn btn-secondary btn-sm" onclick="answerSub(${m.id}, false)">No</button>`);
@@ -458,12 +485,15 @@ function effectLines(m) {
   return lines.map(l => `<div class="sms-effect">${l}</div>`).join("");
 }
 
+// Why it waits. For a transfer with nothing odd about it the question says it all.
+const whyHere = (m) => m.plain ? "" : m.reason;
+
 function messageCard(m) {
   const sub = [m.reader !== "rules" && m.bank ? esc(m.bank) : "", m.account_name ? esc(m.account_name) : "", m.digits ? "•" + esc(m.digits) : ""].filter(Boolean).join(" · ");
   const pair = m.pair ? `<div class="sms-effect">Pairs with the ${esc(m.pair.kind_label.toLowerCase())} SMS of ${when(m.pair.event_at)}${m.pair.account_name ? ` (${esc(m.pair.account_name)})` : ""}.</div>` : "";
   let body = "", actions = "";
   if (m.status === "pending") {
-    body = `${m.reason ? `<div class="sms-reason">${esc(m.reason)}</div>` : ""}${pair}${pendingControls(m)}`;
+    body = `${whyHere(m) ? `<div class="sms-reason">${esc(whyHere(m))}</div>` : ""}${pair}${pendingControls(m)}`;
     const canApply = !NOTHING.includes(m.kind);
     const both = m.kind === "card_payment" && m.pair && m.pair.status === "pending";
     actions = `${canApply ? `<button class="btn btn-primary btn-sm" onclick="applyMsg(${m.id})">${both ? "Apply both" : m.check_reading ? "Yes, record it" : m.suggest ? "Confirm" : "Apply"}</button>` : ""}
@@ -488,8 +518,60 @@ function messageCard(m) {
   </div>`;
 }
 
+// ── One question at a time (/confirm) ──
+const ONE = {{ (one or false)|tojson }};
+let _later = new Set(), _done = 0;
+const questions = () => smsData.pending.filter(m => !(m.kind === "unknown" && m.reader_state === "queued") && !_later.has(m.id))
+  .sort((a, b) => (a.event_at || a.received_at).localeCompare(b.event_at || b.received_at) || a.id - b.id);
+
+function oneCard(m, last) {
+  const from = [m.account_name || "", m.digits ? "•" + m.digits : ""].filter(Boolean).join(" ");
+  const both = m.kind === "card_payment" && m.pair && m.pair.status === "pending";
+  const odd = m.kind === "unknown" || m.check_reading;
+  const go = m.kind === "unknown" ? ["Say what it is", `openRead(${m.id})`] : [both ? (last ? "Confirm both" : "Confirm both and go on") : last ? "Confirm" : "Confirm and go on", `applyMsg(${m.id})`];
+  return `<div class="card one-what" id="msg-${m.id}">
+      <p class="small muted">${esc(m.title && m.title !== m.kind_label ? `${m.kind_label}, ` : "")}${when(m.event_at)}</p>
+      <div class="one-amount">${m.amount == null ? esc(m.title) : signedAmount(m)}</div>
+      ${m.title && m.amount != null ? `<p class="one-title" dir="auto">${esc(m.title)}</p>` : ""}
+      ${from ? `<p class="small muted">${esc(from)}</p>` : ""}
+      <details class="sms-raw" ${odd ? "open" : ""}><summary>What the bank wrote</summary><div dir="auto" translate="no">${esc(m.raw_text)}</div></details>
+    </div>
+    ${whyHere(m) ? `<p class="one-why">${esc(whyHere(m))}</p>` : ""}
+    ${pendingControls(m)}
+    <p class="small muted one-note">Your balances stay hidden until this is answered.</p>
+    <div class="one-foot">
+      <button type="button" class="btn btn-primary btn-full" onclick="${go[1]}">${go[0]}</button>
+      <button type="button" class="link-btn" onclick="askLater(${m.id})">I don't know yet, ask me later</button>
+      <div class="one-more">${m.kind !== "unknown" && m.choices.length ? `<button type="button" class="link-btn" onclick="openRead(${m.id})">It was read wrong</button>` : ""}
+        <button type="button" class="link-btn" onclick="ignoreMsg(${m.id})">Ignore this message</button></div>
+    </div>`;
+}
+
+function askLater(id) {
+  _later.add(id);
+  render();
+}
+
+function renderOne() {
+  const left = questions(), all = _done + _later.size + left.length, at = all - left.length;
+  if (!left.length) {
+    // Newly read ones come back by themselves; those put off do after an hour.
+    try { if (_later.size) sessionStorage.confirmLater = JSON.stringify({ last: Math.max(..._later), at: Date.now() }); } catch {}
+    location.replace("/dashboard");
+    return;
+  }
+  document.getElementById("oneCount").textContent = all > 1 ? `${at + 1} of ${all}` : "";
+  document.getElementById("oneSteps").innerHTML = all > 1 && all <= 12 ? Array.from({ length: all }, (_, i) => `<i class="${i <= at ? "on" : ""}"></i>`).join("") : "";
+  const older = left.filter(m => m.older).length;
+  document.getElementById("smsList").innerHTML = (older > 1 ? `<div class="card sms-bulk">
+      <p class="small muted">${older} messages are older than the balances you last checked, so those balances already include them.</p>
+      <button class="btn btn-secondary btn-sm" onclick="ignoreOlder(${older})">Ignore these ${older}</button></div>` : "") + oneCard(left[0], left.length === 1);
+  scrollTo(0, 0);
+}
+
 function render() {
   holdBalance(smsData.pending.length);
+  if (ONE) return renderOne();
   const list = smsData[smsTab] || [];
   document.querySelectorAll("#smsTabs .tab-btn").forEach(b => {
     const n = (smsData[b.dataset.tab] || []).length;
@@ -517,10 +599,11 @@ function render() {
 async function load() {
   const data = await call("/api/bank-sms");
   if (!data) return;
+  _done += smsData.pending.filter(m => !_later.has(m.id) && !data.pending.some(n => n.id === m.id)).length;
   smsData = data;
   listTouched = false;
   render();
-  pollReader();
+  if (!ONE) pollReader();
 }
 
 // While the reader works, look again now and then. Never redraw under the user's hands.
@@ -684,7 +767,12 @@ async function applyMsg(id) {
   }
   if (m.suggest) {
     body.about = document.querySelector(`input[name="about-${id}"]:checked`)?.value;
-    if (!body.about) { toast("Say first whether it is about a debt", true); return; }
+    if (!body.about) { toast("Choose what it was for", true); return; }
+    if (body.about === "none") body.words = document.getElementById(`words-${id}`).value;
+    if (body.about === "bill") {
+      body.bill_id = Number(document.getElementById(`bill-${id}`).value);
+      if (!body.bill_id) { toast("Choose the bill", true); return; }
+    }
     if (body.about === "debt") {
       body.uid = document.getElementById(`uid-${id}`).value;
       if (!body.uid) { toast("Choose the person", true); return; }

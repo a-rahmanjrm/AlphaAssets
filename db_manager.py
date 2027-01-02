@@ -2778,6 +2778,12 @@ class DatabaseManager:
                             fetch="one")
         return row["n"] if row else 0
 
+    def newest_question(self) -> int:
+        """The newest waiting message that the person can answer now: 0 when there is none, or only ones that are still being read."""
+        row = self._execute("SELECT MAX(id) AS id FROM bank_messages WHERE status = 'pending' AND NOT (kind = 'unknown' AND COALESCE(reader_state, '') = 'queued')",
+                            fetch="one")
+        return row["id"] or 0
+
     _BANK_MESSAGE_FIELDS = ("account_id", "status", "note", "result", "balance_set",
                             "pair_id", "applied_at", "event_at")
 

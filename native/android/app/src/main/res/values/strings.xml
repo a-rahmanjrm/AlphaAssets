@@ -846,23 +846,16 @@
     <string name="which_account_is_it">Which account is this?</string>
     <string name="which_card_ends">Which card ends in %s?</string>
     <string name="which_account_ends">Which account ends in %s?</string>
-    <string name="pick_once">Pick it once and the app remembers.</string>
     <string name="no_card_yet">There’s no credit card here yet.</string>
     <string name="no_account_yet">There’s no bank account here yet.</string>
     <string name="whose_card">Who uses this card?</string>
     <string name="whose_card_text">Someone else’s charges go on their debts, not on your spending.</string>
     <string name="me">Me</string>
-    <string name="our_estimate">Our estimate is %s. Change it if your statement says otherwise.</string>
     <string name="no_rate">There’s no rate for %s yet.</string>
     <string name="type_amount">Type the amount</string>
     <string name="who_sent_it">Who sent it?</string>
     <string name="is_it_right">Is this right?</string>
     <string name="what_does_it_say">What does it say?</string>
-    <string name="record_this">Record this?</string>
-    <string name="yes_record">Yes, record it</string>
-    <string name="record_both">Record both</string>
-    <string name="record_it">Record it</string>
-    <string name="not_right">Not right</string>
     <string name="recorded_more">Recorded, and %d more like it</string>
     <string name="moved_to_waiting">Moved to waiting</string>
     <string name="move_to_waiting">Move to waiting</string>
@@ -874,8 +867,6 @@
     <string name="not_stated">not stated</string>
     <string name="limit_left">Limit left</string>
     <string name="balance_after">Balance after</string>
-    <string name="your_card">Your card</string>
-    <string name="your_account">Your account</string>
     <string name="pairs_with">Pairs with the message of %2$s: %1$s.</string>
     <string name="goes_on_debts">Goes on %1$s’s debts (%2$s).</string>
     <string name="comes_off_debts">Comes off %1$s’s debts (%2$s).</string>
@@ -2542,7 +2533,6 @@
     <string name="riba_ask_text">People differ on this. If you do, the app says so, puts those debts first and helps you leave them. If you don’t, it only shows the figures. You can change this any time in Account.</string>
     <string name="riba_ask_yes">Yes, help me leave it</string>
     <string name="riba_ask_no">No, only the figures</string>
-    <string name="interest_view">Interest</string>
     <string name="interest_view_on">I see bank interest as riba</string>
     <string name="interest_view_text">On: loans and certificates say so, and those debts come first in your plan. Off: the same figures, called interest. Only you see your choice.</string>
     <string name="paid_as_interest">%s of what you paid was interest.</string>
@@ -2746,10 +2736,6 @@
     <string name="hidden">Hidden</string>
     <string name="name_hidden">%s: hidden</string>
     <string name="balance_is_hidden">Your balance is hidden</string>
-    <string name="is_money_about_debt">Is this money about a debt?</string>
-    <string name="did_you_send_for_debt">Did you send this for a debt?</string>
-    <string name="about_a_debt">About a debt</string>
-    <string name="not_about_debt">Not about a debt</string>
     <string name="my_own_accounts">Between my accounts</string>
     <string name="who_got_it">Who did you send it to?</string>
     <string name="add_person_first">For a debt, add the person in Debts first.</string>
@@ -2762,7 +2748,6 @@
     <string name="gave_no_debt">I gave it, it isn’t a debt</string>
     <string name="rest_is_mine">%2$s is mine to keep</string>
     <string name="rest_is_given">%2$s isn’t a debt</string>
-    <string name="confirm_this">Is this right?</string>
     <string name="confirm">Confirm</string>
     <string name="fee_is">InstaPay’s fee is %s. The SMS doesn’t say it, so the app worked it out.</string>
     <string name="why_reference">Your own accounts: the other side has the same reference.</string>
@@ -2783,7 +2768,6 @@
     <string name="bank_up">%1$s goes up by %2$s.</string>
     <string name="bank_down">%1$s goes down by %2$s.</string>
     <string name="say_own_accounts">Between your own accounts.</string>
-    <string name="say_no_debt">Not about a debt.</string>
     <string name="say_fee">With InstaPay’s fee of %s, worked out by the app.</string>
     <string name="say_paid_you">%1$s paid you back %2$s.</string>
     <string name="say_you_paid">You paid %1$s back %2$s.</string>
@@ -2850,4 +2834,29 @@
         <item quantity="one">Pay your debts over %d month instead</item>
         <item quantity="other">Pay your debts over %d months instead</item>
     </plurals>
+    <string name="please_confirm">Please confirm</string>
+    <string name="confirm_go_on">Confirm and go on</string>
+    <string name="confirm_both">Confirm both</string>
+    <string name="say_what_it_is">Say what it is</string>
+    <string name="ask_me_later">I don’t know yet, ask me later</string>
+    <string name="read_wrong">It was read wrong</string>
+    <string name="ignore_message">Ignore this message</string>
+    <string name="stay_hidden">Your balances stay hidden until this is answered.</string>
+    <string name="what_the_bank_wrote">What the bank wrote</string>
+    <string name="answer">Answer</string>
+    <string name="what_was_it_for">What was it for?</string>
+    <string name="what_is_this_money">What is this money?</string>
+    <string name="what_it_was">What was it? (optional)</string>
+    <string name="a_debt">A debt</string>
+    <string name="a_debt_out">You pay someone back, or lend them money</string>
+    <string name="a_debt_in">They pay you back, or lend you money</string>
+    <string name="a_bill">A bill</string>
+    <string name="choose_which">Choose which one</string>
+    <string name="no_open_bill">Nothing in your budget is unpaid</string>
+    <string name="only_moves">It only changes places</string>
+    <string name="few_words">A few words, if you like</string>
+    <string name="bill_is_paid">%s is marked paid.</string>
+    <string name="bill_is_paid_of">%1$s is marked paid. Your budget has %2$s for it.</string>
+    <string name="why_bill">It fits %s.</string>
+    <string name="our_estimate_short">Our estimate. Tap to change it.</string>
 </resources>

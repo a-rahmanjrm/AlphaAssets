@@ -798,23 +798,16 @@
     <string name="which_account_is_it">¿Qué cuenta es?</string>
     <string name="which_card_ends">¿Qué tarjeta termina en %s?</string>
     <string name="which_account_ends">¿Qué cuenta termina en %s?</string>
-    <string name="pick_once">Elígela una vez y la app lo recuerda.</string>
     <string name="no_card_yet">Aún no hay ninguna tarjeta de crédito.</string>
     <string name="no_account_yet">Aún no hay ninguna cuenta bancaria.</string>
     <string name="whose_card">¿Quién usa esta tarjeta?</string>
     <string name="whose_card_text">Los cargos de otra persona van a sus deudas, no a tus gastos.</string>
     <string name="me">Yo</string>
-    <string name="our_estimate">Calculamos %s. Cámbialo si tu extracto dice otra cosa.</string>
     <string name="no_rate">Aún no hay tipo de cambio para %s.</string>
     <string name="type_amount">Escribir el importe</string>
     <string name="who_sent_it">¿Quién lo envió?</string>
     <string name="is_it_right">¿Es correcto?</string>
     <string name="what_does_it_say">¿Qué dice?</string>
-    <string name="record_this">¿Registrar esto?</string>
-    <string name="yes_record">Sí, regístralo</string>
-    <string name="record_both">Registrar los dos</string>
-    <string name="record_it">Registrarlo</string>
-    <string name="not_right">No es correcto</string>
     <string name="recorded_more">Registrado, y %d más como este</string>
     <string name="moved_to_waiting">Movido a pendientes</string>
     <string name="move_to_waiting">Mover a pendientes</string>
@@ -826,8 +819,6 @@
     <string name="not_stated">no lo dice</string>
     <string name="limit_left">Límite disponible</string>
     <string name="balance_after">Saldo después</string>
-    <string name="your_card">Tu tarjeta</string>
-    <string name="your_account">Tu cuenta</string>
     <string name="pairs_with">Va con el mensaje de %2$s: %1$s.</string>
     <string name="goes_on_debts">Va a las deudas de %1$s (%2$s).</string>
     <string name="comes_off_debts">Se descuenta de las deudas de %1$s (%2$s).</string>
@@ -2387,7 +2378,6 @@
     <string name="riba_ask_text">Hay opiniones distintas. Si lo ves así, la app lo dice, pone esas deudas primero y te ayuda a dejarlas. Si no, solo muestra las cifras. Puedes cambiarlo cuando quieras en Cuenta.</string>
     <string name="riba_ask_yes">Sí, ayúdame a dejarlo</string>
     <string name="riba_ask_no">No, solo las cifras</string>
-    <string name="interest_view">Interés</string>
     <string name="interest_view_on">Veo el interés de los bancos como riba</string>
     <string name="interest_view_text">Activado: los préstamos y certificados lo dicen, y esas deudas van primero en tu plan. Desactivado: las mismas cifras, llamadas interés. Solo tú ves tu elección.</string>
     <string name="paid_as_interest">%s de lo que pagaste fue interés.</string>
@@ -2581,10 +2571,6 @@
     <string name="hidden">Oculto</string>
     <string name="name_hidden">%s: oculto</string>
     <string name="balance_is_hidden">Tu saldo está oculto</string>
-    <string name="is_money_about_debt">¿Este dinero es por una deuda?</string>
-    <string name="did_you_send_for_debt">¿Lo enviaste por una deuda?</string>
-    <string name="about_a_debt">Por una deuda</string>
-    <string name="not_about_debt">No es por una deuda</string>
     <string name="my_own_accounts">Entre mis cuentas</string>
     <string name="who_got_it">¿A quién lo enviaste?</string>
     <string name="add_person_first">Si es una deuda, añade antes a la persona en Deudas.</string>
@@ -2597,7 +2583,6 @@
     <string name="gave_no_debt">Lo regalé, no es una deuda</string>
     <string name="rest_is_mine">Me quedo %2$s</string>
     <string name="rest_is_given">%2$s no es una deuda</string>
-    <string name="confirm_this">¿Es correcto?</string>
     <string name="confirm">Confirmar</string>
     <string name="fee_is">La comisión de InstaPay es %s. El SMS no la dice, así que la app la calculó.</string>
     <string name="why_reference">Tus propias cuentas: el otro lado tiene la misma referencia.</string>
@@ -2618,7 +2603,6 @@
     <string name="bank_up">%1$s sube %2$s.</string>
     <string name="bank_down">%1$s baja %2$s.</string>
     <string name="say_own_accounts">Entre tus propias cuentas.</string>
-    <string name="say_no_debt">No es por una deuda.</string>
     <string name="say_fee">Con la comisión de InstaPay de %s, calculada por la app.</string>
     <string name="say_paid_you">%1$s te devolvió %2$s.</string>
     <string name="say_you_paid">Devolviste a %1$s %2$s.</string>
@@ -2685,4 +2669,29 @@
         <item quantity="one">Paga tus deudas en %d mes</item>
         <item quantity="other">Paga tus deudas en %d meses</item>
     </plurals>
+    <string name="please_confirm">Confirma, por favor</string>
+    <string name="confirm_go_on">Confirmar y seguir</string>
+    <string name="confirm_both">Confirmar las dos</string>
+    <string name="say_what_it_is">Decir qué es</string>
+    <string name="ask_me_later">Aún no lo sé, pregúntame después</string>
+    <string name="read_wrong">Se leyó mal</string>
+    <string name="ignore_message">Ignorar este mensaje</string>
+    <string name="stay_hidden">Tus saldos siguen ocultos hasta que respondas.</string>
+    <string name="what_the_bank_wrote">Lo que escribió el banco</string>
+    <string name="answer">Responder</string>
+    <string name="what_was_it_for">¿Para qué fue?</string>
+    <string name="what_is_this_money">¿Qué es este dinero?</string>
+    <string name="what_it_was">¿Qué fue? (opcional)</string>
+    <string name="a_debt">Una deuda</string>
+    <string name="a_debt_out">Le devuelves dinero a alguien, o se lo prestas</string>
+    <string name="a_debt_in">Te devuelven dinero, o te lo prestan</string>
+    <string name="a_bill">Una factura</string>
+    <string name="choose_which">Elige cuál</string>
+    <string name="no_open_bill">No hay nada sin pagar en tu presupuesto</string>
+    <string name="only_moves">Solo cambia de lugar</string>
+    <string name="few_words">Unas palabras, si quieres</string>
+    <string name="bill_is_paid">%s queda como pagado.</string>
+    <string name="bill_is_paid_of">%1$s queda como pagado. Tu presupuesto tiene %2$s para eso.</string>
+    <string name="why_bill">Encaja con %s.</string>
+    <string name="our_estimate_short">Nuestra estimación. Toca para cambiarla.</string>
 </resources>

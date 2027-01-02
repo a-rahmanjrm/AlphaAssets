@@ -800,7 +800,7 @@ def _sync_sms(c, msg_id: int) -> None:
             _remove(c, "sms", msg_id)
     else:
         _upsert(c, day=day, amount=amount, direction="refund" if kind in REFUND_KINDS else "out",
-                merchant=parsed.get("merchant") or parsed.get("counterparty") or "", source="sms",
+                merchant=result.get("words") or parsed.get("merchant") or parsed.get("counterparty") or "", source="sms",
                 note=parsed.get("detail") or "", account_id=msg["account_id"], ref_kind="sms", ref_id=msg_id)
         # The message reader's word for the shop, used only when the name says nothing to us.
         row, read_as = _get(c, "sms", msg_id), READER_CATEGORIES.get(parsed.get("category"))

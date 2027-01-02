@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,11 +26,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,37 +36,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Added
-import com.alphaassets.core.Ask
 import com.alphaassets.core.BankMessages
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Days
 import com.alphaassets.core.Fix
-import com.alphaassets.core.Given
 import com.alphaassets.core.Line
 import com.alphaassets.core.Message
 import com.alphaassets.core.Money
 import com.alphaassets.core.Reply
 import com.alphaassets.core.Say
 import com.alphaassets.core.Waiting
-import com.alphaassets.core.applyBody
-import com.alphaassets.core.ask
-import com.alphaassets.core.Moves
-import com.alphaassets.core.Settles
-import com.alphaassets.core.Who
-import com.alphaassets.core.moves
-import com.alphaassets.core.settles
 import com.alphaassets.core.start
 import com.alphaassets.core.body
 import com.alphaassets.core.effects
@@ -79,6 +64,7 @@ import com.alphaassets.core.oldestFirst
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.WalletApp
 import com.alphaassets.wfa.design.Abreast
+import com.alphaassets.wfa.design.AsWritten
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.CardShades
 import com.alphaassets.wfa.design.Chip
@@ -91,7 +77,6 @@ import com.alphaassets.wfa.design.MainButton
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sheet
-import com.alphaassets.wfa.design.ToggleRow
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -99,15 +84,14 @@ import com.alphaassets.wfa.design.tiny
 import java.math.BigDecimal
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
-private const val PATH = "/api/bank-sms"
+internal const val BANK_SMS = "/api/bank-sms"
 private enum class Show { ALL, WAITING, IGNORED }
 
 /** How many messages wait for the person, for the badge in the bar. */
 @Composable
 fun messagesWaiting(): Int {
-    val messages = known<BankMessages>(PATH).value
+    val messages = known<BankMessages>(BANK_SMS).value
     return messages?.pending?.size ?: known<Dashboard>("/api/dashboard").value?.overview?.bankSmsWaiting ?: 0
 }
 
@@ -115,12 +99,12 @@ fun messagesWaiting(): Int {
 @Composable
 fun balanceHidden(): Boolean = messagesWaiting() > 0 || (known<Dashboard>("/api/dashboard").value?.let { maxOf(it.toConfirm, it.overview.bankSmsWaiting) } ?: 0) > 0
 
-/** Says so, and opens the messages. */
+/** Says so, and leads to what has to be confirmed. */
 @Composable
 fun HiddenNote(modifier: Modifier = Modifier) {
     val go = LocalGo.current
     val count = messagesWaiting().coerceAtLeast(1)
-    Panel(modifier.fillMaxWidth(), onClick = { go(Place.Main(Tab.MESSAGES)) }) {
+    Panel(modifier.fillMaxWidth(), onClick = { go(Place.Confirm()) }) {
         Words(stringResource(R.string.balance_is_hidden), 16, 800, line = 22)
         Words(pluralStringResource(R.plurals.confirm_to_see, count, count), 14, 500, shades.sub, line = 20)
     }
@@ -130,7 +114,7 @@ fun HiddenNote(modifier: Modifier = Modifier) {
 @Composable
 fun MessagesScreen() {
     val wallet = LocalWallet.current
-    val page = remember { wallet.page<BankMessages>(PATH) }
+    val page = remember { wallet.page<BankMessages>(BANK_SMS) }
     val shown = watch(page)
     val dashboard = known<Dashboard>("/api/dashboard").value
     val go = LocalGo.current
@@ -140,10 +124,7 @@ fun MessagesScreen() {
     var show by rememberSaveable { mutableStateOf(Show.ALL) }
     var pasting by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(0) }
-    var reading by rememberSaveable { mutableStateOf(0) }
     var older by rememberSaveable { mutableStateOf(false) }
-    val given = rememberSaveable(saver = mapSaver({ it.mapKeys { (id, _) -> "$id" }.mapValues { (_, g) -> Json.encodeToString(g) } },
-        { kept -> mutableStateMapOf<Int, Given>().apply { kept.forEach { (id, g) -> put(id.toInt(), Json.decodeFromString(g as String)) } } })) { mutableStateMapOf<Int, Given>() }
     val all = shown.value
     val list = remember(all, show) {
         when { all == null -> emptyList(); show == Show.ALL -> all.pending + all.applied; show == Show.WAITING -> all.pending; else -> all.ignored }.oldestFirst()
@@ -164,12 +145,6 @@ fun MessagesScreen() {
         val last = rows.filterIsInstance<Message>().maxByOrNull { it.id }
         if (door.newest && last != null) place.scrollToItem(rows.indexOf(last) + HEAD)
     }
-    /** What was just pasted and needs an answer comes into view. */
-    var jump by remember { mutableStateOf(false) }
-    LaunchedEffect(rows, jump) {
-        val at = rows.indexOfLast { it is Message && it.status == "pending" }
-        if (jump && at >= 0) { delay(250); place.animateScrollToItem(at + HEAD); jump = false }
-    }
     LaunchedEffect(all?.reader?.state) { while (all?.reader?.state in setOf("reading", "checking")) { delay(8000); page.refresh() } }
     // Each account in the color it has in the wallet.
     val held = dashboard?.held("", "").orEmpty().filter { it.id != null }.asReversed()
@@ -188,7 +163,7 @@ fun MessagesScreen() {
         }
         // Above the conversation, which opens at the first message that needs the person.
         if (all != null && !tiny) PhoneMessagesOffer(Modifier.padding(horizontal = 16.dp))
-        Pull(listOf(PATH)) { LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Pull(listOf(BANK_SMS)) { LazyColumn(Modifier.fillMaxSize(), place, PaddingValues(start = 16.dp, end = 16.dp, bottom = barRoom()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item("head") {
                 Column {
                     if (all == null) Nothing(shown)
@@ -210,7 +185,7 @@ fun MessagesScreen() {
                 else if (row is Message) Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
                     Bubble(row.rawText, Days.clock(row.stamp))
                     when (row.status) {
-                        "pending" -> Question(row, given[row.id] ?: row.start(), all!!, { given[row.id] = it }) { reading = row.id }
+                        "pending" -> Question(row) { go(Place.Confirm(row.id)) }
                         "applied" -> Done(row, look(row.accountId), all!!) { open = row.id }
                         else -> Ignored(row)
                     }
@@ -225,9 +200,8 @@ fun MessagesScreen() {
             }
         } }
     }
-    if (pasting) Paste({ show = Show.ALL; jump = true }) { pasting = false }
+    if (pasting) Paste({ show = Show.ALL; go(Place.Confirm()) }) { pasting = false }
     all?.applied?.find { it.id == open }?.let { WhatItDid(it, all) { open = 0 } }
-    all?.pending?.find { it.id == reading }?.let { Read(it) { reading = 0 } }
     if (older && all != null) IgnoreOlder(all.pending.count { it.older }) { older = false }
 }
 
@@ -248,7 +222,7 @@ private fun Reader(all: BankMessages) {
 /** What the bank wrote. */
 @Composable
 private fun Bubble(text: String, clock: String) = Column(Modifier.widthIn(max = 316.dp).clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 5.dp)).background(shades.up).padding(14.dp, 11.dp)) {
-    Words(text, 14, 500, line = 20)
+    AsWritten(text)
     Words(clock, 12, 600, shades.sub, Modifier.padding(top = 3.dp), line = 16)
 }
 
@@ -260,188 +234,46 @@ private fun Reply(fill: androidx.compose.ui.graphics.Color, asks: Boolean, onCli
         .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(14.dp, 12.dp), content = content)
 }
 
-private fun Message.signed(): String {
+internal fun Message.signed(): String {
     val pounds = inPounds
     val text = if (pounds != null) (if (unit.isEmpty() || unit == Money.main) Money.amount(pounds) else money(pounds)) else amount?.let { Money.of(currency, it) } ?: return ""
     return (if (estimated) "≈ " else "") + when (direction) { "out" -> "${Money.MINUS}$text"; "in" -> "+$text"; else -> text }
 }
 
-/** The one thing to ask, with the likely answers on buttons. The last answer records the message. */
-@OptIn(ExperimentalLayoutApi::class)
+/** A message that waits: what it is, and the way to its question, which has a page of its own. */
 @Composable
-private fun Question(m: Message, given: Given, all: BankMessages, onGiven: (Given) -> Unit, onRead: () -> Unit) {
+private fun Question(m: Message, onAnswer: () -> Unit) {
     val wallet = LocalWallet.current
     val voice = LocalVoice.current
     val res = LocalResources.current
     val doing = rememberDoing()
-    var typing by rememberSaveable { mutableStateOf(false) }
-    val card = m.accountKind == "card"
-
-    fun record(with: Given) = doing.go({ wallet.change("POST", "$PATH/${m.id}/apply", m.applyBody(with), slow = true) }) { answer ->
-        val more = answer.json.amount("also_applied")?.toInt() ?: 0
-        if (more > 0) voice.say(res.getString(R.string.recorded_more, more))          // the conversation itself says that this one is recorded
-    }
-    fun answer(with: Given) { onGiven(with); if (!m.transfer && m.ask(with, all.persons) == Ask.RECORD) record(with) }      // a transfer also shows what it does first
-    fun ignore() = doing.go({ wallet.change("POST", "$PATH/${m.id}/ignore") }) {
-        voice.say(res.getString(R.string.ignored), res.getString(R.string.undo)) { doing.go({ wallet.change("POST", "$PATH/${m.id}/restore") }) }
-    }
-
-    val ask = m.ask(given, all.persons)
-    val incoming = m.direction == "in"
-    val who = all.persons.find { it.uid == given.uid }
     Reply(shades.panel, asks = true) {
-        val (title, sub) = when (ask) {
-            Ask.WHICH_ACCOUNT -> (if (m.digits.isEmpty()) stringResource(if (card) R.string.which_card_is_it else R.string.which_account_is_it) else stringResource(if (card) R.string.which_card_ends else R.string.which_account_ends, m.digits)) to stringResource(R.string.pick_once)
-            Ask.WHOSE_CARD -> stringResource(R.string.whose_card) to stringResource(R.string.whose_card_text)
-            Ask.HOW_MUCH -> stringResource(R.string.how_much_in, m.unit.ifEmpty { Money.main }) to (m.fx?.total?.let { stringResource(R.string.our_estimate, m.money(it)) } ?: stringResource(R.string.no_rate, m.currency))
-            Ask.ABOUT_DEBT -> stringResource(if (incoming) R.string.is_money_about_debt else R.string.did_you_send_for_debt) to m.reason
-            Ask.WITH_WHOM -> stringResource(if (incoming) R.string.who_sent_it else R.string.who_got_it) to (if (all.persons.isEmpty()) stringResource(R.string.add_person_first) else "")
-            Ask.THE_REST -> stringResource(R.string.what_is_the_rest) to who?.let { stringResource(if (incoming) R.string.they_owe_so_more else R.string.you_owe_so_more, it.fullName, Money.egp(it.balance.abs()), Money.egp(m.settles(it).amount)) }.orEmpty()
-            Ask.IS_IT_RIGHT -> stringResource(R.string.is_it_right) to m.reason
-            Ask.WHAT_IS_IT -> stringResource(R.string.what_does_it_say) to m.reason
-            Ask.RECORD -> if (m.transfer) stringResource(R.string.confirm_this) to because(m, given, who) else stringResource(R.string.record_this) to m.reason
-        }
-        Words(title, 16, 800, line = 22, tight = -1f, modifier = Modifier.semantics { heading() })
-        if (sub.isNotEmpty()) Words(sub, 14, 500, shades.sub, line = 19)
-        if (ask != Ask.WHICH_ACCOUNT && ask != Ask.WHAT_IS_IT && m.title.isNotEmpty() && (ask != Ask.IS_IT_RIGHT || m.name.isNotEmpty())) Beside({ Words(m.signed(), 15, 700, line = 21, lines = 1) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Words(m.title, 15, 700, line = 21) }
-        Gap(10)
-        when (ask) {
-            Ask.WHICH_ACCOUNT -> Options(all.accounts.filter { it.kind == m.accountKind }.map { it.name to { answer(given.copy(account = it.id)) } }, stringResource(if (card) R.string.no_card_yet else R.string.no_account_yet), doing.busy)
-            Ask.WHOSE_CARD -> Options(listOf(stringResource(R.string.me) to { answer(given.copy(holder = "")) }) + all.persons.map { it.fullName to { answer(given.copy(holder = it.uid)) } }, "", doing.busy)
-            Ask.ABOUT_DEBT -> Options(listOf(stringResource(R.string.about_a_debt) to { answer(given.copy(about = Message.DEBT)) }, stringResource(R.string.not_about_debt) to { answer(given.copy(about = Message.NO_DEBT)) },
-                stringResource(R.string.my_own_accounts) to { answer(given.copy(about = Message.OWN)) }), "", doing.busy)
-            Ask.WITH_WHOM -> {
-                val order = m.suggest?.people.orEmpty()
-                Options(all.persons.filterNot { it.isArchived }.sortedBy { p -> order.indexOf(p.uid).let { if (it < 0) order.size else it } }.map { p -> p.fullName to { answer(given.copy(uid = p.uid)) } }, "", doing.busy)
-            }
-            Ask.THE_REST -> who?.let { p ->
-                val more = Money.egp(m.settles(p).amount)
-                Options(listOf(stringResource(if (incoming) R.string.i_owe_them_now else R.string.they_owe_me_now, p.fullName, more) to { answer(given.copy(rest = Message.DEBT)) },
-                    stringResource(if (incoming) R.string.mine_to_keep else R.string.gave_no_debt) to { answer(given.copy(rest = Message.NO_DEBT)) }), "", doing.busy, wide = true)
-            }
-            Ask.HOW_MUCH -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                QuietButton(stringResource(R.string.type_amount), { typing = true }, Modifier.weight(1f), fill = shades.accent, ink = shades.onAccent, high = 46.dp)
-            }
-            Ask.IS_IT_RIGHT -> {
-                Fact(stringResource(R.string.what), stringResource(kindName(m)))
-                m.amount?.let { Fact(stringResource(R.string.amount), Money.of(m.currency, it)) }
-                Fact(stringResource(R.string.number), if (m.digits.isEmpty()) stringResource(R.string.not_stated) else "•• ${m.digits}")
-                (m.cardAvailable ?: m.bankBalance).let { Fact(stringResource(if (card) R.string.limit_left else R.string.balance_after), it?.let(m::money) ?: stringResource(R.string.not_stated)) }
-                if (m.accountId == null) { Gap(8); Choices(stringResource(if (card) R.string.your_card else R.string.your_account), all.accounts.filter { it.kind == m.accountKind }.map { it.id to it.name }, given.account, fill = shades.up) { onGiven(given.copy(account = it)) } }
-                Effects(m, given, onGiven)
-            }
-            Ask.RECORD -> {
-                if (m.transfer) Words(if (given.about == Message.DEBT && who != null) settled(m, who, given) else stringResource(if (given.about == Message.OWN) R.string.say_own_accounts else R.string.say_no_debt), 15, 700, line = 21)
-                if (m.fee.signum() > 0) Words(stringResource(R.string.fee_is, m.money(m.fee)), 14, 500, shades.sub, Modifier.padding(vertical = 2.dp), line = 19)
-                Effects(m, given, onGiven)
-            }
-            Ask.WHAT_IS_IT -> Unit
-        }
+        Beside({ Words(m.signed(), 15, 800, line = 21, lines = 1) }, Modifier.fillMaxWidth()) { Words(m.title.ifEmpty { m.kindLabel }, 15, 800, line = 21) }
+        val why = m.odd
+        Words(why.ifEmpty { stringResource(if (m.transfer) (if (m.direction == "in") R.string.what_is_this_money else R.string.what_was_it_for) else R.string.is_it_right) }, 14, 500, shades.sub, line = 19)
         Refusal(doing, Modifier.padding(top = 8.dp))
-        Gap(8)
+        Gap(10)
         Abreast {
-            if (ask == Ask.RECORD || ask == Ask.IS_IT_RIGHT) {
-                val both = m.kind == "card_payment" && m.pair?.status == "pending"
-                QuietButton(stringResource(if (both) R.string.record_both else if (ask == Ask.IS_IT_RIGHT) R.string.yes_record else if (m.transfer) R.string.confirm else R.string.record), { record(given) }, fill = shades.accent, ink = shades.onAccent, high = 46.dp,
-                    enabled = !doing.busy && (m.accountId != null || given.account != null))
-            }
-            if (ask == Ask.WHAT_IS_IT && m.choices.isNotEmpty()) QuietButton(stringResource(R.string.record_it), onRead, fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
-            QuietButton(stringResource(R.string.ignore), ::ignore, fill = shades.up, high = 46.dp, enabled = !doing.busy)
+            QuietButton(stringResource(R.string.answer), onAnswer, fill = shades.accent, ink = shades.onAccent, high = 46.dp, enabled = !doing.busy)
+            QuietButton(stringResource(R.string.ignore), { doing.go({ wallet.change("POST", "$BANK_SMS/${m.id}/ignore") }) {
+                voice.say(res.getString(R.string.ignored), res.getString(R.string.undo)) { doing.go({ wallet.change("POST", "$BANK_SMS/${m.id}/restore") }) }
+            } }, fill = shades.up, high = 46.dp, enabled = !doing.busy)
         }
-        // An answer can be changed until it is confirmed, the app's own suggestion too.
-        if (m.transfer && given.about != null && ask in setOf(Ask.RECORD, Ask.WITH_WHOM, Ask.THE_REST)) { Gap(8); QuietButton(stringResource(R.string.something_else), { onGiven(given.copy(about = null, uid = null, rest = null)) }, Modifier.fillMaxWidth(), fill = shades.up, high = 46.dp, enabled = !doing.busy) }
-        if (ask != Ask.WHAT_IS_IT && ask != Ask.WHICH_ACCOUNT && m.choices.isNotEmpty() && m.checkReading) { Gap(8); QuietButton(stringResource(R.string.not_right), onRead, Modifier.fillMaxWidth(), fill = shades.up, high = 46.dp) }
-    }
-    if (typing) {
-        val sum = rememberSum(m.fx?.total, Accepts(min = BigDecimal("0.01")))
-        AmountSheet(stringResource(R.string.how_much_in, m.unit.ifEmpty { Money.main }), listOfNotNull(m.title.ifEmpty { null }, m.amount?.let { Money.of(m.currency, it) }).joinToString(", "), sum, stringResource(R.string.record), doing, { typing = false }) { amount -> typing = false; answer(given.copy(amount = amount)) }
-    }
-}
-
-/** Why the app thinks so, while its own suggestion is what stands there. */
-@Composable
-private fun because(m: Message, given: Given, who: Who?): String {
-    val s = m.suggest ?: return ""
-    if (given.about != s.about || given.about == Message.DEBT && given.uid != s.uid) return ""
-    return when (s.why) {
-        "reference" -> stringResource(R.string.why_reference)
-        "name" -> who?.let { stringResource(R.string.why_name, it.fullName) }
-        "name_before" -> stringResource(R.string.why_name_before)
-        "amount_before" -> stringResource(R.string.why_amount_before)
-        "exact" -> who?.let { stringResource(if (m.direction == "in") R.string.why_exact_in else R.string.why_exact_out, it.fullName) }
-        "settled" -> stringResource(R.string.why_settled)
-        else -> null
-    }.orEmpty()
-}
-
-/** What confirming it does to the debt. */
-@Composable
-private fun settled(m: Message, who: Who, given: Given): String {
-    val (how, amount) = m.settles(who)
-    val (incoming, sum) = (m.direction == "in") to Money.egp(amount)
-    return when (how) {
-        Settles.How.TYPED -> stringResource(R.string.settles_typed, who.fullName)
-        Settles.How.NEW -> stringResource(if (incoming) R.string.settles_new_in else R.string.settles_new_out, who.fullName, sum)
-        Settles.How.ALL -> stringResource(R.string.settles_all, who.fullName)
-        Settles.How.PART -> stringResource(if (incoming) R.string.settles_part_in else R.string.settles_part_out, who.fullName, sum)
-        Settles.How.MORE -> stringResource(R.string.settles_all, who.fullName) + " " + stringResource(if (given.rest == Message.DEBT) (if (incoming) R.string.i_owe_them_now else R.string.they_owe_me_now) else if (incoming) R.string.rest_is_mine else R.string.rest_is_given, who.fullName, sum) + "."
-    }
-}
-
-/** The answers, two in a row, or one where the text is large or [wide]. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Options(all: List<kotlin.Pair<String, () -> Unit>>, none: String, busy: Boolean, wide: Boolean = false) {
-    if (all.isEmpty()) { Words(none, 14, 500, shades.sub, line = 20); return }
-    val two = !wide && LocalDensity.current.fontScale < 1.4f
-    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (two) 2 else 1) {
-        all.forEachIndexed { i, (name, pick) -> val look = shades.back((i % 5) + 1, 5); QuietButton(name, pick, Modifier.weight(1f), fill = look.bg, ink = look.ink, high = 46.dp, enabled = !busy) }
-        if (two && all.size % 2 == 1 && all.size > 1) Box(Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun Fact(name: String, value: String) = Beside({ Words(value, 14, 700, line = 19, align = TextAlign.End) }, Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }) { Words(name, 14, 500, shades.sub, line = 19) }
+internal fun Fact(name: String, value: String) = Beside({ Words(value, 14, 700, line = 19, align = TextAlign.End) }, Modifier.fillMaxWidth().padding(vertical = 2.dp).semantics(mergeDescendants = true) { }) { Words(name, 14, 500, shades.sub, line = 19) }
 
-private fun kindName(m: Message): Int = if ("cash" in m.tags && m.kind == "debit_card") R.string.kind_cash else kind(m.kind)
-private fun kind(name: String): Int = when (name) {
+internal fun kindName(m: Message): Int = if ("cash" in m.tags && m.kind == "debit_card") R.string.kind_cash else kind(m.kind)
+internal fun kind(name: String): Int = when (name) {
     "card_charge" -> R.string.kind_card_charge; "debit_card" -> R.string.kind_debit_card; "account_debit" -> R.string.kind_account_debit; "account_credit" -> R.string.kind_account_credit
     "instapay_out" -> R.string.kind_instapay_out; "instapay_in" -> R.string.kind_instapay_in; "card_payment" -> R.string.kind_card_payment; "card_refund" -> R.string.kind_card_refund
     "debit_card_refund" -> R.string.kind_debit_refund; else -> R.string.kind_notice
 }
 
-/** What recording it would change, and "it already shows this". */
-@Composable
-private fun Effects(m: Message, given: Given, onGiven: (Given) -> Unit) {
-    val payment = m.kind == "card_payment"
-    m.pair?.let { Words(stringResource(R.string.pairs_with, it.kindLabel.lowercase(), stamp(it.eventAt)), 14, 500, shades.sub, line = 19) }
-    m.holder?.let { Words(stringResource(if (it.charge) R.string.goes_on_debts else R.string.comes_off_debts, it.name, it.label), 14, 500, shades.sub, line = 19) }
-    m.cardPreview?.let { preview ->
-        val had = given.already ?: preview.included
-        val amount = m.inPounds?.let(m::money) ?: stringResource(R.string.amount_in, m.unit.ifEmpty { Money.main })
-        Words(if (had) stringResource(R.string.limit_includes, m.accountName) else stringResource(if (m.kind == "card_charge") R.string.limit_down else R.string.limit_up, m.accountName, amount), 14, 500, line = 19)
-        Already(m.accountName, had) { onGiven(given.copy(already = it)) }
-    }
-    m.bankPreview?.let { preview ->
-        val had = (if (payment) given.bankAlready else given.already) ?: preview.included
-        val name = preview.bankName.ifEmpty { m.accountName }
-        // The balance itself stays hidden while anything waits, so this only says what would change.
-        val sum = m.inPounds?.let { m.money(it + m.fee) } ?: stringResource(R.string.amount_in, m.unit.ifEmpty { Money.main })
-        Words(when (m.moves(had)) {
-            Moves.HAD_IT -> stringResource(R.string.bank_includes, name)
-            Moves.SET_TO_BANK -> stringResource(R.string.bank_set, name)
-            Moves.UP -> stringResource(R.string.bank_up, name, sum)
-            Moves.DOWN -> stringResource(R.string.bank_down, name, sum)
-        }, 14, 500, line = 19)
-        Already(name, had) { onGiven(if (payment) given.copy(bankAlready = it) else given.copy(already = it)) }
-    }
-}
-
-@Composable
-private fun Already(name: String, on: Boolean, onChange: (Boolean) -> Unit) = ToggleRow(stringResource(R.string.already_shows, name), on, onChange, 14)
-
 /** "24 Dec 00:15" */
-private fun stamp(text: String): String = listOfNotNull(Days.read(text)?.let(days::short), Days.clock(text).ifEmpty { null }).joinToString(" ")
+internal fun stamp(text: String): String = listOfNotNull(Days.read(text)?.let(days::short), Days.clock(text).ifEmpty { null }).joinToString(" ")
 
 /** A recorded message: what it was, and where that leaves the account. */
 @Composable
@@ -472,14 +304,14 @@ private fun WhatItDid(m: Message, all: BankMessages, onClose: () -> Unit) {
     var undoing by rememberSaveable { mutableStateOf(false) }
     var matching by rememberSaveable { mutableStateOf(false) }
     val (saved, undone) = stringResource(R.string.saved) to stringResource(R.string.undone)
-    fun fix(path: String, body: kotlinx.serialization.json.JsonObject = body()) = doing.go({ wallet.change("POST", "$PATH/${m.id}/$path", body) }) { voice.say(saved); onClose() }
+    fun fix(path: String, body: kotlinx.serialization.json.JsonObject = body()) = doing.go({ wallet.change("POST", "$BANK_SMS/${m.id}/$path", body) }) { voice.say(saved); onClose() }
     if (typing) {
         val sum = rememberSum(m.result.amount, Accepts(min = BigDecimal("0.01")))
         return AmountSheet(stringResource(R.string.what_did_bank_take), stringResource(R.string.include_fee, m.title, m.amount?.let { Money.of(m.currency, it) }.orEmpty()), sum, stringResource(R.string.save), doing, { typing = false }) { fix("real-amount", body("amount" to it)) }
     }
     if (undoing) return Sheet({ undoing = false }, stringResource(R.string.undo_title, m.title), stringResource(R.string.undo_text)) {
         Refusal(doing); Gap(8)
-        MainButton(stringResource(R.string.undo), { doing.go({ wallet.change("POST", "$PATH/${m.id}/undo") }) { voice.say(undone); onClose() } }, busy = doing.busy)
+        MainButton(stringResource(R.string.undo), { doing.go({ wallet.change("POST", "$BANK_SMS/${m.id}/undo") }) { voice.say(undone); onClose() } }, busy = doing.busy)
         Gap(8)
         QuietButton(stringResource(R.string.keep_it), { undoing = false }, Modifier.fillMaxWidth())
     }
@@ -520,7 +352,7 @@ private fun sentence(line: Line): String {
         Say.COUNTED_ONCE -> R.string.say_counted_once; Say.LIMIT_HAD_IT -> R.string.say_limit_had_it; Say.LIMIT_HAD_IT_SINCE -> R.string.say_limit_had_it_since; Say.LATER_ONE_COUNTS -> R.string.say_later_one
         Say.SET_WITH_FEE -> R.string.say_set_with_fee; Say.MATCHED_BANK -> R.string.say_matched; Say.FOREIGN_OPEN -> R.string.say_foreign_open; Say.BANK_DIFFERS -> R.string.say_bank_differs
         Say.BANK_DIFFERS_WAITING -> R.string.say_bank_differs_waiting; Say.BANK_MOVED, Say.MOVED -> R.string.say_moved; Say.BANK_BY_PAIR -> R.string.say_by_pair; Say.BANK_BY_TRANSFER -> R.string.say_by_transfer
-        Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_own_accounts; Say.HAD_IT -> R.string.bank_includes; Say.HIDDEN -> R.string.name_hidden; Say.FEE -> R.string.say_fee; Say.NO_DEBT -> R.string.say_no_debt
+        Say.STAYED -> R.string.say_stayed; Say.SET_TO_BANK -> R.string.say_set_to_bank; Say.SELF_TRANSFER -> R.string.say_own_accounts; Say.HAD_IT -> R.string.bank_includes; Say.HIDDEN -> R.string.name_hidden; Say.FEE -> R.string.say_fee;
         Say.PAID_YOU -> R.string.say_paid_you; Say.YOU_PAID -> R.string.say_you_paid; Say.YOU_OWE -> R.string.say_you_owe_more; Say.OWES_YOU -> R.string.say_owes_more; Say.DEBT_WAS_THERE -> R.string.say_debt_there; Say.PAID_BACK -> R.string.say_paid_back
         Say.IN_DEBTS -> R.string.say_in_debts; Say.OWED_NOTHING -> R.string.say_owed_nothing; Say.HOLDER_WAS_THERE -> R.string.say_holder_there; Say.HOLDER_ADDED -> R.string.say_holder_added
         Say.HOLDER_TAKEN -> R.string.say_holder_taken; Say.BILL_PAID -> R.string.say_bill_paid; Say.BILL_WAS_PAID -> R.string.say_bill_was_paid; Say.BILL_UPDATED -> R.string.say_bill_updated
@@ -538,17 +370,17 @@ private fun Ignored(m: Message) {
         Words(stringResource(R.string.ignored_kind, m.kindLabel), 14, 600, shades.sub, line = 19)
         Refusal(doing)
         Gap(8)
-        QuietButton(stringResource(R.string.move_to_waiting), { doing.go({ wallet.change("POST", "$PATH/${m.id}/restore") }) { voice.say(moved) } }, fill = shades.up, enabled = !doing.busy)
+        QuietButton(stringResource(R.string.move_to_waiting), { doing.go({ wallet.change("POST", "$BANK_SMS/${m.id}/restore") }) { voice.say(moved) } }, fill = shades.up, enabled = !doing.busy)
     }
 }
 
 @Composable
-private fun IgnoreOlder(count: Int, onClose: () -> Unit) {
+internal fun IgnoreOlder(count: Int, onClose: () -> Unit) {
     val wallet = LocalWallet.current
     val doing = rememberDoing()
     Sheet(onClose, stringResource(R.string.ignore_older_title, count), stringResource(R.string.ignore_older_text)) {
         Refusal(doing)
-        MainButton(stringResource(R.string.ignore), { doing.go({ wallet.change("POST", "$PATH/ignore-older") }) { onClose() } }, busy = doing.busy)
+        MainButton(stringResource(R.string.ignore), { doing.go({ wallet.change("POST", "$BANK_SMS/ignore-older") }) { onClose() } }, busy = doing.busy)
         Gap(8)
         QuietButton(stringResource(R.string.keep_them), onClose, Modifier.fillMaxWidth())
     }
@@ -566,7 +398,7 @@ private fun Paste(onWaiting: () -> Unit, onClose: () -> Unit) {
     val text = rememberTextFieldState()
     fun send() {
         val typed = text.text.toString().trim()
-        doing.go({ wallet.add(Waiting.MESSAGE, "POST", "$PATH/paste", body("text" to typed, "auto" to true), res.getString(R.string.pasted_message), typed.take(80)) }) { added ->
+        doing.go({ wallet.add(Waiting.MESSAGE, "POST", "$BANK_SMS/paste", body("text" to typed, "auto" to true), res.getString(R.string.pasted_message), typed.take(80)) }) { added ->
             if (added is Added.NeedsYou) { wallet.remove(added.change); doing.problem = added.change.refusal; return@go }
             voice.say(if (added is Added.Sent) came(added.reply, res) else res.getString(R.string.saved_on_phone))
             if (added is Added.Sent && (added.reply.json.amount("waiting")?.signum() ?: 0) > 0) onWaiting()
@@ -590,30 +422,4 @@ private fun came(reply: Reply, res: android.content.res.Resources): String {
     val parts = listOf("applied" to R.string.n_recorded, "waiting" to R.string.n_waiting, "ignored" to R.string.n_ignored, "duplicates" to R.string.n_already).mapNotNull { (name, text) -> count(name).takeIf { it > 0 }?.let { res.getString(text, it) } } +
         listOfNotNull(count("codes").takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.codes_not_kept, it, it) })
     return parts.joinToString(", ").ifEmpty { res.getString(R.string.nothing_added) }
-}
-
-/** The person says what a message is: the kind, and which of its numbers is what. */
-@Composable
-private fun Read(m: Message, onClose: () -> Unit) {
-    val wallet = LocalWallet.current
-    val doing = rememberDoing()
-    var what by rememberSaveable { mutableStateOf(if (m.kind == "unknown") "" else m.kind) }
-    var amount by rememberSaveable { mutableStateOf((m.choices.find { it.value != null && m.amount != null && it.value!!.compareTo(m.amount!!) == 0 } ?: m.choices.firstOrNull { !it.balance } ?: m.choices.firstOrNull())?.text.orEmpty()) }
-    var digits by rememberSaveable { mutableStateOf(m.digitChoices.find { m.digits.isNotEmpty() && it.endsWith(m.digits) } ?: m.digitChoices.firstOrNull().orEmpty()) }
-    val name = rememberTextFieldState(if (m.kind == "unknown") "" else m.name)
-    Sheet(onClose, stringResource(R.string.what_does_it_say)) {
-        Panel(Modifier.fillMaxWidth()) { Words(m.rawText, 14, 500, line = 20) }
-        Gap(14)
-        Choices(stringResource(R.string.what_happened), com.alphaassets.core.MESSAGE_KINDS.map { it to stringResource(kind(it)) }, what) { what = it }
-        if (what.isNotEmpty() && what != "notice") {
-            val balance = stringResource(R.string.looks_like_balance)
-            Choices(stringResource(R.string.amount_that_moved), m.choices.map { it.text to if (it.balance) "${it.text} $balance" else it.text }, amount) { amount = it }
-            Choices(stringResource(R.string.card_or_account), m.digitChoices.map { it to it } + ("" to stringResource(R.string.not_in_message)), digits) { digits = it }
-            Field(name, stringResource(if (what in setOf("card_charge", "card_refund", "debit_card", "debit_card_refund")) R.string.shop_optional else R.string.person_optional), limit = 60)
-            Words(stringResource(R.string.next_time), 14, 500, shades.sub, Modifier.padding(4.dp, 8.dp), line = 20)
-        }
-        Refusal(doing)
-        Gap(8)
-        MainButton(stringResource(R.string.go_on), { doing.go({ wallet.change("POST", "$PATH/${m.id}/reading", body("kind" to what, "amount" to amount, "digits" to digits, "name" to name.text.toString())) }) { onClose() } }, enabled = what.isNotEmpty(), busy = doing.busy)
-    }
 }

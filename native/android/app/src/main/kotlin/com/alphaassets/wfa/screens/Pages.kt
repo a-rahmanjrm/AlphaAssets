@@ -69,12 +69,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import com.alphaassets.core.BankMessages
 import com.alphaassets.core.Dashboard
 import com.alphaassets.core.Failure
 import com.alphaassets.core.Money
 import com.alphaassets.core.Paths
 import com.alphaassets.core.Session
 import com.alphaassets.core.WebLink
+import com.alphaassets.core.questions
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Badge
 import com.alphaassets.wfa.design.Icons
@@ -97,6 +99,8 @@ sealed interface Place : NavKey {
     @Serializable data object AddDonation : Place
     @Serializable data object Count : Place
     @Serializable data object Menu : Place
+    /** What waits to be confirmed, one at a time. [first]: the message it starts with. */
+    @Serializable data class Confirm(val first: Int = 0) : Place
     @Serializable data object Debts : Place
     /** [ask]: the account that has their number, to offer keeping the debt together. */
     @Serializable data class Person(val uid: String, val ask: String = "") : Place
@@ -256,6 +260,7 @@ fun Pages(session: Session) {
     DisposableEffect(barred, high) { feet.bar = if (barred) high else 0; onDispose { feet.bar = 0 } }
     val pluses = remember { Pluses() }
     NewMonth(now)
+    ToConfirm("${now.who} ${now.database?.id}", !over) { go(Place.Confirm()) }
     // Another main currency writes every amount on the screen anew.
     key(known<Dashboard>(Paths.DASHBOARD).value?.mainCurrency ?: Money.main) { CompositionLocalProvider(LocalGo provides go, LocalBack provides back) {
         Box(Modifier.fillMaxSize()) {
@@ -336,6 +341,7 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.EndCertificate -> EndCertificate(place.id, back)
         Place.Count -> CountCash(back)
         Place.Menu -> Menu(now, back)
+        is Place.Confirm -> ConfirmPage(place.first, "${now.who} ${now.database?.id}", back)
         Place.Banks -> BanksPage(back)
         Place.FullReport -> FullReportPage(back)
         Place.CashIn -> CashIn(back)
@@ -359,6 +365,20 @@ private fun Open(place: Place, now: Session, back: () -> Unit) {
         is Place.Text -> Reading(now.server, place.privacy, back)
         Place.About -> About(now, back)
         is Place.ReportPart -> ChapterPage(place.kind, place.period, place.part, back)
+    }
+}
+
+/** Something waits that only the person can answer: straight there, as soon as no other page is open. Whoever said "later" is asked again after an hour, or when there is something new. */
+@Composable
+private fun ToConfirm(whose: String, free: Boolean, onOpen: () -> Unit) {
+    val messages = known<BankMessages>(BANK_SMS)
+    val life = LocalLifecycleOwner.current
+    val began = remember { System.currentTimeMillis() }
+    val open by rememberUpdatedState(onOpen)
+    LaunchedEffect(whose, free, messages.value, messages.at) {
+        val now = messages.value?.questions().orEmpty()
+        if (!free || now.isEmpty() || messages.at < began || messages.failure != null) return@LaunchedEffect          // an old answer may ask what was answered elsewhere
+        life.repeatOnLifecycle(Lifecycle.State.STARTED) { if (Asked.again(whose, now)) open() }
     }
 }
 
@@ -396,7 +416,7 @@ private fun Home(session: Session, tab: Tab, onTab: (Tab) -> Unit, front: String
             kept.SaveableStateProvider(tab.name) {
                 CompositionLocalProvider(LocalPlus provides (tab to pluses)) {
                     when (tab) {
-                        Tab.WALLET -> WalletScreen(front, onFront) { onTab(Tab.MESSAGES) }
+                        Tab.WALLET -> WalletScreen(front, onFront)
                         Tab.BILLS -> BillsScreen()
                         Tab.MESSAGES -> MessagesScreen()
                         Tab.REPORTS -> ReportScreen()

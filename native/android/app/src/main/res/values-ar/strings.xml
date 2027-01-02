@@ -849,23 +849,16 @@
     <string name="which_account_is_it">أي حساب هذا؟</string>
     <string name="which_card_ends">أي بطاقة تنتهي بـ %s؟</string>
     <string name="which_account_ends">أي حساب ينتهي بـ %s؟</string>
-    <string name="pick_once">اختر مرة واحدة ويتذكر التطبيق.</string>
     <string name="no_card_yet">لا توجد بطاقة ائتمان هنا بعد.</string>
     <string name="no_account_yet">لا يوجد حساب بنكي هنا بعد.</string>
     <string name="whose_card">من يستخدم هذه البطاقة؟</string>
     <string name="whose_card_text">عمليات شخص آخر تُضاف إلى ديونه، لا إلى مصروفاتك.</string>
     <string name="me">أنا</string>
-    <string name="our_estimate">تقديرنا %s. غيّره إذا كان كشفك يقول غير ذلك.</string>
     <string name="no_rate">لا يوجد سعر لـ %s بعد.</string>
     <string name="type_amount">كتابة المبلغ</string>
     <string name="who_sent_it">من أرسله؟</string>
     <string name="is_it_right">هل هذا صحيح؟</string>
     <string name="what_does_it_say">ماذا تقول الرسالة؟</string>
-    <string name="record_this">تسجيل هذا؟</string>
-    <string name="yes_record">نعم، سجّلها</string>
-    <string name="record_both">تسجيل الاثنتين</string>
-    <string name="record_it">تسجيلها</string>
-    <string name="not_right">غير صحيح</string>
     <string name="recorded_more">سُجّلت، ومعها %d مثلها</string>
     <string name="moved_to_waiting">نُقلت إلى الانتظار</string>
     <string name="move_to_waiting">نقلها إلى الانتظار</string>
@@ -877,8 +870,6 @@
     <string name="not_stated">غير مذكور</string>
     <string name="limit_left">الحد المتبقي</string>
     <string name="balance_after">الرصيد بعدها</string>
-    <string name="your_card">بطاقتك</string>
-    <string name="your_account">حسابك</string>
     <string name="pairs_with">مرتبطة برسالة %2$s: %1$s.</string>
     <string name="goes_on_debts">تُضاف إلى ديون %1$s (%2$s).</string>
     <string name="comes_off_debts">تُخصم من ديون %1$s (%2$s).</string>
@@ -2549,7 +2540,6 @@
     <string name="riba_ask_text">يختلف الناس في هذا. إذا كنت تراها كذلك فالتطبيق يقولها، ويقدّم تلك الديون ويساعدك على تركها. وإن لم تكن فهو يعرض الأرقام فقط. يمكنك تغيير ذلك في أي وقت من الحساب.</string>
     <string name="riba_ask_yes">نعم، ساعدني على تركها</string>
     <string name="riba_ask_no">لا، الأرقام فقط</string>
-    <string name="interest_view">الفائدة</string>
     <string name="interest_view_on">أرى فائدة البنوك ربا</string>
     <string name="interest_view_text">مفعّل: تقولها القروض والشهادات، وتأتي تلك الديون أولًا في خطتك. متوقف: الأرقام نفسها باسم فائدة. لا يرى اختيارك غيرك.</string>
     <string name="paid_as_interest">%s مما دفعته كان فائدة.</string>
@@ -2743,10 +2733,6 @@
     <string name="hidden">مخفي</string>
     <string name="name_hidden">%s: مخفي</string>
     <string name="balance_is_hidden">رصيدك مخفي</string>
-    <string name="is_money_about_debt">هل يخص هذا المال دينًا؟</string>
-    <string name="did_you_send_for_debt">هل أرسلت هذا بسبب دين؟</string>
-    <string name="about_a_debt">يخص دينًا</string>
-    <string name="not_about_debt">لا يخص دينًا</string>
     <string name="my_own_accounts">بين حساباتي</string>
     <string name="who_got_it">إلى من أرسلته؟</string>
     <string name="add_person_first">إذا كان دينًا فأضف الشخص في الديون أولًا.</string>
@@ -2759,7 +2745,6 @@
     <string name="gave_no_debt">أعطيته، وليس دينًا</string>
     <string name="rest_is_mine">%2$s لي</string>
     <string name="rest_is_given">%2$s ليس دينًا</string>
-    <string name="confirm_this">هل هذا صحيح؟</string>
     <string name="confirm">تأكيد</string>
     <string name="fee_is">رسم InstaPay هو %s. الرسالة لا تذكره، فحسبه التطبيق.</string>
     <string name="why_reference">حساباتك أنت: الطرف الآخر له المرجع نفسه.</string>
@@ -2780,7 +2765,6 @@
     <string name="bank_up">يزيد %1$s بمقدار %2$s.</string>
     <string name="bank_down">ينقص %1$s بمقدار %2$s.</string>
     <string name="say_own_accounts">بين حساباتك.</string>
-    <string name="say_no_debt">لا يخص دينًا.</string>
     <string name="say_fee">مع رسم InstaPay وقدره %s، حسبه التطبيق.</string>
     <string name="say_paid_you">سدّد %1$s لك %2$s.</string>
     <string name="say_you_paid">سدّدت لـ %1$s مبلغ %2$s.</string>
@@ -2856,4 +2840,29 @@
         <item quantity="many">سدد ديونك على %d شهرًا</item>
         <item quantity="other">سدد ديونك على %d شهر</item>
     </plurals>
+    <string name="please_confirm">رجاءً أكّد</string>
+    <string name="confirm_go_on">تأكيد ومتابعة</string>
+    <string name="confirm_both">تأكيد الاثنين</string>
+    <string name="say_what_it_is">قل ما هذا</string>
+    <string name="ask_me_later">لا أعرف بعد، اسألني لاحقًا</string>
+    <string name="read_wrong">قُرئت خطأ</string>
+    <string name="ignore_message">تجاهل هذه الرسالة</string>
+    <string name="stay_hidden">تبقى أرصدتك مخفية حتى تجيب عن هذا.</string>
+    <string name="what_the_bank_wrote">ما كتبه البنك</string>
+    <string name="answer">أجب</string>
+    <string name="what_was_it_for">لماذا كان هذا؟</string>
+    <string name="what_is_this_money">ما هذا المال؟</string>
+    <string name="what_it_was">ماذا كان؟ (اختياري)</string>
+    <string name="a_debt">دين</string>
+    <string name="a_debt_out">تسدد لشخص، أو تقرضه</string>
+    <string name="a_debt_in">يسدد لك شخص، أو يقرضك</string>
+    <string name="a_bill">فاتورة</string>
+    <string name="choose_which">اختر أيها</string>
+    <string name="no_open_bill">لا شيء غير مدفوع في ميزانيتك</string>
+    <string name="only_moves">ينتقل فقط من مكان لآخر</string>
+    <string name="few_words">بضع كلمات إن أردت</string>
+    <string name="bill_is_paid">تُعلَّم %s كمدفوعة.</string>
+    <string name="bill_is_paid_of">تُعلَّم %1$s كمدفوعة. في ميزانيتك %2$s لها.</string>
+    <string name="why_bill">يناسب %s.</string>
+    <string name="our_estimate_short">تقديرنا. اضغط لتغييره.</string>
 </resources>
