@@ -133,7 +133,7 @@ NAV_KEYS = [item[0] for item in NAV_ITEMS]
 DEFAULT_NAV_PINS = ["dashboard", "budget", "debts"]
 NAV_ALWAYS = ("dashboard",)    # the wallet. The + and the menu are in the bar too, but are no pages
 NAV_PINS_MIN = 1
-NAV_PINS_MAX = 5              # with the + and the menu: seven buttons
+NAV_PINS_MAX = 3              # with the + and the menu: five buttons
 # Pages folded into another one: a stored pin follows its page.
 LEGACY_NAV_KEYS = {"savings-assets": "life", "net-worth": "life"}
 
@@ -196,7 +196,7 @@ def migrate_nav_pins(pins: Any) -> Any:
 
 
 def valid_nav_pins(pins: Any) -> list[str] | None:
-    """Return *pins* if it is a list of unique known keys, the wallet and up to four others, else None."""
+    """Return *pins* if it is a list of unique known keys, the wallet and up to two others, else None."""
     if not isinstance(pins, list) or not all(isinstance(p, str) for p in pins):
         return None
     if len(set(pins)) != len(pins) or not NAV_PINS_MIN <= len(pins) <= NAV_PINS_MAX:

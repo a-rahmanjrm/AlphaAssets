@@ -80,7 +80,7 @@ Every page requires a login. Each database ("workspace") is a separate SQLite fi
 - **Share:** give another user full access to one of your databases. They can leave it later, or you can remove them.
 - **Rename / Delete:** owner only. The Main database can't be deleted.
 - **Life plan:** turn the backup and savings waterfall on or off for yourself.
-- **Theme** and **bottom bar:** choose colours and the 3 to 5 pages pinned on phones.
+- **Theme** and **bottom bar:** choose colours and up to 2 pages of your own next to Wallet, + and Menu on phones.
 - **People** (admins only): approve, pause or remove people and set their database limit. Only the owner can make someone an admin; nobody can sign up as one.
 
 ## Pages

@@ -1289,7 +1289,7 @@ latest 2,000 rows; the months of `disc` and `events` are counted from those.
 | `POST /api/account/theme` | `{theme: "preset:<key>"\|"custom:<id>"}` (a theme's `ref`) | `{ok, theme}` |
 | `POST /api/account/themes` | `{name, colors: ["#rrggbb" × 3]}`: background, tint, accent | `{ok, id, theme}` |
 | `DELETE /api/account/themes/{id}` | | `{ok}` |
-| `POST /api/account/nav` | `{pins: [1 to 5 page keys, "dashboard" always among them]}` | `{ok}` |
+| `POST /api/account/nav` | `{pins: [1 to 3 page keys, "dashboard" always among them]}` | `{ok}` |
 | `POST /api/account/language` | `{language: "en"\|"ar"\|"es"}`: the web pages of this person. The app keeps its own choice on the phone and sends `X-Language` | `{ok, language}` |
 | `POST /api/account/riba-view` | `{enabled: b}` | `{ok, enabled}` |
 | `POST /api/account/password` | `{current, new}`; other devices are signed out | `{ok}` |

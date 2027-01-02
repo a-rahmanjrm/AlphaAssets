@@ -455,7 +455,7 @@ belong to the web.
 
 | Window | Navigation | Content |
 |---|---|---|
-| Narrow (phones, a folded foldable) | Bottom bar: Wallet, **+** and Menu always, + in the middle, up to 4 pages of one's own, always an odd number | One pane |
+| Narrow (phones, a folded foldable) | Bottom bar: Wallet, **+** and Menu always, + in the middle, up to 2 pages of one's own (5 buttons at most), always an odd number | One pane |
 | Medium (small tablets, an unfolded foldable, landscape) | Rail with the same places | Two panes for lists with details |
 | Wide (tablets, desktop windows) | Drawer with every page in the server's groups | Two panes; Home with the wallet beside the bills |
 

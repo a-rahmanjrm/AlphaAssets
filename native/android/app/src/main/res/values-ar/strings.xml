@@ -2504,13 +2504,13 @@
     <string name="really_in_text">كل ما سجّلته يحتفظ برقمه ويُسمى %s من الآن. لا يُحوَّل شيء.</string>
     <string name="yes_they_are">نعم، هي %s</string>
     <string name="bottom_buttons">الأزرار السفلية</string>
-    <string name="bottom_buttons_text">حتى 7 أزرار. المحفظة و+ والقائمة ثابتة دائمًا، و+ في المنتصف دائمًا. اختر حتى 4 أزرار خاصة بك.</string>
+    <string name="bottom_buttons_text">حتى 5 أزرار. المحفظة و+ والقائمة ثابتة دائمًا، و+ في المنتصف دائمًا. اختر حتى زرين خاصين بك.</string>
     <string name="add_button">إضافة (+)</string>
     <string name="your_own_buttons">أزرارك الخاصة</string>
     <string name="fills_place">آخر صفحة فتحتها، تملأ المكان الفارغ</string>
     <string name="no_own_buttons">لا يوجد بعد</string>
     <string name="other_pages">صفحات أخرى</string>
-    <string name="most_buttons">الحد الأقصى 4 أزرار خاصة بك. أوقف زرًا لتختار غيره.</string>
+    <string name="most_buttons">الحد الأقصى زران خاصان بك. أوقف زرًا لتختار غيره.</string>
     <string name="move_up">نقل %s إلى أعلى</string>
     <string name="button_at_bottom">%s في الأسفل</string>
     <string name="always_there">ثابت دائمًا</string>

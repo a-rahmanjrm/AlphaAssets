@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
-  <link rel="stylesheet" href="/static/style.css?v=20270102-b">
+  <link rel="stylesheet" href="/static/style.css?v=20270102-c">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -34,7 +34,7 @@
   <!-- Bottom navigation. On phones: the person's own pages around the wallet, the + and the menu. Wider: every page. -->
   {% macro bar_item(key) %}{% for k, href, label, icon in nav_items if k == key %}<a href="{{ href }}" class="nav-item pinned" data-nav="{{ k }}"><svg viewBox="0 0 24 24" aria-hidden="true">{{ icon|safe }}</svg><span>{{ label }}</span></a>
     {% endfor %}{% endmacro %}
-  <nav class="bottom-nav phone-bar{% if nav_sides[0]|length > 1 %} many{% endif %}" aria-label="Main pages">
+  <nav class="bottom-nav phone-bar" aria-label="Main pages">
     {% for key in nav_sides[0] %}{{ bar_item(key) }}{% endfor %}
     {{ bar_item("dashboard") }}
     <a href="/spending?add=1" class="nav-add" aria-label="Add spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>

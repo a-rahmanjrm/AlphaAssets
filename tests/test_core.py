@@ -238,12 +238,12 @@ def test_old_drafts_are_offered_once(fresh):
 
 
 @pytest.mark.parametrize("stored,expected", [
-    (["dashboard", "drafts", "life", "budget", "account"], ["dashboard", "life", "budget", "account"]),
+    (["dashboard", "drafts", "life", "budget", "account"], ["dashboard", "life", "budget"]),
     # The wallet always stays: a bar without it gets it in front
     (["drafts", "life", "accounts"], ["dashboard", "life", "accounts"]),
-    (["net-worth", "a-page-that-left", "disc-log", "debts"], ["dashboard", "life", "disc-log", "debts"]),
-    (["life", "debts", "budget"], ["dashboard", "life", "debts", "budget"]),
-    (["life", "debts", "loans", "goals", "account"], ["dashboard", "life", "debts", "loans", "account"]),
+    (["net-worth", "a-page-that-left", "disc-log", "debts"], ["dashboard", "life", "disc-log"]),
+    (["life", "debts"], ["dashboard", "life", "debts"]),
+    (["life", "debts", "loans", "goals", "account"], ["dashboard", "life", "debts"]),         # more than two, chosen while seven buttons were allowed
 ])
 def test_removed_pages_never_reset_the_bar(wfa, stored, expected):
     import themes
@@ -253,12 +253,12 @@ def test_removed_pages_never_reset_the_bar(wfa, stored, expected):
 def test_the_plus_is_always_in_the_middle(wfa):
     import themes
     keys = [k for k in themes.NAV_KEYS if k != "marriage"]
-    for own in range(5):
+    for own in range(3):
         for recent in ("goals", "loans", keys[1], "dashboard", "a-page-that-left", "", None):
             before, after = themes.nav_sides(["dashboard", *keys[1:1 + own]], recent, keys)
-            assert len(before) == len(after) <= 2, (own, recent)
+            assert len(before) == len(after) <= 1, (own, recent)
             assert len({*before, *after, "dashboard"}) == len(before) * 2 + 1
-    assert themes.nav_sides(["dashboard", "budget", "debts", "life"], "loans", keys) == (["budget", "debts"], ["life", "loans"])
+    assert themes.nav_sides(["dashboard", "budget"], "loans", keys) == (["budget"], ["loans"])
 
 
 def test_the_page_opened_last_fills_the_empty_place(newborn):

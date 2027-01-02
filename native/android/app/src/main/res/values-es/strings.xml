@@ -2342,13 +2342,13 @@
     <string name="really_in_text">Todo lo que registraste mantiene su cifra y desde ahora se llama %s. No se convierte nada.</string>
     <string name="yes_they_are">Sí, son %s</string>
     <string name="bottom_buttons">Botones de abajo</string>
-    <string name="bottom_buttons_text">Hasta 7 botones. Cartera, + y Menú siempre están, y + siempre va en el centro. Elige hasta 4 propios.</string>
+    <string name="bottom_buttons_text">Hasta 5 botones. Cartera, + y Menú siempre están, y + siempre va en el centro. Elige hasta 2 propios.</string>
     <string name="add_button">Añadir (+)</string>
     <string name="your_own_buttons">Los tuyos</string>
     <string name="fills_place">La última que abriste. Ocupa el hueco</string>
     <string name="no_own_buttons">Ninguno todavía</string>
     <string name="other_pages">Otras páginas</string>
-    <string name="most_buttons">Como máximo 4 propios. Desactiva uno para elegir otro.</string>
+    <string name="most_buttons">Como máximo 2 propios. Desactiva uno para elegir otro.</string>
     <string name="move_up">Subir %s</string>
     <string name="button_at_bottom">%s abajo</string>
     <string name="always_there">Siempre ahí</string>

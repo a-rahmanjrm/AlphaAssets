@@ -2493,13 +2493,13 @@
     <string name="really_in_text">Everything you recorded keeps its number and is called %s from now on. Nothing is converted.</string>
     <string name="yes_they_are">Yes, they are %s</string>
     <string name="bottom_buttons">Bottom buttons</string>
-    <string name="bottom_buttons_text">Up to 7 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 4 of your own.</string>
+    <string name="bottom_buttons_text">Up to 5 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 2 of your own.</string>
     <string name="add_button">Add (+)</string>
     <string name="your_own_buttons">Your own</string>
     <string name="fills_place">Opened last. It fills the empty place</string>
     <string name="no_own_buttons">None yet</string>
     <string name="other_pages">Other pages</string>
-    <string name="most_buttons">4 of your own is the most. Turn one off to choose another.</string>
+    <string name="most_buttons">2 of your own is the most. Turn one off to choose another.</string>
     <string name="move_up">Move %s up</string>
     <string name="button_at_bottom">%s at the bottom</string>
     <string name="always_there">Always there</string>

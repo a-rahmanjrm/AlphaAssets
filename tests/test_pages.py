@@ -145,7 +145,7 @@ def test_account_preferences(admin):
     admin.post("/api/account/nav", {"pins": ["dashboard", "budget", "life"]})
     admin.post("/api/account/nav", {"pins": ["dashboard"]})                 # only the wallet, the + and the menu
     admin.post("/api/account/nav", {"pins": ["budget", "life"]}, status=400)
-    admin.post("/api/account/nav", {"pins": ["dashboard", "budget", "life", "debts", "loans", "account"]}, status=400)
+    admin.post("/api/account/nav", {"pins": ["dashboard", "budget", "life", "debts"]}, status=400)
     theme = admin.post("/api/account/themes", {"name": "Mine", "colors": ["#112233", "#ddeeff", "#ff8800"]})
     admin.post("/api/account/themes", {"name": "Bad", "colors": ["red", "x", "y"]}, status=400)
     assert admin.http.get("/dashboard").status_code == 200

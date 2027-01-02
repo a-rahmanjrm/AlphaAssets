@@ -81,7 +81,7 @@
 <!-- Bottom bar -->
 <div class="section-title" id="bottom-bar">Bottom buttons (phone)</div>
 <div class="card" style="margin-bottom:16px">
-  <p class="small muted" style="margin-bottom:10px">Up to 7 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 4 of your own.</p>
+  <p class="small muted" style="margin-bottom:10px">Up to 5 buttons. Wallet, + and Menu always stay, and + is always in the middle. Choose up to 2 of your own.</p>
   <div class="pin-list">
     {% for key, href, label, icon in nav_items if key != "dashboard" %}
     <label class="check-row"><input type="checkbox" class="nav-pin" value="{{ key }}" {% if key in nav_pins %}checked{% endif %}> {{ label }}</label>
@@ -502,7 +502,7 @@ async function saveTheme() {
 }
 
 /* ── Bottom bar ────────────────────────────────────────────────────────── */
-const PIN_MAX = 4;
+const PIN_MAX = 2;
 let pins = {{ nav_pins|tojson }}.filter(k => k !== "dashboard");   // in the order they stand in
 
 function refreshPins() {

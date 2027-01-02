@@ -396,7 +396,7 @@ private fun NewMonth(session: Session) {
 private fun <T> AnimatedContentTransitionScope<T>.forward(): ContentTransform = (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
 private fun <T> AnimatedContentTransitionScope<T>.backward(): ContentTransform = fadeIn(tween(200)) togetherWith (fadeOut(tween(160)) + slideOutVertically(tween(220)) { it / 12 })
 
-/** What can stand in the bar at the bottom. The wallet always does, the person picks up to four others, see [BottomBar]. [page]: what it shows, when that isn't a main screen. */
+/** What can stand in the bar at the bottom. The wallet always does, the person picks up to two others, see [BottomBar]. [page]: what it shows, when that isn't a main screen. */
 enum class Tab(val icon: ImageVector, val title: Int, val page: Place? = null) {
     WALLET(Icons.purse, R.string.wallet), BILLS(Icons.bills, R.string.bills), MESSAGES(Icons.messages, R.string.messages), REPORTS(Icons.reports, R.string.reports),
     FULL_REPORT(Icons.page, R.string.full_report, Place.FullReport), BANKS(Icons.bank, R.string.my_banks, Place.Banks), CERTIFICATES(Icons.certificate, R.string.certificates, Place.Certificates), SAVINGS(Icons.category("Savings"), R.string.savings, Place.Life),
@@ -446,17 +446,16 @@ private fun Bar(tab: Tab?, menu: Boolean, plus: Pluses.One?, onTab: (Tab) -> Uni
     val waiting = messagesWaiting()
     val settings by LocalWallet.current.settings.collectAsStateWithLifecycle()
     val (before, after) = settings.sides()
-    val many = before.size > 1
-    @Composable fun RowScope.place(it: Tab) = One(it.icon, stringResource(it.title), it == tab, many, if (it == Tab.MESSAGES) waiting else 0) { onTab(it) }
-    // Up to seven places share one row, and each has its icon.
+    @Composable fun RowScope.place(it: Tab) = One(it.icon, stringResource(it.title), it == tab, if (it == Tab.MESSAGES) waiting else 0) { onTab(it) }
+    // Up to five places share one row, and each has its icon.
     UpTo(1.3f) {
         Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp).background(shades.panel).navigationBarsPadding().heightIn(66.dp), Arrangement.Center, Alignment.CenterVertically) {
-                Row(Modifier.widthIn(max = 560.dp).padding(horizontal = if (many) 2.dp else 6.dp)) {
+                Row(Modifier.widthIn(max = 560.dp).padding(horizontal = 6.dp)) {
                     before.forEach { place(it) }
                     place(Tab.WALLET)
-                    Box(if (many) Modifier.width(72.dp) else Modifier.weight(1f))
-                    One(Icons.menu, stringResource(R.string.menu), menu, many, onClick = onMenu)
+                    Box(Modifier.weight(1f))
+                    One(Icons.menu, stringResource(R.string.menu), menu, onClick = onMenu)
                     after.forEach { place(it) }
                 }
             }
@@ -469,14 +468,14 @@ private fun Bar(tab: Tab?, menu: Boolean, plus: Pluses.One?, onTab: (Tab) -> Uni
 }
 
 @Composable
-private fun RowScope.One(icon: ImageVector, name: String, on: Boolean, many: Boolean, badge: Int = 0, onClick: () -> Unit) {
+private fun RowScope.One(icon: ImageVector, name: String, on: Boolean, badge: Int = 0, onClick: () -> Unit) {
     val waits = if (badge > 0) stringResource(R.string.waiting_count, badge) else ""
     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, remember { MutableInteractionSource() }, androidx.compose.material3.ripple(bounded = true, color = shades.ink), role = Role.Tab, onClick = onClick)
-        .heightIn(58.dp).padding(horizontal = if (many) 0.dp else 2.dp, vertical = 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
+        .heightIn(58.dp).padding(2.dp, 6.dp).semantics(mergeDescendants = true) { }, Arrangement.Center, Alignment.CenterHorizontally) {
         Box {
-            Sign(icon, if (many) 22 else 24, if (on) shades.ink else shades.sub)
+            Sign(icon, 24, if (on) shades.ink else shades.sub)
             if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset(13.dp, (-7).dp), waits)
         }
-        OneLine(name, if (many) 11 else 13, if (many) 8 else 9, if (on) 800 else 600, if (on) shades.ink else shades.sub)
+        OneLine(name, 13, 9, if (on) 800 else 600, if (on) shades.ink else shades.sub)
     }
 }

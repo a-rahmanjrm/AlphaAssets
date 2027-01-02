@@ -1158,7 +1158,6 @@ label { font-weight: 600; }
     border-radius: 20px; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 5px var(--bg);
   }
   .nav-add svg { width: 28px; height: 28px; stroke: currentColor; fill: none; stroke-width: 2.6; stroke-linecap: round; }
-  .phone-bar.many .nav-item { font-size: .6rem; }
 }
 .nav-sheet-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; clear: both; }
 .nav-sheet-item {
