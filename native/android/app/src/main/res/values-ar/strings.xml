@@ -2948,4 +2948,17 @@
     <string name="icon_category">أيقونة الفئة</string>
     <string name="search_brand">ابحث عن علامة</string>
     <string name="no_brand">لا توجد علامة بهذا الاسم. تُستخدم أيقونة الفئة.</string>
+    <string name="outstanding_debts">ديون لم تُسدَّد</string>
+    <string name="everyone_else">الباقون</string>
+    <string name="what_is_it_for">ما سببه؟</string>
+    <string name="found_by_itself">تعرّف عليه التطبيق</string>
+    <string name="no_bank">بلا بنك</string>
+    <string name="general_bank_icon">أيقونة بنك عامة</string>
+    <string name="no_bank_named">لا بنك بهذا الاسم</string>
+    <string name="rest_of_region">بقية المنطقة</string>
+    <string name="rest_of_world">بقية العالم</string>
+    <string name="palestine">فلسطين</string>
+    <string name="bank_found_ask">تعرّف التطبيق على هذا البنك. هل هو صحيح؟</string>
+    <string name="choose_the_bank">اختر البنك</string>
+    <string name="bank_is">البنك: %1$s</string>
 </resources>

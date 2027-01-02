@@ -212,7 +212,7 @@ def test_instapay_out_is_spending_unless_it_was_saved(a):
     assert total(a) == 700 + FEE
     # The person said it is no debt, so an entry of the same amount in Debts is another thing.
     a.post("/api/persons", {"uid": "SAM", "full_name": "Sample Person"})
-    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 700})
+    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 700, "description": "Invented"})
     assert total(a) == 700 + FEE
     item = a.budget(700, "Monthly Savings", category="Savings")
     a.db._execute("DELETE FROM budget_history")

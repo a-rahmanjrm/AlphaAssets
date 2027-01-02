@@ -1,6 +1,8 @@
 /* Certificates, My banks and the full report (templates/certificates.html, banks.html, full_report.html). */
 .wl-card { margin-bottom: 10px; }
-.wl-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.wl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 4px 12px; }
+.wl-head > :first-child { flex: 1 1 130px; min-width: 0; }
+.wl-head > .wl-amount { margin-inline-start: auto; }
 .wl-name { font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
 .wl-sub { font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
 .wl-amount { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }

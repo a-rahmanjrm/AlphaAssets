@@ -3,7 +3,9 @@ package com.alphaassets.wfa.screens
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -50,7 +52,7 @@ fun BanksPage(onBack: () -> Unit) {
         if (all.banks.isEmpty()) { item("none") { Empty(stringResource(R.string.no_banks_yet), stringResource(R.string.accounts), edit) }; return@ListPage }
         if (hide) item("hidden") { HiddenNote() }
         else item("card") { BigCard(stringResource(R.string.with_your_banks), Icons.bank, all.totals.have, stringResource(R.string.owed_to_banks_brief, Money.amount(all.totals.owe))) }
-        items(all.banks, key = { "bank ${it.name}" }) { OneBank(it, Modifier.animateItem()) }
+        items(all.banks, key = { "bank ${it.mark} ${it.name}" }) { OneBank(it, Modifier.animateItem()) }
     }
 }
 
@@ -63,10 +65,13 @@ private fun OneBank(b: BankGroup, modifier: Modifier) = Panel(modifier.fillMaxWi
             if (b.owe.signum() != 0) Words(stringResource(R.string.you_owe_amount, Money.egp(b.owe)), 13, 600, shades.sub, line = 18, align = TextAlign.End)
         }
     }, Modifier.fillMaxWidth()) {
-        Column {
-            Words(b.name.ifEmpty { stringResource(R.string.no_bank_chosen) }, 18, 800, modifier = Modifier.semantics { heading() }, line = 25)
-            val full = b.nameAr.takeIf { it.isNotEmpty() && Tongue.now == Tongue.AR } ?: b.fullName
-            if (full.isNotEmpty() && full != b.name) Words(full, 13, 500, shades.sub, line = 18)
+        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            BankMark(b.mark, 44)
+            Column(Modifier.weight(1f, fill = false)) {
+                Words(b.name.ifEmpty { stringResource(R.string.no_bank_chosen) }, 18, 800, modifier = Modifier.semantics { heading() }, line = 25)
+                val full = b.nameAr.takeIf { it.isNotEmpty() && Tongue.now == Tongue.AR } ?: b.fullName
+                if (full.isNotEmpty() && full != b.name) Words(full, 13, 500, shades.sub, line = 18)
+            }
         }
     }
     Hotline(b.hotline)

@@ -1,7 +1,9 @@
 package com.alphaassets.wfa.screens
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Answers
+import com.alphaassets.core.BankPick
 import com.alphaassets.core.Brings
 import com.alphaassets.core.Certificate
 import com.alphaassets.core.CertificatePayment
@@ -40,6 +43,7 @@ import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
+import com.alphaassets.wfa.design.Drawn
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -131,16 +135,19 @@ fun CertificatesPage(onBack: () -> Unit) {
 @Composable
 private fun OneCertificate(c: Certificate, modifier: Modifier, onOpen: () -> Unit) = Column(modifier) {
     val amount = Money.of(c.currency, c.principal)
-    if (!c.runs) Item(c.name, listOf(c.bank, over(c)).filter { it.isNotEmpty() }.joinToString("\n"), amount, onClick = onOpen, small = worth(c.currency, c.inMain), lines = 6)
+    if (!c.runs) Item(c.name, listOf(c.bank, over(c)).filter { it.isNotEmpty() }.joinToString("\n"), amount, onClick = onOpen, small = worth(c.currency, c.inMain), lines = 6) { BankMark(c.mark) }
     else Panel(Modifier.fillMaxWidth(), onClick = onOpen) {
         val main = worth(c.currency, c.inMain)
-        Beside({
-            Column(horizontalAlignment = Alignment.End) {
-                Words(amount, 15, 700, line = 20, lines = 1)
-                if (main.isNotEmpty()) Words(main, 13, 500, shades.sub, line = 18, align = TextAlign.End)
-            }
-        }, Modifier.fillMaxWidth()) { Words(c.name, 15, 700, line = 20, lines = 2) }
-        Gap(2)
+        Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            BankMark(c.mark)
+            Beside({
+                Column(horizontalAlignment = Alignment.End) {
+                    Words(amount, 15, 700, line = 20, lines = 1)
+                    if (main.isNotEmpty()) Words(main, 13, 500, shades.sub, line = 18, align = TextAlign.End)
+                }
+            }, Modifier.weight(1f), middle = true) { Words(c.name, 15, 700, line = 20, lines = 2) }
+        }
+        Gap(6)
         for (line in listOfNotNull(listOf(c.bank, stringResource(R.string.a_year_rate, rates(c)), stringResource(R.string.ends_on, aDay(c.maturity))).filter { it.isNotEmpty() }.joinToString(" · "),
             c.nextPayment?.let { stringResource(R.string.cd_next, Money.of(c.currency, it.amount), aDay(it.dueOn)) }, stringResource(R.string.cd_month_year, Money.of(c.currency, c.thisMonth.total), Money.of(c.currency, c.thisYear.total))))
             Words(line, 13, 500, shades.sub, line = 19)
@@ -185,7 +192,7 @@ fun CertificatePage(id: Int, onBack: () -> Unit) {
                 Act(end) { go(Place.EndCertificate(c.id)) }.takeIf { c.matured && online })
             BigCard(listOf(c.bank, c.currency.takeIf { it != Money.main }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { stringResource(R.string.certificate) }, Icons.certificate, c.principal,
                 listOf(worth(c.currency, c.inMain), if (c.runs) stringResource(R.string.not_in_free) else over(c)).filter { it.isNotEmpty() }.joinToString("\n"), acts,
-                if (c.runs && c.totalInterest.signum() > 0) (c.interestReceived.toFloat() / c.totalInterest.toFloat()).coerceIn(0f, 1f) else null)
+                if (c.runs && c.totalInterest.signum() > 0) (c.interestReceived.toFloat() / c.totalInterest.toFloat()).coerceIn(0f, 1f) else null, corner(c.mark))
         }
         if (c.runs && !c.matured && c.overdue == 0 && c.listening) item("listening") { Notice(stringResource(R.string.cd_listening), Icons.clock, null, loud = false) }
         if (c.endsSoon) item("plan") {
@@ -347,8 +354,14 @@ private fun Terms(c: Certificate?, all: Certificates, onBack: () -> Unit) {
     val clean = rememberSaveable(saver = termsSaver) { terms }
     var past by rememberSaveable { mutableStateOf(true) }
     var asked by rememberSaveable { mutableStateOf("") }
-    val fields = terms.body(bank.text.toString(), name.text.toString(), number.text.toString(), note.text.toString())
-    val changed = terms != clean || !bank.text.contentEquals(c?.bank.orEmpty()) || !name.text.contentEquals(c?.name.orEmpty()) || !number.text.contentEquals(c?.number.orEmpty()) || !note.text.contentEquals(c?.note.orEmpty())
+    val list = Drawn.banks
+    var choice by rememberSaveable(stateSaver = pickSaver) { mutableStateOf(BankPick(c?.bankIcon.orEmpty(), c?.bank.orEmpty())) }
+    val icon = choice.now(bank.text.toString(), list)
+    /** What it shows without a choice: the bank that is written, else that of the account its interest goes to. */
+    val own = list?.shown("", bank.text.toString(), name.text.toString(), terms.currency, all.accounts.find { it.id == terms.account }?.mark.orEmpty()).orEmpty()
+    if (asked == "bank") return BankPicker(icon, own, { asked = "" }) { code -> choice = bank.take(code); asked = "" }
+    val fields = terms.body(bank.text.toString(), name.text.toString(), number.text.toString(), note.text.toString(), icon)
+    val changed = terms != clean || icon != c?.bankIcon.orEmpty() || !bank.text.contentEquals(c?.bank.orEmpty()) || !name.text.contentEquals(c?.name.orEmpty()) || !number.text.contentEquals(c?.number.orEmpty()) || !note.text.contentEquals(c?.note.orEmpty())
     val trial = trying(Paths.CERTIFICATES, JsonObject(fields + body("preview" to true)).takeIf { terms.complete }) { it.read<CertificatePreview>().preview }
     val plan = trial.answer
     val asksPast = c == null && plan != null && plan.payments.any { p -> p.dueOn?.let { it <= today } == true }
@@ -364,7 +377,7 @@ private fun Terms(c: Certificate?, all: Certificates, onBack: () -> Unit) {
         Gap(12)
     }) {
         val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
-        Field(bank, stringResource(R.string.bank), keyboard = words, limit = 80, hint = stringResource(R.string.bank_hint))
+        BankField(bank, stringResource(R.string.bank), icon.ifEmpty { own }, words, stringResource(R.string.bank_hint)) { asked = "bank" }
         Gap(8)
         Field(name, stringResource(R.string.name_optional), keyboard = words.copy(imeAction = ImeAction.Done), limit = 80, hint = stringResource(R.string.cd_name_hint))
         Gap(8)

@@ -999,7 +999,11 @@ document.getElementById("setupCard").addEventListener("click", async (e) => {
 setInterval(() => { if (!document.hidden) loadDashboard(); }, 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadDashboard(); loadSetup(); } });
 
-loadDashboard().then(resumeAfterPaydays);
+loadDashboard().then(resumeAfterPaydays).then(() => {
+  if (new URLSearchParams(location.search).get("add") !== "paycheck") return;      // from the + on Life
+  history.replaceState(null, "", location.pathname);
+  addPaycheck();
+});
 loadSetup();
 </script>
 {% endblock %}

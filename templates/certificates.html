@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Certificates — AlphaAssets{% endblock %}
 {% block page_title %}Certificates{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-f">{% endblock %}
-{% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-g"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
+{% block top_right %}<button class="btn btn-primary btn-sm" id="openAdd" data-plus="Add a certificate">+ Add</button>{% endblock %}
 
 {% block content %}
 <div class="metric-grid" id="cdTotals"></div>
@@ -15,10 +15,8 @@
   <button class="modal-close" aria-label="Close" onclick="closeModal('cdSheet')">✕</button>
   <div class="modal-title" id="cdTitle"></div>
   <form id="cdForm">
-    <div class="row-2">
-      <div class="form-group"><label for="cBank">Bank</label><input type="text" id="cBank" maxlength="80" placeholder="e.g. CIB"></div>
-      <div class="form-group"><label for="cName">Name <span class="muted">(optional)</span></label><input type="text" id="cName" maxlength="80" placeholder="e.g. 3 years, monthly"></div>
-    </div>
+    <div class="form-group"><label for="cBank">Bank</label><div class="bank-field"><button type="button" id="cIcon"></button><input type="text" id="cBank" maxlength="80" placeholder="e.g. CIB"></div></div>
+    <div class="form-group"><label for="cName">Name <span class="muted">(optional)</span></label><input type="text" id="cName" maxlength="80" placeholder="e.g. 3 years, monthly"></div>
     <div class="row-2">
       <div class="form-group"><label for="cPrincipal" id="cPrincipalLabel">Amount in it</label><input type="number" id="cPrincipal" step="0.01" min="0" placeholder="0.00"></div>
       <div class="form-group"><label for="cCurrency">Currency</label><select id="cCurrency"></select></div>
@@ -88,7 +86,8 @@ const PLANS = [["renew_principal", "Renew it"], ["invest", "Invest it"], ["withd
 const rateText = (c) => c.rates.length > 1 ? c.rates.map(r => `${r}%`).join(", then ") : `${c.rates[0]}%`;
 
 async function load() {
-  data = await call("/api/certificates") || data;
+  const [fresh] = await Promise.all([call("/api/certificates"), BankIcons.ready()]);
+  data = fresh || data;
   if (!data) return;
   const t = data.totals, running = data.certificates.filter(c => c.status === "active");
   $("cdTotals").innerHTML = running.length ? `
@@ -111,8 +110,8 @@ function card(c) {
   const came = !open || c.matured ? "" : c.listening && !c.overdue ? `<div class="wl-due">Interest is due today. The app waits until tomorrow for the bank's message, then adds it by itself.</div>`
     : c.overdue ? `<div class="wl-due">${c.overdue === 1 ? "One interest payment was due" : `${c.overdue} interest payments were due`}. The first: ${money(next.amount, c.currency)} on ${dayName(next.due_on)}.</div>` : "";
   return `<article class="card wl-card">
-    <div class="wl-head"><div><div class="wl-name" dir="auto" translate="no">${esc(c.name)}</div>
-      <div class="wl-sub">${[c.bank, c.number && `No. ${c.number}`].filter(Boolean).map(esc).join(" · ")}</div></div>
+    <div class="wl-head"><div class="bank-name">${BankIcons.tile(c.mark, 44)}<div><div class="wl-name" dir="auto" translate="no">${esc(c.name)}</div>
+      <div class="wl-sub">${[c.bank, c.number && `No. ${c.number}`].filter(Boolean).map(esc).join(" · ")}</div></div></div>
       <div class="wl-amount">${money(c.principal, c.currency)}${c.currency !== CUR && c.in_main !== null ? `<small>about ${egp(c.in_main)}</small>` : ""}</div></div>
     ${open ? `<div class="wl-facts">
       <div><small>This month</small>${both(gets(c.this_month, inIts))}</div>
@@ -161,10 +160,15 @@ function openForm(c) {
   $("cEnd").value = c?.at_maturity || "ask";
   $("cNumber").value = c?.number || ""; $("cNote").value = c?.note || "";
   $("cFalling").checked = (c?.rates.length || 0) > 1;
+  bankIcon.set(c?.bank_icon);
   fitRates(c?.rates || []);
   preview();
   openModal("cdSheet");
 }
+
+const bankIcon = BankIcons.button($("cIcon"), $("cBank"), () => ({ text: $("cBank").value || $("cName").value, currency: $("cCurrency").value,
+  own: data.accounts.find(a => a.id === Number($("cAccount").value))?.mark }));
+for (const id of ["cName", "cCurrency", "cAccount"]) $(id).addEventListener("input", bankIcon.draw);
 
 // Interest can go into an account in the same currency by itself.
 function fitAccount() {
@@ -184,7 +188,7 @@ function fitRates(values = null) {
 
 function formBody() {
   const rates = [...document.querySelectorAll(".c-rate")].map(i => i.value === "" ? null : Number(i.value));
-  return { bank: $("cBank").value, name: $("cName").value, principal: Number($("cPrincipal").value) || null, currency: $("cCurrency").value,
+  return { bank: $("cBank").value, bank_icon: bankIcon.value(), name: $("cName").value, principal: Number($("cPrincipal").value) || null, currency: $("cCurrency").value,
     started_on: $("cStart").value, term_months: parseInt($("cTerm").value) || null, rates, payout: $("cPayout").value,
     account_id: Number($("cAccount").value) || null, auto_add: $("cAuto").checked, donate: $("cDonate").checked, at_maturity: $("cEnd").value, number: $("cNumber").value, note: $("cNote").value };
 }

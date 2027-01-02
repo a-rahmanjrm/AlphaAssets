@@ -2777,4 +2777,17 @@
     <string name="icon_category">El de su categoría</string>
     <string name="search_brand">Busca una marca</string>
     <string name="no_brand">No hay ninguna marca con este nombre. Se usa el icono de su categoría.</string>
+    <string name="outstanding_debts">Deudas pendientes</string>
+    <string name="everyone_else">Los demás</string>
+    <string name="what_is_it_for">¿Por qué motivo?</string>
+    <string name="found_by_itself">Reconocido automáticamente</string>
+    <string name="no_bank">Sin banco</string>
+    <string name="general_bank_icon">Un icono de banco general</string>
+    <string name="no_bank_named">No hay ningún banco con este nombre</string>
+    <string name="rest_of_region">Resto de la región</string>
+    <string name="rest_of_world">Resto del mundo</string>
+    <string name="palestine">Palestina</string>
+    <string name="bank_found_ask">La app reconoció este banco. ¿Es correcto?</string>
+    <string name="choose_the_bank">Elegir el banco</string>
+    <string name="bank_is">Banco: %1$s</string>
 </resources>

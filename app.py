@@ -45,6 +45,7 @@ from features import spending as ledger  # noqa: E402
 from features import bill_match  # noqa: E402
 from features import instapay  # noqa: E402
 from features import loans as feature_loans  # noqa: E402
+from features import bank_marks  # noqa: E402
 from features import banks as bank_terms  # noqa: E402
 from features import accounts_auth  # noqa: E402
 from features import moods as feature_moods  # noqa: E402
@@ -1631,10 +1632,11 @@ def api_accounts():
     for h in db.get_card_holders():
         holders.setdefault(h["account_id"], []).append(h)
     unclaimed = _holder_unclaimed()
+    told = bank_marks.senders(db)
 
     def extra(a: dict) -> dict:
         numbers = [d for d in (a.get("sms_digits") or "").split(",") if d]
-        return {**bank_terms.view(a),
+        return {**bank_terms.view(a), "mark": bank_marks.of_account(a, told),
                 "below_min": bank_terms.below_minimum(a, a.get("balance", 0.0)),
                 "holders": holders.get(a["id"], []),
                 "unclaimed": {d: unclaimed[f"{a['id']}:{d}"] for d in numbers if f"{a['id']}:{d}" in unclaimed}}
@@ -4875,6 +4877,8 @@ def api_debt_transaction():
     amount = amount_in(data.get("amount"))
     txn_date = day_in(data.get("date"))
     description = text_in(data.get("description"), "note")
+    if not description:
+        raise InputError("Write what it is for")       # the report they are sent says it
     due = _from_feature(shared_debts.due_in, data.get("due"), txn_date)
     phone = _from_feature(shared_debts.number_in, data.get("phone"))
     uid = text_in(data.get("uid"), "person", 3).upper()

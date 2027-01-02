@@ -1,16 +1,12 @@
 package com.alphaassets.wfa.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,18 +15,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Account
 import com.alphaassets.core.AccountForm
 import com.alphaassets.core.Accounts
-import com.alphaassets.core.Bank
 import com.alphaassets.core.BankAccount
 import com.alphaassets.core.BankFees
 import com.alphaassets.core.Banks
@@ -52,14 +45,13 @@ import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Act
 import com.alphaassets.wfa.design.Beside
 import com.alphaassets.wfa.design.BigCard
+import com.alphaassets.wfa.design.Drawn
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
-import com.alphaassets.wfa.design.OneLine
 import com.alphaassets.wfa.design.Panel
 import com.alphaassets.wfa.design.Problem
 import com.alphaassets.wfa.design.QuietButton
 import com.alphaassets.wfa.design.Sign
-import com.alphaassets.wfa.design.UpTo
 import com.alphaassets.wfa.design.Words
 import com.alphaassets.wfa.design.rememberSum
 import com.alphaassets.wfa.design.shades
@@ -111,12 +103,12 @@ fun AccountsPage(onBack: () -> Unit) {
 
 /** Its bank, its kind and its level, as far as they are known. */
 @Composable
-private fun about(account: Account): String = listOfNotNull(account.bank?.nameEn, account.productLabel, account.tier, stringResource(R.string.islamic_bank).takeIf { account.bank?.islamic == true }).filter { it.isNotEmpty() }.joinToString(", ")
+private fun about(account: Account): String = listOfNotNull(account.bank?.nameEn ?: Drawn.banks?.get(account.mark)?.let(::called), account.productLabel, account.tier, stringResource(R.string.islamic_bank).takeIf { account.bank?.islamic == true }).filter { it.isNotEmpty() }.joinToString(", ")
 
 @Composable
 private fun One(account: Account, amount: BigDecimal?, sub: String, warning: String, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onOpen) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Mark(account.bank, account is CreditCard)
+        BankMark(account.mark)
         Beside({ Words(if (amount == null) stringResource(R.string.hidden) else if (account is BankAccount && account.foreign) Money.of(account.currency, amount) else Money.amount(amount), 16, 700, lines = 1) }, Modifier.weight(1f), middle = true) {
             Column {
                 Words(account.name, 16, 700, line = 22, lines = 2)
@@ -124,18 +116,10 @@ private fun One(account: Account, amount: BigDecimal?, sub: String, warning: Str
             }
         }
     }
-    for (note in listOf(warning, if (account.askBank) stringResource(R.string.which_bank_is_this) else "")) if (note.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
+    for (note in listOf(warning, if (!account.askBank) "" else stringResource(if (account.mark.isEmpty()) R.string.which_bank_is_this else R.string.bank_found_ask))) if (note.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(8.dp)) {
         Sign(Icons.info, 18, shades.word)
         Words(note, 13, 600, line = 18)
     }
-}
-
-/** The square with a bank's short name. */
-@Composable
-fun Mark(bank: Bank?, card: Boolean) = Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(shades.up).clearAndSetSemantics { }, Alignment.Center) {
-    // A picture made of letters: it doesn't grow with the text. The bank's name next to it does.
-    if (bank != null) UpTo(1f) { OneLine(bank.short, 13, 8, 800, shades.word, Modifier.padding(horizontal = 3.dp)) }
-    else Sign(if (card) Icons.wallet else Icons.bank, 21, shades.word)
 }
 
 /** When the bank closes the card's month: 21 Jan, in 28 days */
@@ -190,7 +174,7 @@ fun BankPage(id: Int, onBack: () -> Unit) {
             val daily = !account.foreign && !account.isSavings
             BigCard(if (account.foreign) stringResource(R.string.balance_in, account.currency) else stringResource(R.string.balance), if (account.isSavings) Icons.category("Savings") else Icons.bank, account.balance.takeUnless { hide },
                 listOfNotNull(if (hide) stringResource(R.string.hidden) else if (!account.foreign) null else if (account.inMain == null) stringResource(R.string.no_rate_yet) else worth(account.currency, account.inMain), if (account.countsInDisc) null else stringResource(R.string.not_in_free),
-                    account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked)).joinToString("\n"), listOfNotNull(
+                    account.lastVerified?.let { stringResource(R.string.checked, near(it)) } ?: stringResource(R.string.not_checked)).joinToString("\n"), face = corner(account.mark), acts = listOfNotNull(
                 Act(stringResource(R.string.new_balance)) { sheet = "balance" }, Act(stringResource(R.string.spend)) { go(Place.Add(account.held().key)) }.takeIf { daily },
                 Act(stringResource(R.string.pay_a_card)) { sheet = "pay" }.takeIf { !account.foreign && dashboard?.cards?.any { !it.unused } == true }))
         }
@@ -232,7 +216,10 @@ fun androidx.compose.foundation.lazy.LazyListScope.aboutAccount(account: Account
     if (account.askBank) item("ask") {
         val online by LocalWallet.current.online.collectAsStateWithLifecycle()
         Panel(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Words(stringResource(R.string.which_bank_is_this), 16, 700, line = 22)
+            val found = Drawn.banks?.get(account.mark)
+            if (found == null) Words(stringResource(R.string.which_bank_is_this), 16, 700, line = 22)
+            else Row(Modifier.padding(bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { BankMark(found.code); Words(called(found), 16, 700, modifier = Modifier.weight(1f), line = 22) }
+            if (found != null) Words(stringResource(R.string.bank_found_ask), 14, 600, line = 20)
             Words(stringResource(R.string.tell_bank_text), 14, 500, shades.sub, line = 20)
             Gap(10)
             QuietButton(stringResource(R.string.tell_bank), onBank, Modifier.fillMaxWidth(), Icons.bank, fill = shades.up, enabled = online)

@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/fonts/manrope.css">
   <style>{{ look.css|safe }}</style>
-  <link rel="stylesheet" href="/static/style.css?v=20270102-f">
+  <link rel="stylesheet" href="/static/style.css?v=20270102-g">
   {% block head_extra %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -39,7 +39,7 @@
   <nav class="main-nav" aria-label="Main pages">
     {% for key in nav_sides[0] %}{{ bar_item(key) }}{% endfor %}
     {{ bar_item("dashboard") }}
-    <a href="/spending?add=1" class="nav-add" aria-label="Add spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
+    {# A page's own [data-plus] button takes over (static/app.js): the + adds what the open page is about, and spending where a page has nothing of its own. #}<a href="/spending?add=1" class="nav-add" aria-label="Add spending"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>
     <button type="button" class="nav-item nav-more" aria-expanded="false" aria-controls="navMoreSheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
     {% for key in nav_sides[1] %}{{ bar_item(key) }}{% endfor %}
   </nav>
@@ -71,7 +71,7 @@
   <script>window.MAIN_CURRENCY = {{ CUR|tojson }}; window.RIBA_VIEW = {{ riba_view|tojson }};
   window.TO_CONFIRM = {{ (to_confirm or 0)|tojson }};  // bank messages that wait: no balance is shown until there are none
   const LIFE_PLAN = {{ life_plan|tojson }};  // Account page switch: backup and savings waterfall</script>
-  <script src="/static/app.js?v=20270102-f"></script>
+  <script src="/static/app.js?v=20270102-g"></script>
   <script src="/static/sheets.js?v=20261225-b"></script>
   {% include "_alerts_badge.html" %}
   {% block scripts %}{% endblock %}

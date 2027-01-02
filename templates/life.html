@@ -4,12 +4,12 @@
 {% block title %}{{ "Life" if life_plan else "Savings" }} — AlphaAssets{% endblock %}
 {% block page_title %}{{ "Life" if life_plan else "Savings" }}{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-f">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/wealth.css?v=20270102-g">{% endblock %}
 
 {% block top_right %}
   <a href="/api/export/savings" class="btn btn-secondary btn-sm export-btn" download title="Download savings and assets CSV" aria-label="Download savings and assets CSV">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 14px; height: 14px; vertical-align: text-bottom;" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-  </a>
+  </a><a href="/dashboard?add=paycheck" data-plus="Add paycheck" hidden></a>
 {% endblock %}
 
 {% block content %}
@@ -574,6 +574,10 @@ async function loadLife() {
   fillSettings(_life.settings);
 }
 
-loadLife();
+loadLife().then(() => {
+  if (new URLSearchParams(location.search).get("add") !== "asset") return;      // from Gold and silver
+  history.replaceState(null, "", "/life#assets");
+  openModal("addAssetModal");
+});
 </script>
 {% endblock %}

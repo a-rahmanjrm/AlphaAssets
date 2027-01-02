@@ -585,6 +585,7 @@ input[type="number"].mp-saved { width: 130px; flex: 0 0 auto; padding: 6px 8px; 
 /* ── Rows, tap targets and shared pieces ──────────────────────────────────── */
 .row-card { padding: 0; overflow: hidden; }
 .row-pad { padding: 10px 14px; }
+@media (max-width: 340px) { .row-pad { padding-inline: 10px; gap: 8px; } }
 .row-amount { font-weight: 800; }
 .list-item-title, .list-item-sub { overflow-wrap: anywhere; }
 /* The switch answers taps a little around it too. */

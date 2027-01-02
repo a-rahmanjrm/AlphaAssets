@@ -474,7 +474,7 @@ the month; with none, `by_day` is true and the month starts on `day`. `give`: pe
 
 ## 7. Accounts, banks and cards
 
-**`GET /api/accounts`**
+**`GET /api/accounts`** Each bank and card also has `mark`: the bank whose icon it shows, a code of `static/shared/banks.json`, chosen or found by its messages (`ask_bank` says nobody has confirmed it); "" = none known.
 
 ```
 {
@@ -519,7 +519,7 @@ this is yet.
 }
 ```
 
-**`GET /api/banks`** The bank list with names, products and field labels. **`GET /api/banks/terms?bank=&product=&tier=&kind=`**
+**`GET /api/banks`** The bank list with names, products and field labels: every bank of `static/shared/banks.json` in its order, with `country` (two letters) and `icon` (whose picture it shares). **`GET /api/banks/terms?bank=&product=&tier=&kind=`**
 the bank's published figures for one product.
 
 ```
@@ -693,7 +693,7 @@ off their list. `due_ask` = the new day the other is asked about. Older servers 
 |---|---|---|
 | `POST /api/persons` | `{full_name, phone?}` | `{ok, uid, full_name, match: {username}\|null}` |
 | `PUT /api/persons/{uid}` | `{full_name?, phone?, face?}`; `phone: ""` or `face: ""` takes it away | `{ok, person}` |
-| `POST /api/debt-transaction` | `{uid, type: "Gave"\|"Got", amount, date, description, due?}`; `name` (and `phone?`) instead of `uid` adds a new person | `{ok, uid, id: i, balance: n, asked, match: {username}\|null}` |
+| `POST /api/debt-transaction` | `{uid, type: "Gave"\|"Got", amount, date, description, due?}`; an empty `description` is refused with 400 "Write what it is for" (2027-01-02); `name` (and `phone?`) instead of `uid` adds a new person | `{ok, uid, id: i, balance: n, asked, match: {username}\|null}` |
 | `PUT /api/debt-transaction/{id}/due` | `{due: date\|""}`: the day to pay it back | `{ok, due}` |
 | `DELETE /api/debt-transaction/{id}` | | `{ok}` |
 | `POST /api/persons/{uid}/pay` | `{amount}`: paid back a part | `{ok, amount: n}` |
@@ -1023,7 +1023,7 @@ from now on; `also_applied` says how many others that cleared.
 
 ## 16. Loans
 
-**`GET /api/loans`**
+**`GET /api/loans`** Loans, banks and cards carry `mark` (see `/api/accounts`); a loan also `bank_icon`, what was picked for it: "" = found by itself, "none" = the general icon, or a code.
 
 ```
 {
@@ -1049,7 +1049,7 @@ from now on; `also_applied` says how many others that cleared.
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/loans`, `PUT /api/loans/{id}` | the **whole** form every time: `{kind, method, name, lender, principal, annual_rate, months, payment, profit, start_date, paid_months, owed_now, upfront_fee, monthly_fee, late_interest: b, due_day, account_id, card_id, in_disc: b, paid_this_month: b, note}` | `{ok, id}`, `{ok}` |
+| `POST /api/loans`, `PUT /api/loans/{id}` | the **whole** form every time: `{kind, method, name, lender, principal, annual_rate, months, payment, profit, start_date, paid_months, owed_now, upfront_fee, monthly_fee, late_interest: b, due_day, account_id, card_id, in_disc: b, paid_this_month: b, note, bank_icon?}` | `{ok, id}`, `{ok}` |
 | `POST /api/loans/preview` | the same form, nothing saved | below |
 | `DELETE /api/loans/{id}` | | `{ok}` |
 | `POST /api/loans/{id}/pay` | `{kind: "due"\|"extra", amount, period, day, account_id, lower_bank: b, note}` | `{ok, payment_id}` |
@@ -1369,7 +1369,7 @@ it won't be in Free to spend: no exchange rate, or an account that is kept out o
 `free_then` Free to spend with these. **Free to spend now stays the big figure;** say the later one under it, with its day. `ends` is money that comes back or
 renews: show it, never count it. In next month's answer `expenses_needed` is less by `total` already.
 
-**`GET /api/certificates`**
+**`GET /api/certificates`** Certificates and accounts carry `mark`, a certificate also `bank_icon`, as with loans.
 
 ```
 {
@@ -1401,13 +1401,13 @@ message: take that back on the message, not here. `ends_soon` = its last month: 
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /api/certificates` | `{name, bank, number, account_id, currency, principal, rate or rates, payout, term_months: i, started_on, at_maturity, note, auto_add: b, donate: b}`; `past_received: true` = the interest due until today came already; `preview: true` saves nothing | `{ok, id}` or `{ok, preview}` |
+| `POST /api/certificates` | `{name, bank, number, account_id, currency, principal, rate or rates, payout, term_months: i, started_on, at_maturity, note, auto_add: b, donate: b, bank_icon?}`; `past_received: true` = the interest due until today came already; `preview: true` saves nothing | `{ok, id}` or `{ok, preview}` |
 | `PUT /api/certificates/{id}`, `DELETE` | the same fields, only what changes; deleting leaves balances as they are | `{ok}` |
 | `POST /api/certificates/{id}/payout` | `{amount, day, due_on, account_id, note}`: interest that came. An `account_id` also raises that balance. `{all_due: true}` records every one that was due and moves no balance | `{ok, recorded?: i}` |
 | `DELETE /api/certificates/payouts/{payout_id}` | takes one back, the balance too; it doesn't go in by itself again | `{ok}` |
 | `POST /api/certificates/{id}/end` | `{how: "withdraw"\|"invest"\|"renew_all"\|"renew_principal", amount, day, account_id, rate or rates, term_months}`; renewing makes a new certificate, `invest` raises the savings of the Life page | `{ok, id: i\|null}` |
 
-**`GET /api/overview/banks`** (not `GET /api/banks`, the bank list): everything by bank, most money first.
+**`GET /api/overview/banks`** (not `GET /api/banks`, the bank list): everything by bank, most money first. `mark` and `country` say which bank a group is.
 
 ```
 {

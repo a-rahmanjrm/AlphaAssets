@@ -55,9 +55,9 @@ fun recount(shown: Map<String, Int>, filled: Map<String, Int>, says: Map<String,
     val principal: Amount = BigDecimal.ZERO, val interestLeft: Amount = BigDecimal.ZERO, val interestReceived: Amount = BigDecimal.ZERO, val thisMonth: Brings = Brings(), val thisYear: Brings = Brings())
 /** The interest of a month or a year: what came, what is still to come, and on which [days]. */
 @Serializable data class Brings(val received: Amount = BigDecimal.ZERO, val toCome: Amount = BigDecimal.ZERO, val total: Amount = BigDecimal.ZERO, val days: List<Day> = emptyList())
-@Serializable data class IntoAccount(val id: Int, val name: String, val currency: String = "EGP", /** Its messages already move the balance. */ val sms: Flag = false)
+@Serializable data class IntoAccount(val id: Int, val name: String, val currency: String = "EGP", /** Its messages already move the balance. */ val sms: Flag = false, val mark: String = "")
 @Serializable data class Certificate(
-    val id: Int, val name: String, val bank: String = "", val number: String = "", val accountId: Int? = null, val accountName: String = "", val currency: String = "EGP", val principal: Amount,
+    val id: Int, val name: String, val bank: String = "", /** The bank it shows, and the one that was picked for it. */ val mark: String = "", val bankIcon: String = "", val number: String = "", val accountId: Int? = null, val accountName: String = "", val currency: String = "EGP", val principal: Amount,
     /** In the main currency; null without a rate. */ val inMain: Amount? = null, /** One, or one for each year. */ val rates: List<Amount> = emptyList(), val rateNow: Amount? = null, val payout: String = "monthly", val payoutLabel: String = "",
     val termMonths: Int, val startedOn: Day = null, val atMaturity: String = ASK, val atMaturityLabel: String = "", val status: String = "active", val endedOn: String = "", val note: String = "",
     val payments: List<CertificatePayment> = emptyList(), val nextPayment: CertificatePayment? = null, val maturity: Day = null, val daysLeft: Int = 0, /** Its last day has come: the person says what happened to the money. */ val matured: Flag = false,
@@ -83,8 +83,8 @@ fun recount(shown: Map<String, Int>, filled: Map<String, Int>, says: Map<String,
     val years: Int get() = if (falling) ((months ?: 12) + 11) / 12 else 1
     val complete: Boolean get() = (principal?.signum() ?: 0) > 0 && (months ?: 0) > 0 && (0 until years).all { it in rates }
     fun rate(year: Int, value: BigDecimal): CertificateTerms = copy(rates = rates + (year to value))
-    fun body(bank: String, name: String, number: String, note: String): JsonObject = body(
-        "bank" to bank.trim(), "name" to name.trim(), "principal" to principal, "currency" to currency, "started_on" to start, "term_months" to months, "rates" to (0 until years).map { rates[it] }, "payout" to payout,
+    fun body(bank: String, name: String, number: String, note: String, icon: String = ""): JsonObject = body(
+        "bank" to bank.trim(), "bank_icon" to icon, "name" to name.trim(), "principal" to principal, "currency" to currency, "started_on" to start, "term_months" to months, "rates" to (0 until years).map { rates[it] }, "payout" to payout,
         "account_id" to account, "at_maturity" to ending, "auto_add" to autoAdd, "donate" to donate, "number" to number.trim(), "note" to note.trim())
     companion object {
         fun of(c: Certificate): CertificateTerms = CertificateTerms(c.principal, c.currency, c.startedOn, c.termMonths, c.rates.size > 1, c.rates.withIndex().associate { it.index to it.value }, c.payout, c.accountId, c.atMaturity, c.autoAdd, c.donate)
@@ -111,7 +111,7 @@ fun recount(shown: Map<String, Int>, filled: Map<String, Int>, says: Map<String,
 @Serializable data class OverviewTotals(val have: Amount = BigDecimal.ZERO, val owe: Amount = BigDecimal.ZERO)
 /** One bank. Without a [name] nobody has said which bank these are with. */
 @Serializable data class BankGroup(
-    val name: String = "", val fullName: String = "", val nameAr: String = "", val hotline: String = "", val accounts: List<OverviewAccount> = emptyList(), val cards: List<OverviewCard> = emptyList(),
+    val name: String = "", val mark: String = "", val fullName: String = "", val nameAr: String = "", val hotline: String = "", val accounts: List<OverviewAccount> = emptyList(), val cards: List<OverviewCard> = emptyList(),
     val certificates: List<OverviewCertificate> = emptyList(), val loans: List<OverviewLoan> = emptyList(), val have: Amount = BigDecimal.ZERO, val owe: Amount = BigDecimal.ZERO)
 @Serializable data class OverviewAccount(
     val id: Int, val name: String, val bank: String = "", val product: String = "", val accountNumber: String = "", val balance: Amount, val currency: String = "EGP", val inMain: Amount? = null,

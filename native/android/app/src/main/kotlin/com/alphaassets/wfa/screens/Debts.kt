@@ -104,7 +104,11 @@ fun Debts(onBack: () -> Unit) {
             Abreast(Modifier.padding(bottom = 4.dp)) { Side(stringResource(R.string.owed_to_you), owed); Side(stringResource(R.string.you_owe), owe) }
         }
         items(unsent, key = { it.key }) { Unsaved(it, Modifier.animateItem()) }
-        items(people, key = { it.uid }) { OnePerson(it, Modifier.animateItem()) }
+        val (owing, even) = people.partition { it.balance.signum() != 0 }
+        for ((title, those) in listOf(R.string.outstanding_debts to owing, R.string.everyone_else to even)) if (those.isNotEmpty()) {
+            item("title $title") { Title(stringResource(title)) }
+            items(those, key = { it.uid }) { OnePerson(it, Modifier.animateItem()) }
+        }
         if (away.isNotEmpty()) {
             item("archived") { QuietButton(stringResource(if (archived) R.string.hide_archived else R.string.show_archived, away.size), { archived = !archived }, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.archive) }
             if (archived) items(away, key = { it.uid }) { OnePerson(it, Modifier.animateItem()) }
@@ -268,7 +272,7 @@ fun AddDebt(uid: String, onClose: () -> Unit) {
     val person = people.find { it.uid == who }
     val name = person?.fullName ?: new
     val amount = entry.sum.value.value
-    Adding(stringResource(R.string.money_with_someone), Place.AddDebt(), entry, onClose, name.isNotEmpty(), if (person?.user != null) stringResource(R.string.they_are_asked) else "", said = { answer ->
+    Adding(stringResource(R.string.money_with_someone), Place.AddDebt(), entry, onClose, name.isNotEmpty(), if (person?.user != null) stringResource(R.string.they_are_asked) else "", why = stringResource(R.string.what_is_it_for), said = { answer ->
         answer.json.amount("balance")?.let { balance -> voice.say(when (balance.signum()) {
             0 -> res.getString(R.string.saved_settled, name)
             1 -> res.getString(R.string.saved_owes_you, name, Money.egp(balance))

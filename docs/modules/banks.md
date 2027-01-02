@@ -11,6 +11,8 @@ Edited: `app.py` ACCOUNTS (parse/save/view hooks, NaN and infinity refused for l
 
 **For other agents.** `get_bank(code)`, `senders_for(code)`, `account_senders(db)`, `low_balances(db)` (alerts), `expected_fees(db)`, `card_costs(card, balance, foreign)`.
 
+**Icons (2027-01-02).** `static/shared/banks.json` is the list of every bank that can be picked; `data/banks_eg.json` adds figures and senders to some of them. `features/bank_marks.py` says which bank something is with, and every answer that names an account, a card, a loan or a certificate carries it as `mark` (a code of the list, "" = none known). For an account: the bank that was chosen; else the one whose messages it gets (its sender, or the sender of a message with its digits); else its name. "other" shows the general icon. Certificates and loans: `bank_icon` if it was picked, else the bank or lender written there, else the account's. The pictures are fetched by `data/fetch_app_icons.py` and are not in the repo.
+
 **Decisions**
 - A figure depending on tier or account type is blank until that is picked. Payroll, wallet and prepaid have no sourced figures, so they are blank.
 - Source and date are attached by the server from the catalog; the form can't claim them. A changed number becomes "Your figure".

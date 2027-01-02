@@ -18,6 +18,7 @@ from difflib import SequenceMatcher
 from flask import jsonify, render_template, request
 
 import db_manager
+from features import bank_marks
 from features import loan_math as lm
 from features import loan_texts
 from features.loan_math import D, ZERO, cents
@@ -246,7 +247,7 @@ def _view(debt: dict, month: int) -> dict:
     gap_total = cents(loan["payment"]) * loan["months"] - D(loan["principal"])
     return {
         "id": loan["id"], "name": loan["name"], "kind": loan["kind"], "kind_label": KINDS[loan["kind"]][0],
-        "lender": loan["lender"], "method": loan["method"], "note": loan["note"],
+        "lender": loan["lender"], "bank_icon": loan["bank_icon"], "method": loan["method"], "note": loan["note"],
         "principal": loan["principal"], "annual_rate": loan["annual_rate"], "months": loan["months"],
         "payment": loan["payment"], "monthly_fee": loan["monthly_fee"], "upfront_fee": loan["upfront_fee"],
         "late_interest": bool(loan["late_interest"]), "start_date": loan["start_date"],
@@ -293,7 +294,21 @@ def summary(db) -> dict:
     riba_total: interest already paid here plus what is still ahead at today's payments
     (never-ending debts can't be summed, see riba_never_ends). riba_paid: recorded here."""
     month = lm.month_index(db.get_budget_period())
-    return _summary([_view(d, month) for d in _debts(db, month)])
+    return _summary(_marked(db, [_view(d, month) for d in _debts(db, month)]))
+
+
+def _marked(db, views: list[dict]) -> list[dict]:
+    """*mark*: the bank whose icon each one shows. A loan from a person, or a shop's, isn't the bank's that it is paid from."""
+    every = {a["id"]: a for a in db.get_all_accounts()} if views else {}
+    by_name = {a["name"].casefold(): a for a in every.values()}
+    told, main = bank_marks.senders(db) if views else {}, db.main_currency()
+    for v in views:
+        account = by_name.get(v["lender"].strip().casefold()) or every.get(v["card_id"])
+        if account is None and v["kind"] in ("bank", "murabaha", "overdraft"):
+            account = every.get(v["account_id"])
+        v["mark"] = (bank_marks.of_entry(v["bank_icon"], v["lender"], v["name"], main, account, told)
+                     if v["bank_icon"] or v["kind"] != "qard" else "")
+    return views
 
 
 def _summary(views: list[dict]) -> dict:
@@ -524,6 +539,9 @@ def _parse(db, data: dict, old: dict | None = None) -> dict:
     name = _text(data, "name", 80, "name")
     if not name:
         raise Bad("Give it a name")
+    icon = bank_marks.icon_in(data.get("bank_icon", (old or {}).get("bank_icon", "")))
+    if icon is None:
+        raise Bad("Choose a bank from the list")
     principal = _amount(data, "principal", "the cash price" if method == "sale" else "the amount borrowed")
     rate = _number(data, "annual_rate", "the yearly rate", high=300, default=0.0)
     if method in ("sale", "free") and rate > 0:
@@ -584,7 +602,7 @@ def _parse(db, data: dict, old: dict | None = None) -> dict:
         raise Bad("All of its payments are already made, so there is nothing left to track")
     owed_now = _amount(data, "owed_now", "what you still owe", default=0.0)
     row = {
-        "name": name, "kind": kind, "lender": _text(data, "lender", 80, "lender"), "method": method,
+        "name": name, "kind": kind, "lender": _text(data, "lender", 80, "lender"), "bank_icon": icon, "method": method,
         "principal": principal, "annual_rate": rate, "months": months, "payment": payment, "total": total,
         "upfront_fee": _amount(data, "upfront_fee", "the fee", default=0.0),
         "monthly_fee": _amount(data, "monthly_fee", "the monthly fee", default=0.0),
@@ -824,7 +842,7 @@ def register(app, ctx) -> None:
             return _api_loans()
 
     def _api_loans():
-        info = summary(db)
+        info, told = summary(db), bank_marks.senders(db)
         for view in info["loans"]:
             view["duplicates"] = (find_duplicates(db, view["name"], view["lender"], view["payment"], view["kind"])
                                   if view["status"] == "active" and view["in_disc"] else [])
@@ -832,8 +850,8 @@ def register(app, ctx) -> None:
             "ok": True, "summary": info, "period": db.get_budget_period(), "today": _today().isoformat(),
             "free_to_spend": _disc(db), "plan": _saved_plan(),
             "banks": [{"id": b["id"], "name": b["name"], "balance": round(b["balance"], 2),
-                       "sms": bool(b.get("sms_digits"))} for b in ctx.helpers.bank_summaries() if db.in_main_currency(b)],
-            "cards": [{"id": c["id"], "name": c["name"], "owed": round(max(c["outstanding"], 0), 2)}
+                       "sms": bool(b.get("sms_digits")), "mark": bank_marks.of_account(b, told)} for b in ctx.helpers.bank_summaries() if db.in_main_currency(b)],
+            "cards": [{"id": c["id"], "name": c["name"], "owed": round(max(c["outstanding"], 0), 2), "mark": bank_marks.of_account(c, told)}
                       for c in ctx.helpers.card_summaries()],
         })
 
@@ -944,7 +962,7 @@ def register(app, ctx) -> None:
             growth = []
             if loan["method"] in lm.ACCRUING and owed > 0 and loan["annual_rate"] > 0:
                 growth = [{"years": y, "owed": _money(lm.grow(owed, loan["annual_rate"], y * 12))} for y in (1, 3, 5)]
-            return {"loan": _view(debt, month), "schedule": rows,
+            return {"loan": _marked(db, [_view(debt, month)])[0], "schedule": rows,
                     "history": [_payment_view(debt, p) for p in reversed(debt["payments"])], "growth": growth,
                     "per_day": _money(owed * D(loan["annual_rate"]) / 36500) if growth else 0.0}
         return answer(work)

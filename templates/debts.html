@@ -5,7 +5,7 @@
 {% block head_extra %}<link rel="stylesheet" href="/static/features/shared_debts.css?v=20261227-a"><link rel="stylesheet" href="/static/features/looks.css?v=20270102-f"><script src="/static/features/looks.js?v=20270102-b"></script>{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" type="button" onclick="openTxn()">+ Add</button>
+  <button class="btn btn-primary btn-sm" type="button" data-plus="Money with someone" onclick="openTxn()">+ Add</button>
 {% endblock %}
 
 {% block content %}
@@ -16,8 +16,7 @@
   <div class="card"><div class="card-title">You owe</div><div class="card-value red" id="iOwe">—</div></div>
 </div>
 
-<h2 class="section-title">People</h2>
-<div id="peopleList" class="card row-card" hidden></div>
+<div id="peopleList"></div>
 <div class="empty" id="peopleEmpty" hidden>
   <p>Lent someone money, or borrowed some?<br>Write it here and it counts in what you're free to spend.</p>
   <button type="button" class="btn btn-primary" style="margin-top:12px" onclick="openTxn()">Add the first one</button>
@@ -63,8 +62,8 @@
       <div class="small muted field-note" id="txnDueNote">You get a reminder that morning.</div>
     </div>
     <div class="form-group">
-      <label for="txnDesc">Note <span class="muted">(optional)</span></label>
-      <input type="text" id="txnDesc" maxlength="200" placeholder="e.g. Until next month">
+      <label for="txnDesc">What is it for?</label>
+      <input type="text" id="txnDesc" maxlength="200" required placeholder="e.g. Concert ticket">
     </div>
     <button class="btn btn-primary btn-full" type="button" id="submitTxn">Save</button>
   </div>
@@ -163,11 +162,13 @@ $("submitTxn").addEventListener("click", async (e) => {
   if (!name) { toast("Who is it with?", true); $("txnPerson").focus(); return; }
   const amount = parseFloat($("txnAmt").value);
   if (!(amount > 0)) { toast("Enter the amount", true); return; }
+  const what = $("txnDesc").value.trim();
+  if (!what) { toast("Write what it is for", true); $("txnDesc").focus(); return; }
   button.disabled = true;
   const r = await call("/api/debt-transaction", "POST", {
     uid: _picked, name, amount,
     type: document.querySelector('input[name="txnType"]:checked').value,
-    description: $("txnDesc").value.trim(), date: $("txnDate").value,
+    description: what, date: $("txnDate").value,
     due: $("txnDue").value, phone: $("txnPhoneRow").hidden ? "" : $("txnPhone").value.trim(),
   });
   button.disabled = false;
@@ -182,41 +183,46 @@ $("submitTxn").addEventListener("click", async (e) => {
 async function loadPeople() {
   [_people] = await Promise.all([api("/api/persons?include_archived=1"), Looks.ready()]);
   const shown = _people.filter(p => !p.is_archived || $("showArchivedPeople").checked);
+  const size = (p) => Math.abs(parseFloat(p.balance)), even = (p) => size(p) < 0.005;
+  const open = shown.filter(p => !even(p)).sort((a, b) => size(b) - size(a) || a.full_name.localeCompare(b.full_name));
+  const others = shown.filter(even).sort((a, b) => a.is_archived - b.is_archived || a.full_name.localeCompare(b.full_name));
   const sum = (sign) => _people.reduce((s, p) => s + Math.max(0, sign * parseFloat(p.balance)), 0);
   const any = _people.length > 0;
   $("debtTotals").hidden = $("debtExport").hidden = !any;
   $("archivedRow").hidden = !_people.some(p => p.is_archived);
   $("owedToMe").textContent = fmtAmount(sum(1));
   $("iOwe").textContent = fmtAmount(sum(-1));
-  $("peopleList").hidden = !shown.length;
   $("peopleEmpty").hidden = any;
-  $("peopleList").innerHTML = shown.map(p => {
-    const balance = parseFloat(p.balance);
-    const settled = Math.abs(balance) < 0.005;
-    const locked = !!p.is_archived || settled;
-    return `
-      <div class="list-item row-pad">
-        ${Looks.face(p)}
-        <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
-          <span class="list-item-title" translate="no">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
-          ${p.next_due ? `<div class="list-item-sub">Due ${dueDay(p.next_due.day)}</div>` : ""}
-          ${p.user?.waiting ? `<div class="list-item-sub">Waiting for their answer</div>` : ""}
-        </button>
-        <div class="list-item-right">
-          <div class="row-amount ${settled ? "muted" : balance > 0 ? "tone-good" : "tone-bad"}">${fmtAmount(Math.abs(balance))}</div>
-          <div class="list-item-sub">${settled ? "Settled" : balance > 0 ? "Owes you" : "You owe"}</div>
-        </div>
-        ${rowMenu(p.full_name, p.uid, [
-          { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
-          { act: "face", label: p.face ? "Change the face" : "Add a face", icon: "edit" },
-          { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
-          { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
-          p.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
-          { act: "delete", label: "Delete", icon: "delete" },
-        ])}
-      </div>`;
-  }).join("");
+  const group = (title, people) => people.length ? `<h2 class="section-title">${title}</h2><div class="card row-card">${people.map(personRow).join("")}</div>` : "";
+  $("peopleList").innerHTML = group("Outstanding debts", open) + group("Everyone else", others);
   await loadAsks();
+}
+
+function personRow(p) {
+  const balance = parseFloat(p.balance);
+  const settled = Math.abs(balance) < 0.005;
+  const locked = !!p.is_archived || settled;
+  return `
+    <div class="list-item row-pad">
+      ${Looks.face(p)}
+      <button type="button" class="list-item-body person-open" data-open="${esc(p.uid)}">
+        <span class="list-item-title" translate="no">${esc(p.full_name)}</span>${p.is_archived ? ` <span class="pill pill-yellow">Archived</span>` : ""}
+        ${p.next_due ? `<div class="list-item-sub">Due ${dueDay(p.next_due.day)}</div>` : ""}
+        ${p.user?.waiting ? `<div class="list-item-sub">Waiting for their answer</div>` : ""}
+      </button>
+      <div class="list-item-right">
+        <div class="row-amount ${settled ? "muted" : balance > 0 ? "tone-good" : "tone-bad"}">${fmtAmount(Math.abs(balance))}</div>
+        <div class="list-item-sub">${settled ? "Settled" : balance > 0 ? "Owes you" : "You owe"}</div>
+      </div>
+      ${rowMenu(p.full_name, p.uid, [
+        { act: "add", label: "Add money", icon: "add", disabled: !!p.is_archived },
+        { act: "face", label: p.face ? "Change the face" : "Add a face", icon: "edit" },
+        { act: "pay", label: "Part paid back", icon: "pay", disabled: locked },
+        { act: "settle", label: "All paid back", icon: "settle", disabled: locked },
+        p.is_archived ? { act: "restore", label: "Restore", icon: "restore" } : { act: "archive", label: "Archive", icon: "archive" },
+        { act: "delete", label: "Delete", icon: "delete" },
+      ])}
+    </div>`;
 }
 
 $("showArchivedPeople").addEventListener("change", loadPeople);

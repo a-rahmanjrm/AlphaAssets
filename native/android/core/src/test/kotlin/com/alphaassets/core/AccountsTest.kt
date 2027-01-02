@@ -91,17 +91,16 @@ class AccountsTest {
         assertTrue("a card nobody uses has none", Paths.inside(Paths.ACCOUNTS, Reply(text("sami-accounts"), null, null)).isEmpty())
     }
 
-    @Test fun `a bank is found in both alphabets`() {
-        val wallet = Bank("pocket", "Pocket Cash", "محفظة", "PC", "wallet")
-        val all = banks.copy(banks = banks.banks + wallet + Bank("sample", "Crédit Exemple", "بنك الأمانة الإسلامي", "CE", "islamic", true))
-        fun find(typed: String, card: Boolean = false) = all.search(typed, card).map { it.code }
-        assertEquals(listOf("nbe"), find("اهلي")); assertEquals(listOf("nbe"), find("الأهلى"))
-        assertEquals(listOf("sample"), find("credit")); assertEquals(listOf("sample"), find("  امانه   اسلامي "))
-        assertEquals(listOf("cib"), find("cib")); assertEquals(listOf("cib"), find("international COMMERCIAL"))
-        assertEquals(listOf("pocket"), find("pocket")); assertTrue(find("pocket", card = true).isEmpty())
-        assertEquals(all.banks.size, find("").size); assertTrue(find("nowhere").isEmpty())
-        assertEquals("CIB card" to "CIB savings account", all.suggest("cib", true, "credit_card") to all.suggest("cib", false, "savings"))
-        assertEquals("", all.suggest(AccountForm.OTHER, true, "credit_card"))
+    @Test fun `a name for a new account`() {
+        assertEquals("CIB card" to "CIB savings account", banks.suggest("cib", true, "credit_card") to banks.suggest("cib", false, "savings"))
+        assertEquals("", banks.suggest(AccountForm.OTHER, true, "credit_card"))
+    }
+
+    @Test fun `only banks the server knows, and no card of a phone company's wallet`() {
+        fun entry(code: String, type: String = "") = BankEntry(code, "EG", code, code, code, listOf(code), type)
+        val all = banks.copy(banks = banks.banks + Bank("pocket", "Pocket Cash", type = "wallet"))
+        assertTrue(all.takes(entry("cib"), true) && all.takes(entry("pocket", "wallet"), false))
+        assertFalse(all.takes(entry("pocket", "wallet"), true)); assertFalse(all.takes(entry("a bank of later"), false))
     }
 
     @Test fun `the form follows the bank but keeps what the person typed`() {

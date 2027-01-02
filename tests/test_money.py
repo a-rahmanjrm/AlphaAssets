@@ -140,7 +140,7 @@ class World:
             a.budget(amount, name, category)
         for uid, name in (("SAM", "Sample Person"), ("ZED", "Zed Example")):
             a.post("/api/persons", {"uid": uid, "full_name": name})
-        a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5000})
+        a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5000, "description": "Invented"})
         # A supplementary card: SAM owes its charges.
         a.put(f"/api/accounts/{self.card}", {"name": "Credit Card", "sms_digits": "1111,2222",
                                              "holders": [{"digits": "2222", "uid": "SAM", "label": "Sam's card"}]})
@@ -201,7 +201,7 @@ class World:
     def do_debt(self):
         kind = self.r.choice(["Gave", "Got"])
         i = self.new("debt_transactions", lambda: self.a.post("/api/debt-transaction", {
-            "uid": self.r.choice(["SAM", "ZED"]), "type": kind, "amount": self.amount(), "date": self.day()}))
+            "uid": self.r.choice(["SAM", "ZED"]), "type": kind, "amount": self.amount(), "date": self.day(), "description": "Invented"}))
         return lambda: self.a.delete(f"/api/debt-transaction/{i}"), "any"
 
     def do_tick(self):
@@ -898,7 +898,7 @@ def test_no_date_comes_from_sqlites_utc_clock(admin, whole_clock):
     a.charge(5)
     a.post("/api/donations", {"amount": 5})
     a.post("/api/persons", {"uid": "SAM", "full_name": "Sample"})
-    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5})
+    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5, "description": "Invented"})
     a.post("/api/persons/SAM/pay", {"amount": 2})
     a.post("/api/savings", {"amount": 5})
     a.post("/api/life/backup", {"amount": 5})

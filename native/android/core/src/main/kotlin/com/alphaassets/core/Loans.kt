@@ -19,10 +19,10 @@ import kotlinx.serialization.json.JsonObject
 }
 /** [monthlyDue]: how much of this month's payments Free to spend counts. */
 @Serializable data class LoanSummary(val loans: List<Loan> = emptyList(), val totalOwed: Amount, val monthlyDue: Amount)
-@Serializable data class CardDebt(val id: Int, val name: String, val owed: Amount)
+@Serializable data class CardDebt(val id: Int, val name: String, val owed: Amount, val mark: String = "")
 
 @Serializable data class Loan(
-    val id: Int, val name: String, val kind: String, val kindLabel: String = "", val method: String, val lender: String = "", val note: String = "", val status: String,
+    val id: Int, val name: String, val kind: String, val kindLabel: String = "", val method: String, val lender: String = "", /** The bank it shows, and the one that was picked for it. */ val mark: String = "", val bankIcon: String = "", val note: String = "", val status: String,
     val principal: Amount, val annualRate: Amount, val months: Int = 0, val payment: Amount, val monthlyFee: Amount, val upfrontFee: Amount, val lateInterest: Flag = false, val startDate: Day = null, val dueDay: Int = 1,
     val accountId: Int? = null, val cardId: Int? = null, val paidMonths: Int = 0, val openingBalance: Amount, /** Counted in Free to spend. */ val inDisc: Flag = false,
     /** What it costs was agreed at the start, so paying early saves nothing by itself. */ val fixed: Flag = false, val riba: Flag = false,
@@ -93,11 +93,17 @@ import kotlinx.serialization.json.JsonObject
 
     /** Another kind, with its usual way of charging. A card brings what it owes along. */
     fun of(kind: String, cards: List<CardDebt>): LoanTerms = copy(kind = kind, method = Loan.METHODS.getValue(kind).first(), counts = kind !in Loan.CARRIED).let { if (kind == Loan.CARD && card == null) it.on(cards.firstOrNull()) else it }
+    /** Whose bank's icon it shows when nothing written says which: the card's, or for a bank's own loan that of the account it is paid from (as features/loans.py). */
+    fun from(all: Loans): String = when (kind) {
+        Loan.CARD -> all.cards.find { it.id == card }?.mark
+        Loan.BANK, Loan.MURABAHA, Loan.OVERDRAFT -> all.banks.find { it.id == bank }?.mark
+        else -> null
+    }.orEmpty()
     fun on(card: CardDebt?): LoanTerms = copy(card = card?.id, principal = card?.owed?.takeIf { it.signum() > 0 } ?: principal)
 
     /** Everything goes with it every time: what is left out would count as empty. */
-    fun body(name: String, lender: String, note: String, adding: Boolean): JsonObject = JsonObject(body(
-        "kind" to kind, "method" to method, "name" to name.trim(), "lender" to lender.trim(), "note" to note.trim(), "principal" to principal, "annual_rate" to rate.takeIf { hasRate }, "profit" to profit.takeIf { method == Loan.SALE },
+    fun body(name: String, lender: String, note: String, adding: Boolean, icon: String = ""): JsonObject = JsonObject(body(
+        "kind" to kind, "method" to method, "name" to name.trim(), "lender" to lender.trim(), "bank_icon" to icon.takeIf { kind != Loan.QARD }.orEmpty(), "note" to note.trim(), "principal" to principal, "annual_rate" to rate.takeIf { hasRate }, "profit" to profit.takeIf { method == Loan.SALE },
         "months" to months.takeUnless { revolving }, "payment" to payment, "start_date" to start, "due_day" to dueDay, "paid_months" to paid.takeUnless { revolving }, "owed_now" to owed, "upfront_fee" to upfront, "monthly_fee" to fee,
         "late_interest" to late, "in_disc" to counts, "account_id" to bank.takeUnless { carried }, "card_id" to card.takeIf { kind == Loan.CARD }) + if (adding) body("paid_this_month" to thisMonth) else emptyMap())
 

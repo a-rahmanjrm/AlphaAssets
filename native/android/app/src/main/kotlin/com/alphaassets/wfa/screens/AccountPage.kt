@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -39,6 +37,7 @@ import com.alphaassets.core.Account
 import com.alphaassets.core.AccountForm
 import com.alphaassets.core.Accounts
 import com.alphaassets.core.Answers
+import com.alphaassets.core.BankEntry
 import com.alphaassets.core.BankField
 import com.alphaassets.core.Banks
 import com.alphaassets.core.Currencies
@@ -54,12 +53,13 @@ import com.alphaassets.core.fieldsOf
 import com.alphaassets.core.find
 import com.alphaassets.core.firstName
 import com.alphaassets.core.product
-import com.alphaassets.core.search
 import com.alphaassets.core.suggest
+import com.alphaassets.core.takes
 import com.alphaassets.core.text
 import com.alphaassets.wfa.R
 import com.alphaassets.wfa.design.Abreast
 import com.alphaassets.wfa.design.Beside
+import com.alphaassets.wfa.design.Drawn
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -129,6 +129,7 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
     var asked by rememberSaveable { mutableStateOf("") }
     val kind = if (card) "card" else "bank"
     val fields = meta.fieldsOf(card, form.product)
+    val found = Drawn.banks?.get(account?.mark).takeIf { account?.askBank == true && form.bank == null }
     suspend fun terms(bank: String, product: String, tier: String = ""): Terms = wallet.ask("/api/banks/terms?bank=$bank&kind=$kind&product=$product&tier=${URLEncoder.encode(tier, "UTF-8")}").read()
 
     // The levels of the bank it has already, and what that bank publishes by now. Without them the form still works.
@@ -177,7 +178,7 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
     }
 
     when (step) {
-        BANK -> WhichBank(meta, card, ::back, doing, online, ::bank)
+        BANK -> WhichBank(meta, card, form.bank.orEmpty(), found, ::back, doing, online, ::bank)
         KIND -> Page(stringResource(R.string.what_kind), ::back) {
             Words(meta.find(picked)?.nameEn ?: stringResource(R.string.other_bank), 16, 600, shades.sub, Modifier.padding(4.dp, 0.dp, 4.dp, 12.dp), line = 23)
             Refusal(doing, Modifier.padding(bottom = 10.dp))
@@ -192,7 +193,7 @@ private fun Filling(card: Boolean, account: Account?, pick: Boolean, all: Accoun
             MainButton(stringResource(R.string.save), ::save, enabled = online && name.text.isNotBlank(), busy = doing.busy)
             Gap(12)
         }) {
-            ItsBank(form, meta, card) { step(BANK) }
+            ItsBank(form, meta, card, found) { step(BANK) }
             Gap(8)
             Field(name, stringResource(R.string.name), keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done), limit = 40, hint = stringResource(if (card) R.string.card_name_hint else R.string.bank_name_hint))
             Gap(8)
@@ -278,37 +279,29 @@ private fun monthName(month: Int): String = LocalWallet.current.today().let { da
 @Composable
 fun dayText(day: Int): String = if (day == 0) stringResource(R.string.usual_day) else stringResource(R.string.day_of_month, day)
 
-/** Which bank: looked for in English or Arabic. */
+/** Which bank an account or a card is with. [found]: the bank its messages come from, offered first while nobody has said which it is. */
 @Composable
-private fun WhichBank(meta: Banks, card: Boolean, onBack: () -> Unit, doing: Doing, online: Boolean, onPick: (String) -> Unit) {
-    val typed = rememberTextFieldState()
-    val found = remember(meta, card, typed.text.toString()) { meta.search(typed.text.toString(), card) }
-    Page(stringResource(R.string.which_bank), onBack, Modifier.imePadding(), scroll = false, foot = {
+private fun WhichBank(meta: Banks, card: Boolean, now: String, found: BankEntry?, onBack: () -> Unit, doing: Doing, online: Boolean, onPick: (String) -> Unit) =
+    EveryBank(listOfNotNull(found?.let { Choice(it.code, it.code, stringResource(R.string.found_by_itself), called(it)) }), now, onBack, stringResource(R.string.no_such_bank), { meta.takes(it, card) }, online && !doing.busy, foot = {
         Refusal(doing, Modifier.padding(top = 8.dp))
         if (!online) Words(stringResource(R.string.needs_server), 14, 600, shades.sub, Modifier.padding(top = 8.dp))
         Abreast(Modifier.padding(vertical = 10.dp)) {
             QuietButton(stringResource(R.string.other_bank), { onPick(AccountForm.OTHER) }, enabled = online && !doing.busy)
             QuietButton(stringResource(R.string.skip), { onPick("") }, enabled = !doing.busy)
         }
-    }) {
-        Field(typed, stringResource(R.string.search_banks), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search))
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (found.isEmpty()) item("none") { Words(stringResource(R.string.no_such_bank), 16, 500, shades.sub, Modifier.padding(4.dp), line = 23) }
-            items(found, key = { it.code }) { bank ->
-                Item(bank.nameEn, listOf(bank.nameAr, if (bank.islamic) stringResource(R.string.islamic_bank) else "").filter { it.isNotEmpty() }.joinToString("\n"), modifier = Modifier.animateItem(), onClick = { if (online && !doing.busy) onPick(bank.code) }) { Mark(bank, card) }
-            }
-        }
-    }
-}
+    }, onPick = onPick)
 
 /** The bank and kind that were picked, and the way to pick them again. */
 @Composable
-private fun ItsBank(form: AccountForm, meta: Banks, card: Boolean, onChange: () -> Unit) = Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onChange) {
+private fun ItsBank(form: AccountForm, meta: Banks, card: Boolean, found: BankEntry?, onChange: () -> Unit) = Panel(Modifier.fillMaxWidth(), PaddingValues(14.dp, 10.dp), onChange) {
     val bank = meta.find(form.bank)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (!form.bank.isNullOrEmpty()) Mark(bank, card)
-        Beside({ Words(stringResource(if (form.bank.isNullOrEmpty()) R.string.choose_a_bank else R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
-            if (form.bank.isNullOrEmpty()) Words(stringResource(R.string.tell_bank_text), 15, 500, shades.sub, line = 21)
+        if (!form.bank.isNullOrEmpty() || found != null) BankMark(found?.code ?: form.bank.orEmpty())
+        Beside({ Words(stringResource(if (form.bank.isNullOrEmpty() && found == null) R.string.choose_a_bank else R.string.change), 15, 700, shades.word) }, Modifier.weight(1f), middle = true) {
+            if (found != null) Column {
+                Words(called(found), 15, 700, line = 21)
+                Words(stringResource(R.string.bank_found_ask), 13, 500, shades.sub, line = 18)
+            } else if (form.bank.isNullOrEmpty()) Words(stringResource(R.string.tell_bank_text), 15, 500, shades.sub, line = 21)
             else Column {
                 Words(bank?.nameEn ?: stringResource(R.string.other_bank), 15, 700, line = 21)
                 val more = listOf(meta.product(card, form.product), if (bank?.islamic == true) stringResource(R.string.islamic_bank) else "").filter { it.isNotEmpty() }.joinToString(", ")

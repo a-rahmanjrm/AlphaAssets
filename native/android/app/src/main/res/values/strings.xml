@@ -2942,4 +2942,17 @@
     <string name="icon_category">Its category’s</string>
     <string name="search_brand">Search for a brand</string>
     <string name="no_brand">No brand with this name. Its category’s icon is used.</string>
+    <string name="outstanding_debts">Outstanding debts</string>
+    <string name="everyone_else">Everyone else</string>
+    <string name="what_is_it_for">What is it for?</string>
+    <string name="found_by_itself">Found by itself</string>
+    <string name="no_bank">No bank</string>
+    <string name="general_bank_icon">A general bank icon</string>
+    <string name="no_bank_named">No bank with this name</string>
+    <string name="rest_of_region">Rest of the region</string>
+    <string name="rest_of_world">Rest of the world</string>
+    <string name="palestine">Palestine</string>
+    <string name="bank_found_ask">This bank was found by itself. Is it right?</string>
+    <string name="choose_the_bank">Choose the bank</string>
+    <string name="bank_is">Bank: %1$s</string>
 </resources>

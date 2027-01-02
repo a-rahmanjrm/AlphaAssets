@@ -92,10 +92,10 @@ fun rememberEntry(): Entry {
 /**
  * The page every addition is made on: its card with the amount on it, what goes with it, the app's keypad and Save. What is saved
  * waits on the phone until the server has it, so [add] never needs a connection. [said]: the words for the answer that came at once.
- * [extra]: something else that can be done with this one, in the list behind the title.
+ * [extra]: something else that can be done with this one, in the list behind the title. [why]: it isn't saved without words, and this is what it asks for.
  */
 @Composable
-fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, extra: Option? = null, said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
+fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: Boolean = true, hint: String = "", limit: Int = 200, extra: Option? = null, why: String = "", said: (Reply) -> Unit, add: suspend (BigDecimal) -> Added, top: @Composable ColumnScope.() -> Unit) {
     val voice = LocalVoice.current
     val res = LocalResources.current
     val doing = rememberDoing()
@@ -106,6 +106,7 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
     val amount = entry.sum.value.ready()
     fun save() {
         if (amount == null || !can) return
+        if (why.isNotEmpty() && note.isBlank()) { asked = "why"; return }
         doing.go({ add(amount) }) { added ->
             when (added) {
                 is Added.NeedsYou -> { same = added.change; return@go }
@@ -130,7 +131,7 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
                 top()
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) {
                     QuietButton(dayName(day), { asked = "day" }, Modifier.weight(1f), Icons.clock, high = if (low) 44.dp else 46.dp)
-                    QuietButton(note.ifEmpty { stringResource(R.string.add_note) }, { asked = "note" }, Modifier.weight(1f), Icons.edit, high = if (low) 44.dp else 46.dp)
+                    QuietButton(note.ifEmpty { why.ifEmpty { stringResource(R.string.add_note) } }, { asked = "note" }, Modifier.weight(1f), Icons.edit, high = if (low) 44.dp else 46.dp)
                 }
                 Gap(if (low) 6 else fit(8, 12))
             }
@@ -162,7 +163,8 @@ fun Adding(title: String, place: Place, entry: Entry, onClose: () -> Unit, can: 
     }
     when (asked) {
         "day" -> DaySheet(day, { asked = "" }) { day = it }
-        "note" -> NoteSheet(stringResource(R.string.add_note), note, { asked = "" }, limit, stringResource(R.string.note_text)) { note = it }
+        "note" -> NoteSheet(why.ifEmpty { stringResource(R.string.add_note) }, note, { asked = "" }, limit, stringResource(R.string.note_text)) { note = it }
+        "why" -> NoteSheet(why, note, { asked = "" }, limit, stringResource(R.string.note_text), stringResource(R.string.save)) { note = it; save() }      // Save was pressed: with the words it goes on
         "what" -> SomethingElse(place, extra) { asked = "" }
     }
     same?.let { change -> Settle(change, { same = null }) { doing.problem = it } }

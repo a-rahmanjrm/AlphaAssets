@@ -2,7 +2,6 @@ package com.alphaassets.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.text.Normalizer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -79,16 +78,9 @@ fun Banks.text(figure: Figure): String {
 /** A name for a new account, for whoever doesn't type one: "CIB card", "CIB savings account". */
 fun Banks.suggest(bank: String?, card: Boolean, product: String?): String = find(bank)?.let { "${it.short} ${if (card) "card" else product(false, product).lowercase()}".trim().take(40) }.orEmpty()
 
-/** The banks that fit what is typed, in English or Arabic. A phone company's wallet has no credit cards. */
-fun Banks.search(typed: String, card: Boolean): List<Bank> {
-    val words = plain(typed).split(' ').filter { it.isNotEmpty() }
-    return banks.filter { b -> (!card || b.type != "wallet") && plain("${b.nameEn} ${b.nameAr} ${b.short}").let { text -> words.all { it in text } } }
-}
+/** Whether an account or a card can be with it: the server has to know it, and a phone company's wallet has no credit cards. */
+fun Banks.takes(bank: BankEntry, card: Boolean): Boolean = (!card || bank.type != "wallet") && find(bank.code) != null
 
-/** For looking something up: without accents, and with one form for the Arabic letters that people write in several. */
-private fun plain(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase().replace(ALEFS, "ا").replace('ة', 'ه').replace('ى', 'ي').replace(BLANKS, " ")
-private val MARKS = Regex("[\u0300-\u036F\u064B-\u0655\u0640]")
-private val ALEFS = Regex("[أإآ]")
 private val BLANKS = Regex("\\s+")
 
 /** A time in months as people say it from two years on: "2.5" years. Null for a shorter one. */

@@ -7,48 +7,30 @@ const BankForm = (() => {
   let meta = { banks: [], products: { bank: {}, card: {} }, fields: {}, field_order: [], units: {} };
   let s = {};   // the open form: kind, code (undefined = never asked), product, tier, tiers, figures, byTier, touched
 
-  const ready = call("/api/banks").then((r) => { if (r) meta = r; drawGrid(); });
+  const ready = Promise.all([call("/api/banks"), BankIcons.ready()]).then(([r]) => { if (r) meta = r; drawGrid(); });
   const bankOf = (code) => meta.banks.find((b) => b.code === code) || null;
   const dateText = (iso) => {
     const [y, m, d] = String(iso).split("-").map(Number);
     return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString("en-GB",
       d ? { day: "numeric", month: "short", year: "numeric" } : m ? { month: "short", year: "numeric" } : { year: "numeric" });
   };
-  const mono = (b) => `<span class="bk-mono" aria-hidden="true">${esc(b.short)}</span>`;
 
   // ── steps ──
   function show(step) {
     $("bkStepBank").hidden = step !== "bank";
     $("bkStepType").hidden = step !== "type";
     $("accForm").hidden = step !== "form";
-    if (step === "bank") { $("bkSearch").value = ""; filterGrid(); markGrid(); $("bkGrid").scrollTop = 0; }
+    if (step === "bank") { $("bkSearch").value = ""; drawGrid(); $("bkGrid").scrollTop = 0; }
   }
 
+  /** The list of banks. For an account that was never asked, the bank its messages or its name tell comes first. */
   function drawGrid() {
-    $("bkGrid").innerHTML = meta.banks.map((b) => `
-      <button type="button" class="bk-tile" data-bank="${esc(b.code)}">${mono(b)}
-        <span><span>${esc(b.name_en)}</span><small lang="ar" dir="rtl">${esc(b.name_ar)}</small>
-        ${b.islamic ? "<small>Islamic bank</small>" : ""}</span></button>`).join("");
+    const text = $("bkSearch").value, found = s.code === undefined && !text.trim() && bankOf(s.mark);
+    const fits = (b) => bankOf(b.code) && (s.kind !== "card" || b.type !== "wallet");
+    const rows = BankIcons.list(text, s.code, fits);
+    $("bkGrid").innerHTML = (found && fits(found) ? `<h3 class="bank-land">Found by itself</h3>${BankIcons.one(s.mark)}` : "") + rows;
+    $("bkNone").hidden = !!rows;
   }
-
-  // Arabic spellings vary (أ/ا, ة/ه, ى/ي) and accents don't matter.
-  const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f\u064b-\u0655\u0640]/g, "").toLowerCase()
-    .replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي");
-
-  function filterGrid() {
-    const words = plain($("bkSearch").value).split(/\s+/).filter(Boolean);
-    let shown = 0;
-    document.querySelectorAll("#bkGrid .bk-tile").forEach((tile) => {
-      const b = bankOf(tile.dataset.bank);
-      const text = plain(`${b.name_en} ${b.name_ar} ${b.short}`);
-      tile.hidden = !(words.every((w) => text.includes(w)) && (s.kind !== "card" || b.type !== "wallet"));
-      if (!tile.hidden) shown++;
-    });
-    $("bkNone").hidden = shown > 0;
-  }
-
-  const markGrid = () => document.querySelectorAll("#bkGrid .bk-tile")
-    .forEach((t) => t.classList.toggle("active", t.dataset.bank === s.code));
 
   async function pickBank(code) {
     s.code = code;
@@ -120,10 +102,10 @@ const BankForm = (() => {
     const bank = bankOf(s.code), isCard = s.kind === "card";
     const type = meta.products[s.kind][s.product] || "";
     $("accBankLine").innerHTML = s.code
-      ? `<div class="bk-line">${bank ? mono(bank) : ""}<span><b>${esc(bank ? bank.name_en : "Other bank")}</b><br>
+      ? `<div class="bk-line">${BankIcons.tile(s.code)}<span><b>${bank ? `<bdi translate="no">${esc(BankIcons.nameOf(BankIcons.get(s.code)))}</bdi>` : "Other bank"}</b><br>
           <span class="muted">${esc(type)}${bank?.islamic ? `${type ? " · " : ""}Islamic bank` : ""}</span></span>
           <button type="button" class="btn btn-secondary btn-sm" data-bk="change">Change</button></div>`
-      : `<div class="bk-line"><span class="muted">Tell us the bank to fill in its fees.</span>
+      : `<div class="bk-line">${BankIcons.tile(s.mark)}<span class="muted">Tell us the bank to fill in its fees.</span>
           <button type="button" class="btn btn-secondary btn-sm" data-bk="change">Choose bank</button></div>`;
     $("accSmsHint").textContent = isCard
       ? "Every number the bank uses for this card in its SMS (one card can have several)."
@@ -176,7 +158,7 @@ const BankForm = (() => {
   async function start(kind, account, pick) {
     s = {
       kind, editing: !!account, code: account && !account.ask_bank ? account.bank_code : undefined,
-      product: account?.product_type || null, tier: account?.tier || "", figures: { ...(account?.figures || {}) },
+      mark: account?.mark || "", product: account?.product_type || null, tier: account?.tier || "", figures: { ...(account?.figures || {}) },
       month: account?.annual_fee_month || 0, sender: account?.sms_sender || "", tiers: [], byTier: [], published: {},
     };
     $("accTerms").innerHTML = "";
@@ -200,8 +182,8 @@ const BankForm = (() => {
 
   // ── account cards ──
   function head(a) {
-    const bits = [a.bank?.name_en, a.product_label, a.tier, a.bank?.islamic ? "Islamic bank" : ""].filter(Boolean);
-    return `<div class="bk-head">${a.bank ? mono(a.bank) : ""}<div><div class="list-item-title">${esc(a.name)}</div>
+    const bank = BankIcons.get(a.mark), bits = [bank && BankIcons.nameOf(bank), a.product_label, a.tier, a.bank?.islamic ? "Islamic bank" : ""].filter(Boolean);
+    return `<div class="bk-head">${BankIcons.tile(a.mark, 44)}<div><div class="list-item-title">${esc(a.name)}</div>
       ${bits.length ? `<div class="list-item-sub">${bits.map(esc).join(" · ")}</div>` : ""}</div></div>`;
   }
 
@@ -209,8 +191,8 @@ const BankForm = (() => {
     const low = a.below_min ? `<div class="bk-low">⚠ ${esc(a.below_min.text)}</div>` : "";
     const save = a.savings_note ? `<div class="bk-note" translate="no" lang="en" dir="ltr"><span lang="ar" dir="rtl">ربا</span>: ${esc(a.savings_note.text)}
       ${a.savings_note.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>`).join(" · ")}</div>` : "";
-    const ask = a.ask_bank ? `<div class="bk-ask"><span>Which bank is this with?</span>
-      <button class="btn btn-secondary btn-sm" onclick="openAccountModal('${a.kind}', ${Number(a.id)}, true)">Tell us the bank</button></div>` : "";
+    const ask = a.ask_bank ? `<div class="bk-ask"><span>${a.mark ? "This bank was found by itself. Is it right?" : "Which bank is this with?"}</span>
+      <button class="btn btn-secondary btn-sm" onclick="openAccountModal('${a.kind}', ${Number(a.id)}, true)">${a.mark ? "Choose the bank" : "Tell us the bank"}</button></div>` : "";
     return low + save + ask;
   }
 
@@ -254,7 +236,7 @@ const BankForm = (() => {
   }
 
   // ── events ──
-  $("bkSearch").addEventListener("input", filterGrid);
+  $("bkSearch").addEventListener("input", drawGrid);
   $("bkGrid").addEventListener("click", (e) => { const t = e.target.closest("[data-bank]"); if (t) pickBank(t.dataset.bank); });
   $("bkOther").addEventListener("click", () => pickBank("other"));
   $("bkSkip").addEventListener("click", () => (s.editing && s.code !== undefined ? show("form") : pickBank("")));

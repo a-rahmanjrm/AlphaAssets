@@ -1,22 +1,12 @@
 /* Banks: picker, account form figures, fee calendar, card cost panel. Theme variables only. */
 .bk-q { margin: 0 0 8px; font-weight: 700; font-size: 1rem; color: var(--text); }
-.bk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; max-height: 46vh; overflow-y: auto; }
-.bk-tile, .bk-type {
+.bk-type {
   display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 8px 10px; width: 100%;
   background: var(--field); border: 0; border-radius: 18px;
   color: var(--text); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.25; text-align: start; cursor: pointer;
 }
-.bk-tile[hidden] { display: none; }
-.bk-tile.active, .bk-type.active { background: var(--accent); color: var(--on-accent); }
-.bk-tile.active small, .bk-type.active small { color: inherit; }
-.bk-line .bk-mono { background: var(--surface); }
+.bk-type.active { background: var(--accent); color: var(--on-accent); }
 .bk-ask .btn { background: var(--surface); }
-.bk-tile span span { display: block; }
-.bk-tile small { display: block; text-align: start; color: var(--muted); font-weight: 500; font-size: 13px; }
-.bk-mono {
-  flex: 0 0 38px; height: 38px; border-radius: var(--radius-s); display: grid; place-items: center;
-  background: var(--surface2); color: var(--accent-text); font-size: 13px; font-weight: 800; letter-spacing: -.01em;
-}
 .bk-type { margin-bottom: 8px; min-height: 48px; font-size: 14px; }
 .bk-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .bk-head .list-item-title { font-weight: 700; }

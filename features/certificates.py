@@ -23,6 +23,7 @@ import re
 from datetime import date, timedelta
 
 import db_manager        # its clock, the one the tests move
+from features import bank_marks
 from features.currency import CURRENCIES, published
 from money_words import CUR
 from features.spending import (InputError, all_or_nothing, bank_or_error, json_body, json_errors, parse_amount, parse_day,
@@ -194,7 +195,7 @@ def _share(db, cert: dict, amount: float) -> float:
     return round(amount * donation_percent(db) / 100, 2) if cert["donate"] else 0.0
 
 
-def view(db, row, accounts: dict | None = None) -> dict:
+def view(db, row, accounts: dict | None = None, told: dict | None = None) -> dict:
     cert, main = _cert(row), db.main_currency()
     accounts = accounts if accounts is not None else {a["id"]: a for a in db.get_all_accounts()}
     account, paid = accounts.get(cert["account_id"]), _payouts(db, cert["id"])
@@ -204,6 +205,7 @@ def view(db, row, accounts: dict | None = None) -> dict:
             "account_name": account["name"] if account else "", "auto_add": bool(cert["auto_add"]), "donate": bool(cert["donate"]),
             "adds_itself": bool(by_itself), "waits_a_day": bool(account and account["sms_digits"]),
             "payout_label": PAYOUTS[cert["payout"]][1], "at_maturity_label": AT_MATURITY[cert["at_maturity"]],
+            "mark": bank_marks.of_entry(cert["bank_icon"], cert["bank"], cert["name"], cert["currency"], account, told or {}),
             "in_main": None if rate is None else round(cert["principal"] * rate, 2),
             "interest_in_main": None if rate is None else rate}
 
@@ -211,7 +213,8 @@ def view(db, row, accounts: dict | None = None) -> dict:
 def listing(db, active_only: bool = False) -> list[dict]:
     rows = db._execute("SELECT * FROM certificates" + (" WHERE status = 'active'" if active_only else ""), fetch="all")
     accounts = {a["id"]: a for a in db.get_all_accounts()} if rows else {}
-    out = [view(db, r, accounts) for r in rows]
+    told = bank_marks.senders(db) if rows else {}
+    out = [view(db, r, accounts, told) for r in rows]
     for c in out:
         rate = c.pop("interest_in_main")
         c["rate_to_main"] = rate
@@ -445,8 +448,11 @@ def _fields(db, data: dict, old: dict | None) -> dict:
         account = db.get_account(account_id) if isinstance(account_id, int) and not isinstance(account_id, bool) else None
         if not account or account["kind"] != "bank":
             raise InputError("Choose one of your bank accounts")
+    icon = bank_marks.icon_in(data.get("bank_icon", old.get("bank_icon", "")))
+    if icon is None:
+        raise InputError("Choose a bank from the list")
     return {
-        "name": name, "bank": bank, "number": parse_text(data.get("number", old.get("number", "")), 40, "number"),
+        "name": name, "bank": bank, "bank_icon": icon, "number": parse_text(data.get("number", old.get("number", "")), 40, "number"),
         "account_id": account_id or None, "currency": code,
         "principal": parse_amount(data.get("principal", old.get("principal"))),
         "rates": _rates(data, old.get("rates"), term),
@@ -526,11 +532,11 @@ def register(app, ctx) -> None:
     @app.route("/api/certificates")
     def api_certificates():
         with db.transaction():
-            certs = listing(db)
+            certs, told = listing(db), bank_marks.senders(db)
             return jsonify({
                 "ok": True, "certificates": certs, "totals": totals(certs), "today": _today().isoformat(),
                 "main": db.main_currency(), "donation_percent": donation_percent(db), "riba_view": loans.riba_view(), "about": about if loans.riba_view() else None,
-                "accounts": [{"id": a["id"], "name": a["name"], "currency": a["currency"], "sms": bool(a["sms_digits"])}     # sms: its interest waits a day for the bank's message
+                "accounts": [{"id": a["id"], "name": a["name"], "currency": a["currency"], "sms": bool(a["sms_digits"]), "mark": bank_marks.of_account(a, told)}     # sms: its interest waits a day for the bank's message
                              for a in db.get_accounts("bank")],
                 "currencies": list(CURRENCIES),
                 "payouts": [{"key": k, "label": label} for k, (_, label) in PAYOUTS.items()],

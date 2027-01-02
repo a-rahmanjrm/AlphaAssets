@@ -45,7 +45,7 @@ def confirm_numbers(wfa):
 
 
 def lend(api, amount, name="Samir", kind="Gave", **extra):
-    return api.post("/api/debt-transaction", {"name": name, "type": kind, "amount": amount, "description": "", **extra})
+    return api.post("/api/debt-transaction", {"name": name, "type": kind, "amount": amount, "description": "Invented", **extra})
 
 
 def asks(api):
@@ -175,7 +175,7 @@ def test_a_new_person_with_a_number_is_looked_up(wfa, a, b):
     assert lend(a, 100, phone="01000000002")["match"] == {"username": B_NAME}
     assert lend(a, 100, "Someone", phone="01055555555")["match"] is None
     assert lend(a, 100, "Samir")["match"] is None                 # only asked about when a number was given now
-    assert a.post("/api/debt-transaction", {"name": "X", "type": "Gave", "amount": 5, "phone": "12"}, 400)["error"].startswith("Type the number")
+    assert a.post("/api/debt-transaction", {"name": "X", "type": "Gave", "amount": 5, "phone": "12", "description": "Invented"}, 400)["error"].startswith("Type the number")
     assert people(a)["Samir"]["phone"] == B_PHONE and "X" not in people(a)
 
 
@@ -227,10 +227,10 @@ def test_paying_back_is_confirmed_too(a, b):
 
 def test_money_the_other_way_that_is_less_is_paying_back(a, b):
     uid, there = connected(a, b)
-    a.post("/api/debt-transaction", {"uid": uid, "type": "Got", "amount": 200, "due": "2027-05-05"})
+    a.post("/api/debt-transaction", {"uid": uid, "type": "Got", "amount": 200, "due": "2027-05-05", "description": "Invented"})
     assert asks(b)[0]["kind"] == "paid" and rows(a, uid)[0]["due_date"] == ""
     answer(b, True)
-    a.post("/api/debt-transaction", {"uid": uid, "type": "Got", "amount": 900})
+    a.post("/api/debt-transaction", {"uid": uid, "type": "Got", "amount": 900, "description": "Invented"})
     assert asks(b)[0]["kind"] == "debt" and asks(b)[0]["i_gave"]
 
 
@@ -297,7 +297,7 @@ def test_a_question_that_changes_while_it_is_answered_writes_nothing(wfa, a, b, 
 def test_both_wrote_the_same(a, b):
     uid, there = connected(a, b)
     lend(a, 250)
-    assert b.post("/api/debt-transaction", {"uid": there, "type": "Got", "amount": 250})["asked"] == "agreed"
+    assert b.post("/api/debt-transaction", {"uid": there, "type": "Got", "amount": 250, "description": "Invented"})["asked"] == "agreed"
     assert asks(a) == asks(b) == [] and balance(a, "Samir") == 750 and balance(b, A_NAME) == -750
 
 
@@ -446,7 +446,7 @@ def test_the_day_can_move_and_the_other_is_asked(a, b):
 
 @pytest.mark.parametrize("due", ["2026-12-01", "soon", 5, "2999-01-01", True])
 def test_a_day_that_cannot_be(a, due):
-    a.post("/api/debt-transaction", {"name": "Samir", "type": "Gave", "amount": 5, "due": due}, 400)
+    a.post("/api/debt-transaction", {"name": "Samir", "type": "Gave", "amount": 5, "due": due, "description": "Invented"}, 400)
     assert people(a) == {}
     row = lend(a, 5)["id"]
     a.put(f"/api/debt-transaction/{row}/due", {"due": due}, 422)

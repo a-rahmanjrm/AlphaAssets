@@ -20,9 +20,9 @@ def test_formula_by_hand(fresh):
     a.charge(1200)
     a.budget(800)
     a.post("/api/persons", {"uid": "AAA", "full_name": "A"})
-    a.post("/api/debt-transaction", {"uid": "AAA", "type": "Gave", "amount": 300})
+    a.post("/api/debt-transaction", {"uid": "AAA", "type": "Gave", "amount": 300, "description": "Invented"})
     a.post("/api/persons", {"uid": "BBB", "full_name": "B"})
-    a.post("/api/debt-transaction", {"uid": "BBB", "type": "Got", "amount": 150})
+    a.post("/api/debt-transaction", {"uid": "BBB", "type": "Got", "amount": 150, "description": "Invented"})
     a.post("/api/installments", {"product": "P", "total_amount": 1000, "months": 10,
                                  "plan_type": "triple_zero", "start_date": "2026-12-01"})
     a.post("/api/donations/target", {"target": 400})
@@ -46,8 +46,8 @@ MUTATIONS = [
     ("budget edit", lambda a: a.put("/api/budget/2", {"amount": 950}), True),
     ("budget partial pay", lambda a: a.post("/api/budget/2/pay", {"amount": 100}), True),
     ("budget delete", lambda a: a.delete("/api/budget/2"), True),
-    ("debt gave", lambda a: a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5}), True),
-    ("debt got", lambda a: a.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 5}), True),
+    ("debt gave", lambda a: a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 5, "description": "Invented"}), True),
+    ("debt got", lambda a: a.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 5, "description": "Invented"}), True),
     ("debt settle", lambda a: a.post("/api/persons/ZED/settle"), True),
     ("debt delete", lambda a: a.delete("/api/debt-transaction/1"), True),
     ("person delete", lambda a: a.delete("/api/persons/SAM"), True),
@@ -115,7 +115,7 @@ def test_random_walk_adds_up(populated):
         lambda: a.budget(round(rng.uniform(1, 900), 2), category=rng.choice(["Needs", "Wants", "Subscriptions"])),
         lambda: a.post(f"/api/budget/{rng.choice(a.get('/api/budget')['items'])['id']}/check"),
         lambda: a.post("/api/debt-transaction", {"uid": rng.choice(["SAM", "ZED"]), "type": rng.choice(["Gave", "Got"]),
-                                                 "amount": round(rng.uniform(1, 500), 2)}),
+                                                 "amount": round(rng.uniform(1, 500), 2), "description": "Invented"}),
         lambda: a.post("/api/donations", {"amount": round(rng.uniform(1, 90), 2)}),
         lambda: a.post("/api/cc/pay-statement", {"amount": round(rng.uniform(1, 1500), 2),
                                                  "bank_id": a.get("/api/accounts")["banks"][0]["id"]}),

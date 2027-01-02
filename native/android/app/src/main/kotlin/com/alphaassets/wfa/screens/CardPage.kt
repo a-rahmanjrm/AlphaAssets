@@ -88,7 +88,7 @@ private fun OneCard(card: CreditCard, cards: List<CreditCard>, shown: Shown<Acco
         if (cards.size > 1) item("cards") { Strip(cards.map { it.id to it.name }, card.id, scroll = names, onPick = onOther) }
         item("card") {
             BigCard(card.name, Icons.wallet, card.available, stringResource(if (card.over) R.string.over_limit_of else R.string.left_of, Money.amount(card.creditLimit, 0)) + ". " + stringResource(R.string.percent_used, Money.amount(card.used * BigDecimal(100), 1)), listOf(
-                Act(stringResource(R.string.spend)) { go(Place.Add(card.held().key)) }, Act(stringResource(R.string.pay_the_card)) { sheet = "pay" }, Act(stringResource(R.string.update)) { sheet = "update" }), card.used.toFloat().coerceIn(0f, 1f))
+                Act(stringResource(R.string.spend)) { go(Place.Add(card.held().key)) }, Act(stringResource(R.string.pay_the_card)) { sheet = "pay" }, Act(stringResource(R.string.update)) { sheet = "update" }), card.used.toFloat().coerceIn(0f, 1f), corner(card.mark))
         }
         if (card.warning.isNotEmpty()) item("warning") { Problem(card.warning, Modifier.padding(top = 4.dp)) }
         item("statement") { Statement(card) { sheet = "day" } }

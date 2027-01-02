@@ -145,7 +145,8 @@ def test_everything_with_each_bank(populated, rates):  # noqa: F811
     assert cib["hotline"] == "19666" and [x["account_number"] for x in cib["accounts"]] == ["1000 2000"]
     assert cib["accounts"][0]["debit_cards"] == ["4444", "5555"]
     assert [c["name"] for c in cib["certificates"]] == ["Sample 3 years"]
-    assert {c["name"] for c in groups[""]["cards"]} == {"Credit Card", "Second Card"}
+    assert [c["name"] for c in cib["cards"]] == ["Credit Card"]          # its bank wasn't said: its messages come from CIB
+    assert {c["name"] for c in groups[""]["cards"]} == {"Second Card"}
     t = seen["totals"]
     assert t["certificates"] == 100000 and t["have"] == t["accounts"] + t["savings"] + t["certificates"]
     assert t["owe"] == t["cards_owed"] + t["loans_owed"]

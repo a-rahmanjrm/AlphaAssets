@@ -30,6 +30,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.PathParser
+import com.alphaassets.core.BankEntry
+import com.alphaassets.core.BankList
 import com.alphaassets.core.Brand
 import com.alphaassets.core.Brands
 import com.alphaassets.core.Face
@@ -44,12 +46,19 @@ object Drawn {
     private val paths = HashMap<String, Path>()
     private val pictures = LruCache<String, ImageBitmap>(40)
 
+    var banks by mutableStateOf<BankList?>(null); private set
     private var icons: ((String) -> ImageBitmap)? = null
     private val apps = HashMap<String, ImageBitmap>()
+    /** The banks whose picture is here. */
+    private var pictured = emptySet<String>()
     private const val APPS = "apps"
+    private const val BANKS = "banks"
 
     /** An app's own icon. Asked for on the main thread only; it is about 5 KB. */
-    fun app(brand: Brand): ImageBitmap? = icons?.let { read -> apps.getOrPut(brand.key) { read(brand.key) } }
+    fun app(brand: Brand): ImageBitmap? = icon("$APPS/${brand.key}")
+    /** The same for a bank; nothing where its picture is missing, and then its letters stand there. */
+    fun bank(bank: BankEntry): ImageBitmap? = if (bank.picture in pictured) icon("$BANKS/${bank.picture}") else null
+    private fun icon(name: String): ImageBitmap? = icons?.let { read -> apps.getOrPut(name) { read(name) } }
 
     fun load(context: Context) {
         if (brands != null) return
@@ -58,7 +67,9 @@ object Drawn {
         // Without its picture an app's bills show their category: the pictures aren't in the repo (data/fetch_app_icons.py).
         val here = context.assets.list(APPS).orEmpty().toSet()
         val all = OnPhone.decodeFromString(Brands.serializer(), text("brands")).brands.filter { it.store.isEmpty() || "${it.key}.webp" in here }
-        icons = { key -> context.assets.open("$APPS/$key.webp").use { BitmapFactory.decodeStream(it) }.asImageBitmap() }
+        pictured = context.assets.list(BANKS).orEmpty().map { it.removeSuffix(".webp") }.toSet()
+        icons = { name -> context.assets.open("$name.webp").use { BitmapFactory.decodeStream(it) }.asImageBitmap() }
+        banks = OnPhone.decodeFromString(BankList.serializer(), text("banks"))
         brands = Brands(all)
     }
 

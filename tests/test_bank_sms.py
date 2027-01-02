@@ -201,7 +201,7 @@ def test_ignore_restore(ready):
 def test_money_in_pays_a_debt(ready):
     a = ready
     a.post("/api/persons", {"uid": "SAM", "full_name": "Sample Person"})
-    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 500})
+    a.post("/api/debt-transaction", {"uid": "SAM", "type": "Gave", "amount": 500, "description": "Invented"})
     before = money(a)
     ingest(a, insta_in(200))
     a.post(f"/api/bank-sms/{newest(a, 'pending')['id']}/apply", {"about": "debt", "uid": "SAM"})

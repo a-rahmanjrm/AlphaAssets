@@ -152,6 +152,7 @@ def test_account_preferences(admin):
 def test_the_pages_wear_the_colors_of_the_app(admin):
     import palette
     page = lambda url="/dashboard": admin.http.get(url).get_data(as_text=True)   # noqa: E731
+    admin.put("/api/mobile/look", {"set": "blue"})                          # another file's tests may have left their own colors
     both = page()
     assert palette.sheet(None, True) in both and palette.sheet(None, False) in both and "prefers-color-scheme:dark" in both
     look = {"set": "own", "colors": ["#123456", "#ff8800", "#101010"]}

@@ -5,7 +5,7 @@ Only reads. Every total is in the main currency; an account's own balance stays 
 """
 from __future__ import annotations
 
-from features import banks, certificates, loans
+from features import bank_marks, banks, certificates, loans
 
 NO_BANK = ""
 
@@ -16,28 +16,23 @@ def _numbers(account: dict) -> list[str]:
 
 def overview(db, helpers) -> dict:
     main = db.main_currency()
-    names, groups = {}, {}
+    groups, told = {}, bank_marks.senders(db)
 
-    def bank_of(account: dict | None, typed: str = "") -> str:
-        """The bank's short name: the one chosen for the account, else what was typed."""
-        found = banks.get_bank((account or {}).get("bank_code"))
-        name = (found["short"] or found["name_en"]) if found else typed.strip()
-        # "CIB" typed on a loan is the CIB of the accounts.
-        name = names.setdefault(name.casefold(), name)
-        group = groups.setdefault(name, {"name": name, "full_name": "", "name_ar": "", "hotline": "", "accounts": [],
-                                         "cards": [], "certificates": [], "loans": [], "have": 0.0, "owe": 0.0})
-        if found:
-            group.update(full_name=found["name_en"], name_ar=found["name_ar"])
+    def group_of(mark: str, typed: str = "", account: dict | None = None) -> dict:
+        """The group of the bank *mark* (bank_marks.py); of what was *typed*, where it is none of the list."""
+        bank = banks.get_bank(mark)
+        group = groups.setdefault(mark if bank else f"={typed.strip().casefold()}", {
+            "name": bank["short"] if bank else typed.strip(), "full_name": bank["name_en"] if bank else "",
+            "name_ar": bank["name_ar"] if bank else "", "mark": mark if bank else "", "country": bank.get("country", "") if bank else "",
+            "hotline": "", "accounts": [], "cards": [], "certificates": [], "loans": [], "have": 0.0, "owe": 0.0})
         if account and account.get("hotline") and not group["hotline"]:
             group["hotline"] = account["hotline"]
-        return name
+        return group
 
-    every = {a["id"]: a for a in db.get_all_accounts()}
-    by_name = {a["name"].casefold(): a for a in every.values() if a["bank_code"]}
     for b in helpers.bank_summaries():
         if b["unused"]:
             continue
-        group = groups[bank_of(b)]
+        group = group_of(bank_marks.of_account(b, told), account=b)
         numbers = _numbers(b)
         group["accounts"].append({
             "id": b["id"], "name": b["name"], "product": banks.view(b)["product_label"], "account_number": b["account_number"],
@@ -48,7 +43,7 @@ def overview(db, helpers) -> dict:
     for c in helpers.card_summaries():
         if c["unused"]:
             continue
-        group = groups[bank_of(c)]
+        group = group_of(bank_marks.of_account(c, told), account=c)
         group["cards"].append({
             "id": c["id"], "name": c["name"], "digits": _numbers(c), "hotline": c["hotline"], "account_number": c["account_number"],
             "limit": c["credit_limit"], "available": round(c["available"], 2), "owed": round(max(c["raw_outstanding"], 0), 2),
@@ -57,8 +52,7 @@ def overview(db, helpers) -> dict:
         group["owe"] += max(c["raw_outstanding"], 0)
     certs = certificates.listing(db, active_only=True)
     for c in certs:
-        account = every.get(c["account_id"])
-        group = groups[bank_of(None, c["bank"]) if c["bank"] else bank_of(account)]
+        group = group_of(c["mark"], c["bank"])
         group["certificates"].append({k: c[k] for k in ("id", "name", "principal", "currency", "in_main", "rate_now", "maturity",
                                                         "days_left", "matured", "payout_label", "next_payment", "account_name")})
         group["have"] += c["in_main"] or 0
@@ -68,8 +62,7 @@ def overview(db, helpers) -> dict:
         # One from a person, paid back as borrowed (qard), is no bank's.
         if v["status"] != "active" or v["kind"] in loans.ALREADY_IN_DISC or v["kind"] == "qard":
             continue
-        account = by_name.get(v["lender"].casefold()) if v["lender"] else every.get(v["account_id"])
-        group = groups[bank_of(account, v["lender"] or "")]
+        group = group_of(v["mark"], v["lender"])
         group["loans"].append({k: v[k] for k in ("id", "name", "owed", "payment", "due_date", "months_left", "ends", "riba")})
         group["owe"] += v["owed"]
     out = sorted(groups.values(), key=lambda g: (g["name"] == NO_BANK, -g["have"] - g["owe"], g["name"]))

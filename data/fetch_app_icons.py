@@ -1,11 +1,13 @@
-"""Gets the apps' own icons from the app stores into static/shared/apps/: once per machine, again for a new look.
+"""Gets the apps' and the banks' own icons from the app stores into static/shared/apps/ and static/shared/banks/:
+once per machine, again for a new look.
 
     python3 data/fetch_app_icons.py          # the ones that are missing
     python3 data/fetch_app_icons.py --all    # all of them anew
 
-Which apps: the entries with a "store" in static/shared/brands.json. The icons belong to their owners and are shown only
-next to what someone pays for that app, so they stay on this machine: the folder isn't in the repo. Only the apps'
-numbers are sent, nothing about the person. Without an icon the page and the app show the bill's category.
+Which ones: the entries with a "store" in static/shared/brands.json and banks.json. The icons belong to their owners and
+are shown only next to what someone pays for that app or has with that bank, so they stay on this machine: the folders
+aren't in the repo. Only the apps' numbers are sent, nothing about the person. Without an icon the page and the app show
+the bill's category, or the bank's letters.
 """
 import json
 import re
@@ -16,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SHARED = Path(__file__).resolve().parent.parent / "static" / "shared"
-OUT = SHARED / "apps"
+KINDS = (("apps", "brands", "key"), ("banks", "banks", "code"))         # folder, the list and its file, what names a picture
 MOST = 60_000           # bytes; they are about 5 KB
 
 
@@ -25,12 +27,12 @@ def get(url: str) -> bytes:
         return answer.read(4_000_000)
 
 
-def sources(apps: list[dict]) -> dict[str, str]:
-    """Where each app's icon is now."""
+def sources(stores: dict[str, str]) -> dict[str, str]:
+    """Where each icon is now: its name -> its address."""
     found, by_country = {}, {}
-    for app in apps:
-        shop, number = app["store"].split("/")
-        by_country.setdefault(shop, {})[number] = app["key"]
+    for key, store in stores.items():
+        shop, number = store.split("/")
+        by_country.setdefault(shop, {})[number] = key
     for package, key in by_country.pop("play", {}).items():
         page = get("https://play.google.com/store/apps/details?" + urllib.parse.urlencode({"id": package, "hl": "en"})).decode("utf-8", "replace")
         if picture := re.search(r'property="og:image" content="(https://play-lh\.googleusercontent\.com/[\w-]+)', page):
@@ -43,27 +45,29 @@ def sources(apps: list[dict]) -> dict[str, str]:
     return found
 
 
-def save(key: str, url: str) -> str:
+def save(folder: Path, key: str, url: str) -> str:
     try:
         picture = get(url)
     except OSError as problem:
         return f"{key}: {problem}"
     if picture[:4] != b"RIFF" or picture[8:12] != b"WEBP" or len(picture) > MOST:
         return f"{key}: not a small WebP picture"
-    (OUT / f"{key}.webp").write_bytes(picture)
+    (folder / f"{key}.webp").write_bytes(picture)
     return ""
 
 
-def main() -> None:
-    OUT.mkdir(exist_ok=True)
-    apps = [b for b in json.loads((SHARED / "brands.json").read_text(encoding="utf-8"))["brands"] if "store" in b]
-    wanted = [a for a in apps if "--all" in sys.argv or not (OUT / f"{a['key']}.webp").exists()]
+def fetch(kind: str, file: str, name: str) -> None:
+    folder = SHARED / kind
+    folder.mkdir(exist_ok=True)
+    stores = {b[name]: b["store"] for b in json.loads((SHARED / f"{file}.json").read_text(encoding="utf-8"))[file] if "store" in b}
+    wanted = {k: s for k, s in stores.items() if "--all" in sys.argv or not (folder / f"{k}.webp").exists()}
     found = sources(wanted) if wanted else {}
     with ThreadPoolExecutor(6) as pool:
-        problems = [p for p in pool.map(lambda item: save(*item), found.items()) if p]
-    problems += [f"{a['key']}: not in the store any more" for a in wanted if a["key"] not in found]
-    print(f"{len(list(OUT.glob('*.webp')))} of {len(apps)} icons are here.", *problems, sep="\n")
+        problems = [p for p in pool.map(lambda item: save(folder, *item), found.items()) if p]
+    problems += [f"{k}: not in the store any more" for k in wanted if k not in found]
+    print(f"{len(list(folder.glob('*.webp')))} of {len(stores)} {kind}' icons are here.", *problems, sep="\n")
 
 
 if __name__ == "__main__":
-    main()
+    for which in KINDS:
+        fetch(*which)

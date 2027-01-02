@@ -11,8 +11,8 @@ android {
         applicationId = "com.alphaassets.wfa"
         minSdk = 26
         targetSdk = 36
-        versionCode = 115
-        versionName = "2.13"
+        versionCode = 116
+        versionName = "2.14"
         manifestPlaceholders["name"] = "AlphaAssets"
     }
     // Faces and brand icons: the same drawings as the web page's.

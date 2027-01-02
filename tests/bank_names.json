@@ -1,0 +1,11 @@
+{"about": "What is written, the currency, and the bank found in it: for features/bank_marks.py, static/features/bank_icons.js and the Android app's Banks.kt, which must answer the same.",
+ "cases": [
+  ["CIB", "EGP", "cib"], ["My CIB current account", "", "cib"], ["Banque Misr", "", "banque_misr"], ["BM", "", "banque_misr"], ["BM 3 years", "", ""],
+  ["البنك الأهلي المصري", "", "nbe"], ["شهادة البنك الاهلي", "", "nbe"], ["بنك القاهره", "EGP", "banque_du_caire"], ["مصرف الراجحي", "", "alrajhi"],
+  ["QNB", "EGP", "qnb"], ["QNB", "QAR", "qnb_qa"], ["QNB Egypt", "QAR", "qnb"], ["saib", "EGP", "saib"], ["SAIB", "SAR", "saib_sa"], ["saib", "", "saib"],
+  ["ADIB", "EGP", "adib_eg"], ["ADIB", "AED", "adib"], ["Emirates NBD savings", "AED", "emirates_nbd"], ["Mashreq", "EGP", "mashreq_eg"],
+  ["National Bank of Kuwait", "KWD", "nbk"], ["البنك الأهلي الكويتي", "KWD", "abk"], ["Commercial Bank of Dubai", "", "cbd"], ["Arab Bank", "JOD", "arab_bank"],
+  ["Crédit Agricole", "EGP", "credit_agricole_eg"], ["credit agricole", "", "credit_agricole_eg"], ["Chase", "USD", "chase"], ["Chase the bus", "", ""], ["ING", "EUR", "ing"],
+  ["Ing. Karim", "", ""], ["Main Bank", "EGP", ""], ["Second Bank", "", ""], ["My Commercial Bank", "", ""], ["Gold card", "", ""], ["Uncle Omar", "", ""],
+  ["Vodafone bill", "", ""], ["", "", ""], ["  ", "EGP", ""]
+ ]}

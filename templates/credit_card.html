@@ -2,8 +2,10 @@
 {% block title %}Credit Cards — AlphaAssets{% endblock %}
 {% block page_title %}Credit Cards{% endblock %}
 
+{% block head_extra %}<link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
+
 {% block top_right %}
-  <a href="/accounts" class="btn btn-secondary btn-sm" style="text-decoration:none">Manage</a>
+  <a href="/accounts" class="btn btn-secondary btn-sm" style="text-decoration:none">Manage</a><a href="/accounts?add=card" data-plus="Add a card" hidden></a>
 {% endblock %}
 
 {% block content %}
@@ -19,7 +21,7 @@
 <!-- Balance card -->
 <div class="card">
   <div style="display:flex;align-items:flex-start;justify-content:space-between">
-    <div class="card-title">Available</div>
+    <div class="bank-name"><span id="ccBank"></span><div><div id="ccName" style="font-weight:700" dir="auto" translate="no"></div><div class="card-title" style="margin:0">Available</div></div></div>
     <button class="btn btn-secondary btn-sm" onclick="openCCBalModal()" style="margin-top:-2px">✎ Edit</button>
   </div>
   <div class="card-value green" id="ccBalance">—</div>
@@ -152,7 +154,7 @@ let _cards = [];
 let _card = null;
 
 async function loadCC() {
-  const accounts = await api("/api/accounts");
+  const [accounts] = await Promise.all([api("/api/accounts"), BankIcons.ready()]);
   _cards = accounts.cards;
   document.getElementById("noCards").hidden = !_cards.every(c => c.unused);
   document.getElementById("cardPage").hidden = _cards.every(c => c.unused);
@@ -164,10 +166,12 @@ async function loadCC() {
   const tabs = document.getElementById("cardTabs");
   tabs.hidden = _cards.length < 2;
   tabs.innerHTML = _cards.map(c =>
-    `<button class="btn btn-sm ${c.id === _card.id ? "btn-primary" : "btn-secondary"}" data-card="${c.id}">${esc(c.name)}</button>`
+    `<button class="btn btn-sm ${c.id === _card.id ? "btn-primary" : "btn-secondary"}" data-card="${c.id}">${BankIcons.tile(c.mark, 24)}<span translate="no">${esc(c.name)}</span></button>`
   ).join("");
 
   const { available: balance, credit_limit: limit, outstanding, amount_on_hold: amountOnHold } = _card;
+  document.getElementById("ccBank").innerHTML = BankIcons.tile(_card.mark, 44);
+  document.getElementById("ccName").textContent = _card.name;
   document.getElementById("ccBalance").textContent = egp(balance);
   document.getElementById("ccLimit").textContent   = egp(limit);
   document.getElementById("ccOutstanding").textContent = outstanding < 0 ? `${egp(-outstanding)} credit` : egp(outstanding);

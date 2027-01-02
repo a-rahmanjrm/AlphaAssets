@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Loans — AlphaAssets{% endblock %}
 {% block page_title %}Loans{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20270102-f">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/loans.css?v=20270102-f"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
 
 {% block top_right %}
-  <button class="btn btn-primary btn-sm" onclick="openForm()">+ Add loan</button>
+  <button class="btn btn-primary btn-sm" data-plus="Add a loan" onclick="openForm()">+ Add loan</button>
 {% endblock %}
 
 {% block content %}
@@ -99,10 +99,8 @@
     <div class="form-group"><label for="fKind">What is it?</label>
       <select id="fKind">{% for key, kind in kinds.items() %}<option value="{{ key }}">{{ kind[0] }}</option>{% endfor %}</select></div>
     <div class="small muted" id="kindNote" style="margin:-4px 0 12px;line-height:1.5"></div>
-    <div class="row-2">
-      <div class="form-group"><label for="fName">Name</label><input type="text" id="fName" maxlength="80" placeholder="e.g. Car loan"></div>
-      <div class="form-group"><label for="fLender" id="lenderLabel">Lender</label><input type="text" id="fLender" maxlength="80"></div>
-    </div>
+    <div class="form-group"><label for="fName">Name</label><input type="text" id="fName" maxlength="80" placeholder="e.g. Car loan"></div>
+    <div class="form-group"><label for="fLender" id="lenderLabel">Lender</label><div class="bank-field"><button type="button" id="fIcon"></button><input type="text" id="fLender" maxlength="80"></div></div>
     <div class="form-group" id="cardRow"><label for="fCard">Which card?</label><select id="fCard"></select></div>
     <div class="form-group" id="methodRow"><label for="fMethod">How is interest charged?</label><select id="fMethod"></select></div>
     <div class="row-2">
@@ -206,7 +204,7 @@ document.querySelectorAll("[data-riba]").forEach(b => b.addEventListener("click"
 }));
 
 async function load() {
-  data = await call("/api/loans");
+  [data] = await Promise.all([call("/api/loans"), BankIcons.ready()]);
   if (!data) return;
   loans = data.summary.loans;
   const s = data.summary, active = loans.filter(l => l.status === "active");
@@ -249,7 +247,7 @@ function card(l) {
   return `
   <article class="card loan-card ${open ? "" : "closed"}">
     <div class="loan-head">
-      <div><div class="loan-name">${esc(l.name)}</div>${l.lender ? `<div class="small muted">${esc(l.lender)}</div>` : ""}${pills(l)}</div>
+      <div class="bank-name">${BankIcons.tile(l.mark, 44, l.kind === "qard")}<div><div class="loan-name">${esc(l.name)}</div>${l.lender ? `<div class="small muted">${esc(l.lender)}</div>` : ""}${pills(l)}</div></div>
       <div class="loan-owed">${fmtAmount(l.owed)}<small>${open ? `${CUR} left` : "nothing left"}</small></div>
     </div>
     <div class="progress-wrap" role="img" aria-label="${pct(l.progress)} paid off"><div class="progress-bar ${open ? "" : "complete"}" style="width:${l.progress}%"></div></div>
@@ -352,6 +350,14 @@ function bankOptions(select, chosen) {
   select.value = chosen || "";
 }
 
+// A loan from a person, or a shop's, doesn't take the icon of the bank it is paid from.
+const bankIcon = BankIcons.button($("fIcon"), $("fLender"), () => {
+  const kind = $("fKind").value, text = $("fLender").value, named = [...data.banks, ...data.cards].find(a => a.name.toLowerCase() === text.trim().toLowerCase());
+  const from = named || (kind === "card" ? data.cards.find(c => c.id === Number($("fCard").value)) : ["bank", "murabaha", "overdraft"].includes(kind) && data.banks.find(b => b.id === Number($("fBank").value)));
+  return { text: named ? "" : text || $("fName").value, currency: CUR, own: from?.mark };
+});
+for (const id of ["fName", "fBank", "fCard"]) $(id).addEventListener("input", bankIcon.draw);
+
 function openForm(loan = null) {
   if (!data) return;
   editing = loan;
@@ -371,6 +377,7 @@ function openForm(loan = null) {
   } else {
     $("fStart").value = data.today;
   }
+  bankIcon.set(loan?.bank_icon);
   $("thisMonthRow").hidden = !!loan;
   $("owedLabel").textContent = loan ? `Owed when added (${CUR})` : `Still owed now (${CUR})`;
   $("formResult").innerHTML = "";
@@ -386,6 +393,8 @@ function fitKind(method) {
   $("methodRow").hidden = methods.length < 2;
   $("cardRow").hidden = kind !== "card";
   $("bankRow").hidden = info;
+  $("fIcon").hidden = kind === "qard";
+  bankIcon.draw();
   $("kindNote").textContent = KIND_NOTES[kind];
   $("lenderLabel").textContent = kind === "qard" ? "From whom" : "Lender";
   $("fCount").checked = !info;
@@ -411,7 +420,7 @@ function ribaNotice() {
   $("ribaNotice").hidden = !($("fLate").checked || (["reducing", "flat", "revolving"].includes($("fMethod").value) && Number($("fRate").value) > 0));
 }
 function formBody() {
-  const body = { kind: $("fKind").value, method: $("fMethod").value, account_id: $("bankRow").hidden ? null : $("fBank").value || null,
+  const body = { bank_icon: $("fIcon").hidden ? "" : bankIcon.value(), kind: $("fKind").value, method: $("fMethod").value, account_id: $("bankRow").hidden ? null : $("fBank").value || null,
     card_id: $("cardRow").hidden ? null : $("fCard").value || null, late_interest: $("fLate").checked, in_disc: $("fCount").checked };
   for (const [id, key] of Object.entries(FIELDS)) {
     const row = $(id).closest(".form-group");

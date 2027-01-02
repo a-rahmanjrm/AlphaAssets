@@ -13,5 +13,6 @@ venv/
 # KIBI screenshots show real balances and names: keep them local only
 docs/kibi/screenshots/
 
-# The apps' own icons (data/fetch_app_icons.py): theirs, not ours to publish
+# The apps' and the banks' own icons (data/fetch_app_icons.py): theirs, not ours to publish
 static/shared/apps/
+static/shared/banks/

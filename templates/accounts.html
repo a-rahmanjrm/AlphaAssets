@@ -2,13 +2,13 @@
 {% block title %}Accounts — AlphaAssets{% endblock %}
 {% block page_title %}Accounts{% endblock %}
 
-{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20270102-f">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/features/banks.css?v=20270102-g"><link rel="stylesheet" href="/static/features/bank_icons.css?v=20270102-a"><script src="/static/features/bank_icons.js?v=20270102-a"></script>{% endblock %}
 
 {% block content %}
 
 <div class="section-title">Bank accounts</div>
 <div id="bankList"></div>
-<button class="btn btn-secondary btn-full" onclick="openAccountModal('bank')">+ Add bank account</button>
+<button class="btn btn-secondary btn-full" data-plus="Add bank account" onclick="openAccountModal('bank')">+ Add bank account</button>
 
 <div id="saverSection" hidden>
   <div class="section-title">Savings accounts</div>
@@ -90,7 +90,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/features/banks.js?v=20261225-b"></script>
+<script src="/static/features/banks.js?v=20270102-a"></script>
 <script>
 let accounts = { banks: [], cards: [] };
 let editing = null;   // account being edited, or null when adding
@@ -103,7 +103,8 @@ cutoffSelect.innerHTML = `<option value="0">${cutoffLabel(0)}</option>` +
   Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${cutoffLabel(i + 1)}</option>`).join("");
 
 async function loadAccounts() {
-  accounts = await call("/api/accounts") || accounts;
+  const [fresh] = await Promise.all([call("/api/accounts"), BankIcons.ready()]);
+  accounts = fresh || accounts;
   const banks = accounts.banks.filter(a => !a.unused), cards = accounts.cards.filter(c => !c.unused);
   if (!currencies) currencies = await call("/api/currency");
   const none = (text) => `<div class="empty" style="padding:14px 0 18px">${text}</div>`;
@@ -332,7 +333,12 @@ async function removeAccount(id) {
   }
 }
 
-BankForm.ready.then(loadAccounts);
+BankForm.ready.then(loadAccounts).then(() => {      // ?add=bank or ?add=card: from the + on My banks and Cards
+  const kind = new URLSearchParams(location.search).get("add");
+  if (!["bank", "card"].includes(kind)) return;
+  history.replaceState(null, "", "/accounts");
+  openAccountModal(kind);
+});
 </script>
 {% include "_sms_senders.html" %}
 {% endblock %}

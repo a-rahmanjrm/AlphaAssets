@@ -47,6 +47,8 @@ sealed interface Account {
     val unused: Boolean
     /** Nobody has said which bank it is with. */
     val askBank: Boolean
+    /** The bank whose icon it shows, chosen or found by its messages: a code of [BankList]. */
+    val mark: String
     val bank: Bank?; val bankCode: String?; val productType: String?; val productLabel: String; val tier: String; val smsSender: String
     val figures: Map<String, Figure>; val annualFeeMonth: Int?
     /** The person's own notes: the account's full number, and where to call the bank. */
@@ -59,7 +61,7 @@ sealed interface Account {
 }
 @Serializable data class BankAccount(
     override val id: Int, override val name: String, val balance: Amount, override val lastVerified: Day = null, override val smsDigits: String = "", override val isPrimary: Flag = false, override val unused: Flag = false,
-    override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
+    override val askBank: Flag = false, override val mark: String = "", override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
     override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap(),
     val belowMin: BelowMinimum? = null, val savingsNote: SavingsNote? = null,
     /** A savings account counts in Free to spend only when this is on. */ val countsInDisc: Flag = true, val isSavings: Flag = false,
@@ -74,7 +76,7 @@ sealed interface Account {
     /** 0: the bank's usual day, 20, or 21 in months of 31 days. */ val cutoffDay: Int = 0, val nextCutoff: Day = null, val daysToCutoff: Int = 0,
     /** Used and already bought or billed; below zero it is [credit]. */ val outstanding: Amount, val credit: Amount, /** Blocked for months that aren't billed yet. */ val amountOnHold: Amount, val holdMonthsCount: Int = 0, /** Both together. */ val rawOutstanding: Amount,
     val warning: String = "", override val accountNumber: String = "", override val hotline: String = "",
-    override val askBank: Flag = false, override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
+    override val askBank: Flag = false, override val mark: String = "", override val bank: Bank? = null, override val bankCode: String? = null, override val productType: String? = null, override val productLabel: String = "", override val tier: String = "",
     override val smsSender: String = "", override val figures: Map<String, Figure> = emptyMap(), override val annualFeeMonth: Int? = null, override val holders: List<Holder> = emptyList(), override val unclaimed: Map<String, Earlier> = emptyMap()) : Account {
     /** The bank let more through than the limit: what is left is below zero. */
     val over: Boolean get() = available.signum() < 0
@@ -352,7 +354,7 @@ interface Standing {
 }
 /** A usual thing of a category, such as Rent. [subscription]: taken by itself every month. */
 @Serializable data class Preset(val name: String, val subscription: Boolean = false)
-@Serializable data class SpendingBank(val id: Int, val name: String, val balance: Amount, val sms: Boolean = false)
+@Serializable data class SpendingBank(val id: Int, val name: String, val balance: Amount, val sms: Boolean = false, val mark: String = "")
 /** What the server found when an entry may already be there: it saved nothing yet. */
 @Serializable data class Same(val label: String = "", val amount: Amount? = null, val day: Day = null, val account: String = "", val id: Int? = null)
 

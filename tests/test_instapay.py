@@ -16,7 +16,7 @@ def person(a, uid="SAM", name="Sample Person", gave=0, got=0):
     a.post("/api/persons", {"uid": uid, "full_name": name})
     for way, amount in (("Gave", gave), ("Got", got)):
         if amount:
-            a.post("/api/debt-transaction", {"uid": uid, "type": way, "amount": amount, "date": "2026-11-01"})
+            a.post("/api/debt-transaction", {"uid": uid, "type": way, "amount": amount, "date": "2026-11-01", "description": "Invented"})
 
 
 def owes(a, uid="SAM"):
@@ -151,7 +151,7 @@ def test_a_loan_to_someone_is_no_spending(ready):
 
 def test_what_was_typed_in_debts_is_not_doubled(ready):
     person(ready, gave=500)
-    ready.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 500, "date": "2026-12-10"})
+    ready.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 500, "date": "2026-12-10", "description": "Invented"})
     ingest(ready, insta_in(500))
     assert newest(ready, "pending")["suggest"]["typed"] == ["SAM"]
     answer(ready, about="debt", uid="SAM")
@@ -225,7 +225,7 @@ def test_rules_of_the_suggestion():
 def test_a_debt_typed_before_is_told_as_yes_not_as_its_number(ready):
     """The phone app reads a yes or no there: a number broke its whole page."""
     person(ready, gave=500)
-    ready.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 200, "date": "2026-12-10"})
+    ready.post("/api/debt-transaction", {"uid": "SAM", "type": "Got", "amount": 200, "date": "2026-12-10", "description": "Invented"})
     ingest(ready, insta_in(200))
     assert newest(ready, "pending")["suggest"]["typed"] == ["SAM"]
     answer(ready, about="debt", uid="SAM")

@@ -148,6 +148,12 @@ document.addEventListener("click", (e) => {
     if (open) menu.scrollTop = 0;
   };
   more?.addEventListener("click", () => show(menu.hidden));
+  // The + adds what the open page is about: it presses the page's own [data-plus] button, or follows its link. A page without one, and the menu, add spending.
+  const plus = document.querySelector(".nav-add"), own = document.querySelector("[data-plus]");
+  if (plus && own) {
+    plus.setAttribute("aria-label", own.dataset.plus);
+    plus.addEventListener("click", (e) => { if (menu.hidden) { e.preventDefault(); own.click(); } });
+  }
   addEventListener("pageshow", (e) => { if (e.persisted && !menu.hidden) show(false); });   // back from a page that was opened from it
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { show(false); more.focus(); } });
   // The page opened last fills an empty place in the bar (_recent_page in app.py).

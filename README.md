@@ -15,7 +15,7 @@ WFA can share its main database (`finance.db`) with the older AlphaAssets deskto
 - **Budget** checklist with partial payments, plus a **Next month** plan that shows the paycheck you'll need.
 - **Debts by person** (who owes you and whom you owe), **installment plans**, **goals** with treats and an emergency fund, an optional **marriage planner**, savings and an assets inventory.
 - **Any bank's messages:** a very small language model on your own server reads what the CIB rules can't. Every figure must appear in the message itself, and nothing leaves the server.
-- **Banks:** pick your bank and its published fees and minimum balance are filled in, with source and date.
+- **Banks:** pick your bank and its published fees and minimum balance are filled in, with source and date. 138 banks of Egypt, the Gulf and the world show their own icon, found by who sends their messages.
 - **Loans and financing:** what a loan really costs, compounding, a payoff plan, and why interest is ربا.
 - **Spending, reports and a progress score**, with suggestions from your own figures.
 - **Alerts:** limits you set yourself, bills due, an إسراف guard, and "Can I buy this?".

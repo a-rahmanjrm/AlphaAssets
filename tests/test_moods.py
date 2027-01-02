@@ -104,7 +104,7 @@ def test_treat_share_and_the_message(admin):
 
 def test_owed_money_and_undated_goals(admin):
     admin.bank(1000)
-    admin.post("/api/debt-transaction", {"name": "Sam", "type": "Gave", "amount": 400})
+    admin.post("/api/debt-transaction", {"name": "Sam", "type": "Gave", "amount": 400, "description": "Invented"})
     admin.post("/api/goals", {"name": "Some day", "type": "treat", "target": 9000})
     m = figures(admin)
     assert kept(m) == {"owed": 400} and m["enjoy"]["pool"] == 1000
@@ -213,7 +213,7 @@ def test_invariants_with_random_data(admin, clock, seed):
     if r.random() < .6:
         admin.charge(round(r.uniform(1, 4000), 2), kind=r.choice(["Debit", "Debit", "Credit"]), date="2026-12-01")
     if r.random() < .6:
-        admin.post("/api/debt-transaction", {"name": "Sam", "type": r.choice(["Gave", "Got"]), "amount": r.randint(1, 2000)})
+        admin.post("/api/debt-transaction", {"name": "Sam", "type": r.choice(["Gave", "Got"]), "amount": r.randint(1, 2000), "description": "Invented"})
     if r.random() < .6:
         admin.post("/api/goals", {"name": "T", "type": r.choice(["treat", "goal"]), "target": r.randint(0, 9000),
                                   "planned_date": r.choice(["", "2026-11-01", "2026-12-29", "2027-08-01"])})

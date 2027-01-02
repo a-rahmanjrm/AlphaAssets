@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alphaassets.core.Accepts
 import com.alphaassets.core.Answers
+import com.alphaassets.core.BankPick
 import com.alphaassets.core.Loan
 import com.alphaassets.core.LoanTerms
 import com.alphaassets.core.Loans
@@ -31,6 +32,7 @@ import com.alphaassets.core.Offer
 import com.alphaassets.core.Paths
 import com.alphaassets.core.body
 import com.alphaassets.wfa.R
+import com.alphaassets.wfa.design.Drawn
 import com.alphaassets.wfa.design.Field
 import com.alphaassets.wfa.design.Gap
 import com.alphaassets.wfa.design.Icons
@@ -84,8 +86,14 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
     val clean = rememberSaveable(saver = termsSaver) { terms }
     var more by rememberSaveable { mutableStateOf(false) }
     var asked by rememberSaveable { mutableStateOf("") }
-    val fields = terms.body(name.text.toString(), lender.text.toString(), note.text.toString(), adding)
-    val changed = terms != clean || !name.text.contentEquals(loan?.name.orEmpty()) || !lender.text.contentEquals(loan?.lender.orEmpty()) || !note.text.contentEquals(loan?.note.orEmpty())
+    val list = Drawn.banks
+    var choice by rememberSaveable(stateSaver = pickSaver) { mutableStateOf(BankPick(loan?.bankIcon.orEmpty(), loan?.lender.orEmpty())) }
+    val icon = choice.now(lender.text.toString(), list)
+    /** What it shows without a choice: the lender that is written, else the bank of its card or its account. */
+    val own = list?.shown("", lender.text.toString(), name.text.toString(), Money.main, terms.from(all)).orEmpty()
+    if (asked == "bank") return BankPicker(icon, own, { asked = "" }) { code -> choice = lender.take(code); asked = "" }
+    val fields = terms.body(name.text.toString(), lender.text.toString(), note.text.toString(), adding, icon)
+    val changed = terms != clean || icon != loan?.bankIcon.orEmpty() || !name.text.contentEquals(loan?.name.orEmpty()) || !lender.text.contentEquals(loan?.lender.orEmpty()) || !note.text.contentEquals(loan?.note.orEmpty())
     val trial = trying("${Paths.LOANS}/preview", fields.takeIf { terms.principal != null }) { it.read<Offer>() }
     fun save() = doing.go({ if (loan == null) wallet.change("POST", Paths.LOANS, fields) else wallet.change("PUT", Paths.loan(loan.id), fields) }) { voice.say(res.getString(if (adding) R.string.loan_added else R.string.terms_saved)); asked = ""; onBack() }
     /** A new debt that is in the app already, or one with interest, is asked about first. The server knows which it is, also when the preview is still on its way. */
@@ -108,7 +116,8 @@ private fun Terms(loan: Loan?, all: Loans, onBack: () -> Unit) {
         val words = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next)
         Field(name, stringResource(R.string.name), keyboard = words, limit = 80, hint = stringResource(if (terms.carried) R.string.card_balance_hint else R.string.loan_hint))
         Gap(8)
-        Field(lender, stringResource(if (terms.kind == Loan.QARD) R.string.from_whom else R.string.lender), keyboard = words.copy(imeAction = ImeAction.Done), limit = 80)
+        if (terms.kind == Loan.QARD) Field(lender, stringResource(R.string.from_whom), keyboard = words.copy(imeAction = ImeAction.Done), limit = 80)
+        else BankField(lender, stringResource(R.string.lender), icon.ifEmpty { own }, words.copy(imeAction = ImeAction.Done)) { asked = "bank" }
         Gap(12)
         if (terms.methods.size > 1) Choices(stringResource(R.string.how_charged), terms.methods.map { it to stringResource(way(it)) }, terms.method) { terms = terms.copy(method = it) }
         val money = @Composable { label: Int, value: BigDecimal?, what: String, hint: String, modifier: Modifier -> Pick(stringResource(label), value?.let(Money::amount).orEmpty(), { asked = what }, modifier, hint) }

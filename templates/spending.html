@@ -3,7 +3,7 @@
 {% block page_title %}Spending{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/static/features/spending.css?v=20270102-f"><link rel="stylesheet" href="/static/features/paydays.css?v=20270102-f">{% endblock %}
 
-{% block top_right %}<button class="btn btn-secondary btn-sm" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd">+ Add</button>{% endblock %}
+{% block top_right %}<button class="btn btn-secondary btn-sm" onclick="openCashIn()">Cash received</button> <button class="btn btn-primary btn-sm" id="openAdd" data-plus="Add spending">+ Add</button>{% endblock %}
 
 {% block content %}
 <div class="card pd-ask" id="askPay" hidden>

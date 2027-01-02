@@ -2,9 +2,10 @@
 that means for the user (below-minimum warning, fee calendar, cost of paying only the
 card minimum, and which SMS senders belong to the bank).
 
-Catalog: data/banks_eg.json, made by data/build_banks.py. Every figure there has a source
-and a date, and says which account type and tier it covers. A figure the catalog doesn't
-have is shown as unknown, never guessed. What the user types always wins.
+The banks: static/shared/banks.json (features/bank_marks.py). Their figures: data/banks_eg.json, made by
+data/build_banks.py, for the banks in Egypt. Every figure there has a source and a date, and says which
+account type and tier it covers. A figure it doesn't have is shown as unknown, never guessed. What the
+user types always wins.
 
 Used by app.py (ACCOUNTS section): parse_form(), save(), view(), below_minimum().
 Used by others: get_bank(), senders_for(), account_senders(), low_balances(), expected_fees().
@@ -20,6 +21,8 @@ from functools import lru_cache, wraps
 from pathlib import Path
 
 from flask import g, jsonify, request
+
+from features import bank_marks
 
 log = logging.getLogger(__name__)
 _lock = threading.RLock()     # two taps must not take one fee twice
@@ -106,7 +109,13 @@ def catalog() -> dict:
 
 @lru_cache(maxsize=1)
 def _by_code() -> dict[str, dict]:
-    return {b["code"]: b for b in catalog()["banks"]}
+    """Every bank of the list, in its order, with the catalog's figures and senders where it has them."""
+    known = {b["code"]: b for b in catalog()["banks"]}
+    listed = {b["code"]: {"pickable": True, "sms_senders": [], "figures": {}, **known.pop(b["code"], {}), "code": b["code"],
+                          "name_en": b["name"], "name_ar": b["ar"], "short": b["short"], "type": b.get("type", "conventional"),
+                          "country": b["country"], "icon": b.get("icon", b["code"]), "names": [n.lstrip("=") for n in b["names"]]}
+              for b in bank_marks.banks().values()}
+    return listed | known       # InstaPay isn't a bank: it can't be picked
 
 
 def get_bank(code: str | None) -> dict | None:
@@ -274,7 +283,7 @@ def save(db, account_id: int, columns: dict) -> None:
 
 def _bank_card(bank: dict) -> dict:
     """What a bank tile needs."""
-    return {k: bank[k] for k in ("code", "name_en", "name_ar", "short", "type")} | {
+    return {k: bank[k] for k in ("code", "name_en", "name_ar", "short", "type", "country", "icon", "names") if k in bank} | {
         "islamic": bank["type"] == "islamic", "senders": bank["sms_senders"]}
 
 
@@ -604,7 +613,7 @@ def register(app, ctx) -> None:
     def api_banks():
         return jsonify({
             "as_of": catalog()["as_of"],
-            "banks": [_bank_card(b) for b in catalog()["banks"] if b["pickable"]],
+            "banks": [_bank_card(b) for b in _by_code().values() if b["pickable"]],
             "products": PRODUCTS, "units": UNIT_LABELS,
             "fields": FIELDS, "field_order": list(FIELDS),     # JSON sorts the keys
         })

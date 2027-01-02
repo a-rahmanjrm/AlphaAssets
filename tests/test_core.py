@@ -174,21 +174,21 @@ def test_upgrade(tmp_path, wfa, sql, on):
 
 def test_debt_by_name(fresh):
     a = fresh
-    first = a.post("/api/debt-transaction", {"name": "Sara Ali", "type": "Gave", "amount": 100})
-    again = a.post("/api/debt-transaction", {"name": "  sara  ALI ", "type": "Got", "amount": 30})
+    first = a.post("/api/debt-transaction", {"name": "Sara Ali", "type": "Gave", "amount": 100, "description": "Invented"})
+    again = a.post("/api/debt-transaction", {"name": "  sara  ALI ", "type": "Got", "amount": 30, "description": "Invented"})
     assert first["uid"] == again["uid"] and again["balance"] == 70
-    others = [a.post("/api/debt-transaction", {"name": n, "type": "Gave", "amount": 1})["uid"]
+    others = [a.post("/api/debt-transaction", {"name": n, "type": "Gave", "amount": 1, "description": "Invented"})["uid"]
               for n in ("Sara Adel", "سارة", "Al", "٣", "李")]
     assert len({first["uid"], *others}) == 6 and all(re.fullmatch("[A-Z]{3}", u) for u in others)
     a.post("/api/persons", {"full_name": "sara ali"}, status=400)
     a.post(f"/api/persons/{first['uid']}/archive", {"archived": True})
-    a.post("/api/debt-transaction", {"name": "Sara Ali", "type": "Gave", "amount": 1})
+    a.post("/api/debt-transaction", {"name": "Sara Ali", "type": "Gave", "amount": 1, "description": "Invented"})
     assert first["uid"] in {p["uid"] for p in a.get("/api/persons")}           # back on the list
 
 
 def test_refused_debt_adds_nobody(fresh):
-    fresh.post("/api/debt-transaction", {"name": "New Person", "type": "Gave", "amount": 0}, status=400)
-    fresh.post("/api/debt-transaction", {"type": "Gave", "amount": 5}, status=400)
+    fresh.post("/api/debt-transaction", {"name": "New Person", "type": "Gave", "amount": 0, "description": "Invented"}, status=400)
+    fresh.post("/api/debt-transaction", {"type": "Gave", "amount": 5, "description": "Invented"}, status=400)
     assert fresh.get("/api/persons") == []
 
 

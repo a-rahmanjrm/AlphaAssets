@@ -2,6 +2,7 @@ package com.alphaassets.wfa.screens
 
 import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
@@ -155,8 +157,15 @@ private fun standing(loan: Loan): String {
 @Composable
 private fun OneLoan(loan: Loan, modifier: Modifier, onOpen: () -> Unit) = Panel(modifier.fillMaxWidth(), onClick = onOpen) {
     val ink = if (loan.open) shades.ink else shades.sub
-    Beside({ Words(Money.amount(loan.owed), 16, 800, ink, line = 22, lines = 1) }, Modifier.fillMaxWidth()) { Words(loan.name, 16, 700, ink, line = 22, lines = 3) }
-    Words(about(loan), 13, 500, shades.sub, line = 18)
+    Row(Modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        BankMark(loan.mark, person = loan.kind == Loan.QARD)
+        Beside({ Words(Money.amount(loan.owed), 16, 800, ink, line = 22, lines = 1) }, Modifier.weight(1f), middle = true) {
+            Column {
+                Words(loan.name, 16, 700, ink, line = 22, lines = 3)
+                Words(about(loan), 13, 500, shades.sub, line = 18)
+            }
+        }
+    }
     if (!loan.open) { Words(stringResource(R.string.behind_you), 13, 600, shades.sub, line = 18); return@Panel }
     Gap(8)
     Progress(loan.progress.toFloat() / 100)
@@ -209,7 +218,7 @@ fun LoanPage(id: Int, onBack: () -> Unit) {
             BigCard(stringResource(R.string.left_to_pay), Icons.loan, loan.owed, listOf(about(loan), if (loan.open) standing(loan) else stringResource(R.string.behind_you)).joinToString("\n"), if (!loan.open) emptyList() else listOfNotNull(
                 Act(stringResource(R.string.record_payment)) { sheet = PAY }.takeIf { loan.due.signum() > 0 },
                 Act(stringResource(R.string.pay_extra)) { sheet = MORE },
-                if (loan.carried) Act(stringResource(R.string.update_balance)) { sheet = "balance" } else Act(stringResource(R.string.settle_early)) { go(Place.SettleLoan(id)) }), loan.progress.toFloat() / 100)
+                if (loan.carried) Act(stringResource(R.string.update_balance)) { sheet = "balance" } else Act(stringResource(R.string.settle_early)) { go(Place.SettleLoan(id)) }), loan.progress.toFloat() / 100, corner(loan.mark))
         }
         items(looks) { one ->
             Attention(one.text) {

@@ -11,6 +11,8 @@ enum class Tongue(val code: String, val own: String) {
     /** Whose names the days and months have. Arabic is Egypt's: يناير, not كانون الثاني. */
     internal val dates: Locale get() = when (this) { EN -> Locale.ENGLISH; AR -> Locale.forLanguageTag("ar-EG"); ES -> Locale.forLanguageTag("es") }
     val days: Days by lazy { Days(this) }
+    /** What a country is called; [code] is its two letters. */
+    fun land(code: String): String = Locale("", code).getDisplayCountry(dates)
 
     companion object {
         fun of(code: String): Tongue? = entries.find { it.code == code }

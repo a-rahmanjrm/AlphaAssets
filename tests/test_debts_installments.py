@@ -13,7 +13,7 @@ def balance(api, uid="SAM"):
 
 
 def debt(api, kind, amount, uid="SAM"):
-    api.post("/api/debt-transaction", {"uid": uid, "type": kind, "amount": amount})
+    api.post("/api/debt-transaction", {"uid": uid, "type": kind, "amount": amount, "description": "Invented"})
 
 
 def test_ledger_pay_settle(fresh):
@@ -137,3 +137,12 @@ def test_too_many_months_paid_ahead(fresh):
     assert fresh.raw("POST", "/api/installments", {
         "product": "x", "total_amount": 100, "months": 2, "plan_type": "triple_zero",
         "months_paid_advance": 5}).status_code in (400, 422)
+
+
+def test_a_debt_says_what_it_is_for(fresh):
+    debt = {"name": "Sample Person", "type": "Gave", "amount": 100}
+    for empty in ({}, {"description": ""}, {"description": "   "}):
+        assert fresh.post("/api/debt-transaction", {**debt, **empty}, status=400)["error"] == "Write what it is for"
+    assert fresh.get("/api/persons?include_archived=1") == []             # and no new person without a debt
+    uid = fresh.post("/api/debt-transaction", {**debt, "description": "Concert ticket"})["uid"]
+    assert [t["description"] for t in fresh.get(f"/api/persons/{uid}/transactions")["transactions"]] == ["Concert ticket"]
